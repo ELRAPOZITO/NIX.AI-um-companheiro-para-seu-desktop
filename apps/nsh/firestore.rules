@@ -1,0 +1,22 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /nixPreferences/{uid} {
+      function ownsPreferences() {
+        return request.auth != null && request.auth.uid == uid
+          && request.auth.token.firebase.sign_in_provider == 'google.com';
+      }
+      function validPreferences() {
+        let data = request.resource.data;
+        return data.keys().hasOnly(['schema', 'language', 'appearance', 'personality', 'motion'])
+          && data.schema == 1
+          && data.language in ['system', 'pt-BR', 'en-US', 'zh-CN']
+          && data.appearance in ['system', 'dark', 'light']
+          && data.personality in ['calmo', 'brincalhao', 'quieto', 'rabugento', 'melancolico', 'ansioso']
+          && data.motion is bool;
+      }
+      allow get: if ownsPreferences();
+      allow create, update: if ownsPreferences() && validPreferences();
+    }
+  }
+}

@@ -1,0 +1,7 @@
+.nsh/
+target/
+generated/
+/google-services.json
+
+# Ephemeral live-test entry (contains in-memory test configuration)
+/LiveProbe.tsx

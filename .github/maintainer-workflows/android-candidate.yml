@@ -1,0 +1,154 @@
+name: Candidato Android NIX
+on:
+  workflow_dispatch:
+    inputs:
+      google_home:
+        description: Incluir o SDK do Google Home autorizado
+        type: boolean
+        default: false
+      retain_signed:
+        description: Guardar o candidato assinado por um dia
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: nix-android-candidate
+  cancel-in-progress: false
+env:
+  NIX_ANDROID_UPDATE_MANIFEST_URL: https://raw.githubusercontent.com/ELRAPOZITO/NIX-Android-Releases/main/android-updates.json
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      CARGO_BUILD_JOBS: '2'
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      RUSTUP_TOOLCHAIN: '1.100.0'
+      NIX_RELEASE_GOOGLE_HOME: ${{ inputs.google_home }}
+    outputs:
+      unsigned: ${{ steps.unsigned.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24.11.1'
+          package-manager-cache: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Preparar ambiente Android e NSH
+        run: |
+          sdk="$RUNNER_TEMP/nix-android"
+          export ANDROID_HOME="$sdk" ANDROID_SDK_ROOT="$sdk" ANDROID_NDK_HOME="$sdk/ndk/28.2.13676358"
+          printf 'ANDROID_HOME=%s\nANDROID_SDK_ROOT=%s\nANDROID_NDK_HOME=%s\n' \
+            "$ANDROID_HOME" "$ANDROID_SDK_ROOT" "$ANDROID_NDK_HOME" >> "$GITHUB_ENV"
+          bash .github/scripts/android-setup.sh
+          bash .github/scripts/android-setup.sh nsh
+      - name: Restaurar Google Home e Firebase
+        if: inputs.google_home
+        env:
+          FIREBASE: ${{ secrets.NIX_FIREBASE_CONFIG_BASE64 }}
+          HOME_SDK_URL: ${{ secrets.NIX_GOOGLE_HOME_SDK_URL }}
+          NIX_VARIANT: teste
+        run: |
+          : "${FIREBASE:?configure NIX_FIREBASE_CONFIG_BASE64}"
+          : "${HOME_SDK_URL:?configure NIX_GOOGLE_HOME_SDK_URL}"
+          bash .github/scripts/android-package.sh integrations
+          printf 'NIX_GOOGLE_SERVICES_FILE=%s/apps/nsh/google-services.json\n' "$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
+      - name: Restaurar Firebase, se configurado
+        if: '!inputs.google_home'
+        env:
+          FIREBASE: ${{ secrets.NIX_FIREBASE_CONFIG_BASE64 }}
+        run: |
+          if [[ -n "$FIREBASE" ]]; then
+            umask 077
+            file="$RUNNER_TEMP/nix-google-services.json"
+            printf '%s' "$FIREBASE" | base64 --decode > "$file"
+            printf 'NIX_GOOGLE_SERVICES_FILE=%s\n' "$file" >> "$GITHUB_ENV"
+          fi
+      - name: Testar, compilar e conferir tamanho
+        run: |
+          output="$RUNNER_TEMP/nix-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          bash scripts/release/build-android.sh "$output"
+          [[ $(( $(stat -c %s "$output/nix-unsigned.apk") + $(stat -c %s "$output/release.json") )) -lt 480000000 ]]
+      - id: unsigned
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: nix-android-unsigned
+          path: |
+            ${{ runner.temp }}/nix-${{ github.run_id }}-${{ github.run_attempt }}/nix-unsigned.apk
+            ${{ runner.temp }}/nix-${{ github.run_id }}-${{ github.run_attempt }}/release.json
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+  sign:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: nix-signing
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: nix-android-unsigned
+          path: candidate
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Preparar ferramentas de assinatura
+        run: bash .github/scripts/android-setup.sh verify-tools
+      - name: Assinar e validar
+        env:
+          NIX_KEYSTORE_B64: ${{ secrets.NIX_ANDROID_KEYSTORE_B64 }}
+          NIX_STORE_PASSWORD: ${{ secrets.NIX_ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          key=$(mktemp)
+          trap 'rm -f -- "$key"' EXIT
+          printf '%s' "${NIX_KEYSTORE_B64:?}" | base64 --decode > "$key"
+          unset NIX_KEYSTORE_B64
+          : "${NIX_STORE_PASSWORD:?}"
+          version=$(jq -er '.version' candidate/release.json)
+          build=$(jq -er '.build' candidate/release.json)
+          profile=$(jq -er '.googleHome | if type == "boolean" then tostring else error("perfil ausente") end' candidate/release.json)
+          jq -e --arg commit "$GITHUB_SHA" '.commit == $commit and .id == "com.nixdesk.app.teste"' candidate/release.json >/dev/null
+          mkdir signed
+          apk="signed/NIX-Teste-$version-arm64.apk"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" sign --ks "$key" --ks-type PKCS12 --ks-key-alias nix-release --ks-pass env:NIX_STORE_PASSWORD --v4-signing-enabled false --out "$apk" candidate/nix-unsigned.apk
+          unset NIX_STORE_PASSWORD
+          bash scripts/release/verify-android.sh "$apk" "$version" "$build" "$profile"
+          cp candidate/release.json signed/
+          source_sha=$(jq -er '.sourceSha256 | select(test("^[0-9a-f]{64}$"))' candidate/release.json)
+          (cd signed && { sha256sum ./*.apk; printf '%s  nix-source.tar.gz\n' "$source_sha"; } > SHA256SUMS)
+      - name: Remover a cópia provisória deste build
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ needs.build.outputs.unsigned }}
+        run: |
+          [[ "$ARTIFACT_ID" =~ ^[0-9]+$ ]]
+          gh api --method DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID"
+      - name: Conferir limite do artefato assinado
+        if: inputs.retain_signed
+        run: '[[ $(du --apparent-size --bytes --summarize signed | cut -f1) -lt 480000000 ]]'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: inputs.retain_signed
+        with:
+          name: nix-android-candidate
+          path: signed/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1

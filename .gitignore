@@ -1,0 +1,64 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Local Environment Secrets
+.env
+.env.*
+!.env.example
+.env*.local
+credentials.json
+*service-account*.json
+google-services.json
+local.properties
+
+# Builds and Caches
+dist/
+build/
+*.tsbuildinfo
+.turbo/
+coverage/
+__pycache__/
+
+# Mobile signing
+*.jks
+*.keystore
+*.p8
+*.p12
+*.key
+*.dpapi
+*.mobileprovision
+*.apk
+*.aab
+
+# OS and Editor
+.DS_Store
+*.pem
+.vscode/
+.idea/
+
+# Database data
+pgdata/
+data/
+*.db
+.claude/
+
+# Rust compatibility host
+/packages/nsh-node-compat/rust/target/
+
+# Regras Android do repositório de destino
+.gradle/
+.kotlin/
+*.log
+captures/
+.externalNativeBuild/
+.cxx/
+output-metadata.json
+*.iml
+misc.xml
+deploymentTargetDropDown.xml
+render.experimental.xml
+*.hprof
+
+# Transporte criptografado de assinatura
+*.p7m

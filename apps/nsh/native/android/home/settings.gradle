@@ -1,0 +1,13 @@
+pluginManagement {
+    repositories { google(); mavenCentral(); gradlePluginPortal() }
+}
+
+dependencyResolutionManagement {
+    repositories {
+        maven { url = uri(System.getenv('NIX_GOOGLE_HOME_SDK')) }
+        google()
+        mavenCentral()
+    }
+}
+
+rootProject.name = 'nix-google-home'

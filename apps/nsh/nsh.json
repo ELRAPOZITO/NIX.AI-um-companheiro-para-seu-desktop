@@ -1,0 +1,61 @@
+{
+  "name": "NIX",
+  "id": "com.nixdesk.app",
+  "icon": "../../assets/brand/nix-app-icon.png",
+  "version": "1.18.0",
+  "build": 25,
+  "rust": ".",
+  "capabilities": {
+    "statusBar": true,
+    "clipboard": true,
+    "fs": {
+      "read": [
+        "${dataDir}"
+      ],
+      "write": [
+        "${dataDir}"
+      ]
+    },
+    "network": {
+      "http": [
+        {
+          "host": "firestore.googleapis.com",
+          "schemes": ["https"],
+          "methods": ["GET", "PATCH"]
+        },
+        {
+          "host": "*",
+          "schemes": [
+            "https"
+          ],
+          "methods": [
+            "GET",
+            "POST"
+          ]
+        },
+        {
+          "host": "localhost",
+          "schemes": [
+            "http"
+          ],
+          "port": 3000,
+          "methods": [
+            "POST"
+          ]
+        }
+      ]
+    },
+    "openUrl": {
+      "schemes": [
+        "https"
+      ]
+    },
+    "speech": true
+  },
+  "theme": "theme.json",
+  "appearance": "system",
+  "locales": ["pt-BR", "en-US", "zh-CN"],
+  "statusBar": {
+    "hidden": true
+  }
+}

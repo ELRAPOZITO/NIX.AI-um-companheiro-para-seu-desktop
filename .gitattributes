@@ -1,0 +1,5 @@
+# These executable wrappers run under Unix during native packaging.
+/apps/nsh/scripts/native-bin/* text eol=lf
+/.github/scripts/*.sh text eol=lf
+/.github/workflows/*.yml text eol=lf
+/scripts/release/*.sh text eol=lf

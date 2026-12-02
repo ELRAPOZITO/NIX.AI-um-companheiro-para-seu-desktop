@@ -1,0 +1,167 @@
+name: Distribuição Android NIX
+on:
+  workflow_dispatch:
+    inputs:
+      source:
+        description: Origem privada do APK assinado
+        type: choice
+        options: [workflow, private-draft]
+        default: workflow
+      reference:
+        description: ID da execução ou tag do rascunho privado
+        required: true
+        type: string
+      tested_apk_sha256:
+        description: SHA-256 do APK aprovado em atualização real
+        required: true
+        type: string
+      google_home_approval:
+        description: Referência da aprovação de produção no Google Home Developer Console
+        type: string
+      release_tag:
+        description: Tag autorizada, preenchida somente para publicar
+        type: string
+      publish:
+        description: Confirmo a publicação pública deste APK e da fonte correspondente
+        type: boolean
+        default: false
+permissions:
+  actions: read
+  contents: read
+concurrency:
+  group: nix-android-publication
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: nix-distribution
+    permissions:
+      actions: read
+      # Draft releases are visible to callers with push access.
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Confirmar origem do candidato
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE: ${{ inputs.source }}
+          REFERENCE: ${{ inputs.reference }}
+        run: |
+          set -euo pipefail
+          if [[ "$SOURCE" == workflow ]]; then
+            [[ "$REFERENCE" =~ ^[0-9]+$ ]]
+            commit=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$REFERENCE" |
+              jq -er 'select(.head_branch == "main" and .conclusion == "success" and .path == ".github/workflows/android-candidate.yml") | .head_sha')
+            [[ "$commit" =~ ^[0-9a-f]{40}$ ]]
+            printf 'EXPECTED_COMMIT=%s\n' "$commit" >> "$GITHUB_ENV"
+          else
+            [[ "$SOURCE" == private-draft && "$REFERENCE" =~ ^candidate-v[0-9]+\.[0-9]+\.[0-9]+-build[1-9][0-9]*$ ]]
+            gh release view "$REFERENCE" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft | grep -Fx true
+            gh release download "$REFERENCE" --repo "$GITHUB_REPOSITORY" --dir candidate \
+              --pattern '*.apk' --pattern nix-source.tar.gz --pattern SHA256SUMS --pattern release.json
+          fi
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: inputs.source == 'workflow'
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.reference }}
+          name: nix-android-candidate
+          path: candidate
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Preparar ferramentas de verificação
+        run: bash .github/scripts/android-setup.sh verify-tools
+      - name: Validar os arquivos da versão
+        env:
+          TESTED_SHA: ${{ inputs.tested_apk_sha256 }}
+          SOURCE: ${{ inputs.source }}
+          REFERENCE: ${{ inputs.reference }}
+        run: |
+          set -euo pipefail
+          version=$(jq -er '.version' candidate/release.json)
+          build=$(jq -er '.build' candidate/release.json)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$build" =~ ^[1-9][0-9]*$ ]]
+          [[ "$TESTED_SHA" =~ ^[0-9a-f]{64}$ ]]
+          profile=$(jq -er '.googleHome | if type == "boolean" then tostring else error("perfil ausente") end' candidate/release.json)
+          commit=$(jq -er '.commit' candidate/release.json)
+          [[ "$commit" =~ ^[0-9a-f]{40}$ && "$commit" == "${EXPECTED_COMMIT:-$commit}" ]]
+          git merge-base --is-ancestor "$commit" "$GITHUB_SHA"
+          if [[ "$SOURCE" == workflow ]]; then
+            rebuilt="$RUNNER_TEMP/nix-corresponding-source"
+            rebuilder="$RUNNER_TEMP/nix-build-android.sh"
+            git show "$commit:scripts/release/build-android.sh" > "$rebuilder"
+            NIX_ANDROID_UPDATE_MANIFEST_URL=https://raw.githubusercontent.com/ELRAPOZITO/NIX-Android-Releases/main/android-updates.json \
+              NIX_RELEASE_SOURCE_COMMIT="$commit" NIX_RELEASE_GOOGLE_HOME="$profile" \
+              bash "$rebuilder" "$rebuilt" --source-only
+            [[ "$(jq -er '.sourceSha256' candidate/release.json)" == "$(jq -er '.sourceSha256' "$rebuilt/release.json")" ]]
+            mv "$rebuilt/nix-source.tar.gz" candidate/
+          else
+            [[ "$REFERENCE" == "candidate-v$version-build$build" ]]
+          fi
+          apk="NIX-Teste-$version-arm64.apk"
+          bash scripts/release/verify-android.sh "candidate/$apk" "$version" "$build" "$profile"
+          (cd candidate && sha256sum --check SHA256SUMS)
+          actual=$(sha256sum "candidate/$apk" | cut -d ' ' -f 1)
+          [[ "$actual" == "$TESTED_SHA" ]]
+          tar -tzf candidate/nix-source.tar.gz > "$RUNNER_TEMP/nix-source-files.txt"
+          if grep -Eiq '(^|/)(\.git|google-services\.json|\.env|nix-release\.(p12|dpapi)|nix-signing\.p7m)(/|$)' "$RUNNER_TEMP/nix-source-files.txt"; then
+            printf 'O pacote de fonte contém um caminho que deve ficar privado.\n' >&2
+            exit 1
+          fi
+          [[ "$commit" == "$(tar -xOzf candidate/nix-source.tar.gz ./NIX-SOURCE-REVISION)" ]]
+          tar -xOzf candidate/nix-source.tar.gz ./apps/nsh/nsh.json |
+            jq -e --arg version "$version" --argjson build "$build" \
+              '.version == $version and .build == $build and .id == "com.nixdesk.app.teste"' >/dev/null
+          if grep -Fxq './NIX-GOOGLE-HOME' "$RUNNER_TEMP/nix-source-files.txt"; then
+            [[ "$profile" == "$(tar -xOzf candidate/nix-source.tar.gz ./NIX-GOOGLE-HOME)" ]]
+          else
+            [[ "$profile" == true ]]
+          fi
+          tar -xOzf candidate/nix-source.tar.gz ./CHANGELOG.md |
+            awk -v version="$version" '
+              /^## / { if (found) done = 1; if (!done) found = index($0, "## " version " ") == 1; next }
+              found && !done { print }
+              END { if (!found) exit 1 }
+            ' > candidate/novidades.md
+          test -s candidate/novidades.md
+
+      - name: Confirmar tag e requisitos de publicação
+        if: inputs.publish
+        env:
+          TAG: ${{ inputs.release_tag }}
+          APPROVAL: ${{ inputs.google_home_approval }}
+          REGISTERED_APPROVAL: ${{ vars.NIX_GOOGLE_HOME_APPROVAL }}
+        run: |
+          set -euo pipefail
+          version=$(jq -er '.version' candidate/release.json)
+          [[ "$TAG" == "v$version-teste" ]]
+          if jq -e '.googleHome == true' candidate/release.json >/dev/null; then
+            [[ -n "$APPROVAL" && "$APPROVAL" == "$REGISTERED_APPROVAL" ]]
+          else
+            jq -e '.firebase == true' candidate/release.json >/dev/null
+          fi
+
+      - name: Anexar ao rascunho, publicar e atualizar o índice
+        if: inputs.publish
+        env:
+          GH_TOKEN: ${{ secrets.NIX_DISTRIBUTION_TOKEN }}
+        run: |
+          set -euo pipefail
+          : "${GH_TOKEN:?configure o token do repositório de distribuição}"
+          version=$(jq -er '.version' candidate/release.json)
+          export NIX_RELEASE_INFO="$PWD/candidate/release.json"
+          export NIX_RELEASE_NOTES_FILE="$PWD/candidate/novidades.md"
+          export NIX_VARIANT=teste
+          export GITHUB_REF_NAME="v$version-teste"
+          export GITHUB_SHA="$(jq -er '.commit' candidate/release.json)"
+          export NIX_SOURCE_URL="https://github.com/ELRAPOZITO/NIX-Android-Releases/releases/download/$GITHUB_REF_NAME/nix-source.tar.gz"
+          mkdir -p "$RUNNER_TEMP/nix-apks"
+          cp candidate/"NIX-Teste-$version-arm64.apk" candidate/nix-source.tar.gz "$RUNNER_TEMP/nix-apks/"
+          bash .github/scripts/android-public-channel.sh

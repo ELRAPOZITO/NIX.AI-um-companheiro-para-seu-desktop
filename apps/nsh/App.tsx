@@ -1,0 +1,415 @@
+import { t } from "./i18n";
+import { computed, effect, host, lifecycle, mount, nativeComponent, platform, reduceMotion, signal, Text, View } from "nsh";
+import { BackHandler } from "nsh/mobile";
+import { createAppStore, nixChatBrands } from "./store";
+import type { MotionSample } from "./nix-motion";
+import { nixOpeningDuration, sampleNixOpening } from "./nix-eye-style";
+import { ActionButton, Panel, TextField } from "./ui/Controls";
+import { ManagementShell } from "./ui/ManagementShell";
+import { RetainedPage } from "./ui/RetainedPage";
+import { MorphableStage } from "./ui/stage/MorphableStage";
+import { NixChatView, type NixChatTurn } from "./ui/NixChatView";
+import { NixSketchView, SketchPad } from "./ui/NixSketchView";
+
+const MotionSensor = nativeComponent<Record<never, never>, { sample: MotionSample }>(
+  "nix.MotionSensor", { props: [], events: ["sample"] },
+);
+
+function App() {
+  const store = createAppStore();
+  const openingDone = signal(false);
+  const openingTime = signal(0);
+  const opening = computed(() => openingDone() || reduceMotion() ? undefined : sampleNixOpening(openingTime()));
+  let openingStarted = false;
+
+  effect(() => {
+    if (openingDone()) return;
+    if (reduceMotion()) {
+      openingDone.set(true);
+      return;
+    }
+    if (!store.ready() || lifecycle() !== "active") return;
+    if (openingStarted) {
+      openingDone.set(true);
+      return;
+    }
+    openingStarted = true;
+    const began = Date.now();
+    const timer = setInterval(() => {
+      const elapsed = Date.now() - began;
+      if (elapsed >= nixOpeningDuration) openingDone.set(true);
+      else openingTime.set(elapsed);
+    }, 16);
+    return () => clearInterval(timer);
+  });
+  const missingCutout = signal({ left: 0, right: 0 });
+  host.on<{ left: number; right: number }>("super-looi/display-cutout", (insets) => {
+    if (missingCutout().left !== insets.left || missingCutout().right !== insets.right)
+      missingCutout.set(insets);
+  });
+  const compose = signal(false),
+    draft = signal("");
+  const questionAnswers = signal<Record<string, string>>({});
+  const responseOpen = signal(false);
+  const sketchAvailable = signal(false);
+  const sketchOpen = signal(false);
+  const faceVisible = () => store.activeSpace() === "face" && !compose() && !sketchOpen();
+  const turns = signal<NixChatTurn[]>([]);
+  let nextTurnId = 0;
+  const activeModel = () => {
+    const model = store.llm().active;
+    return model && nixChatBrands.has(model.brandId) ? model : undefined;
+  };
+  let conversationModel = "";
+  effect(() => {
+    const model = activeModel();
+    const selected = model ? `${model.providerId}/${model.modelId}` : "";
+    if (selected === conversationModel) return;
+    conversationModel = selected;
+    turns.set([]);
+  });
+  const chatVisible = () => store.activeSpace() === "face" && compose();
+  const openChat = () => {
+    store.stopNixCamera();
+    compose.set(true);
+  };
+  const startConversation = () => {
+    if (!store.newConversation()) return;
+    turns.set([]);
+    draft.set("");
+    store.backToFace();
+    openChat();
+  };
+  BackHandler.on("press", () => {
+    if (opening()) {
+      openingDone.set(true);
+      return true;
+    }
+    if (store.interaction()) return true;
+    if (sketchOpen()) {
+      sketchOpen.set(false);
+      return true;
+    }
+    if (responseOpen()) {
+      responseOpen.set(false);
+      return true;
+    }
+    if (chatVisible()) {
+      compose.set(false);
+      return true;
+    }
+    return store.goBack();
+  });
+  const motionActive = () => !opening() && platform.os === "android" && store.nixMotionEnabled() && store.nixInteractionAvailable() &&
+    faceVisible() && !responseOpen() && !store.interaction();
+
+  effect(() => {
+    if (motionActive()) return () => store.resetNixMotion();
+  });
+
+  const responseText = () =>
+    ["listening", "speaking"].includes(store.voiceState().phase) &&
+    store.voiceState().transcript
+      ? store.voiceState().transcript
+      : store.message();
+
+  const approvalLabel = () => {
+    const details = store.interaction()?.details;
+    if (typeof details?.title === "string") return details.title;
+    switch (details?.toolName) {
+      case "edit":
+      case "write":
+      case "write_file":
+        return details.willOverwrite ? t("overwriteFile") : t("createFile");
+      case "read":
+      case "read_file":
+        return t("readFile");
+      case "bash":
+        return t("runALocalShellCommand");
+      default:
+        return t("executeAction", { action: String(details?.toolName ?? t("localAction")) });
+    }
+  };
+
+  const questions = () => {
+    const value = store.interaction()?.details.questions;
+    return Array.isArray(value)
+      ? value.filter(
+          (
+            item,
+          ): item is {
+            id: string;
+            question: string;
+            options?: Array<{ label: string }>;
+          } =>
+            Boolean(
+              item &&
+                typeof item.id === "string" &&
+                typeof item.question === "string",
+            ),
+        )
+      : [];
+  };
+
+  effect(() => {
+    store.interaction()?.id;
+    questionAnswers.set({});
+  });
+
+  const toggleLiveVoice = () => {
+    store.dismissWakeGuide();
+    if (!store.ready()) return;
+    const phase = store.voiceState().phase;
+    if (phase === "speaking") {
+      store.interruptVoice();
+      return;
+    }
+    if (phase === "listening" || phase === "connecting") {
+      store.stopVoice();
+      return;
+    }
+    if (store.voiceConfigured()) {
+      void store.startVoice();
+      return;
+    }
+    store.openSpace("voice");
+  };
+
+  const send = async () => {
+    const text = draft().trim();
+    if (!text || store.busy() || !store.ready() || !activeModel()) return;
+    const id = ++nextTurnId;
+    turns.update((previous) => [...previous, { id, prompt: text }]);
+    draft.set("");
+    const sent = await store.send(text);
+    const response = store.message();
+    turns.update((previous) => previous.map((turn) => turn.id === id
+      ? { ...turn, result: { text: response, ok: sent } }
+      : turn));
+  };
+
+  return (
+    <View
+      class={
+        store.activeSpace() === "face"
+          ? "flex-1 bg-stage-bg"
+          : "flex-1 bg-background"
+      }
+    >
+      <RetainedPage active={faceVisible()}>
+        <MorphableStage
+          active={faceVisible()}
+          ready={store.ready()}
+          busy={store.busy()}
+          cutoutInsets={missingCutout()}
+          faceState={store.face()}
+          eyeColor={store.nixEyeColor()}
+          opening={opening()}
+          nixScene={store.nixScene()}
+          nixClock={store.nixJournal.clockEnabled() && !store.nixCameraActive() && !store.nixMotionResting()}
+          nixMotionGaze={motionActive() && !store.nixMotionResting() ? store.nixMotionGaze() : undefined}
+          onNixInteraction={store.nixInteractionAvailable() && !store.nixMotionResting() ? store.playNixInteraction : undefined}
+          statusText={store.status()}
+          toastText={store.toast()}
+          voiceState={store.voiceState()}
+          voiceAudioLevel={store.voiceAudioLevel()}
+          voiceProviderLabel={store.voiceProviderLabel()}
+          wakeGuideDismissed={store.wakeGuideDismissed()}
+          responseText={responseText()}
+          activeStage={store.activeStage()}
+          resumableStage={store.resumableStage()}
+          getPluginViewContext={(id) => store.pluginViewContext(id)}
+          onToggleVoice={toggleLiveVoice}
+          onToggleCompose={openChat}
+          onOpenSketch={sketchAvailable() && store.ready() ? () => {
+            store.stopNixCamera();
+            sketchOpen.set(true);
+          } : undefined}
+          onOpenSettings={() => store.openSpace("settings")}
+          onOpenResponse={() => responseOpen.set(true)}
+          onExitStage={(id) => store.exitPluginStage(id)}
+          onResumeStage={(id) => {
+            void store.resumePluginStage(id);
+          }}
+          registerBackInterceptor={(fn) => store.registerStageBackInterceptor(fn)}
+          onReportStageCrash={(id, slot, error) =>
+            store.reportPluginStageCrash(id, slot, error)
+          }
+        />
+      </RetainedPage>
+      <If when={platform.os === "android"}>
+        <SketchPad style={{ position: "absolute", top: 0, left: 0, width: 1, height: 1, opacity: 0, pointerEvents: "none" }}
+          onSupport={event => sketchAvailable.set(event.available)} />
+      </If>
+      <If when={motionActive()}>
+        <MotionSensor style={{ position: "absolute", top: 0, left: 0, width: 1, height: 1, opacity: 0, pointerEvents: "none" }}
+          onSample={(sample) => { if (motionActive()) store.receiveNixMotion(sample); }} />
+      </If>
+      <If when={faceVisible() && store.nixCameraActive()}>
+        <View class="absolute top-2 right-3 flex-row gap-2" style={{ zIndex: 90 }}>
+          <ActionButton compact={true} label={t("nixSelfie")} disabled={store.nixCameraBusy()} onPress={() => void store.takeNixPhoto()} />
+          <ActionButton compact={true} label={t("nixStopGestures")} onPress={store.stopNixCamera} />
+        </View>
+      </If>
+      <RetainedPage active={store.activeSpace() !== "face"}>
+        <ManagementShell
+          store={store}
+          cutoutInsets={missingCutout()}
+          onNewConversation={startConversation}
+        />
+      </RetainedPage>
+      <If when={chatVisible()}>
+        <NixChatView
+          turns={turns()}
+          draft={draft()}
+          model={activeModel()}
+          busy={store.busy()}
+          ready={store.ready()}
+          status={store.status()}
+          cutoutInsets={missingCutout()}
+          onClose={() => compose.set(false)}
+          onModels={() => {
+            compose.set(false);
+            store.openSpace("models");
+          }}
+          onNew={startConversation}
+          onStop={() => void store.stop()}
+          onChange={(value) => draft.set(value)}
+          onSend={() => void send()}
+        />
+      </If>
+      <If when={sketchOpen()}>
+        <NixSketchView
+          model={activeModel()}
+          eyeColor={store.nixEyeColor()}
+          cutoutInsets={missingCutout()}
+          analyze={store.analyzeNixSketch}
+          onClose={() => sketchOpen.set(false)}
+          onModels={() => {
+            sketchOpen.set(false);
+            store.openSpace("models");
+          }}
+        />
+      </If>
+
+      {/* Global View Response Modal */}
+      <Panel
+        open={responseOpen()}
+        title={t("looisReply")}
+        onClose={() => responseOpen.set(false)}
+        height={500}
+      >
+        <View selectable={true}>
+          <Text class="text-foreground text-base">{responseText()}</Text>
+        </View>
+      </Panel>
+
+      {/* Global Interactive Security & Question Modal */}
+      <Panel
+        open={Boolean(store.interaction())}
+        title={
+          store.interaction()?.kind === "approval"
+            ? t("allowThisAction")
+            : t("looiNeedsYourAnswer")
+        }
+        dismissible={false}
+        onClose={() => {
+          void store.stop();
+        }}
+      >
+        <If
+          when={store.interaction()?.kind === "approval"}
+          else={
+            <View>
+              <View class="gap-4">
+                <Each of={questions()} key={(question) => question.id}>
+                  {(question) => (
+                    <View class="gap-2">
+                      <TextField
+                        label={question().question}
+                        value={questionAnswers()[question().id] ?? ""}
+                        onChange={(value) =>
+                          questionAnswers.update((previous) => ({
+                            ...previous,
+                            [question().id]: value,
+                          }))
+                        }
+                      />
+                      <If when={question().options?.length}>
+                        <Text class="text-muted-foreground text-sm">
+                          {question()
+                            .options?.map((option) => option.label)
+                            .join(" / ")}
+                        </Text>
+                      </If>
+                    </View>
+                  )}
+                </Each>
+              </View>
+            </View>
+          }
+        >
+          <Text class="text-foreground text-lg font-semibold">
+            {approvalLabel()}
+          </Text>
+          <Text class="text-foreground text-base">
+            {String(
+              store.interaction()?.details.command ??
+                store.interaction()?.details.message ??
+                store.interaction()?.details.path ??
+                store.interaction()?.details.toolName ??
+                t("localAction"),
+            )}
+          </Text>
+          <If when={store.interaction()?.details.operation === "write"}>
+            <Text class="text-muted-foreground text-sm">{t("contentToWrite")}</Text>
+            <View class="rounded-xl bg-background p-3" selectable={true}>
+              <Text class="text-foreground text-sm font-mono">
+                {String(store.interaction()?.details.content ?? "")}
+              </Text>
+            </View>
+          </If>
+          <Text class="text-muted-foreground text-sm">
+            {t("allowThisActionOnceYouCanDecline")}</Text>
+        </If>
+        <View class="flex-row justify-end gap-3 pt-2">
+          <ActionButton
+            label={
+              store.interaction()?.kind === "approval" ? t("decline") : t("stopTask")
+            }
+            onPress={() => {
+              if (store.interaction()?.kind === "approval")
+                store.approve(false);
+              else void store.stop();
+            }}
+          />
+          <ActionButton
+            label={
+              store.interaction()?.kind === "approval" ? t("allowOnce") : t("submitAnswer")
+            }
+            kind="primary"
+            disabled={
+              store.interaction()?.kind === "question" &&
+              (!questions().length ||
+                questions().some(
+                  (question) => !questionAnswers()[question.id]?.trim(),
+                ))
+            }
+            onPress={() => {
+              if (store.interaction()?.kind === "approval") store.approve(true);
+              else
+                store.answer(
+                  questions().map((question) => ({
+                    id: question.id,
+                    selected: [],
+                    custom: questionAnswers()[question.id],
+                  })),
+                );
+            }}
+          />
+        </View>
+      </Panel>
+    </View>
+  );
+}
+mount(App);

@@ -1,0 +1,32 @@
+name: NIX Android ARM64
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**/*.md']
+  workflow_dispatch:
+    inputs:
+      variant:
+        description: Variante para o APK de validação
+        type: choice
+        options: [teste, nix]
+        default: teste
+      artifact:
+        description: Guardar o APK de depuração por um dia
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nix-android-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+
+jobs:
+  build:
+    if: github.ref_type == 'branch'
+    uses: ./.github/workflows/android-build.yml
+    with:
+      variant: ${{ inputs.variant || 'both' }}
+      artifact: ${{ inputs.artifact == true }}

@@ -1,0 +1,40 @@
+plugins {
+    id 'com.android.application' version '8.9.1'
+    id 'org.jetbrains.kotlin.android' version '2.2.0'
+}
+
+android {
+    namespace 'com.superlooi.nsh'
+    compileSdk 35
+    defaultConfig {
+        applicationId providers.gradleProperty('nixPackage').get()
+        minSdk providers.gradleProperty('nixMinSdk').get().toInteger()
+        targetSdk providers.gradleProperty('nixTargetSdk').get().toInteger()
+        versionCode providers.gradleProperty('nixVersionCode').get().toInteger()
+        versionName providers.gradleProperty('nixVersionName').get()
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+        // Home SDK 1.12 ships generated modules compiled with newer Kotlin metadata.
+        freeCompilerArgs.add('-Xskip-metadata-version-check')
+    }
+}
+
+dependencies {
+    implementation 'androidx.activity:activity:1.10.1'
+    implementation 'androidx.lifecycle:lifecycle-runtime-ktx:2.8.7'
+    implementation 'com.google.android.gms:play-services-home:17.12.0'
+    implementation 'com.google.android.gms:play-services-home-types:17.12.0'
+    implementation 'com.google.android.libraries.identity.googleid:googleid:1.1.1'
+    // The SDK's POM still requests older versions without its required runtime methods.
+    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0'
+    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0'
+    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.11.0'
+}
