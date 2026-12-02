@@ -1,7 +1,5 @@
 ![NIX.AI pré-alpha](assets/brand/nix-pre-alpha-banner.png)
 
-
-<img width="1774" height="887" alt="nix-ai-pre-alpha" src="https://github.com/user-attachments/assets/46a3c0eb-9826-4b44-821f-2ee63162ef80" />
 O NIX.AI é um companheiro de mesa para Android. Em paisagem, o celular exibe um rosto animado que reage a toques e movimentos. Você pode conversar pelo microfone, receber respostas em voz ou texto e marcar eventos em uma miniagenda. Basta o telefone para usar o NIX.
 
 Este projeto deriva do [Super-LOOI](https://github.com/GrinZero/super-looi) e usa a licença GPL-3.0. A base do aplicativo fica em `apps/nsh`. Veja também o [contexto do projeto](CONTEXT.md).

@@ -21,6 +21,17 @@ Os fluxos de [candidato](../.github/maintainer-workflows/android-candidate.yml) 
 
 O canal verifica os arquivos publicados antes de atualizar o índice usado pelo app. O pacote de fonte de cada release contém a revisão de compilação, o overlay da variante e as licenças.
 
+### Trazer uma revisão aprovada para assinatura
+
+Na cópia privada, configure o remoto `codigo-publico` uma vez. Busque a `main` pública e confira a revisão antes de mesclar. Envie a mesclagem somente ao remoto do repositório privado.
+
+```sh
+git remote add codigo-publico https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop.git
+git fetch --no-tags codigo-publico main
+git log --oneline HEAD..FETCH_HEAD
+git merge --no-ff <commit-publico-aprovado>
+```
+
 ## Compilação independente
 
 Siga os requisitos de ferramentas do [SETUP.md](../SETUP.md). O manifesto do pacote de fonte de cada release usa o identificador da variante publicada. Para restaurar uma chave de assinatura mantida pela equipe, use o procedimento privado e criptografado descrito em [Configuração e compilação](../SETUP.md).
