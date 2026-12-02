@@ -12,6 +12,12 @@ report=$("$android_tools/apksigner" verify --print-certs "$apk")
 metadata=$("$android_tools/aapt2" dump badging "$apk")
 grep -Fq "package: name='com.nixdesk.app.teste' versionCode='$build' versionName='$version'" <<<"$metadata"
 grep -Fxq "native-code: 'arm64-v8a'" <<<"$metadata"
+if [[ "$build" -ge 27 ]]; then
+    grep -Fxq "application-label:'NIX.AI'" <<<"$metadata"
+    orientation_xml=$("$android_tools/aapt2" dump xmltree --file AndroidManifest.xml "$apk")
+    grep -Fq 'screenOrientation(0x0101001e)=13' <<<"$orientation_xml"
+    grep -Fq 'android.intent.action.TTS_SERVICE' <<<"$orientation_xml"
+fi
 if grep -Fxq application-debuggable <<<"$metadata"; then exit 1; fi
 if [[ -n "$google_home" ]]; then
     xml=$("$android_tools/aapt2" dump xmltree --file AndroidManifest.xml "$apk")

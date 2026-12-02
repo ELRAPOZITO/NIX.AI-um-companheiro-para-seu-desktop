@@ -1,39 +1,24 @@
-import { Image, nativeComponent, platform, signal, Text, View } from "nsh";
-import { CredentialVault } from "super-looi/native";
+import { effect, Image, nativeComponent, platform, signal, Text, View } from "nsh";
 import firebase from "../generated/firebase-config";
 import { localized, t } from "../i18n";
-import { cloudPreferences, googlePhotoUrl, loadGoogleProfile, refreshGoogleSession, signInWithGoogle, type FirebaseSession } from "../runtime/google-backup";
+import { cloudNixProfile, cloudPreferences, loadGoogleProfile, refreshGoogleSession, signInWithGoogle, type FirebaseSession } from "../runtime/google-backup";
 import type { createAppStore } from "../store";
-import { ActionButton, LoadingIndicator } from "./Controls";
+import { ActionButton, LoadingIndicator, SwitchRow } from "./Controls";
 import { ActionIcon } from "./HomeIcons";
 import { SettingsCard } from "./SettingsControls";
 
-const GoogleCredential = nativeComponent<{ clientId: string }, { result: { token?: string; error?: string } }>(
+export const GoogleCredential = nativeComponent<{ clientId: string }, { result: { token?: string; error?: string } }>(
   "nix.GoogleCredential", { props: ["clientId"], events: ["result"] },
 );
-const slot = "nix-google";
-
 export function NixGoogleAccountSettings(props: { store: ReturnType<typeof createAppStore> }) {
   const supported = platform.os === "android" && firebase !== null;
-  const session = signal<FirebaseSession | null>(null);
   const choosing = signal(false);
   const busy = signal(false);
   const status = signal("");
   const failure = signal(false);
   const imageFailed = signal(false);
   const store = props.store;
-
-  if (supported && firebase) {
-    try {
-      const saved = JSON.parse(new CredentialVault().get(slot) || "null");
-      if (saved?.projectId === firebase.projectId && typeof saved.uid === "string" && typeof saved.refreshToken === "string") {
-        session.set({ uid: saved.uid, name: saved.name, email: saved.email, photoUrl: googlePhotoUrl(saved.photoUrl),
-          refreshToken: saved.refreshToken, idToken: "", expiresAt: 0 });
-      }
-    } catch {
-      status.set(localized("无法读取会话。", "Could not read the saved account.", "Não foi possível ler a conta salva."));
-    }
-  }
+  const session = store.googleSession;
 
   const run = async (operation: () => Promise<void>) => {
     if (busy()) return;
@@ -50,10 +35,8 @@ export function NixGoogleAccountSettings(props: { store: ReturnType<typeof creat
     }
   };
   const saveSession = (current: FirebaseSession) => {
-    const { uid, name, email, photoUrl, refreshToken } = current;
-    new CredentialVault().set(slot, JSON.stringify({ uid, name, email, photoUrl, refreshToken, projectId: firebase?.projectId }));
-    if (photoUrl !== session()?.photoUrl) imageFailed.set(false);
-    session.set(current);
+    if (current.photoUrl !== session()?.photoUrl) imageFailed.set(false);
+    store.setGoogleSession(current);
   };
   const backup = (restore: boolean) => run(async () => {
     const current = session();
@@ -85,11 +68,17 @@ export function NixGoogleAccountSettings(props: { store: ReturnType<typeof creat
     }
     status.set(localized("已恢复设置。", "Settings restored.", "Preferências restauradas."));
   });
-  const previous = session();
-  if (firebase && previous && previous.email === undefined) {
+  let checkedUid: string | undefined;
+  effect(() => {
+    const previous = session();
+    if (!firebase || !previous || previous.email !== undefined || checkedUid === previous.uid) return;
     const config = firebase;
-    void run(async () => saveSession(await loadGoogleProfile(config, previous)));
-  }
+    checkedUid = previous.uid;
+    void run(async () => {
+      const checked = await loadGoogleProfile(config, previous);
+      if (session()?.uid === previous.uid) saveSession(checked);
+    });
+  });
 
   const signInLabel = () => localized("使用 Google 登录", "Sign in with Google", "Entrar com Google");
   const selectAccountLabel = () => localized("等待选择 Google 账号…", "Waiting for Google account selection…", "Aguardando a escolha da conta Google…");
@@ -136,11 +125,26 @@ export function NixGoogleAccountSettings(props: { store: ReturnType<typeof creat
               disabled={busy() || !store.ready()} onPress={() => void backup(true)} />
             <ActionButton compact={true} label={localized("退出", "Sign out", "Sair")}
               disabled={busy()} onPress={() => void run(async () => {
-                new CredentialVault().remove(slot);
-                session.set(null);
+                store.setGoogleSession(null);
+              })} />
+            <ActionButton compact={true} label={localized("恢复个人资料", "Restore NIX profile", "Restaurar perfil do NIX")}
+              disabled={busy()} onPress={() => void run(async () => {
+                const current = session();
+                if (!firebase || !current) return;
+                const saved = await cloudNixProfile(firebase, current);
+                if (session()?.uid !== current.uid) return;
+                if (saved) store.rememberNixProfile(saved);
+                status.set(saved
+                  ? localized("个人资料已恢复。", "NIX profile restored.", "Perfil do NIX restaurado.")
+                  : localized("没有云端资料。", "No cloud profile was found.", "Nenhum perfil foi encontrado na conta."));
               })} />
           </View>
         </If>
+      </If>
+      <If when={Object.keys(store.nixProfile()).length > 0}>
+        <SwitchRow icon="sparkle" label={localized("在 Gemini 中使用喜好", "Use preferences in Gemini", "Usar preferências no Gemini")}
+          checked={store.nixProfileUseInGemini()} disabled={busy()} onChange={enabled =>
+            void run(async () => store.rememberNixProfile(store.nixProfile(), enabled))} />
       </If>
       <If when={choosing() && firebase}>
         <GoogleCredential clientId={firebase?.webClientId ?? ""} style={{ width: 1, height: 1, opacity: 0 }}

@@ -1,6 +1,7 @@
 {
   "orientation": "landscape",
   "android": {
+    "orientation": "fullUser",
     "application": "com.superlooi.nsh.SuperLooiApplication",
     "allowBackup": false,
     "permissions": [

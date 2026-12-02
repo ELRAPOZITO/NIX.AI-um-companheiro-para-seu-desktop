@@ -50,7 +50,7 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm --filter '@super-looi/nsh^...' --recursive run build
           pnpm --filter @super-looi/nsh build:probe
-          pnpm --filter @super-looi/nsh exec node --import tsx --test tests/nix-motion.node.ts tests/nix-sketch.node.ts tests/nix-update-channel.node.ts tests/nix-agenda.node.ts
+          pnpm --filter @super-looi/nsh exec node --import tsx --test tests/nix-motion.node.ts tests/nix-sketch.node.ts tests/nix-update-channel.node.ts tests/nix-agenda.node.ts tests/nix-personalization.node.ts
           NSH_REAL_ANDROID_SDK="$ANDROID_HOME" pnpm --filter @super-looi/nsh test:plugins
 
       - name: Preparar NSH e runtime ARM64

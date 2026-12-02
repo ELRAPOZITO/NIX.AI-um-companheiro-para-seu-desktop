@@ -73,6 +73,8 @@ export interface MorphableStageProps {
   readonly nixClock?: boolean;
   readonly nixMotionGaze?: NixGaze;
   readonly eyeColor?: NixEyeColor;
+  readonly eyeTint?: string;
+  readonly companionName?: string;
   readonly opening?: NixOpeningFrame;
   readonly onNixInteraction?: (side?: -1 | 1) => void;
   readonly statusText: string;
@@ -306,9 +308,12 @@ export function MorphableStage(props: MorphableStageProps) {
     Boolean(activeUiModule()?.StageCompanion),
   );
 
+  const portraitAgenda = () => Boolean(props.agenda) && !props.activeStage &&
+    windowSize().height >= windowSize().width;
+  const agendaTop = () => effectiveInsets().top + Math.round(windowSize().height * (keyboardFrame().height > 0 ? .17 : .30));
   const effectivePosture = computed<FaceStagePosture>(() => {
     const stage = props.activeStage;
-    if (!stage || !stage.presentation.active) return props.agenda ? AGENDA_POSTURE : FULL_POSTURE;
+    if (!stage || !stage.presentation.active) return props.agenda && !portraitAgenda() ? AGENDA_POSTURE : FULL_POSTURE;
     return stage.presentation.facePosture;
   });
 
@@ -345,8 +350,8 @@ export function MorphableStage(props: MorphableStageProps) {
   });
   cleanup(() => props.registerBackInterceptor?.(null));
 
-  const layout = computed(() =>
-    computeStageLayout({
+  const layout = computed(() => {
+    const metrics = computeStageLayout({
       viewport: windowSize(),
       insets: effectiveInsets(),
       posture: effectivePosture(),
@@ -355,8 +360,12 @@ export function MorphableStage(props: MorphableStageProps) {
       hasCapsule: hasStageCapsule(),
       capsulePlacement: capsulePlacement(),
       hasCompanion: hasStageCompanion(),
-    }),
-  );
+    });
+    if (!portraitAgenda()) return metrics;
+    const centerY = (effectiveInsets().top + agendaTop()) / 2;
+    return { ...metrics, face: { ...metrics.face, scale: .68,
+      translateY: metrics.face.translateY + centerY - metrics.face.targetCenterY, targetCenterY: centerY } };
+  });
 
   // Prevent glass-on-glass text ghosting when StageDrawer rises across the StageCapsule band
   const capsuleOccludedByDrawer = computed(() => {
@@ -751,6 +760,7 @@ export function MorphableStage(props: MorphableStageProps) {
           active={props.active}
           state={props.faceState}
           eyeColor={props.eyeColor}
+          eyeTint={props.eyeTint}
           opening={props.opening}
           sceneMotion={sceneMotion()}
           shift={{ dx: 0, dy: 0 }}
@@ -768,10 +778,10 @@ export function MorphableStage(props: MorphableStageProps) {
       <If when={Boolean(props.agenda) && !props.activeStage}>
         <View class="absolute" style={{
           zIndex: 28,
-          top: effectiveInsets().top + 10,
+          top: portraitAgenda() ? agendaTop() : effectiveInsets().top + 10,
           right: effectiveInsets().right + 12,
           bottom: Math.max(effectiveInsets().bottom, keyboardFrame().height) + 10,
-          left: layout().splitLeftBoundaryX + 4,
+          left: portraitAgenda() ? effectiveInsets().left + 12 : layout().splitLeftBoundaryX + 4,
         }}>
           <NixAgendaView load={props.agenda!.load} saving={props.agenda!.saving}
             onSave={props.agenda!.onSave} onClose={props.agenda!.onClose} />
@@ -1138,7 +1148,7 @@ export function MorphableStage(props: MorphableStageProps) {
                         class="text-stage-muted text-xs font-medium"
                         style={{ letterSpacing: 1, flexShrink: 1, numberOfLines: 1 }}
                       >
-                        {props.statusText}
+                        {props.companionName || props.statusText}
                       </Text>
                       <If when={showClock()}>
                         <Text testID="nix-standby-clock" class="text-stage-pill-fg text-sm font-semibold">

@@ -10,6 +10,7 @@ ANDROID = "http://schemas.android.com/apk/res/android"
 NAME_ID = 0x01010003
 BACKUP_ID = 0x01010280
 SCREEN_ORIENTATION_ID = 0x0101001E
+TTS_ACTION = "android.intent.action.TTS_SERVICE"
 
 
 def u16(data, offset):
@@ -71,6 +72,13 @@ def extend_pool(pool, strings, values):
     return bytes(result)
 
 
+def element_tags(name, attributes=b""):
+    start = struct.pack("<HHIII", 0x102, 16, 36 + len(attributes), 0, NO_INDEX)
+    start += struct.pack("<IIHHHHHH", NO_INDEX, name, 20, 20, len(attributes) // 20, 0, 0, 0) + attributes
+    end = struct.pack("<HHIII", 0x103, 16, 24, 0, NO_INDEX) + struct.pack("<II", NO_INDEX, name)
+    return start, end
+
+
 def patch(data, application, allow_backup=False, orientation="landscape", permissions=(), activity_name=None):
     if len(data) < 8 or u16(data, 0) != 3 or u16(data, 2) != 8 or u32(data, 4) != len(data):
         raise ValueError("Invalid Android binary manifest")
@@ -98,9 +106,12 @@ def patch(data, application, allow_backup=False, orientation="landscape", permis
     )
     if any(value not in supported_permissions for value in permissions):
         raise ValueError("Unsupported app plugin permission")
-    if orientation != "landscape":
+    orientation_value = {"landscape": 0, "fullUser": 13}.get(orientation)
+    if orientation_value is None:
         raise ValueError("Unsupported app orientation")
-    chunks[pool_index] = extend_pool(chunks[pool_index], strings, [ANDROID, "name", "allowBackup", "usesCleartextTraffic", "extractNativeLibs", "screenOrientation", application] + (["uses-permission", *permissions] if permissions else []))
+    add_speech_query = orientation == "fullUser" and TTS_ACTION not in strings
+    extra_strings = ["queries", "intent", "action", TTS_ACTION] if add_speech_query else []
+    chunks[pool_index] = extend_pool(chunks[pool_index], strings, [ANDROID, "name", "allowBackup", "usesCleartextTraffic", "extractNativeLibs", "screenOrientation", application] + (["uses-permission", *permissions] if permissions else []) + extra_strings)
     indices = {value: strings.index(value) for value in [ANDROID, "name", "allowBackup", "usesCleartextTraffic", "extractNativeLibs", "screenOrientation", application]}
     resource_index = next(i for i, chunk in enumerate(chunks) if u16(chunk, 0) == 0x180)
     resources = list(struct.unpack("<" + "I" * ((len(chunks[resource_index]) - 8) // 4), chunks[resource_index][8:]))
@@ -155,7 +166,7 @@ def patch(data, application, allow_backup=False, orientation="landscape", permis
                                      and attr[15] == 3 and strings[u32(attr, 16)] == activity_name for attr in attrs):
             continue
         attrs = [attr for attr in attrs if not (u32(attr, 0) == indices[ANDROID] and u32(attr, 4) == indices["screenOrientation"])]
-        attrs.append(struct.pack("<IIIHBBI", indices[ANDROID], indices["screenOrientation"], NO_INDEX, 8, 0, 0x10, 0))
+        attrs.append(struct.pack("<IIIHBBI", indices[ANDROID], indices["screenOrientation"], NO_INDEX, 8, 0, 0x10, orientation_value))
         attrs.sort(key=lambda attr: resources[u32(attr, 4)] if u32(attr, 4) < len(resources) and resources[u32(attr, 4)] else NO_INDEX)
         updated = bytearray(chunk[:start])
         struct.pack_into("<H", updated, 28, len(attrs))
@@ -182,6 +193,20 @@ def patch(data, application, allow_backup=False, orientation="landscape", permis
     if additions:
         application_index = next(i for i, chunk in enumerate(chunks) if u16(chunk, 0) == 0x102 and strings[u32(chunk, 20)] == "application")
         chunks[application_index:application_index] = additions
+    if add_speech_query:
+        action = strings.index(TTS_ACTION)
+        attribute = struct.pack("<IIIHBBI", indices[ANDROID], indices["name"], action, 8, 0, 3, action)
+        action_start, action_end = element_tags(strings.index("action"), attribute)
+        intent_start, intent_end = element_tags(strings.index("intent"))
+        query_intent = [intent_start, action_start, action_end, intent_end]
+        query_index = next((i for i, chunk in enumerate(chunks)
+                            if u16(chunk, 0) == 0x103 and strings[u32(chunk, 20)] == "queries"), None)
+        if query_index is None:
+            query_start, query_end = element_tags(strings.index("queries"))
+            query_index = next(i for i, chunk in enumerate(chunks)
+                               if u16(chunk, 0) == 0x102 and strings[u32(chunk, 20)] == "application")
+            query_intent = [query_start, *query_intent, query_end]
+        chunks[query_index:query_index] = query_intent
     result = bytearray(data[:8] + b"".join(chunks))
     struct.pack_into("<I", result, 4, len(result))
     return bytes(result)

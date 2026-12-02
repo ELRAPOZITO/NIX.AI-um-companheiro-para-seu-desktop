@@ -1,10 +1,11 @@
 import { localized, t, type AppLocale, type LanguagePreference } from "../i18n";
-import { effect, Keyboard, Scroll, signal, Text, View } from "nsh";
+import { effect, Image, Keyboard, Scroll, signal, Text, View, windowSize } from "nsh";
 import { Button, Input } from "nsh/base";
 import type { AppearancePreference, SettingsSection, TaskApprovalMode, createAppStore } from "../store";
 import { SelectField, SwitchRow } from "./Controls";
 import { NixCameraSettings, NixDeskSettings, NixPersonalitySettings } from "./NixSettingsCards";
 import { NixGoogleAccountSettings } from "./NixGoogleAccountSettings";
+import { NixLookSettings } from "./NixLookSettings";
 import { ActionIcon, type ActionIconName } from "./HomeIcons";
 import { RetainedPage } from "./RetainedPage";
 import { ManagementGroup, ManagementRow, managementIndexWidth } from "./ManagementSurfaces";
@@ -61,7 +62,8 @@ const categories: ReadonlyArray<{
 }> = [
   { id: "appearance", group: "general", icon: "sun", label: () => t("appearance"),
     description: () => localized("主题、眼睛颜色和语言", "Theme, eye color and language", "Tema, cor dos olhos e idioma"),
-    searchTerms: () => [...appearanceOptions.map(option => option.label()), ...Object.values(eyeColorLabels).map(label => label()), ...Object.values(languageNames)].join(" ") },
+    searchTerms: () => [...appearanceOptions.map(option => option.label()), ...Object.values(eyeColorLabels).map(label => label()), ...Object.values(languageNames),
+      localized("颜色 字体 背景 文本", "color font background text", "cor fonte fundo texto cartões")].join(" ") },
   { id: "interactions", group: "general", icon: "sparkle", label: () => localized("互动", "Interactions", "Interações"),
     description: () => localized("性格、动作、动画和相机", "Personality, movement, animations and camera", "Personalidade, movimento, animações e câmera"),
     searchTerms: () => [
@@ -91,6 +93,11 @@ export function SettingsSpaceView(props: { store: ReturnType<typeof createAppSto
   const store = props.store;
   const category = store.settingsSection;
   const search = signal("");
+  const profilePhotoFailed = signal(false);
+  effect(() => {
+    store.googleSession()?.photoUrl;
+    profilePhotoFailed.set(false);
+  });
   const clockError = signal("");
   const updates = createUpdateCheck();
   void updates.refresh();
@@ -134,9 +141,28 @@ export function SettingsSpaceView(props: { store: ReturnType<typeof createAppSto
   };
 
   return (
-    <View class="flex-1 min-h-0" style={{ maxWidth: managementIndexWidth, width: "100%", alignSelf: "center" }}>
+    <View class="flex-1 min-h-0" style={{ maxWidth: windowSize().width >= 720 ? 730 : managementIndexWidth, width: "100%", alignSelf: "center" }}>
       <RetainedPage active={category() === null}>
         <Scroll testID="nix-settings-index" class="flex-1" contentClass="gap-4 pb-3">
+          <Button testID="nix-settings-google-profile" onPress={() => store.openSettingsSection("account")}
+            style={{ backgroundColor: store.nixLook().colors.surface, borderColor: store.nixLook().colors.accent }}
+            class="min-h-16 flex-row items-center gap-3 rounded-3xl border border-manager-line bg-manager-glass px-4">
+            <View class="w-11 h-11 shrink-0 rounded-full bg-manager-selected overflow-hidden items-center justify-center">
+              <If when={Boolean(store.googleSession()?.photoUrl) && !profilePhotoFailed()} else={<ActionIcon name="person" size={20} />}>
+                <Image src={store.googleSession()?.photoUrl ?? ""} class="w-11 h-11 rounded-full object-cover"
+                  onError={() => profilePhotoFailed.set(true)} />
+              </If>
+            </View>
+            <View class="flex-1 min-w-0">
+              <Text class="text-foreground text-base font-semibold" style={{ color: store.nixLook().colors.foreground }}>
+                {store.googleSession()?.name || localized("Google 账号", "Google Account", "Conta Google")}
+              </Text>
+              <Text class="text-muted-foreground text-sm" style={{ numberOfLines: 1, color: store.nixLook().colors.foreground }}>
+                {store.googleSession()?.email || localized("登录和备份", "Sign-in and backup", "Login e backup")}
+              </Text>
+            </View>
+            <ActionIcon name="move_right" size={17} />
+          </Button>
           <If when={store.settingsSearchOpen()}>
             <View class="min-h-12 flex-row items-center gap-3 rounded-full bg-manager-glass border border-manager-line px-4">
               <ActionIcon name="search" tone="muted" size={20} />
@@ -162,7 +188,7 @@ export function SettingsSpaceView(props: { store: ReturnType<typeof createAppSto
 
       <RetainedPage active={category() === "appearance"}>
         <Scroll testID="nix-settings-scroll" class="flex-1" contentClass="gap-2.5 pb-2">
-          <SettingsCard icon="sun" title={localized("主题", "Theme", "Tema")}
+          <SettingsCard icon="sun" look={store.nixLook()} title={localized("主题", "Theme", "Tema")}
             description={t("currentlyActive", { value: t(store.appearance() === "dark" ? "appearanceOptionDark" : "appearanceOptionLight") })}>
             <View class="flex-row gap-1.5">
               <Each of={appearanceOptions} key={(option) => option.id}>
@@ -179,12 +205,13 @@ export function SettingsSpaceView(props: { store: ReturnType<typeof createAppSto
               <Each of={nixEyeColors} key={(color) => color}>
                 {(color) => (
                   <SettingsChoice testID={`eye-color-${color()}`} label={eyeColorLabels[color()]()}
-                    swatch={nixEyeSwatches[color()]} selected={store.nixEyeColor() === color()}
+                    swatch={nixEyeSwatches[color()]} selected={!store.nixLook().colors.eyes && store.nixEyeColor() === color()}
                     onPress={() => void store.setNixEyeColor(color())} />
                 )}
               </Each>
             </View>
           </SettingsCard>
+          <NixLookSettings store={store} />
 
           <SettingsCard icon="globe" title={t("language")}
             description={t("currentlyActive", { value: languageNames[store.effectiveLocale()] })}>

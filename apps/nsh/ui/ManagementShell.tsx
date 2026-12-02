@@ -361,7 +361,7 @@ export function ManagementShell(props: {
 
   return (
     <View class={wide() ? "flex-1 min-h-0 relative flex-row bg-manager-bg" : "flex-1 min-h-0 relative bg-manager-bg"}>
-      <ManagementBackdrop active={space() !== "face"} />
+      <ManagementBackdrop active={space() !== "face"} background={props.store.nixLook().colors.background} />
       <If when={wide()}>
         <View class="relative shrink-0 justify-center gap-2.5"
           style={{

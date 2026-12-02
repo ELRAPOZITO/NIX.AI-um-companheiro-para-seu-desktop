@@ -1,5 +1,13 @@
 # Histórico de versões do NIX
 
+## 1.18.2 · build 27 · pré-alpha Android
+
+- O aplicativo aparece como **NIX.AI**. O pacote e a assinatura permanecem compatíveis com a instalação que recebe atualizações pelo GitHub.
+- Retrato e paisagem no rosto, nas configurações, na agenda e no primeiro acesso. A rotação usa a preferência do Android.
+- Olhos circulares com tamanho proporcional ao aparelho no rosto e no primeiro acesso.
+- Primeiro acesso com apresentação, narração por voz local quando disponível, perguntas puláveis, transição para o cartão de perfil e login Google. A gravação na conta requer as regras do novo documento de perfil no Firebase.
+- Perfil Google no topo das configurações e ajustes de cores, tipografia e nome exibido.
+
 ## 1.18.1 · build 26 · pré-alpha Android
 
 O NIX.AI é um companheiro de mesa para Android. Ele conversa pelo microfone, organiza eventos locais e reage com um rosto animado enquanto o telefone está em paisagem.

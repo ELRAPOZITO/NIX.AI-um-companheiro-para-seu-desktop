@@ -36,7 +36,15 @@ export function nixEyePalette(color: Exclude<NixEyeColor, "original">) {
   return palettes[color];
 }
 
+export function nixCustomEyePalette(color: string) {
+  if (!/^#[0-9a-f]{6}$/i.test(color)) return undefined;
+  const channels = [1, 3, 5].map(index => Number.parseInt(color.slice(index, index + 2), 16));
+  const rgb = (values: number[]) => "rgb(" + values.join(", ") + ")";
+  return makeEyePalette(rgb(channels), rgb(channels.map(value => Math.round(value * .77))));
+}
+
 export const nixOpeningDuration = 1540;
+export const nixFaceEyeDiameter = (width: number) => Math.max(52, Math.min(108, width * .15));
 export interface NixOpeningFrame {
   spacing: number;
   scale: number;

@@ -22,10 +22,15 @@ pub struct CredentialVault {
 }
 
 fn validate_key(key: &str) -> Result<(), String> {
+    let profile_account = key.strip_prefix("nix-profile:google:").is_some_and(|uid| {
+        !uid.is_empty()
+            && uid.len() <= 128
+            && uid.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
+    });
     if matches!(
         key,
-        "model" | "voice" | "home" | "body" | "camera" | "probe" | "nix-google"
-    ) {
+        "model" | "voice" | "home" | "body" | "camera" | "probe" | "nix-google" | "nix-profile:guest"
+    ) || profile_account {
         Ok(())
     } else {
         Err("Unsupported credential slot".into())

@@ -21,7 +21,7 @@ const circles = [
   { x: .525, swayX: .025, periodX: 8800, y: .895, swayY: .025, periodY: 7800, radius: 73, color: "dim", alpha: .04 },
 ] as const;
 
-export function ManagementBackdrop(props: { active: boolean }) {
+export function ManagementBackdrop(props: { active: boolean; background?: string }) {
   const clock = signal(0);
 
   effect(() => {
@@ -36,9 +36,9 @@ export function ManagementBackdrop(props: { active: boolean }) {
       const time = clock();
       cx.clearRect(0, 0, size.width, size.height);
       const wash = cx.createLinearGradient(0, 0, size.width, size.height);
-      wash.addColorStop(0, token("manager-bg"));
-      wash.addColorStop(.5, token("manager-bg-mid"));
-      wash.addColorStop(1, token("manager-bg"));
+      wash.addColorStop(0, props.background ?? token("manager-bg"));
+      wash.addColorStop(.5, props.background ?? token("manager-bg-mid"));
+      wash.addColorStop(1, props.background ?? token("manager-bg"));
       cx.fillStyle = wash;
       cx.fillRect(0, 0, size.width, size.height);
       for (const circle of circles) {

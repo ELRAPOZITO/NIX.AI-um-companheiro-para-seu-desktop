@@ -1,6 +1,6 @@
 import { t } from "../i18n";
 import type { NixEyePose } from "../nix-eye-animation";
-import { nixEyePalette, type NixEyeColor, type NixOpeningFrame } from "../nix-eye-style";
+import { nixCustomEyePalette, nixEyePalette, nixFaceEyeDiameter, type NixEyeColor, type NixOpeningFrame } from "../nix-eye-style";
 import {
   Canvas,
   cleanup,
@@ -34,7 +34,7 @@ export interface FaceVisualState {
 }
 
 type EyeMotion = Pick<NixEyePose, "openness" | "tilt"> & { weight: number };
-type FaceStyle = { eyeColor?: NixEyeColor; opening?: NixOpeningFrame };
+type FaceStyle = { eyeColor?: NixEyeColor; eyeTint?: string; opening?: NixOpeningFrame };
 
 type AllTokenKeys = Parameters<typeof token>[0];
 export type FaceTokenKey = {
@@ -493,7 +493,8 @@ export function drawRobotFaceTransition(
   const fromTint = fromRecipe.tint ?? "warm";
   const toTint = toRecipe.tint ?? "warm";
   const color = faceStyle?.eyeColor;
-  const customPalette = color && color !== "original" ? nixEyePalette(color) : undefined;
+  const customPalette = (faceStyle?.eyeTint ? nixCustomEyePalette(faceStyle.eyeTint) : undefined)
+    ?? (color && color !== "original" ? nixEyePalette(color) : undefined);
   const fromPalette = customPalette ?? resolveTintPalette(fromTint, resolveToken);
   const toPalette =
     customPalette ?? (fromTint === toTint ? fromPalette : resolveTintPalette(toTint, resolveToken));
@@ -610,13 +611,14 @@ export function drawRobotFaceTransition(
   for (let index = 0; index < 2; index++) {
     const center = eyeCenters[index];
     const hasEyeMotion = eyeMotion && eyeMotion.weight > 0.001;
-    if (hasEyeMotion || opening) {
+    if (hasEyeMotion || opening || eyesOnly) {
       const openness = hasEyeMotion ? lerp(1, eyeMotion.openness[index], eyeMotion.weight) : 1;
-      const scale = opening?.scale ?? 1;
+      const eyeScale = eyesOnly ? nixFaceEyeDiameter(faceWidth) / (184 * scale) : 1;
+      const frameScale = eyeScale * (opening?.scale ?? 1);
       cx.save();
       cx.translate(center.x, center.y);
       if (hasEyeMotion) cx.rotate(eyeMotion.tilt * eyeMotion.weight);
-      cx.scale(scale * (1 + (1 - openness) * .11), scale * openness);
+      cx.scale(frameScale * (1 + (1 - openness) * .11), frameScale * openness);
       cx.translate(-center.x, -center.y);
     }
     drawTransitionEye(
@@ -642,7 +644,7 @@ export function drawRobotFaceTransition(
       palette,
       safeTime,
     );
-    if (hasEyeMotion || opening) cx.restore();
+    if (hasEyeMotion || opening || eyesOnly) cx.restore();
   }
 
   if (eyesOnly) {
@@ -2174,6 +2176,7 @@ export function RobotFace(props: {
   active?: boolean;
   state: FaceVisualState;
   eyeColor?: NixEyeColor;
+  eyeTint?: string;
   opening?: NixOpeningFrame;
   sceneMotion?: { focus: FaceVisualState["gaze"]; weight: number; blink: number; lift: number; eyes?: EyeMotion } | null;
   shift: { dx: number; dy: number };
@@ -2395,7 +2398,7 @@ export function RobotFace(props: {
           motion?.weight ?? 0,
           true,
           motion?.eyes,
-          { eyeColor: props.eyeColor, opening: props.opening },
+          { eyeColor: props.eyeColor, eyeTint: props.eyeTint, opening: props.opening },
         );
       }}
     />

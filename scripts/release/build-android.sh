@@ -30,7 +30,7 @@ node --input-type=module <<'NODE'
 import { readFileSync, writeFileSync } from "node:fs";
 const file = "apps/nsh/nsh.json";
 const config = JSON.parse(readFileSync(file, "utf8"));
-config.name = "NIX Teste";
+config.name = "NIX.AI";
 config.id = "com.nixdesk.app.teste";
 writeFileSync(file, JSON.stringify(config, null, 2) + "\n");
 NODE
@@ -48,7 +48,7 @@ node --input-type=module -e 'import { prepareAndroidCredentialArtifacts } from "
 pnpm install --frozen-lockfile
 pnpm --filter '@super-looi/nsh^...' --recursive run build
 pnpm --filter @super-looi/nsh build:probe
-pnpm --filter @super-looi/nsh exec node --import tsx --test tests/nix-motion.node.ts tests/nix-sketch.node.ts tests/nix-update-channel.node.ts tests/nix-agenda.node.ts
+pnpm --filter @super-looi/nsh exec node --import tsx --test tests/nix-motion.node.ts tests/nix-sketch.node.ts tests/nix-update-channel.node.ts tests/nix-agenda.node.ts tests/nix-personalization.node.ts
 NSH_REAL_ANDROID_SDK="$ANDROID_HOME" pnpm --filter @super-looi/nsh test:plugins
 pnpm --filter @super-looi/nsh exec node --import tsx scripts/nsh.ts package --target android --abi arm64-v8a --out "$scratch/apk"
-cp "$scratch/apk/NIX Teste.apk" "$output/nix-unsigned.apk"
+cp "$scratch/apk/NIX.AI.apk" "$output/nix-unsigned.apk"

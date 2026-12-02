@@ -49,6 +49,7 @@ class AndroidPluginTest(unittest.TestCase):
             dex = root / "plugin.dex"
             dex.write_bytes(b"owned plugin test dex")
             first, second = root / "first.apk", root / "second.apk"
+            rotatable, reapplied = root / "rotatable.apk", root / "rotatable-reapplied.apk"
             application = "com.superlooi.nsh.SuperLooiApplication"
             previous_cache = os.environ.get("LOOI_SHERPA_CACHE_DIR")
             previous_linux = os.environ.get("LOOI_LINUX_CACHE_DIR")
@@ -57,6 +58,8 @@ class AndroidPluginTest(unittest.TestCase):
             try:
                 merge(original, dex, first, application, False, "landscape")
                 merge(first, dex, second, application, False, "landscape")
+                merge(original, dex, rotatable, application, False, "fullUser")
+                merge(rotatable, dex, reapplied, application, False, "fullUser")
             finally:
                 if previous_cache is None:
                     os.environ.pop("LOOI_SHERPA_CACHE_DIR", None)
@@ -74,6 +77,10 @@ class AndroidPluginTest(unittest.TestCase):
             self.assertIn(application, tree(second))
             self.assertIn("allowBackup", tree(second))
             self.assertIn("screenOrientation(0x0101001e)=0", tree(second))
+            self.assertIn("screenOrientation(0x0101001e)=13", tree(rotatable))
+            self.assertIn("E: queries", tree(rotatable))
+            self.assertEqual(tree(reapplied).count('="android.intent.action.TTS_SERVICE"'), 1)
+            self.assertEqual(tree(rotatable), tree(reapplied))
             extracted = next(line for line in tree(second).splitlines() if "extractNativeLibs" in line)
             self.assertRegex(extracted, r"(?:true|0xffffffff)(?:\s|$)")
             cleartext = next(line for line in tree(second).splitlines() if "usesCleartextTraffic" in line)

@@ -1,6 +1,7 @@
 import type { LanguagePreference } from "../i18n";
 import { nixPersonalities, type NixPersonality } from "../nix-interactions";
 import type { AppearancePreference } from "../store";
+import { nixProfileFrom, type NixProfile } from "../nix-profile.js";
 
 export interface FirebaseConfig {
   projectId: string;
@@ -105,6 +106,28 @@ export async function refreshGoogleSession(config: FirebaseConfig, session: Fire
 }
 
 type Field = { stringValue?: string; booleanValue?: boolean; integerValue?: string };
+
+export async function cloudNixProfile(config: FirebaseConfig, session: FirebaseSession, profile?: NixProfile): Promise<NixProfile | undefined> {
+  const current = await refreshGoogleSession(config, session);
+  const url = "https://firestore.googleapis.com/v1/projects/" + config.projectId
+    + "/databases/(default)/documents/nixProfiles/" + encodeURIComponent(current.uid);
+  const headers = { Authorization: "Bearer " + current.idToken, "Content-Type": "application/json" };
+  const fields: Record<string, Field> = { schema: { integerValue: "1" } };
+  if (profile) {
+    for (const [key, value] of Object.entries(nixProfileFrom(profile))) {
+      fields[key] = typeof value === "number" ? { integerValue: String(value) } : { stringValue: value };
+    }
+  }
+  const profileUrl = profile ? url + "?" + Object.keys(fields).map(key => "updateMask.fieldPaths=" + encodeURIComponent(key)).join("&") : url;
+  const response = await fetch(profileUrl, profile
+    ? { method: "PATCH", headers, signal: timeout(), body: JSON.stringify({ fields }) }
+    : { headers, signal: timeout() });
+  if (!profile && response.status === 404) return undefined;
+  if (!response.ok) throw await serviceError("Firestore · perfil NIX", response);
+  const data = await response.json() as { fields?: Record<string, Field> };
+  if (data.fields?.schema?.integerValue !== "1") throw new Error("Firestore · perfil incompatível");
+  return nixProfileFrom(Object.fromEntries(Object.entries(data.fields).map(([key, field]) => [key, field.stringValue ?? field.integerValue])));
+}
 
 export async function cloudPreferences(config: FirebaseConfig, session: FirebaseSession, preferences?: NixPreferences): Promise<NixPreferences | undefined> {
   const url = `https://firestore.googleapis.com/v1/projects/${config.projectId}/databases/(default)/documents/nixPreferences/${encodeURIComponent(session.uid)}`;

@@ -12,6 +12,10 @@ import { createCatalogRotation } from "./nix-catalog-animations";
 import { createNixEyePerformer, isNixConversationEyeIntent, nixConversationEyeIntents, nixTapAnimations, type NixEyePerformance } from "./nix-eye-animation";
 import { createNixJournal } from "./nix-journal";
 import { createNixAgenda, isNixAgendaCommand } from "./nix-agenda";
+import { nixProfileContext, nixProfileFrom, type NixProfile } from "./nix-profile";
+import { nixLookFrom, type NixLook } from "./nix-look";
+import { googlePhotoUrl, type FirebaseSession } from "./runtime/google-backup";
+import firebase from "./generated/firebase-config";
 import { centeredNixGaze, NixMotion, type MotionSample } from "./nix-motion";
 import { isNixEyeColor, type NixEyeColor } from "./nix-eye-style";
 import type { PluginViewContext } from "./ui/plugins/ui-contracts";
@@ -104,6 +108,8 @@ const TASK_APPROVAL_MODE_KEY = "task-approval-mode";
 const NIX_PERSONALITY_KEY = "nix-personality";
 const NIX_MOTION_KEY = "nix-motion-enabled";
 const NIX_VOICE_TEXT_REPLIES_KEY = "nix-voice-text-replies";
+const NIX_WELCOME_KEY = "nix-welcome-completed";
+const NIX_LOOK_KEY = "nix-look";
 
 export const INITIAL_LLM_SNAPSHOT: LlmCatalogSnapshot = {
   brands: [
@@ -385,6 +391,38 @@ export function createAppStore() {
   let voiceTaskCoordinator: VoiceTaskCoordinator | undefined;
   const configuration = signal({ baseUrl: "", model: "", hasKey: false });
   const activeSpace = signal<AppSpace>("face");
+  const welcomeComplete = signal(false);
+  const welcomeFresh = signal(false);
+  const welcomeVisible = computed(() => ready() && welcomeFresh() && !welcomeComplete());
+  const googleSession = signal<FirebaseSession | null>(null);
+  const nixProfile = signal<NixProfile>({});
+  const nixProfileUseInGemini = signal(false);
+  const nixLook = signal(nixLookFrom());
+  const profileSlot = (uid?: string) => uid ? "nix-profile:google:" + uid : "nix-profile:guest";
+  function restoreLocalProfile(vault: CredentialVault, uid?: string) {
+    nixProfile.set({});
+    nixProfileUseInGemini.set(false);
+    const saved = vault.get(profileSlot(uid));
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      nixProfile.set(nixProfileFrom(parsed?.profile));
+      nixProfileUseInGemini.set(parsed?.useInGemini === true);
+    }
+  }
+  function setGoogleSession(current: FirebaseSession | null) {
+    const vault = new CredentialVault();
+    const previous = googleSession()?.uid;
+    if (current && firebase) {
+      const { uid, name, email, photoUrl, refreshToken } = current;
+      vault.set("nix-google", JSON.stringify({ uid, name, email, photoUrl, refreshToken, projectId: firebase.projectId }));
+    } else {
+      vault.remove("nix-google");
+    }
+    googleSession.set(current);
+    if (previous !== current?.uid) {
+      try { restoreLocalProfile(vault, current?.uid); } catch { nixProfile.set({}); }
+    }
+  }
   const nixAgendaOpen = signal(false);
   const nixAgendaSaving = signal(false);
   const plugins = signal<PluginSnapshot[]>([]);
@@ -782,7 +820,7 @@ export function createAppStore() {
     ...nixIdleScenes.filter(isMemeScene), "wave", "heart", "cheer",
   ];
   const nixInteractionAvailable = () => ready() && lifecycle() === "active" && activeSpace() === "face" &&
-    !foregroundBusy() && !activeStage() && !nixAgendaOpen() && !nixCameraActive() && !reduceMotion() &&
+    !foregroundBusy() && !activeStage() && !welcomeVisible() && !nixAgendaOpen() && !nixCameraActive() && !reduceMotion() &&
     !["connecting", "listening", "speaking"].includes(voiceState().phase);
   const playNixScene = (kind: NixScene, mirror = false, eyes?: NixEyePerformance) => {
     if (sceneTimer) clearTimeout(sceneTimer);
@@ -1000,7 +1038,7 @@ export function createAppStore() {
   });
   effect(() => {
     if (!ready() || !voice) return;
-    if (lifecycle() !== "active" || nixAgendaOpen() || homeLoggingIn() || oauthFlow().running) {
+    if (lifecycle() !== "active" || welcomeVisible() || nixAgendaOpen() || homeLoggingIn() || oauthFlow().running) {
       voice.stopStandby();
       if (voiceState().phase !== "idle") voice.stop();
       else voice.stopIdleCue();
@@ -1067,7 +1105,7 @@ export function createAppStore() {
   });
   void (async () => {
     try {
-      const [savedLanguage, savedAppearance, savedWakeGuide, savedTaskApprovalMode, savedMotion, savedEyeColor, savedVoiceTextReplies] =
+      const [savedLanguage, savedAppearance, savedWakeGuide, savedTaskApprovalMode, savedMotion, savedEyeColor, savedVoiceTextReplies, savedWelcome, savedLook] =
         await Promise.all([
           Storage.getItem(LANGUAGE_PREFERENCE_KEY),
           Storage.getItem(APPEARANCE_PREFERENCE_KEY),
@@ -1076,8 +1114,12 @@ export function createAppStore() {
           Storage.getItem(NIX_MOTION_KEY),
           Storage.getItem(NIX_EYE_COLOR_KEY),
           Storage.getItem(NIX_VOICE_TEXT_REPLIES_KEY),
+          Storage.getItem(NIX_WELCOME_KEY),
+          Storage.getItem(NIX_LOOK_KEY),
         ]);
       if (!alive) return;
+      welcomeComplete.set(savedWelcome === "true");
+      try { nixLook.set(nixLookFrom(savedLook ? JSON.parse(savedLook) : undefined)); } catch { nixLook.set(nixLookFrom()); }
       nixMotionEnabled.set(savedMotion !== "false");
       voiceTextReplies.set(savedVoiceTextReplies === "true");
       if (!eyeColorTouched && isNixEyeColor(savedEyeColor)) nixEyeColor.set(savedEyeColor);
@@ -1108,6 +1150,14 @@ export function createAppStore() {
         taskApprovalMode.set(savedTaskApprovalMode);
       }
       const vault = new CredentialVault();
+      try {
+        const saved = firebase && JSON.parse(vault.get("nix-google") || "null");
+        if (firebase && saved?.projectId === firebase.projectId && typeof saved.uid === "string" && typeof saved.refreshToken === "string") {
+          googleSession.set({ uid: saved.uid, name: saved.name || "Google", email: saved.email,
+            photoUrl: googlePhotoUrl(saved.photoUrl), refreshToken: saved.refreshToken, idToken: "", expiresAt: 0 });
+        }
+        restoreLocalProfile(vault, googleSession()?.uid);
+      } catch { nixProfile.set({}); }
       readGeminiKey = () => {
         try {
           const credential = JSON.parse(vault.get("model") || "{}").credentials?.google;
@@ -1301,6 +1351,8 @@ export function createAppStore() {
         initialPluginContext: () => {
           const { note, useInGemini } = nixJournal.memory();
           const context = [`Você é Nix. ${nixPersonalities[nixPersonality()].instruction}`];
+          const profileContext = nixProfileContext(nixProfile());
+          if (voiceProviderId() === "google" && nixProfileUseInGemini() && profileContext) context.push(profileContext);
           if (voiceProviderId() === "google") {
             context.push("Use nix_express_eyes ocasionalmente para expressar atenção, pensamento, descoberta ou alegria quando surgir no diálogo. Em seguida, responda normalmente.");
           }
@@ -1455,6 +1507,32 @@ export function createAppStore() {
     nixScene,
     nixAgenda,
     nixAgendaOpen,
+    welcomeVisible,
+    markFreshInstall(fresh: boolean) { welcomeFresh.set(fresh); },
+    googleSession,
+    setGoogleSession,
+    nixProfile,
+    nixProfileUseInGemini,
+    nixLook,
+    async setNixLook(value: NixLook) {
+      const look = nixLookFrom(value);
+      if (!await savePreference(NIX_LOOK_KEY, JSON.stringify(look))) return false;
+      if (alive) nixLook.set(look);
+      return true;
+    },
+    rememberNixProfile(value: NixProfile, useInGemini = nixProfileUseInGemini()) {
+      const profile = nixProfileFrom(value);
+      new CredentialVault().set(profileSlot(googleSession()?.uid), JSON.stringify({ profile, useInGemini }));
+      nixProfile.set(profile);
+      nixProfileUseInGemini.set(useInGemini);
+    },
+    async finishNixWelcome(value: NixProfile, useInGemini: boolean, expectedUid?: string) {
+      if (expectedUid && googleSession()?.uid !== expectedUid) throw new Error("A conta mudou durante o primeiro acesso.");
+      if (!expectedUid && googleSession()) setGoogleSession(null);
+      api.rememberNixProfile(value, useInGemini);
+      await Storage.setItem(NIX_WELCOME_KEY, "true");
+      if (alive) welcomeComplete.set(true);
+    },
     openNixAgenda,
     closeNixAgenda,
     nixAgendaSaving,
@@ -1481,7 +1559,8 @@ export function createAppStore() {
     nixMotionEnabled,
     nixMotionGaze,
     nixEyeColor,
-    setNixEyeColor(color: NixEyeColor) {
+    async setNixEyeColor(color: NixEyeColor) {
+      if (nixLook().colors.eyes && !await api.setNixLook({ ...nixLook(), colors: { ...nixLook().colors, eyes: undefined } })) return false;
       eyeColorTouched = true;
       nixEyeColor.set(color);
       return savePreference(NIX_EYE_COLOR_KEY, color);

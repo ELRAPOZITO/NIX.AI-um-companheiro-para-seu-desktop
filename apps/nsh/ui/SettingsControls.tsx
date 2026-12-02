@@ -2,19 +2,25 @@ import { Text, View, type JSX } from "nsh";
 import { Button } from "nsh/base";
 import { ActionIcon, type ActionIconName } from "./HomeIcons";
 import { managementDescription, managementLabel } from "./ManagementSurfaces";
+import type { NixLook } from "../nix-look";
 
 export function SettingsCard(props: {
   icon: ActionIconName;
   title: string;
   description?: string;
+  look?: NixLook;
   children: JSX.Element;
 }) {
   return (
-    <View class="gap-3 rounded-3xl border border-manager-line bg-manager-glass p-4">
+    <View class="gap-3 rounded-3xl border border-manager-line bg-manager-glass p-4" style={{ backgroundColor: props.look?.colors.surface, borderColor: props.look?.colors.accent }}>
       <View class="flex-row items-center gap-2.5">
         <ActionIcon name={props.icon} tone="muted" size={18} />
         <View class="flex-1 min-w-0 gap-0.5">
-          <Text role="header" class="text-foreground font-semibold" style={managementLabel}>{props.title}</Text>
+          <Text role="header" class={props.look?.bold ? "text-foreground font-bold" : "text-foreground font-semibold"}
+            style={{ ...managementLabel, color: props.look?.colors.foreground,
+              fontFamily: props.look?.font === "system" ? managementLabel.fontFamily : props.look?.font ?? managementLabel.fontFamily,
+              fontSize: managementLabel.fontSize * (props.look?.scale ?? 100) / 100,
+              lineHeight: managementLabel.lineHeight * (props.look?.scale ?? 100) / 100 }}>{props.title}</Text>
           <If when={Boolean(props.description)}>
             <Text class="text-muted-foreground" style={managementDescription}>{props.description}</Text>
           </If>

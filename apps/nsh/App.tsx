@@ -10,13 +10,18 @@ import { RetainedPage } from "./ui/RetainedPage";
 import { MorphableStage } from "./ui/stage/MorphableStage";
 import { NixChatView, type NixChatTurn } from "./ui/NixChatView";
 import { NixSketchView, SketchPad } from "./ui/NixSketchView";
+import { NixWelcomeView } from "./ui/NixWelcomeView";
 
 const MotionSensor = nativeComponent<Record<never, never>, { sample: MotionSample }>(
   "nix.MotionSensor", { props: [], events: ["sample"] },
 );
+const WelcomeSpeech = nativeComponent<{ caption: string }, { installation: { fresh: boolean } }>(
+  "nix.WelcomeSpeech", { props: ["caption"], events: ["installation"] },
+);
 
 function App() {
   const store = createAppStore();
+  const welcomeCaption = signal("");
   const openingDone = signal(false);
   const openingTime = signal(0);
   const opening = computed(() => openingDone() || reduceMotion() ? undefined : sampleNixOpening(openingTime()));
@@ -24,6 +29,10 @@ function App() {
 
   effect(() => {
     if (openingDone()) return;
+    if (store.welcomeVisible()) {
+      openingDone.set(true);
+      return;
+    }
     if (reduceMotion()) {
       openingDone.set(true);
       return;
@@ -65,7 +74,7 @@ function App() {
     sketchOpen.set(false);
     responseOpen.set(false);
   });
-  const faceVisible = () => store.activeSpace() === "face" && !compose() && !sketchOpen();
+  const faceVisible = () => store.activeSpace() === "face" && !store.welcomeVisible() && !compose() && !sketchOpen();
   const turns = signal<NixChatTurn[]>([]);
   let nextTurnId = 0;
   const activeModel = () => {
@@ -94,6 +103,7 @@ function App() {
     openChat();
   };
   BackHandler.on("press", () => {
+    if (store.welcomeVisible()) return true;
     if (opening()) {
       openingDone.set(true);
       return true;
@@ -208,12 +218,21 @@ function App() {
 
   return (
     <View
+      style={{ backgroundColor: store.nixLook().colors.background }}
       class={
         store.activeSpace() === "face"
           ? "flex-1 bg-stage-bg"
           : "flex-1 bg-background"
       }
     >
+      <If when={platform.os === "android"}>
+        <WelcomeSpeech caption={store.welcomeVisible() ? JSON.stringify({ text: welcomeCaption(), locale: store.effectiveLocale() }) : ""}
+          style={{ position: "absolute", top: 0, left: 0, width: 1, height: 1, opacity: 0, pointerEvents: "none" }}
+          onInstallation={event => store.markFreshInstall(event.fresh)} />
+      </If>
+      <If when={store.welcomeVisible()}>
+        <NixWelcomeView store={store} onCaption={text => welcomeCaption.set(text)} />
+      </If>
       <RetainedPage active={faceVisible()}>
         <MorphableStage
           active={faceVisible()}
@@ -226,6 +245,8 @@ function App() {
             onSave: store.saveNixAgendaEvent, onClose: closeAgenda,
           } : undefined}
           eyeColor={store.nixEyeColor()}
+          eyeTint={store.nixLook().colors.eyes}
+          companionName={store.nixLook().name}
           opening={opening()}
           nixScene={store.nixScene()}
           nixClock={store.nixJournal.clockEnabled() && !store.nixCameraActive() && !store.nixMotionResting()}

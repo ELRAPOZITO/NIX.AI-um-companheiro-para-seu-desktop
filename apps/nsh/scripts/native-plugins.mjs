@@ -123,6 +123,7 @@ export function nativePluginEnvironment(buildVariables = {}, targets = {}) {
     "native/android/com/superlooi/nsh/MotionSensor.java",
     "native/android/com/superlooi/nsh/NixSketchPad.java",
     "native/android/com/superlooi/nsh/GoogleCredential.java",
+    "native/android/com/superlooi/nsh/NixWelcomeSpeech.java",
     "native/android/com/superlooi/nsh/NixApkUpdate.java",
     "native/android/com/superlooi/nsh/MiotLoginDialog.java", "native/android/com/superlooi/nsh/CameraMedia.java", "native/android/com/superlooi/nsh/DeviceCameraBridge.java",
     "native/linux/sources.lock.json",
@@ -317,6 +318,7 @@ function applyAndroidPlugin(apk, sdk, tools) {
       join(app, "native/android/com/superlooi/nsh/MotionSensor.java"),
       join(app, "native/android/com/superlooi/nsh/NixSketchPad.java"),
       join(app, "native/android/com/superlooi/nsh/GoogleCredential.java"),
+      join(app, "native/android/com/superlooi/nsh/NixWelcomeSpeech.java"),
       join(app, "native/android/com/superlooi/nsh/NixApkUpdate.java"),
     ]);
     run(join(tools, "d8"), [
@@ -341,7 +343,7 @@ function applyAndroidPlugin(apk, sdk, tools) {
       merged,
       config.android.application,
       String(config.android.allowBackup),
-      config.orientation,
+      config.android.orientation ?? config.orientation,
       ...(config.android.permissions ?? []),
     ]);
     const input = process.env.NIX_ANDROID_LINK_MANIFEST && packageId !== "com.longbridge.nsh.host"
@@ -385,7 +387,7 @@ function relinkGoogleHome(work, sdk, merged, badging, packageId, minSdk) {
   const linked = join(project, "build/outputs/apk/release", "nix-google-home-release-unsigned.apk");
   const output = join(work, "google-home.apk");
   run("python3", ["-B", join(module, "relink.py"), merged, linked, output, config.android.application,
-    String(config.android.allowBackup), config.orientation, ...(config.android.permissions ?? [])], {
+    String(config.android.allowBackup), config.android.orientation ?? config.orientation, ...(config.android.permissions ?? [])], {
     env: { ...env, PYTHONPATH: join(app, "native/android") },
   });
   return output;

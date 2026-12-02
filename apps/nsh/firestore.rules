@@ -1,6 +1,25 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    match /nixProfiles/{uid} {
+      function ownsProfile() {
+        return request.auth != null && request.auth.uid == uid
+          && request.auth.token.firebase.sign_in_provider == 'google.com';
+      }
+      function textIfPresent(data, key) {
+        return !data.keys().hasAny([key]) || (data[key] is string && data[key].size() <= 48);
+      }
+      function validProfile() {
+        let data = request.resource.data;
+        return data.keys().hasOnly(['schema', 'name', 'gender', 'fruit', 'game', 'hobby', 'age'])
+          && data.schema == 1
+          && textIfPresent(data, 'name') && textIfPresent(data, 'gender')
+          && textIfPresent(data, 'fruit') && textIfPresent(data, 'game') && textIfPresent(data, 'hobby')
+          && (!data.keys().hasAny(['age']) || (data.age is int && data.age >= 0 && data.age <= 130));
+      }
+      allow get, delete: if ownsProfile();
+      allow create, update: if ownsProfile() && validProfile();
+    }
     match /nixPreferences/{uid} {
       function ownsPreferences() {
         return request.auth != null && request.auth.uid == uid

@@ -29,14 +29,14 @@ verify_assets() {
 
 if ! gh release view "$tag" --json body,isDraft > public-release.json 2>/dev/null; then
   {
-    printf 'NIX Android %s · build %s\n\n' "$version" "$build"
+    printf 'NIX.AI %s · build %s\n\n' "$version" "$build"
     cat "${NIX_RELEASE_NOTES_FILE:?novidades da revisão validada}"
     if [[ ${NIX_RELEASE_DEVICE_TEST_PENDING:-false} == true ]]; then
       printf '\n%s\n' "$device_note"
     fi
     printf '\nCódigo-fonte correspondente (GPL-3.0) · %s\n\n%s\n' "$NIX_SOURCE_URL" "$marker"
   } > public-release-notes.md
-  gh release create "$tag" --target main --draft --title "NIX Android $version" --notes-file public-release-notes.md "${prerelease[@]}"
+  gh release create "$tag" --target main --draft --title "NIX.AI $version" --notes-file public-release-notes.md "${prerelease[@]}"
   gh release view "$tag" --json body,isDraft > public-release.json
 fi
 jq -e --arg marker "$marker" '.body | contains($marker)' public-release.json >/dev/null
