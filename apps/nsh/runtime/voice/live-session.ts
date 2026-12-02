@@ -48,6 +48,7 @@ export interface LiveVoiceSessionOptions {
   apiKey: string;
   voiceId: string;
   purpose?: "conversation" | "preview";
+  textReplies?: boolean;
   previewText?: string;
   initialLanguage: ConversationLanguage;
   initialContextNote?: string;
@@ -1150,6 +1151,17 @@ ${JSON.stringify(this.previewSample())}`;
         this.enterSpeaking(responseId);
       }
       const activeTurnId = normalized.turnId ?? this.turnId;
+      if (this.options.textReplies && this.purpose === "conversation" && !this.activeSpokenNotice?.onResult) {
+        // Consume output chunks without queuing PCM. Preserve acknowledgements for
+        // providers that require them and let text events follow the normal path.
+        if (responseId && activeTurnId && normalized.chunkId) {
+          const frame = this.options.protocol.encodePlaybackChunkCompleted?.({
+            responseId, turnId: activeTurnId, chunkId: normalized.chunkId,
+          });
+          if (frame) await this.send(frame);
+        }
+        return true;
+      }
       const result = normalized.pcmBytes
         ? this.audioPipeline.appendOutputPcm(
             normalized.pcmBytes,

@@ -13,6 +13,7 @@ import {
   unlinkSync,
   copyFileSync,
   cpSync,
+  renameSync,
 } from "node:fs";
 import { dirname, resolve, join, delimiter } from "node:path";
 import { homedir } from "node:os";
@@ -39,19 +40,32 @@ function run(command, args, options = {}) {
     );
   return result.stdout;
 }
-function androidCredentialJars(work) {
+export function prepareAndroidCredentialArtifacts() {
   const cache = join(homedir(), ".cache", "nix-google-sdk");
   mkdirSync(cache, { recursive: true });
-  return credentialArtifacts.map(([name, url, sha256]) => {
-    const cached = join(cache, name);
-    const artifact = join(work, name);
-    const verified = (path) => existsSync(path) && createHash("sha256").update(readFileSync(path)).digest("hex") === sha256;
-    if (verified(cached)) copyFileSync(cached, artifact);
-    else {
-      run("curl", ["-fsSL", "--max-time", "45", "-o", artifact, url]);
-      if (!verified(artifact)) throw new Error(`Invalid Android credential artifact: ${name}`);
-      copyFileSync(artifact, cached);
+  const matchesDigest = (path, sha256) => existsSync(path) && createHash("sha256").update(readFileSync(path)).digest("hex") === sha256;
+  const missing = credentialArtifacts.filter(([name, , sha256]) => !matchesDigest(join(cache, name), sha256));
+  if (missing.length === 0) return cache;
+  const downloads = mkdtempSync(join(cache, "download-"));
+  try {
+    for (const [name, url, sha256] of missing) {
+      const artifact = join(downloads, name);
+      console.log(`Preparando dependência Android ${name}`);
+      run("curl", ["-fsSL", "--retry", "3", "--retry-all-errors", "--connect-timeout", "15", "--max-time", "45", "-o", artifact, url]);
+      if (!matchesDigest(artifact, sha256)) throw new Error(`Invalid Android credential artifact: ${name}`);
+      renameSync(artifact, join(cache, name));
     }
+  } finally {
+    rmSync(downloads, { recursive: true, force: true });
+  }
+  return cache;
+}
+
+function androidCredentialJars(work) {
+  const cache = prepareAndroidCredentialArtifacts();
+  return credentialArtifacts.map(([name]) => {
+    const artifact = join(work, name);
+    copyFileSync(join(cache, name), artifact);
     if (name.endsWith(".jar")) return artifact;
     const jar = join(work, name.replace(/\.aar$/, ".jar"));
     run("python3", ["-c", "import pathlib, sys, zipfile; pathlib.Path(sys.argv[2]).write_bytes(zipfile.ZipFile(sys.argv[1]).read('classes.jar'))", artifact, jar]);

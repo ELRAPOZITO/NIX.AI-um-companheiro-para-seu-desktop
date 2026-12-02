@@ -222,6 +222,40 @@ fn brazilian_portuguese_and_gemini_setup() -> Result<(), String> {
 }
 
 #[test]
+fn nix_agenda_saves_a_day_and_settings_offer_text_replies() -> Result<(), String> {
+    let data = tempfile::tempdir().map_err(|error| error.to_string())?;
+    let storage = MemoryStorage::new([]);
+    let mut app = open_app(data.path(), storage.clone(), "pt-BR")?;
+    app.press("nix-open-agenda")?;
+    app.wait_for("Escolha o dia do evento")?;
+    app.press("nix-agenda-today")?;
+    app.wait_for("Qual é o nome do evento?")?;
+    assert!(!app.screen().enabled("nix-agenda-save")?);
+    app.type_text("nix-agenda-event-name", "Consulta de teste")?;
+    app.press("nix-agenda-save")?;
+    app.wait_for("Evento marcado na agenda.")?;
+    app.wait_for("Consulta de teste")?;
+    app.press("nix-agenda-close")?;
+    app.press("nix-open-agenda")?;
+    app.press("nix-agenda-today")?;
+    app.wait_for("Consulta de teste")?;
+    app.press("nix-agenda-close")?;
+    app.press("connection-settings")?;
+    app.press("nix-settings-category-interactions")?;
+    app.wait_for("Responder por texto")?;
+    assert!(app.screen().enabled("nix-voice-text-replies")?);
+    app.press("nix-voice-text-replies")?;
+    app.wait_until("text replies enabled", Duration::from_secs(5), |_| {
+        storage.entries().get("nix-voice-text-replies").is_some_and(|value| value == "true")
+    })?;
+    app.press("nix-voice-text-replies")?;
+    app.wait_until("text replies disabled", Duration::from_secs(5), |_| {
+        storage.entries().get("nix-voice-text-replies").is_some_and(|value| value == "false")
+    })?;
+    Ok(())
+}
+
+#[test]
 fn language_and_appearance_preferences_survive_reopening() -> Result<(), String> {
     let data = tempfile::tempdir().map_err(|error| error.to_string())?;
     let storage = MemoryStorage::new([]);

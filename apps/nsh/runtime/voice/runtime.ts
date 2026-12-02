@@ -415,6 +415,7 @@ export class VoiceRuntime {
       apiKey,
       voiceId: selectedVoiceId,
       purpose: "conversation",
+      textReplies: this.options.textReplies?.(),
       initialLanguage,
       initialContextNote: this.latestContextNote,
       initialPluginContext: this.options.initialPluginContext

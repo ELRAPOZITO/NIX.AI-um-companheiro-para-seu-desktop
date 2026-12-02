@@ -37,6 +37,13 @@ const eyeColorLabels: Record<NixEyeColor, () => string> = {
   green: () => localized("绿色", "Green", "Verde"),
 };
 
+const voiceTextRepliesLabel = () => localized("用文字回复", "Reply in text", "Responder por texto");
+const voiceTextRepliesDescription = () => localized(
+  "用语音提问，在屏幕上阅读 NIX 的回复。",
+  "Ask by voice and read NIX’s reply on screen.",
+  "Pergunte por voz e leia a resposta do NIX na tela.",
+);
+
 const languageItems = (): Array<{ value: LanguagePreference; title: string }> => [
   { value: "system", title: t("systemDefault") },
   { value: "pt-BR", title: languageNames["pt-BR"] },
@@ -59,6 +66,7 @@ const categories: ReadonlyArray<{
     description: () => localized("性格、动作、动画和相机", "Personality, movement, animations and camera", "Personalidade, movimento, animações e câmera"),
     searchTerms: () => [
       t("nixSelfie"), t("nixRearPhoto"), t("nixStartGestures"),
+      voiceTextRepliesLabel(), voiceTextRepliesDescription(),
       localized("记忆 棱镜 相册", "Memory Prism album", "Memória Prisma álbum"),
     ].join(" ") },
   { id: "account", group: "system", icon: "person", label: () => localized("账号", "Account", "Conta"),
@@ -190,6 +198,10 @@ export function SettingsSpaceView(props: { store: ReturnType<typeof createAppSto
 
       <RetainedPage active={category() === "interactions"}>
         <Scroll testID="nix-settings-interactions-scroll" class="flex-1" contentClass="gap-2.5 pb-2">
+          <SwitchRow testID="nix-voice-text-replies" icon="microphone" label={voiceTextRepliesLabel()}
+            description={voiceTextRepliesDescription()} checked={store.voiceTextReplies()}
+            disabled={!store.ready() || store.savingVoiceTextReplies()}
+            onChange={(enabled) => void store.setVoiceTextReplies(enabled)} />
           <NixPersonalitySettings store={store} />
           <NixDeskSettings store={store} />
           <NixCameraSettings store={store} />

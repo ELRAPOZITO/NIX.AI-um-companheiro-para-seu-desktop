@@ -5,6 +5,7 @@ repo=ELRAPOZITO/NIX-Android-Releases
 export GH_REPO="$repo"
 tag=$GITHUB_REF_NAME
 marker="<!-- nix-android:$GITHUB_SHA -->"
+device_note='Validação em aparelho físico pendente nesta pré-alpha. A compilação, a assinatura e a integridade do APK foram verificadas.'
 read -r version build < <(jq -er '[.version,.build] | @tsv' "${NIX_RELEASE_INFO:?metadados da revisão validada}")
 cd "$RUNNER_TEMP/nix-apks"
 
@@ -30,12 +31,20 @@ if ! gh release view "$tag" --json body,isDraft > public-release.json 2>/dev/nul
   {
     printf 'NIX Android %s · build %s\n\n' "$version" "$build"
     cat "${NIX_RELEASE_NOTES_FILE:?novidades da revisão validada}"
+    if [[ ${NIX_RELEASE_DEVICE_TEST_PENDING:-false} == true ]]; then
+      printf '\n%s\n' "$device_note"
+    fi
     printf '\nCódigo-fonte correspondente (GPL-3.0) · %s\n\n%s\n' "$NIX_SOURCE_URL" "$marker"
   } > public-release-notes.md
   gh release create "$tag" --target main --draft --title "NIX Android $version" --notes-file public-release-notes.md "${prerelease[@]}"
   gh release view "$tag" --json body,isDraft > public-release.json
 fi
 jq -e --arg marker "$marker" '.body | contains($marker)' public-release.json >/dev/null
+if [[ ${NIX_RELEASE_DEVICE_TEST_PENDING:-false} == true ]] &&
+  ! jq -e --arg note "$device_note" '.body | contains($note)' public-release.json >/dev/null; then
+  jq -er --arg note "$device_note" '.body + "\n\n" + $note' public-release.json > public-release-notes.md
+  gh release edit "$tag" --notes-file public-release-notes.md
+fi
 if jq -e '.isDraft' public-release.json >/dev/null; then
   gh release upload "$tag" "${assets[@]}" nix-source.tar.gz SHA256SUMS.txt --clobber
   release_id=$(gh api --paginate "repos/$repo/releases?per_page=100" |

@@ -1,6 +1,6 @@
 import type { FaceExpression } from "./ui/face-recipes";
 import type { MotionReaction } from "./nix-motion";
-import { nixEyeAnimations, nixMotionEyes, nixStandbyAnimations, sampleNixEyes, type NixEyeAnimation, type NixEyePose } from "./nix-eye-animation";
+import { nixEyeAnimations, nixMotionEyes, nixStandbyAnimations, sampleNixEyes, type NixEyeAnimation, type NixEyePerformance, type NixEyePose } from "./nix-eye-animation";
 import { findNixCatalogEntry, sampleCatalogEyes, type NixCatalogId } from "./nix-catalog-animations";
 
 export const nixPersonalities = {
@@ -45,7 +45,7 @@ const memeScenes = {
 type MemeScene = keyof typeof memeScenes;
 type NixBuiltinScene = "ping_pong" | "butterfly" | "search" | "wave" | "photo" | "heart" | "cheer" | MemeScene | MotionReaction | NixEyeAnimation;
 export type NixScene = NixBuiltinScene | NixCatalogId;
-export type NixScenePlayback = { kind: NixScene; startedAt: number; mirror: boolean };
+export type NixScenePlayback = { kind: NixScene; startedAt: number; mirror: boolean; eyes?: NixEyePerformance };
 
 const motionScenes: Record<MotionReaction, { expression: FaceExpression; ms: number }> = {
   dizzy: { expression: "dizzy_spiral", ms: 4200 },
@@ -127,11 +127,11 @@ function followPath(path: readonly Waypoint[], progress: number): Point {
   return { x: x + (nextX - x) * blend, y: y + (nextY - y) * blend };
 }
 
-export function sampleNixScene(kind: NixScene, elapsedMs: number, mirror = false): NixSceneFrame {
-  const duration = getNixSceneSpec(kind).ms;
+export function sampleNixScene(kind: NixScene, elapsedMs: number, mirror = false, performance?: NixEyePerformance): NixSceneFrame {
+  const duration = performance?.duration ?? getNixSceneSpec(kind).ms;
   const progress = Math.max(0, Math.min(1, elapsedMs / duration));
   const catalog = isCatalogScene(kind) ? findNixCatalogEntry(kind) : undefined;
-  const beats = isAuthoredScene(kind) ? nixEyeAnimations[kind].beats : isMotionScene(kind) ? nixMotionEyes[kind] : undefined;
+  const beats = performance?.beats ?? (isAuthoredScene(kind) ? nixEyeAnimations[kind].beats : isMotionScene(kind) ? nixMotionEyes[kind] : undefined);
   const fadeIn = beats || catalog ? Math.min(210, duration * 0.11) : 320;
   const fadeOut = Math.min(670, duration * 0.26);
   const weight = nixSmoothstep(elapsedMs / fadeIn) * nixSmoothstep((duration - elapsedMs) / fadeOut);

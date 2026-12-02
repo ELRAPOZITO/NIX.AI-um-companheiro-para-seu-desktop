@@ -1,5 +1,14 @@
 # Histórico de versões do NIX
 
+## 1.18.1 · build 26 · pré-alpha Android
+
+O NIX.AI é um companheiro de mesa para Android. Ele conversa pelo microfone, organiza eventos locais e reage com um rosto animado enquanto o telefone está em paisagem.
+
+- Miniagenda pelo comando **Nix, marcar na agenda** ou pelo ícone do rosto. Escolha o dia e envie o nome do evento. Depois de salvar no aparelho, o NIX comemora com confetes.
+- Opção **Responder por texto** em **Configurações → Interações**. Fale normalmente e leia a resposta na tela. Desative a opção para voltar à resposta falada.
+- Novas variações dos olhos para toque, repouso e conversa. O Gemini Live pode pedir expressões de atenção, pensamento, descoberta ou alegria. O NIX escolhe a variação e executa o movimento localmente.
+- APK ARM64 da variante **NIX Teste**, com Firebase. Este pacote é o perfil de distribuição sem o SDK do Google Home.
+
 ## 1.18.0 · build 25 · candidato Android
 
 - Atualizador com download integrado e validação de tamanho, SHA-256, pacote e versão. A confirmação e a verificação da assinatura continuam no Android.

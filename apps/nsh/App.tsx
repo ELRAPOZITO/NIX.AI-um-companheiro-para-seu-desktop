@@ -1,5 +1,5 @@
 import { t } from "./i18n";
-import { computed, effect, host, lifecycle, mount, nativeComponent, platform, reduceMotion, signal, Text, View } from "nsh";
+import { computed, effect, host, Keyboard, lifecycle, mount, nativeComponent, platform, reduceMotion, signal, Text, View } from "nsh";
 import { BackHandler } from "nsh/mobile";
 import { createAppStore, nixChatBrands } from "./store";
 import type { MotionSample } from "./nix-motion";
@@ -53,6 +53,18 @@ function App() {
   const responseOpen = signal(false);
   const sketchAvailable = signal(false);
   const sketchOpen = signal(false);
+  const closeAgenda = () => {
+    if (store.nixAgendaSaving()) return;
+    Keyboard.dismiss();
+    store.closeNixAgenda();
+  };
+  effect(() => {
+    if (!store.nixAgendaOpen()) return;
+    openingDone.set(true);
+    compose.set(false);
+    sketchOpen.set(false);
+    responseOpen.set(false);
+  });
   const faceVisible = () => store.activeSpace() === "face" && !compose() && !sketchOpen();
   const turns = signal<NixChatTurn[]>([]);
   let nextTurnId = 0;
@@ -75,6 +87,7 @@ function App() {
   };
   const startConversation = () => {
     if (!store.newConversation()) return;
+    store.latestVoiceTextReply.set("");
     turns.set([]);
     draft.set("");
     store.backToFace();
@@ -86,6 +99,10 @@ function App() {
       return true;
     }
     if (store.interaction()) return true;
+    if (store.nixAgendaOpen()) {
+      closeAgenda();
+      return true;
+    }
     if (sketchOpen()) {
       sketchOpen.set(false);
       return true;
@@ -107,11 +124,11 @@ function App() {
     if (motionActive()) return () => store.resetNixMotion();
   });
 
-  const responseText = () =>
-    ["listening", "speaking"].includes(store.voiceState().phase) &&
-    store.voiceState().transcript
-      ? store.voiceState().transcript
-      : store.message();
+  const responseText = () => {
+    const state = store.voiceState();
+    if (store.voiceTextReplies()) return store.latestVoiceTextReply() || store.message();
+    return ["listening", "speaking"].includes(state.phase) && state.transcript ? state.transcript : store.message();
+  };
 
   const approvalLabel = () => {
     const details = store.interaction()?.details;
@@ -179,6 +196,7 @@ function App() {
     const text = draft().trim();
     if (!text || store.busy() || !store.ready() || !activeModel()) return;
     const id = ++nextTurnId;
+    store.latestVoiceTextReply.set("");
     turns.update((previous) => [...previous, { id, prompt: text }]);
     draft.set("");
     const sent = await store.send(text);
@@ -203,6 +221,10 @@ function App() {
           busy={store.busy()}
           cutoutInsets={missingCutout()}
           faceState={store.face()}
+          agenda={store.nixAgendaOpen() ? {
+            load: store.nixAgenda.load, saving: store.nixAgendaSaving(),
+            onSave: store.saveNixAgendaEvent, onClose: closeAgenda,
+          } : undefined}
           eyeColor={store.nixEyeColor()}
           opening={opening()}
           nixScene={store.nixScene()}
@@ -221,6 +243,7 @@ function App() {
           getPluginViewContext={(id) => store.pluginViewContext(id)}
           onToggleVoice={toggleLiveVoice}
           onToggleCompose={openChat}
+          onOpenAgenda={store.openNixAgenda}
           onOpenSketch={sketchAvailable() && store.ready() ? () => {
             store.stopNixCamera();
             sketchOpen.set(true);

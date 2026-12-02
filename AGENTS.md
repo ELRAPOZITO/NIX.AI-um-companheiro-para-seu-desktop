@@ -19,6 +19,7 @@
 
 ## GitHub Actions e distribuição
 
+- Continue a sequência de versões do NIX a partir da `1.18.0`: use `1.18.1`, `1.18.2`, `1.18.3` e assim por diante nas próximas entregas. Ao preparar uma atualização Android, aumente também o `build` em `apps/nsh/nsh.json` para um valor maior que o da última versão distribuída da variante.
 - O workflow [NIX Android ARM64](.github/workflows/android.yml) testa e compila as duas variantes a cada push na `main` que tenha mudanças além de Markdown. Use **Run workflow** para validar uma revisão e pedir, quando necessário, um APK de depuração por um dia.
 - Prepare o candidato de distribuição na main. Valide o APK assinado em uma atualização real e use o workflow manual de distribuição com a soma do mesmo arquivo.
 - Atualize o índice do canal público somente após conferir os APKs assinados e publicados. Inclua o acesso ao código-fonte correspondente na release pública. Use este repositório para desenvolvimento público. Mantenha os ambientes de assinatura e distribuição no repositório privado da equipe.

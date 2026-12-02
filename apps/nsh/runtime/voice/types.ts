@@ -115,6 +115,7 @@ export interface VoiceTaskBridge {
 export interface VoiceRuntimeOptions {
   home?: () => import("./tools/home.js").VoiceHome | undefined;
   vault: Vault;
+  textReplies?: () => boolean;
   /** Shared logical conversation used by the backend task runtime. */
   conversationId?: () => string;
   defaultLanguage?: () => ConversationLanguage;

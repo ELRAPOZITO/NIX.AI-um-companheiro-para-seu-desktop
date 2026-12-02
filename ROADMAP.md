@@ -1,6 +1,13 @@
 # Próximos passos do NIX
 
-A referência é o candidato NIX Teste 1.18.0, build 25, ARM64. O [contexto da migração](CONTEXT.md) registra as fontes e o [histórico](CHANGELOG.md) descreve o que já foi entregue. Este arquivo lista trabalho pendente, sem fixar números de versão.
+A referência de desenvolvimento é o NIX Teste 1.18.1, build 26, ARM64. O [contexto da migração](CONTEXT.md) registra as fontes e o [histórico](CHANGELOG.md) descreve o que já foi entregue.
+
+## Movimentos dos olhos na versão 1.18.1
+
+- [x] Variar as reações dos dois olhos ao toque com orientação para o lado tocado, recuo, piscada de reconhecimento e segunda olhada.
+- [x] Usar pausas e ritmos próprios para concentração, descoberta e repouso, com variações sem repetição consecutiva.
+- [x] Executar as animações localmente e aceitar do Gemini Live a intenção de uma expressão durante a conversa.
+- [ ] Conferir no aparelho a transição entre as reações locais e as expressões solicitadas pelo Gemini Live.
 
 ## 1. Validar Google Home em um aparelho
 

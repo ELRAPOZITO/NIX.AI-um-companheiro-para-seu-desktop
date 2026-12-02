@@ -7,6 +7,7 @@ import {
   createMotion,
   effect,
   ErrorBoundary,
+  keyboardFrame,
   lifecycle,
   reduceMotion,
   safeArea,
@@ -59,6 +60,7 @@ export interface ActiveStageLeaseView {
 }
 
 import { NixScene } from "../NixScene";
+import { NixAgendaView, type NixAgendaViewProps } from "../NixAgendaView";
 
 export interface MorphableStageProps {
   readonly active: boolean;
@@ -66,6 +68,7 @@ export interface MorphableStageProps {
   readonly busy: boolean;
   readonly cutoutInsets?: { readonly left: number; readonly right: number };
   readonly faceState: FaceVisualState;
+  readonly agenda?: NixAgendaViewProps;
   readonly nixScene?: NixScenePlayback | null;
   readonly nixClock?: boolean;
   readonly nixMotionGaze?: NixGaze;
@@ -86,6 +89,7 @@ export interface MorphableStageProps {
   readonly getPluginViewContext: (pluginId: string) => PluginViewContext<any, any>;
   readonly onToggleVoice: () => void;
   readonly onToggleCompose: () => void;
+  readonly onOpenAgenda?: () => void;
   readonly onOpenSketch?: () => void;
   readonly onChangeDraft?: (value: string) => void;
   readonly onSubmitDraft?: () => void;
@@ -102,9 +106,10 @@ export interface MorphableStageProps {
 }
 
 const FULL_POSTURE: FaceStagePosture = { kind: "full" };
+const AGENDA_POSTURE: FaceStagePosture = { kind: "split_left", widthRatio: 0.35 };
 
 function HomeHeaderIcon(props: {
-  kind: "chat" | "pen" | "settings" | "exit" | "chevronDown";
+  kind: "chat" | "pen" | "calendar" | "settings" | "exit" | "chevronDown";
   active?: boolean;
 }) {
   return (
@@ -140,6 +145,16 @@ function HomeHeaderIcon(props: {
           cx.lineTo(16, 10);
           cx.moveTo(8, 13.5);
           cx.lineTo(13.5, 13.5);
+          cx.stroke();
+        } else if (props.kind === "calendar") {
+          cx.strokeRect(4, 6, 16, 14);
+          cx.beginPath();
+          cx.moveTo(4, 10);
+          cx.lineTo(20, 10);
+          cx.moveTo(8, 4);
+          cx.lineTo(8, 7);
+          cx.moveTo(16, 4);
+          cx.lineTo(16, 7);
           cx.stroke();
         } else if (props.kind === "pen") {
           cx.beginPath();
@@ -293,7 +308,7 @@ export function MorphableStage(props: MorphableStageProps) {
 
   const effectivePosture = computed<FaceStagePosture>(() => {
     const stage = props.activeStage;
-    if (!stage || !stage.presentation.active) return FULL_POSTURE;
+    if (!stage || !stage.presentation.active) return props.agenda ? AGENDA_POSTURE : FULL_POSTURE;
     return stage.presentation.facePosture;
   });
 
@@ -470,7 +485,7 @@ export function MorphableStage(props: MorphableStageProps) {
 
   const canPlayScene = () => props.active && props.ready && !props.activeStage && !props.opening &&
     !props.composeOpen && lifecycle() === "active" && !reduceMotion();
-  const canTouchFace = () => canPlayScene() && !voiceActive() && !props.busy && Boolean(props.onNixInteraction);
+  const canTouchFace = () => canPlayScene() && !props.agenda && !voiceActive() && !props.busy && Boolean(props.onNixInteraction);
   const finger = signal<{ x: number; y: number } | null>(null);
   const releasedAt = signal<number | null>(null);
   let touchStart: { x: number; y: number } | undefined;
@@ -509,7 +524,8 @@ export function MorphableStage(props: MorphableStageProps) {
 
   const scene = computed(() => {
     const current = props.nixScene;
-    if (!current || !canPlayScene()) return null;
+    if (!current || !canPlayScene() || (props.agenda && current.kind !== "cheer")) return null;
+    if (current.eyes) return !props.busy && current.eyes.conversation === voiceActive() ? current : null;
     if (isNixIdleScene(current.kind) && (voiceActive() || props.busy)) return null;
     return current;
   });
@@ -531,9 +547,9 @@ export function MorphableStage(props: MorphableStageProps) {
   });
   const sceneFrame = computed(() => {
     const current = scene();
-    return current ? sampleNixScene(current.kind, sceneClock() - current.startedAt, current.mirror) : null;
+    return current ? sampleNixScene(current.kind, sceneClock() - current.startedAt, current.mirror, current.eyes) : null;
   });
-  const tiltAvailable = computed(() => canPlayScene() && props.nixMotionGaze !== undefined);
+  const tiltAvailable = computed(() => canPlayScene() && !props.agenda && props.nixMotionGaze !== undefined);
   const displayedTilt = signal(centeredNixGaze);
   let shownTilt = centeredNixGaze;
   let targetTilt = centeredNixGaze;
@@ -562,7 +578,7 @@ export function MorphableStage(props: MorphableStageProps) {
     }, 16);
   });
   const sceneMotion = computed(() => {
-    if (voiceActive()) return null;
+    if (voiceActive() && !scene()?.eyes?.conversation) return null;
     const frame = sceneFrame();
     const tracked = tiltAvailable();
     const tilt = displayedTilt();
@@ -589,7 +605,7 @@ export function MorphableStage(props: MorphableStageProps) {
   });
 
   const showClock = () => props.active && props.ready && props.nixClock &&
-    !props.busy && !props.activeStage && !props.composeOpen && !voiceActive();
+    !props.busy && !props.agenda && !props.activeStage && !props.composeOpen && !voiceActive();
   const time = signal(Date.now());
   effect(() => {
     if (!showClock() || lifecycle() !== "active") return;
@@ -745,7 +761,21 @@ export function MorphableStage(props: MorphableStageProps) {
 
       {/* Layer 16: Split-left Companion slot below RobotFace */}
       <If when={Boolean(sceneFrame() && !isEyeAnimation(sceneFrame()!.kind))}>
-        <NixScene frame={sceneFrame()!} />
+        <NixScene frame={sceneFrame()!} cheerOrigin={props.agenda ? {
+          x: layout().face.targetCenterX, y: layout().face.targetCenterY,
+        } : undefined} />
+      </If>
+      <If when={Boolean(props.agenda) && !props.activeStage}>
+        <View class="absolute" style={{
+          zIndex: 28,
+          top: effectiveInsets().top + 10,
+          right: effectiveInsets().right + 12,
+          bottom: Math.max(effectiveInsets().bottom, keyboardFrame().height) + 10,
+          left: layout().splitLeftBoundaryX + 4,
+        }}>
+          <NixAgendaView load={props.agenda!.load} saving={props.agenda!.saving}
+            onSave={props.agenda!.onSave} onClose={props.agenda!.onClose} />
+        </View>
       </If>
       <If when={canTouchFace()}>
         <View class="absolute inset-0 items-center justify-center" style={{ zIndex: 18, pointerEvents: "box-none" }}>
@@ -1065,7 +1095,7 @@ export function MorphableStage(props: MorphableStageProps) {
         class="absolute inset-0 justify-between"
         style={{
           zIndex: 40,
-          display: props.opening ? "none" : "flex",
+          display: props.opening || props.agenda ? "none" : "flex",
           pointerEvents: "box-none",
           paddingTop: effectiveInsets().top + 10,
           paddingBottom: effectiveInsets().bottom + 10,
@@ -1242,6 +1272,17 @@ export function MorphableStage(props: MorphableStageProps) {
                   class="w-11 h-11 rounded-full border border-stage-pill-border bg-stage-pill-bg items-center justify-center active:opacity-75 focus:border-stage-pill-fg"
                 >
                   <HomeHeaderIcon kind="pen" />
+                </Button>
+              </If>
+              <If when={props.onOpenAgenda && !props.activeStage}>
+                <Button
+                  testID="nix-open-agenda"
+                  accessibilityLabel={localized("打开日程", "Open agenda", "Abrir agenda")}
+                  onPress={() => props.onOpenAgenda?.()}
+                  disabled={!props.ready || props.busy}
+                  class="w-11 h-11 rounded-full border border-stage-pill-border bg-stage-pill-bg items-center justify-center active:opacity-75 focus:border-stage-pill-fg disabled:opacity-40"
+                >
+                  <HomeHeaderIcon kind="calendar" />
                 </Button>
               </If>
               <Button

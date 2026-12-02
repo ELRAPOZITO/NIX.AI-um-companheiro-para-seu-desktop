@@ -2,8 +2,8 @@
   "name": "NIX",
   "id": "com.nixdesk.app",
   "icon": "../../assets/brand/nix-app-icon.png",
-  "version": "1.18.0",
-  "build": 25,
+  "version": "1.18.1",
+  "build": 26,
   "rust": ".",
   "capabilities": {
     "statusBar": true,

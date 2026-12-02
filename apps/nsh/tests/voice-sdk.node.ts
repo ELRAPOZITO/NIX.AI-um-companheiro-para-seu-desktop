@@ -3,6 +3,9 @@ import { test, type TestContext } from "node:test";
 import { RealtimeAgent, RealtimeSession, tool } from "@openai/agents-realtime";
 import { createVoiceTools } from "../runtime/voice/tools/index.js";
 import { NativeRealtimeTransport } from "../runtime/voice/sdk-transport.js";
+import { VoiceRuntime, type VoiceAudioPort, type VoiceState } from "../runtime/voice.js";
+import { createGeminiLiveProtocol } from "../runtime/voice/gemini-protocol.js";
+import { isNixAgendaCommand } from "../nix-agenda.js";
 import {
   createDoubaoDuplexV3Protocol,
   createOpenAiRealtimeProtocol,
@@ -15,6 +18,81 @@ import {
 } from "../../../packages/looi-runtime/src/telemetry/langfuse.js";
 
 const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
+
+test("Gemini keeps the microphone and text response when voice playback is disabled", async (t) => {
+  for (const textReplies of [false, true]) {
+    await t.test(textReplies ? "resposta por texto" : "resposta falada", async (mode) => {
+      let state: VoiceState | undefined;
+      let playback = 0;
+      let captureMode = "idle";
+      let openedAgenda = 0;
+      const writes: Array<Record<string, any>> = [];
+      const incoming: string[] = [];
+      let read: ((message: string | null) => void) | undefined;
+      const events = (content: Record<string, unknown>) => {
+        const message = JSON.stringify(content);
+        if (!read) { incoming.push(message); return; }
+        const resolve = read;
+        read = undefined;
+        resolve(message);
+      };
+      const audio: VoiceAudioPort = {
+        start: () => {}, stop: () => { captureMode = "idle"; },
+        requestPermission: () => "granted", beginWake: () => 0, startWake: async () => true,
+        enqueue: (pcm) => { playback += pcm.length; }, clearPlayback: () => {},
+        setMuted: () => {}, setCaptureMode: (value) => { captureMode = value; },
+        playReadyCue: () => {},
+        drainCapture: () => [{ pcm: new Uint8Array(640), sampleRate: 16_000, timestampMs: Date.now() }],
+        status: () => ({ state: "running", permission: "granted", error: "",
+          queuedPlaybackMs: 0, captureMode, wakeWord: "", kwsReady: true }),
+      };
+      const runtime = new VoiceRuntime({
+        textReplies: () => textReplies,
+        protocol: createGeminiLiveProtocol(),
+        vault: {
+          get: (key) => key === "voice" ? JSON.stringify({ apiKeys: { google: "fixture-key" }, wakeEnabled: false }) : "",
+          set: () => {}, remove: () => {},
+        },
+        audio,
+        connect: async () => ({
+          read: () => incoming.length ? Promise.resolve(incoming.shift()!)
+            : new Promise((resolve) => { read = resolve; }),
+          write: async (value) => { if (typeof value === "string") writes.push(JSON.parse(value)); },
+          close: async () => { const resolve = read; read = undefined; resolve?.(null); },
+        }),
+        onState: (next) => { state = next; },
+        evaluateVoiceUserTurn: async (text) => {
+          if (!isNixAgendaCommand(text)) return undefined;
+          openedAgenda++;
+          return { decision: "handled" };
+        },
+      });
+      mode.after(() => runtime.close());
+      await runtime.start();
+      const pcm = { inlineData: { mimeType: "audio/pcm;rate=24000", data: Buffer.alloc(1920).toString("base64") } };
+      events({ setupComplete: {} });
+      events({ serverContent: {
+        inputTranscription: { text: "Que dia é hoje?" },
+        outputTranscription: { text: "Hoje é segunda-feira." },
+        modelTurn: { parts: [pcm] },
+        turnComplete: true,
+      } });
+      await new Promise((resolve) => setTimeout(resolve, 65));
+      assert.equal(captureMode, "conversation");
+      assert.ok(writes.some((event) => event.realtimeInput?.audio?.data));
+      assert.equal(state?.transcript, "Hoje é segunda-feira.");
+      assert.equal(state?.phase, "listening");
+      assert.equal(playback > 0, !textReplies);
+
+      const before = playback;
+      events({ serverContent: { inputTranscription: { text: "Nix, marcar na agenda!" }, turnComplete: true } });
+      events({ serverContent: { modelTurn: { parts: [pcm] }, turnComplete: true } });
+      await new Promise((resolve) => setTimeout(resolve, 45));
+      assert.equal(openedAgenda, 1);
+      assert.equal(playback, before);
+    });
+  }
+});
 async function fixture(
   t: TestContext,
   protocol: RealtimeProtocolAdapter,

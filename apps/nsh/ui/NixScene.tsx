@@ -54,7 +54,7 @@ function wave(ctx: CanvasRenderingContext2D, progress: number) {
   ctx.stroke();
 }
 
-export function NixScene(props: { frame: NixSceneFrame }) {
+export function NixScene(props: { frame: NixSceneFrame; cheerOrigin?: { x: number; y: number } }) {
   return <Canvas
     class="absolute inset-0"
     testID={`nix-scene-${props.frame.kind}`}
@@ -123,6 +123,23 @@ export function NixScene(props: { frame: NixSceneFrame }) {
           ctx.fill();
           break;
         case "cheer":
+          if (props.cheerOrigin) {
+            const { x, y } = props.cheerOrigin;
+            const age = Math.min(1, progress * 2.5);
+            const palette = [token("face-amber-core"), token("face-rose-core"), token("face-sage-core")];
+            ctx.globalAlpha = 1 - nixSmoothstep((age - 0.58) / 0.42);
+            for (let index = 0; index < 18; index++) {
+              const spread = (index - 8.5) * (6 + age * 8);
+              const rise = (0.85 + index % 5 * 0.08) * (age - age * age * 0.46) * size.height * 0.77;
+              ctx.save();
+              ctx.translate(x + spread, y + size.height * 0.22 - rise);
+              ctx.rotate(index + age * 8);
+              ctx.fillStyle = palette[index % palette.length];
+              ctx.fillRect(-2, -4, 4, 8);
+              ctx.restore();
+            }
+            break;
+          }
           for (let index = 0; index < 8; index++) {
             const angle = index * Math.PI / 4 + 0.24;
             const spread = nixSmoothstep(progress);

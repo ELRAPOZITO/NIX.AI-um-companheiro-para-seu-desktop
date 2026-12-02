@@ -95,7 +95,7 @@ Configure as credenciais de Gemini, OpenAI/ChatGPT, Claude e Live em **Modelos**
 
 ## 4. Compilar o APK de teste
 
-A árvore registra `NIX`, `com.nixdesk.app`, versão `1.18.0` e código `25` em [nsh.json](apps/nsh/nsh.json). O candidato testado no Moto usa `NIX Teste` e `com.nixdesk.app.teste`. Faça a troca temporária do nome e pacote em uma cópia isolada do commit que vai compilar, mantendo a versão e o código do manifesto.
+A árvore registra `NIX`, `com.nixdesk.app`, versão `1.18.1` e código `26` em [nsh.json](apps/nsh/nsh.json). O candidato testado no Moto usa `NIX Teste` e `com.nixdesk.app.teste`. Faça a troca temporária do nome e pacote em uma cópia isolada do commit que vai compilar, mantendo a versão e o código do manifesto.
 
 ```sh
 git worktree add --detach ../nix-teste-build HEAD
@@ -115,10 +115,10 @@ pnpm --filter '@super-looi/nsh^...' --recursive run build
 Esse último comando gera o `dist/` dos pacotes internos que o empacotador importa. Restaure a configuração Firebase nessa árvore conforme o passo 3. Com a configuração de ferramentas e do Home SDK no shell, rode:
 
 ```sh
-mkdir -p "$HOME/nix-build/1.18.0"
+mkdir -p "$HOME/nix-build/1.18.1"
 pnpm --filter @super-looi/nsh exec node --import tsx scripts/nsh.ts package \
-  --target android --abi arm64-v8a --out "$HOME/nix-build/1.18.0"
-find "$HOME/nix-build/1.18.0" -type f -name '*.apk'
+  --target android --abi arm64-v8a --out "$HOME/nix-build/1.18.1"
+find "$HOME/nix-build/1.18.1" -type f -name '*.apk'
 ```
 
 O APK gerado pelo empacotador precisa da assinatura da variante para distribuição ou atualização local. Caches, código em `generated/`, saídas em `.nsh/` e arquivos de build podem ser recriados no computador novo.

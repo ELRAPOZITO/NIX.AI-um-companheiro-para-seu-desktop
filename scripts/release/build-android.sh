@@ -44,10 +44,11 @@ node -e 'const {version,build,id}=require("./apps/nsh/nsh.json"); const [commit,
     "$commit" "$google_home" "$firebase" "$source_sha" > "$output/release.json"
 if [[ $# -eq 2 ]]; then exit 0; fi
 if [[ "$firebase" == true ]]; then install -m 600 "$NIX_GOOGLE_SERVICES_FILE" apps/nsh/google-services.json; fi
+node --input-type=module -e 'import { prepareAndroidCredentialArtifacts } from "./apps/nsh/scripts/native-plugins.mjs"; prepareAndroidCredentialArtifacts();'
 pnpm install --frozen-lockfile
 pnpm --filter '@super-looi/nsh^...' --recursive run build
 pnpm --filter @super-looi/nsh build:probe
-pnpm --filter @super-looi/nsh exec node --import tsx --test tests/nix-motion.node.ts tests/nix-sketch.node.ts tests/nix-update-channel.node.ts
+pnpm --filter @super-looi/nsh exec node --import tsx --test tests/nix-motion.node.ts tests/nix-sketch.node.ts tests/nix-update-channel.node.ts tests/nix-agenda.node.ts
 NSH_REAL_ANDROID_SDK="$ANDROID_HOME" pnpm --filter @super-looi/nsh test:plugins
 pnpm --filter @super-looi/nsh exec node --import tsx scripts/nsh.ts package --target android --abi arm64-v8a --out "$scratch/apk"
 cp "$scratch/apk/NIX Teste.apk" "$output/nix-unsigned.apk"

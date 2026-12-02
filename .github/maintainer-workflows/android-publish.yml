@@ -12,9 +12,13 @@ on:
         required: true
         type: string
       tested_apk_sha256:
-        description: SHA-256 do APK aprovado em atualização real
+        description: SHA-256 do APK aprovado em aparelho ou autorizado como pré-alpha com teste pendente
         required: true
         type: string
+      pre_alpha_without_device_test:
+        description: Autorizo a pré-alpha NIX Teste com validação em aparelho físico pendente
+        type: boolean
+        default: false
       google_home_approval:
         description: Referência da aprovação de produção no Google Home Developer Console
         type: string
@@ -138,11 +142,13 @@ jobs:
           TAG: ${{ inputs.release_tag }}
           APPROVAL: ${{ inputs.google_home_approval }}
           REGISTERED_APPROVAL: ${{ vars.NIX_GOOGLE_HOME_APPROVAL }}
+          DEVICE_TEST_PENDING: ${{ inputs.pre_alpha_without_device_test }}
         run: |
           set -euo pipefail
           version=$(jq -er '.version' candidate/release.json)
           [[ "$TAG" == "v$version-teste" ]]
           if jq -e '.googleHome == true' candidate/release.json >/dev/null; then
+            [[ "$DEVICE_TEST_PENDING" == false ]]
             [[ -n "$APPROVAL" && "$APPROVAL" == "$REGISTERED_APPROVAL" ]]
           else
             jq -e '.firebase == true' candidate/release.json >/dev/null
@@ -152,6 +158,7 @@ jobs:
         if: inputs.publish
         env:
           GH_TOKEN: ${{ secrets.NIX_DISTRIBUTION_TOKEN }}
+          NIX_RELEASE_DEVICE_TEST_PENDING: ${{ inputs.pre_alpha_without_device_test }}
         run: |
           set -euo pipefail
           : "${GH_TOKEN:?configure o token do repositório de distribuição}"

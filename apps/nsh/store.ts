@@ -9,8 +9,9 @@ import { voiceProviderLabel } from "./ui/doubao-voices";
 import { clearDynamicFaceRecipe, registerDynamicFaceRecipe } from "./ui/face-recipes";
 import { encodeJpeg, getNixSceneSpec, isMemeScene, isMotionScene, nixIdleScenes, nixPersonalities, pickNixIdleScene, recognizeNixGesture, type NixPersonality, type NixScene, type NixScenePlayback } from "./nix-interactions";
 import { createCatalogRotation } from "./nix-catalog-animations";
-import { nixTapAnimations } from "./nix-eye-animation";
+import { createNixEyePerformer, isNixConversationEyeIntent, nixConversationEyeIntents, nixTapAnimations, type NixEyePerformance } from "./nix-eye-animation";
 import { createNixJournal } from "./nix-journal";
+import { createNixAgenda, isNixAgendaCommand } from "./nix-agenda";
 import { centeredNixGaze, NixMotion, type MotionSample } from "./nix-motion";
 import { isNixEyeColor, type NixEyeColor } from "./nix-eye-style";
 import type { PluginViewContext } from "./ui/plugins/ui-contracts";
@@ -102,6 +103,7 @@ const NIX_EYE_COLOR_KEY = "nix-eye-color";
 const TASK_APPROVAL_MODE_KEY = "task-approval-mode";
 const NIX_PERSONALITY_KEY = "nix-personality";
 const NIX_MOTION_KEY = "nix-motion-enabled";
+const NIX_VOICE_TEXT_REPLIES_KEY = "nix-voice-text-replies";
 
 export const INITIAL_LLM_SNAPSHOT: LlmCatalogSnapshot = {
   brands: [
@@ -371,6 +373,9 @@ export function createAppStore() {
     error: "",
   });
   const voiceAudioLevel = signal(0);
+  const voiceTextReplies = signal(false);
+  const latestVoiceTextReply = signal("");
+  const savingVoiceTextReplies = signal(false);
   const voiceConfigured = signal(false);
   const voiceConfiguredProviders = signal<Record<string, boolean>>({});
   const voiceKeyHint = signal("");
@@ -380,6 +385,8 @@ export function createAppStore() {
   let voiceTaskCoordinator: VoiceTaskCoordinator | undefined;
   const configuration = signal({ baseUrl: "", model: "", hasKey: false });
   const activeSpace = signal<AppSpace>("face");
+  const nixAgendaOpen = signal(false);
+  const nixAgendaSaving = signal(false);
   const plugins = signal<PluginSnapshot[]>([]);
   const activeStage = signal<{
     pluginId: string;
@@ -702,6 +709,7 @@ export function createAppStore() {
     ready() &&
     lifecycle() === "active" &&
     (activeSpace() === "face" || activeSpace() === "voice") &&
+    !nixAgendaOpen() &&
     !homeLoggingIn() &&
     !oauthFlow().running;
   let homeLogin: MiotLoginFlow | undefined;
@@ -745,6 +753,7 @@ export function createAppStore() {
   const nixPersonality = signal<NixPersonality>("calmo");
   const nixScene = signal<NixScenePlayback | null>(null);
   const nixJournal = createNixJournal();
+  const nixAgenda = createNixAgenda(Storage);
   const nixCameraActive = signal(false);
   const nixCameraBusy = signal(false);
   const nixCameraError = signal("");
@@ -762,19 +771,23 @@ export function createAppStore() {
   let lastIdleScene: NixScene | undefined;
   let catalogNextInStandby = true;
   const nextCatalogAnimation = createCatalogRotation();
+  const performEyes = createNixEyePerformer();
+  let lastConversationEyes = -Infinity;
   let tapSceneIndex = 0;
+  let touchReactions = 0;
+  let useNaturalStandby = true;
   const tapScenes: readonly NixScene[] = [
     "wink", "butterfly", "peek", "ping_pong", "search",
     ...nixTapAnimations.filter((kind) => kind !== "wink" && kind !== "peek"),
     ...nixIdleScenes.filter(isMemeScene), "wave", "heart", "cheer",
   ];
   const nixInteractionAvailable = () => ready() && lifecycle() === "active" && activeSpace() === "face" &&
-    !foregroundBusy() && !activeStage() && !nixCameraActive() && !reduceMotion() &&
+    !foregroundBusy() && !activeStage() && !nixAgendaOpen() && !nixCameraActive() && !reduceMotion() &&
     !["connecting", "listening", "speaking"].includes(voiceState().phase);
-  const playNixScene = (kind: NixScene, mirror = false) => {
+  const playNixScene = (kind: NixScene, mirror = false, eyes?: NixEyePerformance) => {
     if (sceneTimer) clearTimeout(sceneTimer);
-    nixScene.set({ kind, startedAt: Date.now(), mirror });
-    sceneTimer = setTimeout(() => nixScene.set(null), getNixSceneSpec(kind).ms);
+    nixScene.set({ kind, startedAt: Date.now(), mirror, eyes });
+    sceneTimer = setTimeout(() => nixScene.set(null), eyes?.duration ?? getNixSceneSpec(kind).ms);
   };
   const clearNixScene = () => {
     if (sceneTimer) clearTimeout(sceneTimer);
@@ -787,6 +800,20 @@ export function createAppStore() {
     if (cameraSession) nixCamera?.closeSession(cameraSession);
     cameraSession = "";
     nixCameraActive.set(false);
+  };
+  const openNixAgenda = () => {
+    if (!ready() || lifecycle() !== "active" || foregroundBusy() || activeStage() || interaction()) return false;
+    if (nixAgendaOpen()) return true;
+    stopNixCamera();
+    clearNixScene();
+    nixAgendaOpen.set(true);
+    activeSpace.set("face");
+    return true;
+  };
+  const closeNixAgenda = () => {
+    if (nixAgendaSaving()) return;
+    clearNixScene();
+    nixAgendaOpen.set(false);
   };
   const cameraPermission = async (camera: DeviceCameraHost) => {
     if (camera.permission() !== "granted" && await camera.requestPermission() !== "granted") {
@@ -942,8 +969,10 @@ export function createAppStore() {
     runtime?.setPluginsForegroundActive(active);
     const conversational = !active
       ? null
+      : nixAgendaOpen()
+        ? (nixScene()?.kind === "cheer" ? "celebrate_party" : "curious")
       : voiceState().phase === "speaking"
-        ? "speaking"
+        ? (voiceTextReplies() && voiceState().purpose === "conversation" ? "thinking" : "speaking")
         : voiceState().phase === "listening"
           ? "listening"
           : voiceState().phase === "connecting"
@@ -971,7 +1000,7 @@ export function createAppStore() {
   });
   effect(() => {
     if (!ready() || !voice) return;
-    if (lifecycle() !== "active" || homeLoggingIn() || oauthFlow().running) {
+    if (lifecycle() !== "active" || nixAgendaOpen() || homeLoggingIn() || oauthFlow().running) {
       voice.stopStandby();
       if (voiceState().phase !== "idle") voice.stop();
       else voice.stopIdleCue();
@@ -994,15 +1023,20 @@ export function createAppStore() {
       if (catalogNextInStandby) {
         playNixScene(nextCatalogAnimation().id, Math.random() < .5);
       } else {
-        lastIdleScene = pickNixIdleScene(lastIdleScene);
-        playNixScene(lastIdleScene, Math.random() < .5);
+        if (useNaturalStandby) {
+          playNixScene("thinking", Math.random() < .5, performEyes("idle"));
+        } else {
+          lastIdleScene = pickNixIdleScene(lastIdleScene);
+          playNixScene(lastIdleScene, Math.random() < .5);
+        }
+        useNaturalStandby = !useNaturalStandby;
       }
       catalogNextInStandby = !catalogNextInStandby;
     }, nixPersonalities[nixPersonality()].intervalMs);
     return () => clearInterval(timer);
   });
   effect(() => {
-    if (activeSpace() !== "face" || lifecycle() !== "active" || reduceMotion()) return;
+    if (activeSpace() !== "face" || lifecycle() !== "active" || nixAgendaOpen() || reduceMotion()) return;
     let timer: ReturnType<typeof setTimeout>;
     const scheduleBlink = () => {
       timer = setTimeout(() => {
@@ -1033,7 +1067,7 @@ export function createAppStore() {
   });
   void (async () => {
     try {
-      const [savedLanguage, savedAppearance, savedWakeGuide, savedTaskApprovalMode, savedMotion, savedEyeColor] =
+      const [savedLanguage, savedAppearance, savedWakeGuide, savedTaskApprovalMode, savedMotion, savedEyeColor, savedVoiceTextReplies] =
         await Promise.all([
           Storage.getItem(LANGUAGE_PREFERENCE_KEY),
           Storage.getItem(APPEARANCE_PREFERENCE_KEY),
@@ -1041,9 +1075,11 @@ export function createAppStore() {
           Storage.getItem(TASK_APPROVAL_MODE_KEY),
           Storage.getItem(NIX_MOTION_KEY),
           Storage.getItem(NIX_EYE_COLOR_KEY),
+          Storage.getItem(NIX_VOICE_TEXT_REPLIES_KEY),
         ]);
       if (!alive) return;
       nixMotionEnabled.set(savedMotion !== "false");
+      voiceTextReplies.set(savedVoiceTextReplies === "true");
       if (!eyeColorTouched && isNixEyeColor(savedEyeColor)) nixEyeColor.set(savedEyeColor);
       if (
         !languagePreferenceTouched &&
@@ -1229,6 +1265,7 @@ export function createAppStore() {
       });
       voice = new VoiceRuntime({
         vault,
+        textReplies: voiceTextReplies,
         conversationId: () => opened.voiceConversationId(),
         defaultLanguage: effectiveLocale,
         tracer: opened.tracer,
@@ -1239,6 +1276,9 @@ export function createAppStore() {
           if (!alive) return;
           const previousError = voiceState().error;
           voiceState.set(state);
+          if (voiceTextReplies() && state.purpose === "conversation" && state.transcript) {
+            latestVoiceTextReply.set(state.transcript);
+          }
           if (state.phase !== "listening" && state.phase !== "speaking") {
             voiceAudioLevel.set(0);
             driver.updateAudioLevel(0);
@@ -1261,6 +1301,9 @@ export function createAppStore() {
         initialPluginContext: () => {
           const { note, useInGemini } = nixJournal.memory();
           const context = [`Você é Nix. ${nixPersonalities[nixPersonality()].instruction}`];
+          if (voiceProviderId() === "google") {
+            context.push("Use nix_express_eyes ocasionalmente para expressar atenção, pensamento, descoberta ou alegria quando surgir no diálogo. Em seguida, responda normalmente.");
+          }
           if (voiceProviderId() === "google" && note && useInGemini) {
             context.push(`Preferências informadas pelo usuário. Use como contexto de conversa: ${JSON.stringify(note)}`);
           }
@@ -1275,9 +1318,27 @@ export function createAppStore() {
             parametersJsonSchema: { type: "object", properties: { facing: { type: "string", enum: ["front", "back"] } }, additionalProperties: false },
             execute: async ({ facing }) => ({ saved: await takeNixPhoto(facing === "back" ? "back" : "front") }),
           },
+          ...(voiceProviderId() === "google" ? [{
+            name: "nix_express_eyes",
+            description: "Expressa uma intenção breve pelo olhar do NIX. Use apenas quando fizer sentido na conversa.",
+            parametersJsonSchema: { type: "object", properties: { intent: { type: "string", enum: [...nixConversationEyeIntents] } }, required: ["intent"], additionalProperties: false },
+            execute: async ({ intent }: Record<string, unknown>) => {
+              const now = Date.now();
+              if (!isNixConversationEyeIntent(intent) || !ready() || lifecycle() !== "active" || activeSpace() !== "face" ||
+                busy() || activeStage() || nixAgendaOpen() || nixCameraActive() || nixMotionResting() || reduceMotion() ||
+                nixScene()?.kind === "photo" || now - lastConversationEyes < 3800 ||
+                !["listening", "speaking"].includes(voiceState().phase)) return { scheduled: false };
+              lastConversationEyes = now;
+              playNixScene("thinking", Math.random() < .5, performEyes(intent));
+              return { scheduled: true };
+            },
+          }] : []),
         ],
         evaluateVoiceToolCall: (call) => opened.evaluateVoiceToolCall(call),
-        evaluateVoiceUserTurn: (text) => opened.evaluateVoiceUserTurn(text),
+        evaluateVoiceUserTurn: async (text) => {
+          if (isNixAgendaCommand(text) && openNixAgenda()) return { decision: "handled" };
+          return opened.evaluateVoiceUserTurn(text);
+        },
         assembleVoiceTurn: (text) => opened.assembleVoiceTurn(text),
         redactSecrets: (text) => (runtime ? runtime.redactSecrets(text) : text),
       });
@@ -1392,10 +1453,30 @@ export function createAppStore() {
       return runtime.analyzeNixSketch(png, effectiveLocale(), signal);
     },
     nixScene,
+    nixAgenda,
+    nixAgendaOpen,
+    openNixAgenda,
+    closeNixAgenda,
+    nixAgendaSaving,
+    async saveNixAgendaEvent(day: string, title: string) {
+      if (!nixAgendaOpen() || nixAgendaSaving()) throw new Error("NIX agenda is not ready to save");
+      nixAgendaSaving.set(true);
+      try {
+        const events = await nixAgenda.add(day, title);
+        if (alive && nixAgendaOpen()) playNixScene("cheer");
+        return events;
+      } finally {
+        if (alive) nixAgendaSaving.set(false);
+      }
+    },
     nixInteractionAvailable,
     playNixInteraction(side?: -1 | 1) {
-      if (nixInteractionAvailable() && !nixMotionResting())
+      if (!nixInteractionAvailable() || nixMotionResting()) return;
+      if (touchReactions++ % 5 === 4) {
         playNixScene(tapScenes[tapSceneIndex++ % tapScenes.length], side === -1);
+      } else {
+        playNixScene("thinking", side === -1, performEyes("touch"));
+      }
     },
     nixMotionEnabled,
     nixMotionGaze,
@@ -1922,6 +2003,21 @@ export function createAppStore() {
       });
     },
     voiceState: () => ({ ...voiceState(), error: translateMessage(voiceState().error) }),
+    voiceTextReplies,
+    latestVoiceTextReply,
+    savingVoiceTextReplies,
+    async setVoiceTextReplies(enabled: boolean) {
+      if (!ready() || savingVoiceTextReplies() || enabled === voiceTextReplies()) return;
+      savingVoiceTextReplies.set(true);
+      try {
+        if (await savePreference(NIX_VOICE_TEXT_REPLIES_KEY, String(enabled)) && alive) {
+          latestVoiceTextReply.set("");
+          voiceTextReplies.set(enabled);
+        }
+      } finally {
+        if (alive) savingVoiceTextReplies.set(false);
+      }
+    },
     voiceAudioLevel: () => voiceAudioLevel(),
     voiceConfigured: () => voiceConfigured(),
     isVoiceProviderConfigured: (providerId: string) =>

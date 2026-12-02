@@ -2,9 +2,38 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { centeredNixGaze, followNixGaze, NixMotion, type MotionReaction } from "../nix-motion.js";
 import { nixOpeningDuration, sampleNixOpening } from "../nix-eye-style.js";
-import { nixStandbyAnimations } from "../nix-eye-animation.js";
+import { createNixEyePerformer, isNixConversationEyeIntent, nixStandbyAnimations } from "../nix-eye-animation.js";
 import { createCatalogRotation, nixCatalog } from "../nix-catalog-animations.js";
 import { getNixSceneSpec, nixScenes, pickNixIdleScene, sampleNixScene, type NixScene } from "../nix-interactions.js";
+
+test("varies touch gestures and mirrors the side hit without changing their rhythm", () => {
+  const perform = createNixEyePerformer(() => 0);
+  const orient = perform("touch");
+  const recoil = perform("touch");
+  assert.notEqual(orient.gesture, recoil.gesture);
+  const right = sampleNixScene("thinking", orient.duration * .20, false, orient);
+  const left = sampleNixScene("thinking", orient.duration * .20, true, orient);
+  assert.ok(right.gaze.x > .5);
+  assert.equal(left.gaze.x, -right.gaze.x);
+  assert.equal(left.gaze.y, right.gaze.y);
+  assert.equal(left.eyes?.openness[0], right.eyes?.openness[1]);
+  assert.ok(sampleNixScene("thinking", recoil.duration * .11, false, recoil).gaze.x < -.4);
+  assert.equal(sampleNixScene("thinking", orient.duration, false, orient).weight, 0);
+});
+
+test("distinguishes slow rest from discovery and avoids replaying the last conversational gesture", () => {
+  const rest = createNixEyePerformer(() => .55)("idle");
+  const perform = createNixEyePerformer(() => .9);
+  const discovery = perform("discovery");
+  const joy = perform("joy");
+  assert.ok(rest.duration > discovery.duration);
+  assert.equal(rest.conversation, false);
+  assert.equal(discovery.conversation, true);
+  assert.notEqual(discovery.gesture, joy.gesture);
+  assert.ok(sampleNixScene("thinking", rest.duration * .62, false, rest).eyes!.openness[0] < .6);
+  assert.equal(isNixConversationEyeIntent("discovery"), true);
+  assert.equal(isNixConversationEyeIntent("idle"), false);
+});
 
 function rig() {
   const motion = new NixMotion();

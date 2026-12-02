@@ -1,6 +1,6 @@
-# NIX Teste 1.18.0 · build 25
+# NIX Teste 1.18.1 · build 26
 
-A aceitação de uma atualização sobre a instalação existente foi observada em um Moto G84.
+O GitHub compilou e assinou o APK. A instalação e os novos fluxos em aparelho físico estão pendentes.
 
-- [APK assinado e fonte correspondente](https://github.com/ELRAPOZITO/NIX-Android-Releases/releases/tag/v1.18.0-teste)
+- [APK assinado e fonte correspondente](https://github.com/ELRAPOZITO/NIX-Android-Releases/releases/tag/v1.18.1-teste)
 - [Histórico de versões](CHANGELOG.md)
