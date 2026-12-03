@@ -65,7 +65,8 @@ jobs:
             curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
               --retry 2 --retry-max-time 90 --max-time 180 "$@"
           }
-          download "https://api.github.com/repos/$channel/releases/tags/$channel_tag" -o "$scratch/channel.json"
+          printf 'Conferindo a release do canal.\n'
+          gh api "repos/$channel/releases/tags/$channel_tag" > "$scratch/channel.json"
           size=$(jq -er --arg file "$channel_file" --arg url "$origin/$channel_file" --arg hash "sha256:$EXPECTED_SHA" '
             select(.draft == false) | .assets[] |
             select(.name == $file and .browser_download_url == $url and .digest == $hash) | .size
@@ -73,12 +74,14 @@ jobs:
           [[ "$size" =~ ^[1-9][0-9]*$ && "$size" -lt 480000000 ]]
           jq -e --arg url "$origin/nix-source.tar.gz" 'any(.assets[]; .name == "nix-source.tar.gz" and .browser_download_url == $url)' \
             "$scratch/channel.json" >/dev/null
+          printf 'Conferindo o manifesto do atualizador.\n'
           download "https://raw.githubusercontent.com/$channel/main/android-updates.json?version=$VERSION" |
             jq -e --arg version "$VERSION" --argjson build "$build" --arg hash "$EXPECTED_SHA" \
               --argjson size "$size" --arg url "$origin/$channel_file" '
               .["com.nixdesk.app.teste"] | .version == $version and .versionCode == $build and
               .sha256 == $hash and .size == $size and .apkUrl == $url
             ' >/dev/null
+          printf 'Baixando o APK confirmado pelo canal.\n'
           download "$origin/$channel_file" -o "$scratch/$public_file"
           [[ "$(stat -c %s "$scratch/$public_file")" == "$size" ]]
           printf '%s  %s\n' "$EXPECTED_SHA" "$scratch/$public_file" | sha256sum --check
