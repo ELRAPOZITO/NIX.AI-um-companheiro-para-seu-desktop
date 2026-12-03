@@ -1,5 +1,5 @@
 import { t } from "./i18n";
-import { computed, effect, host, Keyboard, lifecycle, mount, nativeComponent, platform, reduceMotion, signal, Text, View } from "nsh";
+import { computed, effect, host, Keyboard, lifecycle, mount, nativeComponent, platform, reduceMotion, safeArea, signal, Text, View } from "nsh";
 import { BackHandler } from "nsh/mobile";
 import { createAppStore, nixChatBrands } from "./store";
 import type { MotionSample } from "./nix-motion";
@@ -231,7 +231,7 @@ function App() {
           onInstallation={event => store.markFreshInstall(event.fresh)} />
       </If>
       <If when={store.welcomeVisible()}>
-        <NixWelcomeView store={store} onCaption={text => welcomeCaption.set(text)} />
+        <NixWelcomeView store={store} cutoutInsets={missingCutout()} onCaption={text => welcomeCaption.set(text)} />
       </If>
       <RetainedPage active={faceVisible()}>
         <MorphableStage
@@ -246,6 +246,7 @@ function App() {
           } : undefined}
           eyeColor={store.nixEyeColor()}
           eyeTint={store.nixLook().colors.eyes}
+          background={store.nixLook().colors.background}
           companionName={store.nixLook().name}
           opening={opening()}
           nixScene={store.nixScene()}
@@ -290,7 +291,7 @@ function App() {
           onSample={(sample) => { if (motionActive()) store.receiveNixMotion(sample); }} />
       </If>
       <If when={faceVisible() && store.nixCameraActive()}>
-        <View class="absolute top-2 right-3 flex-row gap-2" style={{ zIndex: 90 }}>
+        <View class="absolute flex-row gap-2" style={{ zIndex: 90, top: safeArea().top + 62, right: safeArea().right + missingCutout().right + 12 }}>
           <ActionButton compact={true} label={t("nixSelfie")} disabled={store.nixCameraBusy()} onPress={() => void store.takeNixPhoto()} />
           <ActionButton compact={true} label={t("nixStopGestures")} onPress={store.stopNixCamera} />
         </View>

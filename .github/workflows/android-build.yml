@@ -31,6 +31,8 @@ jobs:
         with:
           node-version: '24.11.1'
           package-manager-cache: false
+      - name: Conferir dependências do login Android
+        run: node --input-type=module -e "import { prepareAndroidCredentialArtifacts } from './apps/nsh/scripts/native-plugins.mjs'; prepareAndroidCredentialArtifacts();"
 
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:

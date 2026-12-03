@@ -1,5 +1,15 @@
 # Acompanhamento das versões Android
 
+## As três telas da prévia
+
+A tela de configurações reúne perfil Google, busca, atalhos e cartão do NIX. As categorias ficam na lateral em paisagem e em grade em retrato. A seleção e os formulários são mantidos ao girar.
+
+O rosto recebe o fundo roxo e os controles flutuantes da prévia. No primeiro acesso, os olhos aparecem em sequência e se transformam no cartão de perfil e no botão do seletor oficial do Google. As etapas mostram progresso e permitem responder ou pular.
+
+A checagem TypeScript e os 24 testes selecionados de animação, agenda, personalização e atualização passaram. No NSH headless, foram exercitados o primeiro acesso com perfil simulado, a validação da idade, a rotação, o toque no rosto, a agenda, a conversa e a navegação em Configurações. O teste integrado em aparelho físico está pendente.
+
+O GitHub Actions compilou o código da interface e a biblioteca ARM64. O empacotamento hospedado parou no limite de requisições do Maven ao obter Kotlin. No WSL, o APK de validação foi gerado com os mesmos SDKs e as dependências em cache. Foram conferidos o rótulo NIX.AI, a ABI `arm64-v8a`, o alinhamento e a assinatura de depuração.
+
 ## NIX.AI 1.18.2 · build 27
 
 O aplicativo recebe o nome NIX.AI, com rotação Android, tela de primeiro acesso e personalização dos ajustes. O canal de atualização mantém o identificador e o certificado da instalação já distribuída.

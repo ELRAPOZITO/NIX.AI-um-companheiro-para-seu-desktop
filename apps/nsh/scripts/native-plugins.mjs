@@ -30,7 +30,7 @@ const config = JSON.parse(
 const credentialArtifacts = [
   ["googleid.aar", "https://dl.google.com/dl/android/maven2/com/google/android/libraries/identity/googleid/googleid/1.1.1/googleid-1.1.1.aar", "0299fc0e5218b5c76623ef8cbebb9fbd164d03ed4b487b418de9a34f2be98db9"],
   ["credentials.aar", "https://dl.google.com/dl/android/maven2/androidx/credentials/credentials/1.3.0/credentials-1.3.0.aar", "b33c1a3e2d41fc3a163dd161d3334d2510d9b2086ed923c60a6f79ee22b78984"],
-  ["kotlin-stdlib.jar", "https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-stdlib/1.9.24/kotlin-stdlib-1.9.24.jar", "858b902696da9cf585ab9d98ffc1c2712269828354dfe9107e3711b084a36468"],
+  ["kotlin-stdlib.jar", "https://maven-central.storage-download.googleapis.com/maven2/org/jetbrains/kotlin/kotlin-stdlib/1.9.24/kotlin-stdlib-1.9.24.jar", "858b902696da9cf585ab9d98ffc1c2712269828354dfe9107e3711b084a36468"],
 ];
 function run(command, args, options = {}) {
   const result = spawnSync(command, args, { encoding: "utf8", ...options });

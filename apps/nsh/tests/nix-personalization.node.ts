@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { nixCustomEyePalette, nixFaceEyeDiameter } from "../nix-eye-style.js";
+import { nixCustomEyePalette, nixFaceEyeDiameter, nixFaceEyeGap } from "../nix-eye-style.js";
 import { nixLookFrom } from "../nix-look.js";
 import { nixProfileContext, nixProfileFrom } from "../nix-profile.js";
 
@@ -14,6 +14,8 @@ test("keeps only valid appearance values and normalizes custom eye colors", () =
   assert.equal(nixCustomEyePalette("bad"), undefined);
   assert.equal(nixFaceEyeDiameter(320), 52);
   assert.equal(nixFaceEyeDiameter(840), 108);
+  assert.equal(nixFaceEyeGap(300), 28);
+  assert.equal(nixFaceEyeGap(840), 60);
 });
 
 test("validates profile answers and keeps age and gender out of model context", () => {

@@ -61,6 +61,7 @@ export interface ActiveStageLeaseView {
 
 import { NixScene } from "../NixScene";
 import { NixAgendaView, type NixAgendaViewProps } from "../NixAgendaView";
+import { drawNixStageBackdrop, NixBrandBadge, nixStageInk, nixStageMuted, nixStageOutline, nixStagePill } from "../NixStageChrome";
 
 export interface MorphableStageProps {
   readonly active: boolean;
@@ -74,6 +75,7 @@ export interface MorphableStageProps {
   readonly nixMotionGaze?: NixGaze;
   readonly eyeColor?: NixEyeColor;
   readonly eyeTint?: string;
+  readonly background?: string;
   readonly companionName?: string;
   readonly opening?: NixOpeningFrame;
   readonly onNixInteraction?: (side?: -1 | 1) => void;
@@ -113,6 +115,7 @@ const AGENDA_POSTURE: FaceStagePosture = { kind: "split_left", widthRatio: 0.35 
 function HomeHeaderIcon(props: {
   kind: "chat" | "pen" | "calendar" | "settings" | "exit" | "chevronDown";
   active?: boolean;
+  floating?: boolean;
 }) {
   return (
     <Canvas
@@ -122,7 +125,7 @@ function HomeHeaderIcon(props: {
         cx.clearRect(0, 0, size.width, size.height);
         cx.save();
         cx.scale(size.width / 24, size.height / 24);
-        cx.strokeStyle = token(props.active ? "stage-pill-fg" : "stage-muted");
+        cx.strokeStyle = props.floating ? nixStageInk : token(props.active ? "stage-pill-fg" : "stage-muted");
         cx.lineWidth = 1.85;
         cx.lineCap = "round";
         cx.lineJoin = "round";
@@ -644,12 +647,68 @@ export function MorphableStage(props: MorphableStageProps) {
     }
     return true;
   };
+  const floatingChrome = () => !props.activeStage && !props.resumableStage;
+  const faceControls = (floating: boolean) => (
+    <>
+      <LiveVoiceButton
+        phase={props.voiceState.phase}
+        idleStyle={floating ? nixStagePill : undefined}
+        muted={props.voiceState.muted}
+        audioLevel={props.voiceAudioLevel}
+        accessibilityLabel={
+          props.voiceState.phase === "speaking"
+            ? t("interruptPlayback")
+            : voiceActive()
+              ? t("endLiveVoice")
+              : t("startProviderVoice", {
+                  provider: props.voiceProviderLabel,
+                })
+        }
+        disabled={!props.ready}
+        onPress={props.onToggleVoice}
+      />
+
+      <If when={props.onOpenSketch}>
+        <Button
+          testID="nix-sketch-open"
+          style={floating ? nixStagePill : undefined}
+          accessibilityLabel={localized("用 S Pen 画画", "Draw with S Pen", "Desenhar com a S Pen")}
+          onPress={() => props.onOpenSketch?.()}
+          class="w-11 h-11 rounded-full border border-stage-pill-border bg-stage-pill-bg items-center justify-center active:opacity-75 focus:border-stage-pill-fg"
+        >
+          <HomeHeaderIcon kind="pen" floating={floating} />
+        </Button>
+      </If>
+      <If when={props.onOpenAgenda && !props.activeStage}>
+        <Button
+          testID="nix-open-agenda"
+          style={floating ? nixStagePill : undefined}
+          accessibilityLabel={localized("打开日程", "Open agenda", "Abrir agenda")}
+          onPress={() => props.onOpenAgenda?.()}
+          disabled={!props.ready || props.busy}
+          class="w-11 h-11 rounded-full border border-stage-pill-border bg-stage-pill-bg items-center justify-center active:opacity-75 focus:border-stage-pill-fg disabled:opacity-40"
+        >
+          <HomeHeaderIcon kind="calendar" floating={floating} />
+        </Button>
+      </If>
+      <Button
+        testID="compose"
+        style={floating && !props.composeOpen ? nixStagePill : undefined}
+        accessibilityLabel={t("sendAMessageToLooi")}
+        selected={props.composeOpen}
+        onPress={props.onToggleCompose}
+        class="w-11 h-11 rounded-full border border-stage-pill-border bg-stage-pill-bg items-center justify-center active:opacity-75 focus:border-stage-pill-fg"
+      >
+        <HomeHeaderIcon kind="chat" active={props.composeOpen} floating={floating} />
+      </Button>
+    </>
+  );
 
   return (
     <View
       testID="morphable-stage"
       accessibilityDescription={`posture:${effectivePosture().kind};detent:${effectiveDrawerDetent()}`}
-      class="flex-1 relative overflow-hidden"
+      class={floatingChrome() ? "flex-1 relative overflow-hidden rounded-3xl" : "flex-1 relative overflow-hidden"}
     >
       {/* Layer 0: Full-screen static OLED dot matrix & horizon glow */}
       <Canvas
@@ -659,9 +718,13 @@ export function MorphableStage(props: MorphableStageProps) {
         draw={(cx, size) => {
           cx.clearRect(0, 0, size.width, size.height);
           if (!props.active) return;
-          drawStageAmbientBackdrop(cx, size, token, effectiveInsets());
+          if (floatingChrome()) drawNixStageBackdrop(cx, size, props.background);
+          else drawStageAmbientBackdrop(cx, size, token, effectiveInsets());
         }}
       />
+      <If when={floatingChrome()}>
+        <View class="absolute inset-0 rounded-3xl border" style={{ borderColor: nixStageOutline, pointerEvents: "none" }} />
+      </If>
 
       {/* Layer 10: Plugin StageCanvas (isolated per active pluginId) */}
       <Each of={activePluginIds()} key={(id) => id}>
@@ -761,6 +824,7 @@ export function MorphableStage(props: MorphableStageProps) {
           state={props.faceState}
           eyeColor={props.eyeColor}
           eyeTint={props.eyeTint}
+          compactEyeSpacing={floatingChrome()}
           opening={props.opening}
           sceneMotion={sceneMotion()}
           shift={{ dx: 0, dy: 0 }}
@@ -1128,34 +1192,48 @@ export function MorphableStage(props: MorphableStageProps) {
                 <If
                   when={!props.activeStage && Boolean(props.resumableStage)}
                   else={
-                    <View
-                      class="flex-1 min-w-0 flex-row items-center gap-2 px-2 py-1"
-                      style={{
-                        opacity: 0.85,
-                        minHeight: 38,
-                        flexShrink: 1,
-                        pointerEvents: "none",
-                      }}
-                    >
+                    <If when={floatingChrome()} else={
                       <View
-                        class={
-                          voiceActive()
-                            ? "w-1.5 h-1.5 rounded-full bg-verified"
-                            : "w-1.5 h-1.5 rounded-full bg-eye-core"
-                        }
-                      />
-                      <Text
-                        class="text-stage-muted text-xs font-medium"
-                        style={{ letterSpacing: 1, flexShrink: 1, numberOfLines: 1 }}
+                        class="flex-1 min-w-0 flex-row items-center gap-2 px-2 py-1"
+                        style={{
+                          opacity: 0.85,
+                          minHeight: 38,
+                          flexShrink: 1,
+                          pointerEvents: "none",
+                        }}
                       >
-                        {props.companionName || props.statusText}
-                      </Text>
-                      <If when={showClock()}>
-                        <Text testID="nix-standby-clock" class="text-stage-pill-fg text-sm font-semibold">
-                          {formatDate(time(), { hour: "2-digit", minute: "2-digit" })}
+                        <View
+                          class={
+                            voiceActive()
+                              ? "w-1.5 h-1.5 rounded-full bg-verified"
+                              : "w-1.5 h-1.5 rounded-full bg-eye-core"
+                          }
+                        />
+                        <Text
+                          class="text-stage-muted text-xs font-medium"
+                          style={{ letterSpacing: 1, flexShrink: 1, numberOfLines: 1 }}
+                        >
+                          {props.companionName || props.statusText}
                         </Text>
-                      </If>
-                    </View>
+                        <If when={showClock()}>
+                          <Text testID="nix-standby-clock" class="text-stage-pill-fg text-sm font-semibold">
+                            {formatDate(time(), { hour: "2-digit", minute: "2-digit" })}
+                          </Text>
+                        </If>
+                      </View>
+                    }>
+                      <View class="flex-1 min-w-0 flex-row items-center gap-2" style={{ pointerEvents: "none" }}>
+                        <NixBrandBadge name={props.companionName} />
+                        <View class="flex-1 min-w-0">
+                          <Text class="text-xs" style={{ color: nixStageMuted, numberOfLines: 1 }}>{props.statusText}</Text>
+                          <If when={showClock()}>
+                            <Text testID="nix-standby-clock" class="text-sm font-semibold" style={{ color: nixStageInk }}>
+                              {formatDate(time(), { hour: "2-digit", minute: "2-digit" })}
+                            </Text>
+                          </If>
+                        </View>
+                      </View>
+                    </If>
                   }
                 >
                   <View
@@ -1257,61 +1335,16 @@ export function MorphableStage(props: MorphableStageProps) {
                 </Button>
               </If>
 
-              <LiveVoiceButton
-                phase={props.voiceState.phase}
-                muted={props.voiceState.muted}
-                audioLevel={props.voiceAudioLevel}
-                accessibilityLabel={
-                  props.voiceState.phase === "speaking"
-                    ? t("interruptPlayback")
-                    : voiceActive()
-                      ? t("endLiveVoice")
-                      : t("startProviderVoice", {
-                          provider: props.voiceProviderLabel,
-                        })
-                }
-                disabled={!props.ready}
-                onPress={props.onToggleVoice}
-              />
-
-              <If when={props.onOpenSketch}>
-                <Button
-                  testID="nix-sketch-open"
-                  accessibilityLabel={localized("用 S Pen 画画", "Draw with S Pen", "Desenhar com a S Pen")}
-                  onPress={() => props.onOpenSketch?.()}
-                  class="w-11 h-11 rounded-full border border-stage-pill-border bg-stage-pill-bg items-center justify-center active:opacity-75 focus:border-stage-pill-fg"
-                >
-                  <HomeHeaderIcon kind="pen" />
-                </Button>
-              </If>
-              <If when={props.onOpenAgenda && !props.activeStage}>
-                <Button
-                  testID="nix-open-agenda"
-                  accessibilityLabel={localized("打开日程", "Open agenda", "Abrir agenda")}
-                  onPress={() => props.onOpenAgenda?.()}
-                  disabled={!props.ready || props.busy}
-                  class="w-11 h-11 rounded-full border border-stage-pill-border bg-stage-pill-bg items-center justify-center active:opacity-75 focus:border-stage-pill-fg disabled:opacity-40"
-                >
-                  <HomeHeaderIcon kind="calendar" />
-                </Button>
-              </If>
-              <Button
-                testID="compose"
-                accessibilityLabel={t("sendAMessageToLooi")}
-                selected={props.composeOpen}
-                onPress={props.onToggleCompose}
-                class="w-11 h-11 rounded-full border border-stage-pill-border bg-stage-pill-bg items-center justify-center active:opacity-75 focus:border-stage-pill-fg"
-              >
-                <HomeHeaderIcon kind="chat" active={props.composeOpen} />
-              </Button>
+              <If when={!floatingChrome()}>{faceControls(false)}</If>
 
               <Button
                 testID="connection-settings"
                 accessibilityLabel={t("openConnectionsAndSettings")}
                 onPress={props.onOpenSettings}
                 class="w-11 h-11 rounded-full border border-stage-pill-border bg-stage-pill-bg items-center justify-center active:opacity-75 focus:border-stage-pill-fg"
+                style={floatingChrome() ? nixStagePill : undefined}
               >
-                <HomeHeaderIcon kind="settings" />
+                <HomeHeaderIcon kind="settings" floating={floatingChrome()} />
               </Button>
             </View>
           </View>
@@ -1348,6 +1381,17 @@ export function MorphableStage(props: MorphableStageProps) {
                 text={props.responseText}
                 onOpen={props.onOpenResponse}
               />
+            </View>
+          </If>
+
+          <If when={floatingChrome()}>
+            <If when={canTouchFace() && !showResponsePreview() && !showWakeGuide()}>
+              <Text class="text-xs" style={{ color: nixStageMuted, pointerEvents: "none" }}>
+                {localized("点按以互动", "Tap to react", "Toque para reagir")}
+              </Text>
+            </If>
+            <View testID="nix-face-dock" class="flex-row flex-wrap items-center justify-center gap-2" style={{ pointerEvents: "box-none" }}>
+              {faceControls(true)}
             </View>
           </If>
 

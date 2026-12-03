@@ -27,6 +27,7 @@ fn face_and_management_spaces_work_with_private_app_storage() -> Result<(), Stri
     let data = tempfile::tempdir().map_err(|error| error.to_string())?;
     let mut app = open_app(data.path(), MemoryStorage::new([]), "zh-CN")?;
     app.wait_for("陪伴待机")?;
+    app.wait_for("nix-face-dock")?;
     assert!(!app.shows("LIVE 对话"));
 
     app.press("connection-settings")?;
@@ -252,6 +253,32 @@ fn nix_agenda_saves_a_day_and_settings_offer_text_replies() -> Result<(), String
     app.wait_until("text replies disabled", Duration::from_secs(5), |_| {
         storage.entries().get("nix-voice-text-replies").is_some_and(|value| value == "false")
     })?;
+    Ok(())
+}
+
+#[test]
+fn nix_settings_shortcuts_and_search_survive_rotation() -> Result<(), String> {
+    let data = tempfile::tempdir().map_err(|error| error.to_string())?;
+    let mut app = open_app(data.path(), MemoryStorage::new([]), "pt-BR")?;
+    app.set_viewport(size(Points(844.0), Points(390.0)))?;
+    app.press("connection-settings")?;
+    app.wait_for("Acesso rápido")?;
+    app.wait_for("Seu NIX")?;
+    app.press("nix-settings-quick-text")?;
+    app.wait_for("nix-voice-text-replies")?;
+
+    app.set_viewport(size(Points(390.0), Points(780.0)))?;
+    app.wait_for("nix-voice-text-replies")?;
+    app.press("settings-open-search")?;
+    app.type_text("settings-search", "preferencias")?;
+    app.wait_for("Resultados da busca")?;
+    app.press("nix-settings-category-account")?;
+    app.wait_for("nix-settings-account-scroll")?;
+    app.press("nix-settings-start")?;
+    app.press("nix-settings-quick-appearance")?;
+    app.wait_for("appearance-system")?;
+    app.press("nix-settings-back-to-face")?;
+    app.wait_for("connection-settings")?;
     Ok(())
 }
 

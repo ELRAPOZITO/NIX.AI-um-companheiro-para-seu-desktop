@@ -1,6 +1,6 @@
 import { t } from "../i18n";
 import type { NixEyePose } from "../nix-eye-animation";
-import { nixCustomEyePalette, nixEyePalette, nixFaceEyeDiameter, type NixEyeColor, type NixOpeningFrame } from "../nix-eye-style";
+import { nixCustomEyePalette, nixEyePalette, nixFaceEyeDiameter, nixFaceEyeGap, type NixEyeColor, type NixOpeningFrame } from "../nix-eye-style";
 import {
   Canvas,
   cleanup,
@@ -34,7 +34,7 @@ export interface FaceVisualState {
 }
 
 type EyeMotion = Pick<NixEyePose, "openness" | "tilt"> & { weight: number };
-type FaceStyle = { eyeColor?: NixEyeColor; eyeTint?: string; opening?: NixOpeningFrame };
+type FaceStyle = { eyeColor?: NixEyeColor; eyeTint?: string; compactEyeSpacing?: boolean; opening?: NixOpeningFrame };
 
 type AllTokenKeys = Parameters<typeof token>[0];
 export type FaceTokenKey = {
@@ -546,10 +546,13 @@ export function drawRobotFaceTransition(
     { x: 130, y: 158, scale: 1 },
     { x: 490, y: 158, scale: 1 },
   ];
+  const restSpacing = eyesOnly && faceStyle?.compactEyeSpacing
+    ? (nixFaceEyeDiameter(faceWidth) + nixFaceEyeGap(faceWidth)) / (2 * scale)
+    : 180;
   for (let index = 0; index < 2; index++) {
     const fSpec = fromRecipe.eyes[index];
     const tSpec = toRecipe.eyes[index];
-    const anchorX = 310 + (index === 0 ? -180 : 180) * (opening?.spacing ?? 1);
+    const anchorX = 310 + (index === 0 ? -restSpacing : restSpacing) * (opening?.spacing ?? 1);
     const fDx = (fSpec.dx ?? 0) + fromKin.eyeDx[index];
     const tDx = (tSpec.dx ?? 0) + toKin.eyeDx[index];
     const fDy = (fSpec.dy ?? 0) + fromKin.eyeDy[index];
@@ -2177,6 +2180,7 @@ export function RobotFace(props: {
   state: FaceVisualState;
   eyeColor?: NixEyeColor;
   eyeTint?: string;
+  compactEyeSpacing?: boolean;
   opening?: NixOpeningFrame;
   sceneMotion?: { focus: FaceVisualState["gaze"]; weight: number; blink: number; lift: number; eyes?: EyeMotion } | null;
   shift: { dx: number; dy: number };
@@ -2398,7 +2402,7 @@ export function RobotFace(props: {
           motion?.weight ?? 0,
           true,
           motion?.eyes,
-          { eyeColor: props.eyeColor, eyeTint: props.eyeTint, opening: props.opening },
+          { eyeColor: props.eyeColor, eyeTint: props.eyeTint, opening: props.opening, compactEyeSpacing: props.compactEyeSpacing },
         );
       }}
     />

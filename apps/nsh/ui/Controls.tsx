@@ -362,6 +362,7 @@ export function LiveVoiceButton(props: {
   audioLevel: number;
   accessibilityLabel: string;
   disabled?: boolean;
+  idleStyle?: { backgroundColor: string; borderColor: string };
   onPress: () => void;
 }) {
   const active = () =>
@@ -403,7 +404,7 @@ export function LiveVoiceButton(props: {
       disabled={props.disabled}
       onPress={() => props.onPress()}
       class={surfaceClass()}
-      style={{ minWidth: 44, minHeight: 44 }}
+      style={{ minWidth: 44, minHeight: 44, ...(!active() ? props.idleStyle : undefined) }}
     >
       <If
         when={props.phase === "connecting"}

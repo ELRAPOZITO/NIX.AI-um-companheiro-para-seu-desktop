@@ -1,5 +1,11 @@
 # Histórico de versões do NIX
 
+## 1.18.3 · build 28 · pré-alpha Android
+
+- Rosto com fundo roxo, olhos animados e controles flutuantes para voz, conversa, agenda e configurações.
+- Primeiro acesso com narração, seis perguntas opcionais e transformação dos olhos em cartão de perfil e botão de login Google. A sincronização do novo perfil depende da publicação das regras do Firestore.
+- Configurações com conta Google no cabeçalho, busca, atalhos e cartão do NIX. A navegação usa menu lateral em paisagem e se adapta a retrato.
+
 ## 1.18.2 · build 27 · pré-alpha Android
 
 - O aplicativo aparece como **NIX.AI**. O pacote e a assinatura permanecem compatíveis com a instalação que recebe atualizações pelo GitHub.

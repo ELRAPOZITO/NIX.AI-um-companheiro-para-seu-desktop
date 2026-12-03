@@ -1818,12 +1818,12 @@ export function createAppStore() {
         return false;
       }
       if (space === "settings") {
-        if (settingsSection() !== null) {
-          settingsSection.set(null);
-          return true;
-        }
         if (settingsSearchOpen()) {
           settingsSearchOpen.set(false);
+          return true;
+        }
+        if (settingsSection() !== null) {
+          settingsSection.set(null);
           return true;
         }
       }

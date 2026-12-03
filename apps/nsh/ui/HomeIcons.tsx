@@ -54,6 +54,10 @@ export type ActionIconName =
   | "video"
   | "eye"
   | "eye_off"
+  | "palette"
+  | "message"
+  | "download"
+  | "cloud"
   | "cloud_off"
   | "sidebar_collapse"
   | "sidebar_expand";
@@ -108,6 +112,7 @@ function resolveToneColor(tone: IconTone): string {
 export function ActionIcon(props: {
   name: ActionIconName;
   tone?: IconTone;
+  color?: string;
   size?: number;
 }) {
   const iconSize = () => props.size ?? 18;
@@ -122,7 +127,7 @@ export function ActionIcon(props: {
       draw={(cx, canvasSize) => {
         const w = canvasSize.width || iconSize();
         const h = canvasSize.height || iconSize();
-        const strokeColor = resolveToneColor(props.tone ?? "foreground");
+        const strokeColor = props.color ?? resolveToneColor(props.tone ?? "foreground");
 
         cx.save();
         cx.scale(w / 24, h / 24);
@@ -761,8 +766,52 @@ export function ActionIcon(props: {
             cx.stroke();
             break;
           }
+          case "palette": {
+            cx.beginPath();
+            cx.moveTo(12, 21);
+            cx.bezierCurveTo(7, 21, 3, 17, 3, 12);
+            cx.bezierCurveTo(3, 7, 7, 3, 12, 3);
+            cx.bezierCurveTo(17.7, 3, 21, 7.4, 21, 11.1);
+            cx.bezierCurveTo(21, 13.8, 19.1, 15, 16.8, 14.8);
+            cx.bezierCurveTo(14.4, 14.5, 13, 15.7, 13.9, 17.7);
+            cx.bezierCurveTo(14.7, 19.6, 13.5, 21, 12, 21);
+            cx.stroke();
+            for (const [x, y] of [[7.5, 11.5], [10.5, 7.4], [15.5, 7.6], [17.5, 11]]) {
+              cx.beginPath();
+              cx.arc(x, y, 1.1, 0, Math.PI * 2);
+              cx.fill();
+            }
+            break;
+          }
+          case "message": {
+            cx.beginPath();
+            cx.moveTo(4, 5);
+            cx.lineTo(20, 5);
+            cx.lineTo(20, 17);
+            cx.lineTo(9, 17);
+            cx.lineTo(4, 21);
+            cx.closePath();
+            cx.moveTo(8, 9.5);
+            cx.lineTo(16, 9.5);
+            cx.moveTo(8, 13);
+            cx.lineTo(14, 13);
+            cx.stroke();
+            break;
+          }
+          case "download": {
+            cx.beginPath();
+            cx.moveTo(12, 3);
+            cx.lineTo(12, 16);
+            cx.moveTo(7.5, 11.5);
+            cx.lineTo(12, 16);
+            cx.lineTo(16.5, 11.5);
+            cx.moveTo(5, 20);
+            cx.lineTo(19, 20);
+            cx.stroke();
+            break;
+          }
+          case "cloud":
           case "cloud_off": {
-            // Cloud outline with diagonal slash
             cx.beginPath();
             cx.moveTo(7.2, 17.5);
             cx.lineTo(17.5, 17.5);
@@ -770,10 +819,12 @@ export function ActionIcon(props: {
             cx.arc(12.2, 10, 4.6, -Math.PI * 0.1, -Math.PI * 0.92, true);
             cx.arc(6.8, 13.8, 3.7, -Math.PI * 0.75, Math.PI * 0.5, true);
             cx.stroke();
-            cx.beginPath();
-            cx.moveTo(4, 4);
-            cx.lineTo(20, 20);
-            cx.stroke();
+            if (props.name === "cloud_off") {
+              cx.beginPath();
+              cx.moveTo(4, 4);
+              cx.lineTo(20, 20);
+              cx.stroke();
+            }
             break;
           }
         }

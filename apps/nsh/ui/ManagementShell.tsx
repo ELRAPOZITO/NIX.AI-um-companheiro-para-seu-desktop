@@ -10,7 +10,7 @@ import { VoiceServiceBar, VoiceSpaceView } from "./VoiceSpaceView";
 import { HomeSpaceView } from "./HomeSpaceView";
 import { TasksSpaceView } from "./TasksSpaceView";
 import { PluginsContextBar, PluginsSpaceView } from "./PluginsSpaceView";
-import { SettingsSpaceView, settingsSectionTitle } from "./SettingsSpaceView";
+import { SettingsSpaceView, settingsSearchNeedsSpace, settingsSectionTitle } from "./SettingsSpaceView";
 import { RetainedPage } from "./RetainedPage";
 import { ActionIcon, type ActionIconName } from "./HomeIcons";
 import { ManagementBackdrop, ManagementGroup, ManagementRow, managementIndexWidth, managementTab, managementTitle } from "./ManagementSurfaces";
@@ -87,15 +87,17 @@ export function ManagementShell(props: {
   const wide = () => windowSize().width - leftInset() - rightInset() >= 700;
   const space = props.store.activeSpace;
   const root = () => managementRootFor(space());
-  const settingsSubpage = () => space() === "settings" && props.store.settingsSection() !== null;
-  const isIndex = () => space() === root() && !settingsSubpage();
-  const railWidth = () => wide() ? Math.min(220, windowSize().width * .25) + leftInset() / 2 : 0;
+  const settings = () => space() === "settings";
+  const rail = () => wide() && !settings();
+  const isIndex = () => space() === root();
+  const settingsWidth = () => windowSize().width - leftInset() - rightInset() - 24;
+  const railWidth = () => rail() ? Math.min(220, windowSize().width * .25) + leftInset() / 2 : 0;
   const workspacePadding = () => {
-    const left = (wide() ? 0 : leftInset()) + 16;
+    if (settings()) return { paddingLeft: leftInset() + 12, paddingRight: rightInset() + 12 };
+    const left = (rail() ? 0 : leftInset()) + 16;
     const right = rightInset() + 16;
     const width = windowSize().width - railWidth() - left - right;
-    const centered = space() === "settings" || isIndex();
-    const gutter = centered ? Math.max(0, (width - managementIndexWidth) / 2) : 0;
+    const gutter = isIndex() ? Math.max(0, (width - managementIndexWidth) / 2) : 0;
     return { paddingLeft: left + gutter, paddingRight: right + gutter };
   };
 
@@ -282,20 +284,6 @@ export function ManagementShell(props: {
         </View>
       </If>
 
-      <If when={props.store.activeSpace() === "settings"}>
-        <View class="flex-row items-center gap-2 flex-1 min-w-0 h-11">
-          <Text role="header" class="flex-1 min-w-0 text-foreground font-semibold" style={managementTitle}>
-            {settingsSectionTitle(props.store.settingsSection())}
-          </Text>
-          <If when={!settingsSubpage()}>
-            <Button testID="settings-open-search" accessibilityLabel={localized("搜索设置", "Search settings", "Buscar nas Configurações")}
-              selected={props.store.settingsSearchOpen()} onPress={() => props.store.settingsSearchOpen.set(!props.store.settingsSearchOpen())}
-              class="w-10 h-10 rounded-full shrink-0 bg-manager-glass items-center justify-center border border-transparent focus:border-ring active:opacity-75">
-              <ActionIcon name={props.store.settingsSearchOpen() ? "close" : "search"} size={23} />
-            </Button>
-          </If>
-        </View>
-      </If>
       <If when={space() === "connections" || space() === "companion"}>
         <Text role="header" class="text-foreground font-semibold" style={managementTitle}>{roots[root()].label()}</Text>
       </If>
@@ -334,7 +322,7 @@ export function ManagementShell(props: {
         <PluginsSpaceView store={props.store} />
       </RetainedPage>
       <RetainedPage active={props.store.activeSpace() === "settings"}>
-        <SettingsSpaceView store={props.store} />
+        <SettingsSpaceView store={props.store} availableWidth={settingsWidth()} />
       </RetainedPage>
     </View>
   );
@@ -347,7 +335,7 @@ export function ManagementShell(props: {
         return (
           <Button testID={`nav-${item()}`} accessibilityLabel={nav().label()} selected={chosen()}
             onPress={() => props.store.openSpace(item())}
-            class={`min-h-12 rounded-full border flex-row items-center justify-center gap-2.5 px-3 active:opacity-75 focus:border-ring ${rail ? "w-full" : "flex-1 min-w-0"} ${
+            class={`${settings() ? "min-h-11 rounded-xl gap-1.5 px-2" : "min-h-12 rounded-full gap-2.5 px-3"} border flex-row items-center justify-center active:opacity-75 focus:border-ring ${rail ? "w-full" : "flex-1 min-w-0"} ${
               chosen() ? "bg-manager-selected border-manager-selected-line" : "bg-manager-glass border-manager-line hover:bg-manager-hover"
             }`}>
             <ActionIcon name={nav().icon} size={21} tone={chosen() ? "managerSelected" : "foreground"} />
@@ -360,9 +348,9 @@ export function ManagementShell(props: {
   );
 
   return (
-    <View class={wide() ? "flex-1 min-h-0 relative flex-row bg-manager-bg" : "flex-1 min-h-0 relative bg-manager-bg"}>
+    <View class={rail() ? "flex-1 min-h-0 relative flex-row bg-manager-bg" : "flex-1 min-h-0 relative bg-manager-bg"}>
       <ManagementBackdrop active={space() !== "face"} background={props.store.nixLook().colors.background} />
-      <If when={wide()}>
+      <If when={rail()}>
         <View class="relative shrink-0 justify-center gap-2.5"
           style={{
             width: railWidth(),
@@ -381,25 +369,28 @@ export function ManagementShell(props: {
       </If>
 
       <View class="flex-1 min-w-0 min-h-0">
-        <View class="shrink-0" style={{
-          paddingTop: insets().top + (wide() ? 30 : 8),
-          paddingBottom: 5,
-          ...workspacePadding(),
-        }}>
-          <View class="min-h-12 flex-row items-center gap-2" style={{
-            width: "100%", maxWidth: isIndex() || space() === "settings" ? managementIndexWidth : 960, alignSelf: "center",
+        <If when={!settings()}>
+          <View class="shrink-0" style={{
+            paddingTop: insets().top + (wide() ? 30 : 8),
+            paddingBottom: 5,
+            ...workspacePadding(),
           }}>
-            <If when={!isIndex() && (space() !== "plugins" || !props.store.inspectedPluginId())}>
-              <IconButton testID={settingsSubpage() ? "settings-back" : "back-btn"} icon="back"
-                label={t("back")} onPress={() => props.store.goBack()} />
-            </If>
-            {renderContextBar()}
+            <View class="min-h-12 flex-row items-center gap-2" style={{
+              width: "100%", maxWidth: isIndex() ? managementIndexWidth : 960, alignSelf: "center",
+            }}>
+              <If when={!isIndex() && (space() !== "plugins" || !props.store.inspectedPluginId())}>
+                <IconButton testID="back-btn" icon="back"
+                  label={t("back")} onPress={() => props.store.goBack()} />
+              </If>
+              {renderContextBar()}
+            </View>
           </View>
-        </View>
+        </If>
 
         <View class="flex-1 min-h-0 relative" style={{
           ...workspacePadding(),
-          paddingBottom: wide() ? Math.max(18, insets().bottom) : 4,
+          paddingTop: settings() ? insets().top + 8 : 0,
+          paddingBottom: rail() ? Math.max(18, insets().bottom) : 4,
         }}>
           {renderActiveWorkspace()}
           <If when={props.store.toast()}>
@@ -410,7 +401,7 @@ export function ManagementShell(props: {
         </View>
       </View>
 
-      <If when={!wide()}>
+      <If when={!rail() && !(settings() && settingsSearchNeedsSpace(props.store))}>
         <View class="shrink-0 flex-row gap-1.5 pt-1" style={{
           paddingBottom: insets().bottom + 8, paddingLeft: leftInset() + 8, paddingRight: rightInset() + 8,
         }}>
