@@ -4,7 +4,7 @@ A edição pública do código oferece testes e compilação ARM64 de depuraçã
 
 ## Baixar e atualizar
 
-- [NIX.AI 1.18.3, build 28, com APK e fonte correspondente](https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop/releases/tag/v1.18.3)
+- [NIX.AI 1.18.4, build 29, com APK e fonte correspondente](https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop/releases/tag/v1.18.4)
 - [Manifesto usado pelo atualizador](https://raw.githubusercontent.com/ELRAPOZITO/NIX-Android-Releases/main/android-updates.json)
 - [Como funciona a atualização Android](android-updates.md)
 
@@ -17,7 +17,7 @@ Os fluxos de [candidato](../.github/maintainer-workflows/android-candidate.yml) 
 1. Na cópia privada, busque a revisão aprovada deste repositório público e mescle-a na branch `main` de assinatura. Confira a versão, o código Android e eventuais conflitos antes de enviar.
 2. Execute **Candidato Android NIX** na revisão privada que contém o código aprovado. Verifique o APK e registre o SHA-256 do arquivo.
 3. Execute **Distribuição Android NIX** com a publicação desmarcada. Após validar a assinatura, o pacote e a fonte, publique pelo fluxo de distribuição com a tag `v<versão>-teste` e a aprovação aplicável.
-4. Anexe o mesmo APK à release do repositório principal, com um link para a fonte correspondente no canal. Confira a soma do arquivo nos dois endereços.
+4. No repositório principal, execute [Publicar APK no repositório principal](../.github/workflows/android-public-mirror.yml). Informe a versão, o commit público correspondente e o SHA-256 do APK. O workflow confere o manifesto, publica o mesmo APK e inclui o link para o código-fonte correspondente.
 
 O canal verifica os arquivos publicados antes de atualizar o índice usado pelo app. O pacote de fonte de cada release contém a revisão de compilação, o overlay da variante e as licenças.
 

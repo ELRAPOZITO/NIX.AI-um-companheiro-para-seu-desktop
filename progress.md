@@ -1,5 +1,9 @@
 # Acompanhamento das versões Android
 
+## NIX.AI 1.18.4 · build 29
+
+O GitHub Actions compilou as duas variantes de validação e criou o APK ARM64 assinado para distribuição. A publicação validou os metadados, o certificado, o alinhamento e a fonte correspondente. O manifesto do atualizador e a Release principal apontam para APKs com o mesmo SHA-256. A validação em aparelho físico está pendente. [Release do NIX.AI 1.18.4](https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop/releases/tag/v1.18.4)
+
 ## Unificação do layout do NIX
 
 O primeiro acesso, o rosto e as Configurações agora seguem a prévia de retrato e paisagem. As áreas de conexões, modelos, voz, casa inteligente, tarefas e plugins abrem na mesma janela de Configurações pelo menu Avançado. Segurar a engrenagem ou abrir Ações do NIX em Interações revela os controles de voz, conversa e agenda no rosto.
