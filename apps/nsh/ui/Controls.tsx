@@ -275,7 +275,7 @@ export function SelectField<T extends string = string>(props: {
           }
         }}
         backdropClass="bg-backdrop"
-        popupClass="rounded-t-3xl border border-border bg-popover shadow-lg"
+        popupClass="rounded-2xl border border-border bg-popover shadow-lg"
         popupStyle={{
           paddingTop: 8,
           paddingBottom: "calc(env(safe-area-inset-bottom) + 12px)",
@@ -289,6 +289,9 @@ export function SelectField<T extends string = string>(props: {
         )}
         renderItem={(entry) => (
           <View class="w-full flex-1 flex-row items-center justify-between gap-3">
+            <View class="h-4 w-4 shrink-0 items-center justify-center rounded-full border border-input group-selected:border-primary">
+              <View class="h-2 w-2 rounded-full bg-transparent group-selected:bg-primary" />
+            </View>
             <Text
               class={
                 props.compact
@@ -298,15 +301,6 @@ export function SelectField<T extends string = string>(props: {
               style={{ numberOfLines: 1 }}
             >
               {entry.title}
-            </Text>
-            <Text
-              class={
-                props.compact
-                  ? "text-sm font-semibold text-transparent group-selected:text-foreground"
-                  : "text-base font-semibold text-transparent group-selected:text-foreground"
-              }
-            >
-              ✓
             </Text>
           </View>
         )}

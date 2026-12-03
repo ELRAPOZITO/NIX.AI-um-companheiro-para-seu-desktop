@@ -1,8 +1,83 @@
-import { Text, View, type JSX } from "nsh";
+import { Canvas, Text, View, type JSX } from "nsh";
 import { Button } from "nsh/base";
 import { ActionIcon, type ActionIconName } from "./HomeIcons";
 import { managementDescription, managementLabel } from "./ManagementSurfaces";
 import type { NixLook } from "../nix-look";
+
+export function SettingsBlock(props: { children?: JSX.Element; look?: NixLook }) {
+  return (
+    <View class="min-w-0 rounded-2xl border border-manager-line bg-manager-glass px-3 py-1"
+      style={{ backgroundColor: props.look?.colors.surface }}>
+      {props.children}
+    </View>
+  );
+}
+
+export function SettingsRow(props: {
+  title: string; description?: string; note?: string; inline?: boolean; last?: boolean; look?: NixLook; children?: JSX.Element;
+}) {
+  const copy = (size: number) => ({
+    color: props.look?.colors.foreground,
+    fontSize: size * (props.look?.scale ?? 100) / 100,
+    fontFamily: props.look?.font === "system" ? undefined : props.look?.font,
+  });
+  return (
+    <View class={props.last ? "min-h-14 justify-center gap-1.5 py-2.5" : "min-h-14 justify-center gap-1.5 border-b border-manager-line py-2.5"}>
+      <View class={props.inline ? "flex-row items-center gap-3" : "gap-1.5"}>
+        <View class={props.inline ? "flex-1 min-w-0 gap-0.5" : "min-w-0 gap-0.5"}>
+          <Text class={props.look?.bold ? "text-foreground font-bold" : "text-foreground font-semibold"} style={copy(14)}>{props.title}</Text>
+          <If when={props.description}>
+            <Text class="text-muted-foreground" style={copy(12)}>{props.description}</Text>
+          </If>
+        </View>
+        <View class={props.inline ? "w-[45%] min-w-0" : "min-w-0"}>{props.children}</View>
+      </View>
+      <If when={props.note}><Text class="text-muted-foreground" style={copy(12)}>{props.note}</Text></If>
+    </View>
+  );
+}
+
+export function NixSettingsEyes(props: { small?: boolean; color: string; closed?: boolean }) {
+  const diameter = () => props.small ? 7 : 21;
+  const eyeStyle = () => ({ width: diameter(), height: props.closed ? 3 : diameter(), backgroundColor: props.color });
+  return (
+    <View class="shrink-0 flex-row items-center justify-center" style={{
+      width: props.small ? 43 : 91, height: props.small ? 43 : 58,
+      gap: props.small ? 5 : 15, backgroundColor: "#211d2c", borderRadius: props.small ? 15 : 14,
+    }}>
+      <View class="rounded-full" style={eyeStyle()} />
+      <View class="rounded-full" style={eyeStyle()} />
+    </View>
+  );
+}
+
+export function SettingsCompanionCard(props: {
+  color: string; title: string; detail: string; label: string; sideBySide: boolean; onPress: () => void;
+  look: NixLook; testID?: string; closed?: boolean;
+}) {
+  return (
+    <View class="relative min-w-0 items-center justify-center gap-1.5 overflow-hidden rounded-2xl border border-manager-line bg-manager-device p-3"
+      style={{ width: props.sideBySide ? "29%" : "100%", minWidth: props.sideBySide ? 144 : 0 }}>
+      <Canvas class="absolute inset-0" style={{ pointerEvents: "none" }} draw={(cx, { width, height }) => {
+        const gradient = cx.createRadialGradient(width * .55, height * .21, 0, width * .55, height * .21, Math.max(1, width * .76));
+        gradient.addColorStop(0, "rgba(204,170,255,0.24)");
+        gradient.addColorStop(1, "rgba(204,170,255,0)");
+        cx.fillStyle = gradient;
+        cx.fillRect(0, 0, width, height);
+      }} />
+      <NixSettingsEyes color={props.color} closed={props.closed} />
+      <Text class={props.look.bold ? "text-center font-bold text-foreground" : "text-center font-semibold text-foreground"} style={{
+        color: props.look.colors.foreground, fontSize: 15 * props.look.scale / 100,
+        fontFamily: props.look.font === "system" ? undefined : props.look.font,
+      }}>{props.title}</Text>
+      <Text class="text-center text-xs text-muted-foreground" style={{ color: props.look.colors.foreground }}>{props.detail}</Text>
+      <Button testID={props.testID} onPress={props.onPress}
+        class="min-h-11 max-w-full items-center justify-center rounded-xl border border-manager-line bg-manager-selected px-2 active:opacity-75 focus:border-ring">
+        <Text class="text-center text-xs font-semibold text-manager-selected-fg" style={{ color: props.look.colors.accent }}>{props.label}</Text>
+      </Button>
+    </View>
+  );
+}
 
 export function SettingsCard(props: {
   icon: ActionIconName;
@@ -12,7 +87,7 @@ export function SettingsCard(props: {
   children: JSX.Element;
 }) {
   return (
-    <View class="gap-3 rounded-3xl border border-manager-line bg-manager-glass p-4" style={{ backgroundColor: props.look?.colors.surface, borderColor: props.look?.colors.accent }}>
+    <View class="gap-2.5 rounded-2xl border border-manager-line bg-manager-glass p-3" style={{ backgroundColor: props.look?.colors.surface }}>
       <View class="flex-row items-center gap-2.5">
         <ActionIcon name={props.icon} tone="muted" size={18} />
         <View class="flex-1 min-w-0 gap-0.5">
@@ -28,45 +103,5 @@ export function SettingsCard(props: {
       </View>
       {props.children}
     </View>
-  );
-}
-
-export function SettingsChoice(props: {
-  label: string;
-  description?: string;
-  swatch?: string;
-  selected: boolean;
-  testID: string;
-  onPress: () => void;
-}) {
-  const cell = () => props.description ? "min-h-14 py-2.5 gap-3" : "flex-1 min-w-20 min-h-11 justify-center";
-
-  return (
-    <Button
-      testID={props.testID}
-      selected={props.selected}
-      accessibilityLabel={props.description ? `${props.label}. ${props.description}` : props.label}
-      onPress={props.onPress}
-      class={`flex-row items-center rounded-2xl border px-2.5 focus:border-ring active:opacity-75 ${cell()} ${
-        props.selected ? "bg-manager-selected border-manager-selected-line" : "bg-manager-glass border-manager-line hover:border-input"
-      }`}
-    >
-      <If when={Boolean(props.swatch)}>
-        <View class="w-2.5 h-2.5 shrink-0 rounded-full mr-1.5" style={{ backgroundColor: props.swatch }} />
-      </If>
-      <View class={props.description ? "flex-1 min-w-0 gap-1" : "min-w-0"}>
-        <Text class={props.selected ? "text-manager-selected-fg text-sm font-semibold" : "text-foreground text-sm font-medium"}>
-          {props.label}
-        </Text>
-        <If when={Boolean(props.description)}>
-          <Text class={props.selected ? "text-manager-selected-fg text-xs" : "text-muted-foreground text-xs"}>{props.description}</Text>
-        </If>
-      </View>
-      <If when={Boolean(props.description)}>
-        <View class="h-5 w-5 shrink-0 items-center justify-center rounded-full border border-input">
-          <If when={props.selected}><View class="h-2.5 w-2.5 rounded-full bg-manager-selected-fg" /></If>
-        </View>
-      </If>
-    </Button>
   );
 }

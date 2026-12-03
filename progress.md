@@ -1,5 +1,11 @@
 # Acompanhamento das versões Android
 
+## Unificação do layout do NIX
+
+O primeiro acesso, o rosto e as Configurações agora seguem a prévia de retrato e paisagem. As áreas de conexões, modelos, voz, casa inteligente, tarefas e plugins abrem na mesma janela de Configurações pelo menu Avançado. Segurar a engrenagem ou abrir Ações do NIX em Interações revela os controles de voz, conversa e agenda no rosto.
+
+O TypeScript, 24 testes de animação, agenda, personalização e atualização e 15 verificações integradas passaram. O NSH headless exercitou as três telas, a rotação, o preenchimento do perfil local, o toque longo na engrenagem, a abertura da agenda e os ajustes de aparência e aprovação de tarefas. O teste separado do bridge nativo falhou na contagem de provedores, com 8 detectados e 6 esperados. A conferência visual e as integrações em um aparelho Android ficam pendentes.
+
 ## NIX.AI 1.18.3 · build 28
 
 O APK ARM64 assinado foi publicado no canal do atualizador e no repositório principal. Os dois endereços servem o mesmo arquivo e a soma SHA-256 foi conferida. A pré-alpha foi autorizada com teste em aparelho físico pendente. [Release do NIX.AI 1.18.3](https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop/releases/tag/v1.18.3)

@@ -1,4 +1,4 @@
-import { Image, platform, signal, Text, View } from "nsh";
+import { Image, signal, Text, View } from "nsh";
 import { formatDate, localized, t } from "../i18n";
 import type { NixPersonality } from "../nix-interactions";
 import { nixAlbumLimit, nixMemoryLimit } from "../nix-journal";
@@ -130,10 +130,6 @@ export function NixDeskSettings(props: { store: Store }) {
   }
 
   return <SettingsCard icon="clock" title={localized("桌面伙伴", "Desk companion", "Companheiro de mesa")}>
-    <If when={platform.os === "android"}>
-      <SwitchRow testID="nix-settings-motion" label={localized("响应手机移动", "React to phone movement", "Reagir ao movimento")}
-        checked={props.store.nixMotionEnabled()} onChange={props.store.setNixMotionEnabled} />
-    </If>
     <View class="flex-row flex-wrap gap-2">
       <ActionButton testID="nix-settings-memory" label={memoryTitle()} disabled={saving()} onPress={() => {
         note.set(journal.memory().note);

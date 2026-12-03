@@ -38,11 +38,7 @@ import {
 } from "../Controls";
 import { getPluginUiModule } from "../plugins/registry";
 import type { PluginViewContext } from "../plugins/ui-contracts";
-import {
-  drawStageAmbientBackdrop,
-  RobotFace,
-  type FaceVisualState,
-} from "../RobotFace";
+import { RobotFace, type FaceVisualState } from "../RobotFace";
 import {
   computeStageLayout,
   nextCycledDrawerDetent,
@@ -98,6 +94,8 @@ export interface MorphableStageProps {
   readonly onChangeDraft?: (value: string) => void;
   readonly onSubmitDraft?: () => void;
   readonly onOpenSettings: () => void;
+  readonly toolsOpen?: boolean;
+  readonly onToggleTools?: () => void;
   readonly onOpenResponse: () => void;
   readonly onExitStage: (pluginId?: string) => void;
   readonly onResumeStage?: (pluginId: string) => void;
@@ -645,7 +643,7 @@ export function MorphableStage(props: MorphableStageProps) {
       if (stage.presentation.hideDefaultDock) return false;
       if (effectiveDrawerDetent() !== "closed") return false;
     }
-    return true;
+    return Boolean(props.toolsOpen || props.activeStage || props.resumableStage);
   };
   const floatingChrome = () => !props.activeStage && !props.resumableStage;
   const faceControls = (floating: boolean) => (
@@ -708,9 +706,9 @@ export function MorphableStage(props: MorphableStageProps) {
     <View
       testID="morphable-stage"
       accessibilityDescription={`posture:${effectivePosture().kind};detent:${effectiveDrawerDetent()}`}
-      class={floatingChrome() ? "flex-1 relative overflow-hidden rounded-3xl" : "flex-1 relative overflow-hidden"}
+      class="flex-1 relative overflow-hidden rounded-3xl"
     >
-      {/* Layer 0: Full-screen static OLED dot matrix & horizon glow */}
+      {/* Layer 0: Shared NIX backdrop */}
       <Canvas
         testID="stage-backdrop"
         class="absolute inset-0"
@@ -718,13 +716,10 @@ export function MorphableStage(props: MorphableStageProps) {
         draw={(cx, size) => {
           cx.clearRect(0, 0, size.width, size.height);
           if (!props.active) return;
-          if (floatingChrome()) drawNixStageBackdrop(cx, size, props.background);
-          else drawStageAmbientBackdrop(cx, size, token, effectiveInsets());
+          drawNixStageBackdrop(cx, size, props.background);
         }}
       />
-      <If when={floatingChrome()}>
-        <View class="absolute inset-0 rounded-3xl border" style={{ borderColor: nixStageOutline, pointerEvents: "none" }} />
-      </If>
+      <View class="absolute inset-0 rounded-3xl border" style={{ borderColor: nixStageOutline, pointerEvents: "none" }} />
 
       {/* Layer 10: Plugin StageCanvas (isolated per active pluginId) */}
       <Each of={activePluginIds()} key={(id) => id}>
@@ -1223,9 +1218,11 @@ export function MorphableStage(props: MorphableStageProps) {
                       </View>
                     }>
                       <View class="flex-1 min-w-0 flex-row items-center gap-2" style={{ pointerEvents: "none" }}>
-                        <NixBrandBadge name={props.companionName} />
+                        <NixBrandBadge name={props.companionName} testID="nix-face-brand" />
                         <View class="flex-1 min-w-0">
-                          <Text class="text-xs" style={{ color: nixStageMuted, numberOfLines: 1 }}>{props.statusText}</Text>
+                          <If when={voiceActive() || props.busy || props.voiceState.phase === "error"}>
+                            <Text class="text-xs" style={{ color: nixStageMuted, numberOfLines: 1 }}>{props.statusText}</Text>
+                          </If>
                           <If when={showClock()}>
                             <Text testID="nix-standby-clock" class="text-sm font-semibold" style={{ color: nixStageInk }}>
                               {formatDate(time(), { hour: "2-digit", minute: "2-digit" })}
@@ -1337,15 +1334,17 @@ export function MorphableStage(props: MorphableStageProps) {
 
               <If when={!floatingChrome()}>{faceControls(false)}</If>
 
-              <Button
-                testID="connection-settings"
-                accessibilityLabel={t("openConnectionsAndSettings")}
-                onPress={props.onOpenSettings}
-                class="w-11 h-11 rounded-full border border-stage-pill-border bg-stage-pill-bg items-center justify-center active:opacity-75 focus:border-stage-pill-fg"
-                style={floatingChrome() ? nixStagePill : undefined}
-              >
-                <HomeHeaderIcon kind="settings" floating={floatingChrome()} />
-              </Button>
+              <If when={props.ready}>
+                <View testID="connection-settings" role="button" accessibilityLabel={t("openConnectionsAndSettings")}
+                  accessibilityDescription={floatingChrome()
+                    ? localized("长按打开 NIX 操作", "Press and hold for NIX actions", "Segure para abrir as ações do NIX")
+                    : undefined}
+                  onPress={props.onOpenSettings} onLongPress={floatingChrome() ? props.onToggleTools : undefined}
+                  class="w-11 h-11 rounded-full border border-stage-pill-border bg-stage-pill-bg items-center justify-center active:opacity-75 focus:border-stage-pill-fg"
+                  style={floatingChrome() ? nixStagePill : undefined}>
+                  <HomeHeaderIcon kind="settings" floating={floatingChrome()} />
+                </View>
+              </If>
             </View>
           </View>
 
@@ -1385,14 +1384,17 @@ export function MorphableStage(props: MorphableStageProps) {
           </If>
 
           <If when={floatingChrome()}>
-            <If when={canTouchFace() && !showResponsePreview() && !showWakeGuide()}>
+            <If when={canTouchFace() && !props.toolsOpen && !showResponsePreview()}>
               <Text class="text-xs" style={{ color: nixStageMuted, pointerEvents: "none" }}>
                 {localized("点按以互动", "Tap to react", "Toque para reagir")}
               </Text>
             </If>
-            <View testID="nix-face-dock" class="flex-row flex-wrap items-center justify-center gap-2" style={{ pointerEvents: "box-none" }}>
-              {faceControls(true)}
-            </View>
+            <If when={props.toolsOpen || voiceActive()}>
+              <View testID="nix-face-dock" class="flex-row flex-wrap items-center justify-center gap-2 rounded-full border p-1.5"
+                style={{ ...nixStagePill, pointerEvents: "box-none" }}>
+                {faceControls(true)}
+              </View>
+            </If>
           </If>
 
           <If when={props.composeOpen}>

@@ -12,10 +12,11 @@ fn open_voice_page(data: &Path, locale: &str) -> Result<Headless, String> {
     config.environment.locale = Locale::parse(locale).ok_or("Invalid test locale")?;
     let mut app = Headless::start(config).map_err(|error| error.to_string())?;
     app.wait_until("app ready", Duration::from_secs(10), |screen| {
-        screen.enabled("voice-toggle") == Ok(true)
+        screen.enabled("connection-settings") == Ok(true)
     })?;
     app.press("connection-settings")?;
     app.wait_for("settings-open-search")?;
+    app.press("nix-settings-category-advanced")?;
     app.press("nav-connections")?;
     app.press("nav-voice")?;
     app.wait_for("edit-voice-id")?;

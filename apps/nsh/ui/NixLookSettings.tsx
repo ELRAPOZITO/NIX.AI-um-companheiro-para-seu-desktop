@@ -1,10 +1,36 @@
-import { effect, signal, Text, View } from "nsh";
-import { localized } from "../i18n";
-import { isNixHex, nixLookColors, nixLookFonts, nixLookFrom, type NixLookColor } from "../nix-look";
-import type { createAppStore } from "../store";
-import { ActionButton, SelectField, SwitchRow, TextField } from "./Controls";
-import { SettingsCard } from "./SettingsControls";
+import { cleanup, effect, reduceMotion, signal, Text, token, View } from "nsh";
+import { Button, Input } from "nsh/base";
+import { localized, t, type AppLocale, type LanguagePreference } from "../i18n";
+import { nixEyeColors, nixEyeSwatches, type NixEyeColor } from "../nix-eye-style";
+import { isNixHex, nixLookFonts, nixLookFrom, type NixLookColor } from "../nix-look";
+import type { AppearancePreference, createAppStore } from "../store";
+import { ActionButton, HorizontalValueSlider, SelectField } from "./Controls";
+import { ActionIcon } from "./HomeIcons";
+import { SettingsBlock, SettingsCompanionCard, SettingsRow } from "./SettingsControls";
 
+const appearanceOptions = (): Array<{ value: AppearancePreference; title: string }> => [
+  { value: "system", title: localized("系统", "System", "Sistema") },
+  { value: "light", title: t("appearanceOptionLight") },
+  { value: "dark", title: t("appearanceOptionDark") },
+];
+const languageNames: Record<AppLocale, string> = {
+  "pt-BR": "Português (Brasil)",
+  "zh-CN": "简体中文",
+  "en-US": "English",
+};
+const languageItems = (): Array<{ value: LanguagePreference; title: string }> => [
+  { value: "system", title: t("systemDefault") },
+  { value: "pt-BR", title: languageNames["pt-BR"] },
+  { value: "zh-CN", title: languageNames["zh-CN"] },
+  { value: "en-US", title: languageNames["en-US"] },
+];
+const eyeColorLabels: Record<NixEyeColor | "custom", () => string> = {
+  original: () => localized("原色", "Original", "Original"),
+  blue: () => localized("蓝色", "Blue", "Azul"),
+  red: () => localized("红色", "Red", "Vermelho"),
+  green: () => localized("绿色", "Green", "Verde"),
+  custom: () => localized("自定义", "Custom", "Personalizada"),
+};
 const colorLabels: Record<NixLookColor, () => string> = {
   background: () => localized("背景颜色", "Background color", "Cor de fundo"),
   surface: () => localized("卡片颜色", "Card color", "Cor dos cartões"),
@@ -18,55 +44,191 @@ const fontLabels = {
   serif: () => localized("衬线", "Serif", "Serifada"),
   monospace: () => localized("等宽", "Monospace", "Monoespaçada"),
 };
+const textScales = [90, 100, 110, 125];
 
-export function NixLookSettings({ store }: { store: ReturnType<typeof createAppStore> }) {
+export const appearanceSearchTerms = () => [
+  ...appearanceOptions().map(option => option.title), ...Object.values(eyeColorLabels).map(label => label()),
+  ...Object.values(colorLabels).map(label => label()), ...Object.values(languageNames), t("language"),
+  localized("字体 文本", "font text", "fonte texto"),
+].join(" ");
+
+export function NixLookSettings(props: { store: ReturnType<typeof createAppStore>; sideBySide: boolean }) {
+  const store = props.store;
   const draft = signal(nixLookFrom(store.nixLook()));
+  const tab = signal<"colors" | "text">("colors");
+  const eyeMode = signal<NixEyeColor | "custom">("original");
+  const blinking = signal(false);
   const error = signal("");
   const busy = signal(false);
-  effect(() => draft.set(nixLookFrom(store.nixLook())));
+  let blinkTimer: ReturnType<typeof setTimeout> | undefined;
+  effect(() => {
+    const saved = store.nixLook();
+    eyeMode.set(saved.colors.eyes ? "custom" : store.nixEyeColor());
+    draft.set(nixLookFrom(saved));
+  });
+  cleanup(() => clearTimeout(blinkTimer));
 
-  const apply = async () => {
+  const fallbackEye = () => nixEyeSwatches[store.nixEyeColor()];
+  const eyeColor = () => {
+    const color = draft().colors.eyes;
+    const mode = eyeMode();
+    if (mode !== "custom") return nixEyeSwatches[mode];
+    return isNixHex(color) ? color : fallbackEye();
+  };
+  const blink = () => {
+    clearTimeout(blinkTimer);
+    blinking.set(true);
+    blinkTimer = setTimeout(() => blinking.set(false), reduceMotion() ? 400 : 170);
+  };
+  const save = async (commit: () => Promise<boolean>) => {
+    if (busy()) return;
+    busy.set(true);
+    error.set("");
+    try {
+      if (await commit()) return;
+    } catch {
+      // Keep the draft available for another save attempt.
+    } finally {
+      busy.set(false);
+    }
+    error.set(localized("无法保存。", "Appearance could not be saved.", "Não foi possível salvar a aparência."));
+  };
+  const apply = () => {
     const current = draft();
     const colors = Object.entries(current.colors).filter(([, color]) => color?.trim());
     if (colors.some(([, color]) => !isNixHex(color))) {
       error.set(localized("请使用 #RRGGBB。", "Use #RRGGBB for the colors.", "Use o formato #RRGGBB para as cores."));
       return;
     }
-    busy.set(true);
-    error.set("");
-    const saved = await store.setNixLook(nixLookFrom({ ...current, colors: Object.fromEntries(colors) }));
-    if (!saved) error.set(localized("无法保存。", "Appearance could not be saved.", "Não foi possível salvar a aparência."));
-    busy.set(false);
+    void save(() => store.setNixLook(nixLookFrom({ ...current, colors: Object.fromEntries(colors) })));
+  };
+  const restore = () => void save(async () => {
+    if (!await store.setNixLook(nixLookFrom())) return false;
+    const outcomes = await Promise.all([store.setAppearance("system"), store.setNixEyeColor("original")]);
+    return outcomes.every(Boolean);
+  });
+  const selectEye = (value: NixEyeColor | "custom") => {
+    if (value === "custom") {
+      eyeMode.set(value);
+      draft.update(current => ({ ...current, colors: { ...current.colors, eyes: current.colors.eyes ?? "#" + (fallbackEye().match(/\d+/g) ?? []).map(
+        channel => Number(channel).toString(16).padStart(2, "0"),
+      ).join("") } }));
+      return;
+    }
+    if (value === eyeMode()) return;
+    const current = draft();
+    void save(async () => {
+      if (!await store.setNixEyeColor(value)) return false;
+      eyeMode.set(value);
+      draft.set({ ...current, colors: { ...current.colors, eyes: undefined } });
+      return true;
+    });
+  };
+  const colorField = (key: NixLookColor, fallback: () => string) => {
+    const label = colorLabels[key]();
+    const color = () => draft().colors[key];
+    return (
+      <SettingsRow inline={props.sideBySide} look={store.nixLook()} title={label}>
+        <View class="flex-row items-center gap-2">
+          <View class="h-8 w-8 shrink-0 rounded-lg border border-manager-line"
+            style={{ backgroundColor: isNixHex(color()) ? color() : fallback() }} />
+          <Input testID={`nix-look-color-${key}`} accessibilityLabel={label} placeholder="#RRGGBB"
+            maxLength={7} autoCorrect={false} autoCapitalize="none" value={color() ?? ""}
+            onChange={event => draft.update(current => ({ ...current, colors: { ...current.colors, [key]: event.value } }))}
+            class="h-11 flex-1 min-w-0 rounded-xl border border-input bg-muted px-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-ring" />
+        </View>
+      </SettingsRow>
+    );
   };
 
+  const themeLabel = () => localized("主题", "Theme", "Tema");
+  const eyeLabel = () => localized("眼睛颜色", "Eye color", "Cor dos olhos");
+  const textSize = () => localized("字号", "Text size", "Tamanho do texto");
+  const fontLabel = () => localized("字体", "Font", "Fonte");
+  const weightLabel = () => localized("字重", "Text weight", "Espessura do texto");
+  const nameLabel = () => localized("显示名称", "Display name", "Nome exibido");
+
   return (
-    <SettingsCard icon="sliders" title={localized("自定义外观", "Customize appearance", "Personalizar aparência")} look={store.nixLook()}>
-      <Each of={nixLookColors} key={key => key}>{key => (
-        <TextField compact={true} label={colorLabels[key()]()} value={draft().colors[key()] ?? ""}
-          placeholder="#RRGGBB" maxLength={7} onChange={color => draft.update(value =>
-            ({ ...value, colors: { ...value.colors, [key()]: color } }))} />
-      )}</Each>
-      <SelectField compact={true} label={localized("字体", "Font", "Fonte")}
-        items={nixLookFonts.map(font => ({ value: font, title: fontLabels[font]() }))} value={draft().font}
-        onChange={font => draft.update(value => ({ ...value, font }))} />
-      <SelectField compact={true} label={localized("字号", "Text size", "Tamanho do texto")}
-        items={[90, 100, 110, 125].map(scale => ({ value: String(scale), title: scale + "%" }))} value={String(draft().scale)}
-        onChange={scale => draft.update(value => ({ ...value, scale: Number(scale) }))} />
-      <SwitchRow icon="sliders" label={localized("加粗文字", "Stronger text weight", "Espessura reforçada")}
-        checked={draft().bold} onChange={bold => draft.update(value => ({ ...value, bold }))} />
-      <TextField compact={true} label={localized("显示名称", "Display name", "Nome exibido")} maxLength={28}
-        value={draft().name} onChange={name => draft.update(value => ({ ...value, name }))} />
-      <Text class={draft().bold ? "font-semibold" : "font-normal"} style={{
-        color: isNixHex(draft().colors.foreground) ? draft().colors.foreground : undefined,
-        fontFamily: draft().font === "system" ? "sans-serif" : draft().font,
-        fontSize: 16 * draft().scale / 100,
-      }}>{draft().name || "Seu NIX"}</Text>
-      <If when={error()}><Text role="alert" class="text-destructive text-sm">{error()}</Text></If>
+    <View class="gap-2.5">
       <View class="flex-row flex-wrap gap-2">
-        <ActionButton compact={true} kind="primary" label={localized("应用", "Apply", "Aplicar aparência")} disabled={busy()} onPress={() => void apply()} />
-        <ActionButton compact={true} label={localized("恢复默认", "Restore defaults", "Restaurar padrão")} disabled={busy()}
-          onPress={() => { error.set(""); void store.setNixLook(nixLookFrom()); }} />
+        <Each of={["colors", "text"] as const} key={item => item}>{item => (
+          <Button testID={`nix-look-tab-${item()}`} selected={tab() === item()} onPress={() => tab.set(item())}
+            class={tab() === item()
+              ? "min-h-11 flex-row items-center gap-2 rounded-xl border border-manager-selected-line bg-manager-selected px-3 active:opacity-75 focus:border-ring"
+              : "min-h-11 flex-row items-center gap-2 rounded-xl border border-manager-line bg-manager-glass px-3 active:opacity-75 focus:border-ring"}>
+            <ActionIcon size={16} tone={tab() === item() ? "primary" : "muted"} name={item() === "colors" ? "palette" : "message"} />
+            <Text class={tab() === item() ? "font-semibold text-manager-selected-fg" : "text-foreground"}>
+              {item() === "colors" ? localized("颜色", "Colors", "Cores") : localized("文字", "Text", "Texto")}
+            </Text>
+          </Button>
+        )}</Each>
       </View>
-    </SettingsCard>
+      <View class={props.sideBySide ? "flex-row items-start gap-3" : "gap-3"}>
+        <View class={props.sideBySide ? "flex-1 min-w-0 gap-2.5" : "gap-2.5"}>
+          <SettingsBlock look={store.nixLook()}>
+            <If when={tab() === "colors"} else={
+              <>
+                <SettingsRow inline={props.sideBySide} look={store.nixLook()} title={fontLabel()}>
+                  <SelectField compact={true} accessibilityLabel={fontLabel()} value={draft().font}
+                    items={nixLookFonts.map(font => ({ value: font, title: fontLabels[font]() }))}
+                    onChange={font => draft.update(current => ({ ...current, font }))} />
+                </SettingsRow>
+                <SettingsRow inline={props.sideBySide} look={store.nixLook()} title={textSize()} description={`${draft().scale}%`}>
+                  <HorizontalValueSlider testID="nix-look-text-size" accessibilityLabel={textSize()}
+                    min={0} max={textScales.length - 1} step={1} value={textScales.indexOf(draft().scale)}
+                    onChange={index => draft.update(current => ({ ...current, scale: textScales[Math.round(index)] ?? 100 }))} />
+                </SettingsRow>
+                <SettingsRow inline={props.sideBySide} look={store.nixLook()} title={weightLabel()}>
+                  <SelectField compact={true} accessibilityLabel={weightLabel()} value={draft().bold ? "bold" : "normal"}
+                    items={[
+                      { value: "normal", title: localized("普通", "Regular", "Normal") },
+                      { value: "bold", title: localized("加粗", "Bold", "Negrito") },
+                    ]} onChange={weight => draft.update(current => ({ ...current, bold: weight === "bold" }))} />
+                </SettingsRow>
+                {colorField("foreground", () => token("foreground"))}
+                <SettingsRow inline={props.sideBySide} look={store.nixLook()} title={nameLabel()}>
+                  <Input testID="nix-look-name" accessibilityLabel={nameLabel()} maxLength={28} value={draft().name}
+                    placeholder="NIX.AI" onChange={event => draft.update(current => ({ ...current, name: event.value }))}
+                    class="h-11 rounded-xl border border-input bg-muted px-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-ring" />
+                </SettingsRow>
+                <SettingsRow inline={props.sideBySide} look={store.nixLook()} title={t("language")}
+                  description={t("currentlyActive", { value: languageNames[store.effectiveLocale()] })} note={t("languageDescription")} last={true}>
+                  <SelectField compact={true} testID="language-select" accessibilityLabel={t("language")}
+                    items={languageItems()} value={store.languagePreference()}
+                    onChange={language => void store.setLanguagePreference(language)} />
+                </SettingsRow>
+              </>
+            }>
+              <SettingsRow inline={props.sideBySide} look={store.nixLook()} title={themeLabel()} description={t("currentlyActive", {
+                value: t(store.appearance() === "dark" ? "appearanceOptionDark" : "appearanceOptionLight"),
+              })}>
+                <SelectField compact={true} testID="appearance-mode" accessibilityLabel={themeLabel()}
+                  items={appearanceOptions()} value={store.appearanceMode()} onChange={value => store.setAppearance(value)} />
+              </SettingsRow>
+              {colorField("accent", () => token("manager-selected-fg"))}
+              {colorField("background", () => token("background"))}
+              {colorField("surface", () => token("manager-glass"))}
+              <SettingsRow inline={props.sideBySide} look={store.nixLook()} title={eyeLabel()} last={eyeMode() !== "custom"}>
+                <SelectField compact={true} testID="nix-look-eye-mode" accessibilityLabel={eyeLabel()}
+                  items={[...nixEyeColors, "custom" as const].map(value => ({ value, title: eyeColorLabels[value]() }))}
+                  value={eyeMode()} disabled={busy()} onChange={selectEye} />
+              </SettingsRow>
+              <If when={eyeMode() === "custom"}>{colorField("eyes", fallbackEye)}</If>
+            </If>
+          </SettingsBlock>
+          <If when={error()}><Text role="alert" class="text-destructive text-sm">{error()}</Text></If>
+          <View class="flex-row flex-wrap gap-2">
+            <ActionButton testID="nix-look-apply" compact={true} kind="primary" disabled={busy()} onPress={apply}
+              label={localized("应用", "Apply", "Aplicar aparência")} />
+            <ActionButton compact={true} disabled={busy()} onPress={restore}
+              label={localized("恢复默认", "Restore defaults", "Restaurar padrão")} />
+          </View>
+        </View>
+        <SettingsCompanionCard sideBySide={props.sideBySide} color={eyeColor()} closed={blinking()} look={nixLookFrom(draft())}
+          title={draft().name.trim() || localized("你的 NIX", "Your NIX", "Seu NIX")}
+          detail={eyeMode() === "original" ? localized("原色眼睛", "Original eyes", "Olhos originais") : eyeColorLabels[eyeMode()]()}
+          label={localized("测试眨眼", "Test blink", "Testar piscada")} testID="nix-look-test-blink" onPress={blink} />
+      </View>
+    </View>
   );
 }

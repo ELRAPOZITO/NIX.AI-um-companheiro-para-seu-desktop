@@ -62,6 +62,8 @@ function App() {
   const responseOpen = signal(false);
   const sketchAvailable = signal(false);
   const sketchOpen = signal(false);
+  const faceToolsOpen = signal(false);
+  const useFaceTools = () => !store.activeStage() && !store.resumableStage();
   const closeAgenda = () => {
     if (store.nixAgendaSaving()) return;
     Keyboard.dismiss();
@@ -69,6 +71,7 @@ function App() {
   };
   effect(() => {
     if (!store.nixAgendaOpen()) return;
+    faceToolsOpen.set(false);
     openingDone.set(true);
     compose.set(false);
     sketchOpen.set(false);
@@ -92,6 +95,7 @@ function App() {
   const chatVisible = () => store.activeSpace() === "face" && compose();
   const openChat = () => {
     store.stopNixCamera();
+    faceToolsOpen.set(false);
     compose.set(true);
   };
   const startConversation = () => {
@@ -119,6 +123,10 @@ function App() {
     }
     if (responseOpen()) {
       responseOpen.set(false);
+      return true;
+    }
+    if (faceVisible() && useFaceTools() && faceToolsOpen()) {
+      faceToolsOpen.set(false);
       return true;
     }
     if (chatVisible()) {
@@ -199,6 +207,7 @@ function App() {
       void store.startVoice();
       return;
     }
+    faceToolsOpen.set(false);
     store.openSpace("voice");
   };
 
@@ -265,12 +274,15 @@ function App() {
           getPluginViewContext={(id) => store.pluginViewContext(id)}
           onToggleVoice={toggleLiveVoice}
           onToggleCompose={openChat}
-          onOpenAgenda={store.openNixAgenda}
+          onOpenAgenda={() => { faceToolsOpen.set(false); store.openNixAgenda(); }}
           onOpenSketch={sketchAvailable() && store.ready() ? () => {
             store.stopNixCamera();
+            faceToolsOpen.set(false);
             sketchOpen.set(true);
           } : undefined}
-          onOpenSettings={() => store.openSpace("settings")}
+          onOpenSettings={() => { faceToolsOpen.set(false); store.openSpace("settings"); }}
+          toolsOpen={faceToolsOpen()}
+          onToggleTools={() => faceToolsOpen.update(open => !open)}
           onOpenResponse={() => responseOpen.set(true)}
           onExitStage={(id) => store.exitPluginStage(id)}
           onResumeStage={(id) => {
@@ -301,6 +313,7 @@ function App() {
           store={store}
           cutoutInsets={missingCutout()}
           onNewConversation={startConversation}
+          onOpenFaceTools={useFaceTools() ? () => { store.backToFace(); faceToolsOpen.set(true); } : undefined}
         />
       </RetainedPage>
       <If when={chatVisible()}>

@@ -1,4 +1,4 @@
-import { Canvas, computed, effect, Keyboard, keyboardFrame, lifecycle, reduceMotion, safeAreaInsets, Scroll, signal, Text, View, windowSize } from "nsh";
+import { Canvas, computed, effect, Keyboard, keyboardFrame, lifecycle, reduceMotion, safeAreaInsets, Scroll, signal, Text, token, View, windowSize } from "nsh";
 import { Button, Input } from "nsh/base";
 import firebase from "../generated/firebase-config";
 import { localized } from "../i18n";
@@ -29,18 +29,25 @@ const genders = () => [
   { value: "private", title: localized("不愿透露", "Prefer not to say", "Prefiro não informar") },
 ];
 
-const welcomeDark = { panel: "#252032", ink: "#fbf5ff", muted: "#cbbbdc", line: "#433751", accent: "#d2b4ff", onAccent: "#2c1a44", soft: "#382b4e" };
-const welcomeLight = { panel: "#fbf7ff", ink: "#2c223a", muted: "#675a76", line: "#e1d5ed", accent: "#613a91", onAccent: "#fff8ff", soft: "#f0e5fc" };
+const welcomePalette = () => ({
+  panel: token("manager-glass"),
+  ink: token("foreground"),
+  muted: token("muted-foreground"),
+  line: token("manager-line"),
+  accent: token("primary"),
+  onAccent: token("primary-foreground"),
+  soft: token("muted"),
+});
 
 function WelcomeAction(props: {
-  label: string; onPress: () => void; palette: typeof welcomeDark; primary?: boolean; disabled?: boolean;
+  label: string; onPress: () => void; palette: ReturnType<typeof welcomePalette>; primary?: boolean; disabled?: boolean;
   icon?: ActionIconName; testID?: string;
 }) {
   const color = () => props.primary ? props.palette.onAccent : props.palette.ink;
   return (
     <Button testID={props.testID} disabled={props.disabled} onPress={props.onPress}
       class="min-h-11 max-w-full flex-row items-center justify-center gap-1.5 rounded-xl border px-3 py-1.5 active:opacity-75 disabled:opacity-50 focus:border-ring"
-      style={{ backgroundColor: props.primary ? props.palette.accent : "transparent", borderColor: props.primary ? props.palette.accent : props.palette.line }}>
+      style={{ backgroundColor: props.primary ? props.palette.accent : "transparent", borderColor: props.primary ? props.palette.accent : "transparent" }}>
       <Text class="min-w-0 shrink text-sm font-semibold" style={{ color: color() }}>{props.label}</Text>
       <If when={props.icon}><ActionIcon name={props.icon!} size={16} color={color()} /></If>
     </Button>
@@ -80,7 +87,6 @@ export function NixWelcomeView(props: {
   const wide = () => landscape() && width() >= 530;
   const eye = () => nixFaceEyeDiameter(width());
   const available = () => Math.max(0, width() - (wide() ? 42 : 28)) / (wide() ? 2 : 1);
-  const palette = () => store.appearance() === "dark" ? welcomeDark : welcomeLight;
   const iris = computed(() => {
     const custom = store.nixLook().colors.eyes;
     const selected = store.nixEyeColor();
@@ -232,9 +238,9 @@ export function NixWelcomeView(props: {
           </Button>
         </View>
 
-        <Scroll testID="nix-welcome-scroll" class="flex-1" contentClass="grow justify-center px-0.5 py-2">
-          <View class={wide() ? "flex-row items-center gap-3.5" : "items-center gap-3"}>
-            <View testID="nix-welcome-eyes" class={wide() ? "flex-1 min-w-0 items-center justify-center" : "w-full items-center justify-center"}
+        <Scroll testID="nix-welcome-scroll" class="flex-1" contentClass="grow px-0.5 py-2">
+          <View class={wide() ? "grow flex-row items-center gap-3.5" : "grow items-center gap-2"}>
+            <View testID="nix-welcome-eyes" class={wide() ? "flex-1 min-w-0 items-center justify-center" : "grow w-full items-center justify-center"}
               style={{ minHeight: keyboardFrame().height > 0 ? Math.max(118, eye() + 12) : wide()
                 ? 220 : Math.min(322, Math.max(158, Math.min(width() * .78, windowSize().height * .46))) }}>
               <View class="flex-row items-center justify-center"
@@ -279,7 +285,7 @@ export function NixWelcomeView(props: {
                               </Text>
                             }>
                               <Button testID="nix-welcome-google" onPress={openGoogle} disabled={choosing() || busy()}
-                                class="w-full h-full min-h-11 flex-row items-center justify-center gap-1 px-2 active:opacity-75 disabled:opacity-50">
+                                class="w-full h-full min-h-11 flex-row items-center justify-center gap-1 px-2 active:opacity-75 disabled:opacity-50 focus:border-ring">
                                 <ActionIcon name="person" color="#71469c" size={14} />
                                 <Text class="shrink text-center text-xs font-bold" style={{ color: "#2c223a" }}>
                                   {localized("Google 登录", "Sign in with Google", "Entrar com Google")}
@@ -309,23 +315,23 @@ export function NixWelcomeView(props: {
               <View testID="nix-welcome-dialog" class={wide()
                 ? "flex-1 min-w-0 gap-2.5 rounded-2xl border px-4 py-3"
                 : "w-full gap-2.5 rounded-2xl border px-3.5 py-3"}
-                style={{ maxWidth: wide() ? 440 : 628, backgroundColor: palette().panel, borderColor: palette().line }}>
+                style={{ maxWidth: wide() ? 440 : 628, backgroundColor: welcomePalette().panel, borderColor: welcomePalette().line }}>
                 <If when={Boolean(question())}>
                   <View class="flex-row items-center gap-2.5">
-                    <Text testID="nix-welcome-progress" class="text-xs" style={{ color: palette().muted }}>
+                    <Text testID="nix-welcome-progress" class="text-xs" style={{ color: welcomePalette().muted }}>
                       {localized(`${step() + 1} / ${questions.length}`, `${step() + 1} of ${questions.length}`, `${step() + 1} de ${questions.length}`)}
                     </Text>
-                    <View class="w-[76px] h-[7px] rounded-full overflow-hidden" style={{ backgroundColor: palette().soft }}>
-                      <View class="h-full rounded-full" style={{ width: `${100 * (step() + 1) / questions.length}%`, backgroundColor: palette().accent }} />
+                    <View class="w-[76px] h-[7px] rounded-full overflow-hidden" style={{ backgroundColor: welcomePalette().soft }}>
+                      <View class="h-full rounded-full" style={{ width: `${100 * (step() + 1) / questions.length}%`, backgroundColor: welcomePalette().accent }} />
                     </View>
                   </View>
                 </If>
                 <View class="gap-1">
-                  <Text role="header" class="text-2xl font-bold" style={{ color: palette().ink }}>{headline()}</Text>
-                  <Text class="text-sm" style={{ color: palette().muted }}>{subtitle()}</Text>
+                  <Text role="header" class="text-2xl font-bold" style={{ color: welcomePalette().ink }}>{headline()}</Text>
+                  <Text class="text-sm" style={{ color: welcomePalette().muted }}>{subtitle()}</Text>
                 </View>
                 <If when={link() && !finishing()}>
-                  <SwitchRow icon="sparkle" label={localized("在 Gemini 中使用喜好", "Use preferences in Gemini", "Usar preferências no Gemini")}
+                  <SwitchRow variant="flat" label={localized("在 Gemini 中使用喜好", "Use preferences in Gemini", "Usar preferências no Gemini")}
                     description={localized("共享名字和兴趣以定制语音对话。", "Share your name and interests to personalize voice conversations.", "Usa nome e interesses para personalizar conversas por voz.")}
                     checked={useInGemini()} disabled={busy() || choosing()} onChange={value => useInGemini.set(value)} />
                 </If>
@@ -333,7 +339,7 @@ export function NixWelcomeView(props: {
                   <If when={question()?.key === "gender"} else={
                     <Input testID="nix-welcome-answer" accessibilityLabel={question()?.label()}
                       placeholder={localized("输入你的回答", "Type your answer", "Digite sua resposta")}
-                      autoCorrect={false} maxLength={question()?.key === "age" ? 3 : 48} value={details()[question()!.key] ?? ""}
+                      autoCorrect={false} keyboardType={question()?.key === "age" ? "number-pad" : "default"} maxLength={question()?.key === "age" ? 3 : 48} value={details()[question()!.key] ?? ""}
                       onFocus={() => editing.set(true)} onBlur={() => editing.set(false)}
                       onChange={event => {
                         const entry = question();
@@ -341,7 +347,7 @@ export function NixWelcomeView(props: {
                       }}
                       onSubmit={() => next()}
                       class="h-11 rounded-xl border px-3 text-sm placeholder:text-muted-foreground focus:border-ring"
-                      style={{ backgroundColor: palette().soft, borderColor: palette().line, color: palette().ink }} />
+                      style={{ backgroundColor: welcomePalette().soft, borderColor: welcomePalette().line, color: welcomePalette().ink }} />
                   }>
                     <SelectField testID="nix-welcome-gender" accessibilityLabel={question()?.label()} compact={true}
                       items={genders()} value={details().gender ?? ""} onChange={gender => details.update(value => ({ ...value, gender }))} />
@@ -354,19 +360,19 @@ export function NixWelcomeView(props: {
                 <If when={!finishing()}>
                   <View class="flex-row flex-wrap gap-2">
                     <If when={step() >= 0}>
-                      <WelcomeAction testID="nix-welcome-back" palette={palette()} disabled={busy() || choosing()}
+                      <WelcomeAction testID="nix-welcome-back" palette={welcomePalette()} disabled={busy() || choosing()}
                         label={link() ? localized("检查回答", "Review answer", "Rever resposta") : localized("返回", "Back", "Voltar")}
                         onPress={() => { Keyboard.dismiss(); editing.set(false); error.set(""); step.update(value => value - 1); }} />
                     </If>
                     <If when={Boolean(question())}>
-                      <WelcomeAction testID="nix-welcome-skip" palette={palette()} label={localized("跳过", "Skip", "Pular")} onPress={() => next(true)} />
+                      <WelcomeAction testID="nix-welcome-skip" palette={welcomePalette()} label={localized("跳过", "Skip", "Pular")} onPress={() => next(true)} />
                     </If>
                     <If when={!link()} else={
-                      <WelcomeAction testID="nix-welcome-local" palette={palette()} disabled={busy() || choosing()}
+                      <WelcomeAction testID="nix-welcome-local" palette={welcomePalette()} disabled={busy() || choosing()}
                         label={localized("仅在此设备上继续", "Continue on this device", "Continuar neste aparelho")}
                         onPress={() => void complete()} />
                     }>
-                      <WelcomeAction testID="nix-welcome-next" palette={palette()} primary={true} icon="move_right"
+                      <WelcomeAction testID="nix-welcome-next" palette={welcomePalette()} primary={true} icon="move_right"
                         label={step() < 0 ? localized("开始", "Let's start", "Vamos começar") : localized("继续", "Continue", "Continuar")}
                         onPress={() => next()} />
                     </If>

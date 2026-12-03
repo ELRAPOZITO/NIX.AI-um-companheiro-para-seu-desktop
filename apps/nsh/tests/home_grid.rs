@@ -20,10 +20,11 @@ fn overview_collapses_and_resize_handles_keep_the_touch_from_scrolling() -> Resu
     let mut app = Headless::start(config).map_err(|error| error.to_string())?;
     app.set_viewport(size(Points(1000.0), Points(700.0)))?;
     app.wait_until("app ready", Duration::from_secs(10), |screen| {
-        screen.enabled("voice-toggle") == Ok(true)
+        screen.enabled("connection-settings") == Ok(true)
     })?;
     app.press("connection-settings")?;
     app.wait_for("settings-open-search")?;
+    app.press("nix-settings-category-advanced")?;
     app.press("nav-connections")?;
     app.press("nav-home")?;
     app.press("home-empty-enable-sim")?;
@@ -101,10 +102,11 @@ fn landscape_detail_pages_render_camera_ptz_cycle_and_pet_consoles() -> Result<(
     let mut app = Headless::start(config).map_err(|error| error.to_string())?;
     app.set_viewport(size(Points(844.0), Points(390.0)))?;
     app.wait_until("app ready", Duration::from_secs(10), |screen| {
-        screen.enabled("voice-toggle") == Ok(true)
+        screen.enabled("connection-settings") == Ok(true)
     })?;
     app.press("connection-settings")?;
     app.wait_for("settings-open-search")?;
+    app.press("nix-settings-category-advanced")?;
     app.press("nav-connections")?;
     app.press("nav-home")?;
     app.press("home-empty-enable-sim")?;

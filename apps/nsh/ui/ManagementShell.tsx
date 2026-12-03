@@ -2,7 +2,7 @@ import { localized, t } from "../i18n";
 import { effect, safeAreaInsets, signal, Text, View, Scroll, windowSize } from "nsh";
 import { Button } from "nsh/base";
 import type { LlmBrandId } from "../generated/looi-runtime.js";
-import { managementRootFor, nixChatBrands, type createAppStore, type AppSpace, type ManagementRoot } from "../store";
+import { nixChatBrands, type createAppStore, type AppSpace } from "../store";
 import { ActionButton, IconButton, LightToast } from "./Controls";
 import { ModelsSpaceView } from "./ModelsSpaceView";
 import { GeminiSpaceView } from "./GeminiSpaceView";
@@ -10,15 +10,15 @@ import { VoiceServiceBar, VoiceSpaceView } from "./VoiceSpaceView";
 import { HomeSpaceView } from "./HomeSpaceView";
 import { TasksSpaceView } from "./TasksSpaceView";
 import { PluginsContextBar, PluginsSpaceView } from "./PluginsSpaceView";
-import { SettingsSpaceView, settingsSearchNeedsSpace, settingsSectionTitle } from "./SettingsSpaceView";
+import { SettingsSpaceView } from "./SettingsSpaceView";
 import { RetainedPage } from "./RetainedPage";
+import { SettingsBlock } from "./SettingsControls";
 import { ActionIcon, type ActionIconName } from "./HomeIcons";
-import { ManagementBackdrop, ManagementGroup, ManagementRow, managementIndexWidth, managementTab, managementTitle } from "./ManagementSurfaces";
+import { ManagementRow, managementIndexWidth, managementTab } from "./ManagementSurfaces";
 
-const roots: Record<ManagementRoot, { icon: ActionIconName; label: () => string }> = {
-  connections: { icon: "folder", label: () => localized("连接", "Connections", "Conexões") },
-  companion: { icon: "apps", label: () => localized("伙伴", "Companion", "Companheiro") },
-  settings: { icon: "gear", label: () => settingsSectionTitle(null) },
+const roots = {
+  connections: () => localized("连接", "Connections", "Conexões"),
+  companion: () => localized("伙伴", "Companion", "Companheiro"),
 };
 
 const sections: Record<"connections" | "companion", ReadonlyArray<{
@@ -49,6 +49,7 @@ const sections: Record<"connections" | "companion", ReadonlyArray<{
 export function ManagementShell(props: {
   store: ReturnType<typeof createAppStore>;
   onNewConversation: () => void;
+  onOpenFaceTools?: () => void;
   cutoutInsets?: { left: number; right: number };
 }) {
   const insets = safeAreaInsets();
@@ -84,35 +85,28 @@ export function ManagementShell(props: {
     }
   });
 
-  const wide = () => windowSize().width - leftInset() - rightInset() >= 700;
   const space = props.store.activeSpace;
-  const root = () => managementRootFor(space());
-  const settings = () => space() === "settings";
-  const rail = () => wide() && !settings();
-  const isIndex = () => space() === root();
-  const settingsWidth = () => windowSize().width - leftInset() - rightInset() - 24;
-  const railWidth = () => rail() ? Math.min(220, windowSize().width * .25) + leftInset() / 2 : 0;
-  const workspacePadding = () => {
-    if (settings()) return { paddingLeft: leftInset() + 12, paddingRight: rightInset() + 12 };
-    const left = (rail() ? 0 : leftInset()) + 16;
-    const right = rightInset() + 16;
-    const width = windowSize().width - railWidth() - left - right;
-    const gutter = isIndex() ? Math.max(0, (width - managementIndexWidth) / 2) : 0;
-    return { paddingLeft: left + gutter, paddingRight: right + gutter };
+  const activeWorkspace = () => space() !== "settings" && space() !== "face";
+  const workspaceTitle = () => {
+    const current = space();
+    if (current === "connections" || current === "companion") return roots[current]();
+    return [...sections.connections, ...sections.companion].find(item => item.space === current)?.title() ?? "";
   };
+  const workspaceHasTools = () => ["models", "voice", "home", "tasks", "plugins"].includes(space());
+  const availableWidth = () => Math.max(0, windowSize().width - leftInset() - rightInset() - 24);
 
   const renderIndex = (group: "connections" | "companion") => (
     <Scroll testID={`${group}-index`} class="flex-1" contentClass="pb-4" style={{ width: "100%", maxWidth: managementIndexWidth, alignSelf: "center" }}>
-      <ManagementGroup icon={roots[group].icon}>
+      <SettingsBlock look={props.store.nixLook()}>
         <Each of={sections[group]} key={item => item.space}>
           {item => (
             <ManagementRow icon={item().icon} title={item().title()} description={item().description()}
               testID={item().space === "face" ? "back-to-face" : `nav-${item().space}`}
-              first={sections[group][0].space === item().space} last={sections[group].at(-1)?.space === item().space}
+              last={sections[group].at(-1)?.space === item().space}
               onPress={() => item().space === "face" ? props.store.backToFace() : props.store.openSpace(item().space)} />
           )}
         </Each>
-      </ManagementGroup>
+      </SettingsBlock>
     </Scroll>
   );
 
@@ -260,10 +254,7 @@ export function ManagementShell(props: {
       </If>
 
       <If when={props.store.activeSpace() === "tasks"}>
-        <View class="flex-1 min-w-0 h-11 flex-row items-center justify-between gap-2">
-          <Text class="text-foreground text-base font-semibold flex-1 min-w-0" role="header" style={{ numberOfLines: 1 }}>
-            {t("tasks")}
-          </Text>
+        <View class="flex-1 min-w-0 h-11 flex-row items-center justify-end gap-2">
           <View class="flex-row items-center gap-1.5 shrink-0">
             <ActionButton
               testID="new-conversation-btn"
@@ -284,12 +275,6 @@ export function ManagementShell(props: {
         </View>
       </If>
 
-      <If when={space() === "connections" || space() === "companion"}>
-        <Text role="header" class="text-foreground font-semibold" style={managementTitle}>{roots[root()].label()}</Text>
-      </If>
-      <If when={space() === "gemini"}>
-        <Text role="header" class="text-foreground font-semibold" style={managementTitle}>Gemini</Text>
-      </If>
     </View>
   );
 
@@ -321,91 +306,30 @@ export function ManagementShell(props: {
       <RetainedPage active={props.store.activeSpace() === "plugins"}>
         <PluginsSpaceView store={props.store} />
       </RetainedPage>
-      <RetainedPage active={props.store.activeSpace() === "settings"}>
-        <SettingsSpaceView store={props.store} availableWidth={settingsWidth()} />
-      </RetainedPage>
     </View>
   );
 
-  const renderNavigation = (rail: boolean) => (
-    <Each of={["connections", "companion", "settings"] as const} key={item => item}>
-      {(item) => {
-        const nav = () => roots[item()];
-        const chosen = () => root() === item();
-        return (
-          <Button testID={`nav-${item()}`} accessibilityLabel={nav().label()} selected={chosen()}
-            onPress={() => props.store.openSpace(item())}
-            class={`${settings() ? "min-h-11 rounded-xl gap-1.5 px-2" : "min-h-12 rounded-full gap-2.5 px-3"} border flex-row items-center justify-center active:opacity-75 focus:border-ring ${rail ? "w-full" : "flex-1 min-w-0"} ${
-              chosen() ? "bg-manager-selected border-manager-selected-line" : "bg-manager-glass border-manager-line hover:bg-manager-hover"
-            }`}>
-            <ActionIcon name={nav().icon} size={21} tone={chosen() ? "managerSelected" : "foreground"} />
-            <Text class={chosen() ? "shrink text-manager-selected-fg text-sm font-bold" : "shrink text-foreground text-sm font-bold"}
-              style={{ numberOfLines: rail ? 2 : 1 }}>{nav().label()}</Text>
-          </Button>
-        );
-      }}
-    </Each>
-  );
-
   return (
-    <View class={rail() ? "flex-1 min-h-0 relative flex-row bg-manager-bg" : "flex-1 min-h-0 relative bg-manager-bg"}>
-      <ManagementBackdrop active={space() !== "face"} background={props.store.nixLook().colors.background} />
-      <If when={rail()}>
-        <View class="relative shrink-0 justify-center gap-2.5"
-          style={{
-            width: railWidth(),
-            paddingLeft: leftInset() + 12,
-            paddingRight: 12,
-            paddingTop: insets().top,
-            paddingBottom: insets().bottom,
-          }}>
-          {renderNavigation(true)}
-          <View class="absolute right-0 w-px bg-manager-line" style={{
-            top: insets().top + 36,
-            bottom: insets().bottom + 30,
-            pointerEvents: "none",
-          }} />
-        </View>
-      </If>
-
-      <View class="flex-1 min-w-0 min-h-0">
-        <If when={!settings()}>
-          <View class="shrink-0" style={{
-            paddingTop: insets().top + (wide() ? 30 : 8),
-            paddingBottom: 5,
-            ...workspacePadding(),
-          }}>
-            <View class="min-h-12 flex-row items-center gap-2" style={{
-              width: "100%", maxWidth: isIndex() ? managementIndexWidth : 960, alignSelf: "center",
-            }}>
-              <If when={!isIndex() && (space() !== "plugins" || !props.store.inspectedPluginId())}>
-                <IconButton testID="back-btn" icon="back"
-                  label={t("back")} onPress={() => props.store.goBack()} />
-              </If>
+    <View class="flex-1 min-h-0 relative bg-background" style={{
+      paddingLeft: leftInset() + 12, paddingRight: rightInset() + 12,
+      paddingTop: insets().top + 8, paddingBottom: insets().bottom + 8,
+      backgroundColor: props.store.nixLook().colors.background,
+    }}>
+      <SettingsSpaceView store={props.store} availableWidth={availableWidth()}
+        workspaceActive={activeWorkspace()} workspaceTitle={workspaceTitle()} onOpenFaceTools={props.onOpenFaceTools}
+        workspaceOwnBack={space() === "plugins" && Boolean(props.store.inspectedPluginId())}>
+        <View class="flex-1 min-h-0 gap-2">
+          <If when={workspaceHasTools()}>
+            <View class="shrink-0 min-w-0 rounded-xl border border-manager-line bg-manager-glass px-2">
               {renderContextBar()}
             </View>
-          </View>
-        </If>
-
-        <View class="flex-1 min-h-0 relative" style={{
-          ...workspacePadding(),
-          paddingTop: settings() ? insets().top + 8 : 0,
-          paddingBottom: rail() ? Math.max(18, insets().bottom) : 4,
-        }}>
-          {renderActiveWorkspace()}
-          <If when={props.store.toast()}>
-            <View class="absolute top-2 inset-x-0 items-center pointer-events-none z-30">
-              <LightToast text={props.store.toast()} />
-            </View>
           </If>
+          {renderActiveWorkspace()}
         </View>
-      </View>
-
-      <If when={!rail() && !(settings() && settingsSearchNeedsSpace(props.store))}>
-        <View class="shrink-0 flex-row gap-1.5 pt-1" style={{
-          paddingBottom: insets().bottom + 8, paddingLeft: leftInset() + 8, paddingRight: rightInset() + 8,
-        }}>
-          {renderNavigation(false)}
+      </SettingsSpaceView>
+      <If when={props.store.toast()}>
+        <View class="absolute top-2 inset-x-0 items-center pointer-events-none z-30">
+          <LightToast text={props.store.toast()} />
         </View>
       </If>
     </View>

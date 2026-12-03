@@ -25,7 +25,7 @@ fn open_app(data: &Path, locale: &str) -> Result<Headless, String> {
     let mut app = Headless::start(config).map_err(|error| error.to_string())?;
     app.set_viewport(size(Points(844.0), Points(390.0)))?;
     app.wait_until("runtime ready", Duration::from_secs(10), |screen| {
-        screen.enabled("voice-toggle") == Ok(true)
+        screen.enabled("connection-settings") == Ok(true)
     })?;
     Ok(app)
 }
@@ -57,13 +57,12 @@ fn past_task_errors_do_not_require_review_or_show_startup_reminders() -> Result<
             }
             request(&bridge, json!({"op":"sqlite.run", "id":id, "sql":"INSERT INTO home_action_evidence VALUES(?,?,?)", "args":["home-action", "home", evidence.to_string()]}))?;
         }
-        let chinese = locale == "zh-CN";
-        let standing_by = if chinese { "陪伴待机" } else { "Standing by" };
         let mut app = open_app(data.path(), locale)?;
-        app.wait_for(standing_by)?;
+        app.wait_for("nix-face-brand")?;
         assert!(!app.shows("subtitle-capsule"));
         app.press("connection-settings")?;
         app.wait_for("settings-open-search")?;
+        app.press("nix-settings-category-advanced")?;
         app.press("nav-companion")?;
         app.press("nav-tasks")?;
         app.wait_for("Inspect interrupted execution")?;
@@ -71,12 +70,13 @@ fn past_task_errors_do_not_require_review_or_show_startup_reminders() -> Result<
         app.press("task-interrupted")?;
         app.wait_for("text:write: MIOT_ERROR_503")?;
         app.press("new-conversation-btn")?;
-        app.wait_for("message-input")?;
-        app.wait_for(standing_by)?;
+        app.wait_for("nix-chat-models")?;
+        app.press("nix-chat-close")?;
+        app.wait_for("nix-face-brand")?;
         assert!(!app.shows("subtitle-capsule"));
         drop(app);
         let mut restored = open_app(data.path(), locale)?;
-        restored.wait_for(standing_by)?;
+        restored.wait_for("nix-face-brand")?;
         assert!(!restored.shows("subtitle-capsule"));
         drop(restored);
         let bridge = Bridge::new(&data.path().join("com.superlooi.task-recovery-test/node-compat"))?;

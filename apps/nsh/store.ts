@@ -1855,6 +1855,11 @@ export function createAppStore() {
         api.openSpace(root);
         return true;
       }
+      if (space === "connections" || space === "companion") {
+        api.openSpace("settings");
+        api.openSettingsSection("advanced");
+        return true;
+      }
       api.backToFace();
       return true;
     },

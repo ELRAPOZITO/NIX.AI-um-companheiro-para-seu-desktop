@@ -1,5 +1,11 @@
 # Histórico de versões do NIX
 
+## 1.18.4 · build 29 · pré-alpha Android
+
+- O primeiro acesso, o rosto do NIX e as Configurações agora seguem o mesmo visual em retrato e paisagem.
+- No rosto, toque na engrenagem para abrir as Configurações. Segure a engrenagem para abrir voz, conversa e agenda.
+- Em Aparência, as abas Cores e Texto mostram uma prévia do NIX e permitem testar a piscada. Conexões, tarefas e plugins ficam na mesma janela de Configurações, em Avançado.
+
 ## 1.18.3 · build 28 · pré-alpha Android
 
 - Rosto com fundo roxo, olhos animados e controles flutuantes para voz, conversa, agenda e configurações.

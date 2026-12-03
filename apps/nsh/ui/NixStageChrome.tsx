@@ -42,9 +42,9 @@ export function drawNixStageBackdrop(
   if (firstAccess) glow(cx, width * .09, height * .14, width * .39, height * .42, "rgba(144, 112, 179, 0.17)");
 }
 
-export function NixBrandBadge(props: { name?: string }) {
+export function NixBrandBadge(props: { name?: string; testID?: string }) {
   return (
-    <View class="min-w-0 min-h-10 shrink flex-row items-center rounded-full border px-3 py-1.5"
+    <View testID={props.testID} class="min-w-0 min-h-10 shrink flex-row items-center rounded-full border px-3 py-1.5"
       accessibilityLabel={props.name || "NIX.AI"} style={nixStagePill}>
       <If when={props.name} else={
         <>

@@ -22,14 +22,25 @@ public final class UiProbe extends Instrumentation {
         Bundle result = new Bundle();
         try {
             automation = getUiAutomation();
-            waitText("陪伴待机", 20000);
-            tapText("对话"); waitText("发送", 5000);
-            tapText("对话");
-            tapText("连接"); waitText("OpenAI / ChatGPT", 5000);
-            tapText("语音"); waitText("豆包实时语音凭证", 5000);
-            tapText("返回");
-            waitText("陪伴待机", 5000);
-            result.putString("result", "PASS native Android pure face, inline ask bar, and Structure 3 management shell through system input");
+            waitText("点按以互动", 20000);
+            tapDescription("打开管理与连接空间");
+            tapText("互动");
+            tapText("NIX 操作");
+            tapDescription("向 NIX 发送消息");
+            waitText("关闭", 5000);
+            tapText("关闭");
+            tapDescription("打开管理与连接空间");
+            tapText("高级");
+            tapText("连接");
+            tapText("模型");
+            waitText("OpenAI / ChatGPT", 5000);
+            tapText("高级");
+            tapText("连接");
+            tapText("语音");
+            waitText("语音服务", 5000);
+            tapDescription("返回 NIX");
+            waitText("点按以互动", 5000);
+            result.putString("result", "PASS native Android face and settings through system input");
             finish(-1, result);
         } catch (Throwable error) {
             result.putString("result", "FAIL " + error.getClass().getSimpleName() + ": " + error.getMessage());

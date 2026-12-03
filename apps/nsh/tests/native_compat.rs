@@ -1,6 +1,15 @@
+use nsh_core::{Points, geometry::size};
 use nsh_engine::EngineConfig;
 use nsh_testing::{Headless, MemoryStorage, compile_tsx};
 use std::{path::Path, time::Duration};
+
+fn open_face_actions(app: &mut Headless) -> Result<(), String> {
+    app.press("connection-settings")?;
+    app.press("nix-settings-category-interactions")?;
+    app.press("nix-open-face-actions")?;
+    app.wait_for("nix-face-dock")?;
+    Ok(())
+}
 
 #[test]
 fn real_nsh_engine_with_private_data_runs_node_codemode_and_sdk() -> Result<(), String> {
@@ -35,36 +44,43 @@ fn real_app_task_and_home_panels() -> Result<(), String> {
     config.data_dir = Some(temp.path().to_owned());
     config.storage = Some(storage.clone());
     let mut app = Headless::start(config).map_err(|e| e.to_string())?;
-    app.wait_for_within("Standing by", Duration::from_secs(10))?;
+    app.set_viewport(size(Points(844.0), Points(390.0)))?;
+    app.wait_for_within("connection-settings", Duration::from_secs(10))?;
     app.set_environment("system Chinese", |environment| {
         environment.locale = nsh_core::platform::Locale::parse("zh-CN").unwrap();
     })?;
-    app.wait_for("陪伴待机")?;
+    app.wait_for("nix-face-brand")?;
     app.set_environment("system English", |environment| {
         environment.locale = nsh_core::platform::Locale::parse("en-US").unwrap();
     })?;
-    app.wait_for("Standing by")?;
+    app.wait_for("nix-face-brand")?;
+    open_face_actions(&mut app)?;
+    app.wait_for("compose")?;
     app.press("compose")?;
-    app.wait_for_within("Send", Duration::from_secs(5))?;
-    app.press("compose")?;
+    app.wait_for("nix-chat-models")?;
+    app.press("nix-chat-close")?;
     app.press("connection-settings")?;
     app.wait_for("settings-open-search")?;
+    app.press("nix-settings-category-advanced")?;
     app.press("nav-connections")?;
     app.press("nav-models")?;
     app.wait_for_within("OpenAI / ChatGPT", Duration::from_secs(5))?;
+    app.press("nix-settings-category-advanced")?;
     app.press("nav-connections")?;
     app.press("nav-voice")?;
     app.wait_for_within("Voice service", Duration::from_secs(5))?;
-    app.press("nav-settings")?;
+    app.press("nix-settings-start")?;
     app.press("nix-settings-category-advanced")?;
     app.wait_for_within("Task approval mode", Duration::from_secs(5))?;
-    app.press("task-approval-yolo")?;
+    app.press("task-approval-select")?;
+    app.press("YOLO · Fully automatic")?;
     app.wait_until("YOLO setting saved", Duration::from_secs(5), |_| {
         storage.entries().get("task-approval-mode").map(String::as_str) == Some("yolo")
     })?;
+    app.press("nix-settings-category-advanced")?;
     app.press("nav-companion")?;
     app.press("back-to-face")?;
-    app.wait_for_within("Standing by", Duration::from_secs(5))?;
+    app.wait_for_within("nix-face-brand", Duration::from_secs(5))?;
     Ok(())
 }
 
@@ -84,11 +100,14 @@ fn wake_guide_stays_hidden_after_first_press_and_relaunch() -> Result<(), String
     };
 
     let mut app = start()?;
-    app.wait_for("wake-guide")?;
+    app.wait_for_gone("wake-guide", Duration::from_secs(5))?;
     app.wait_until("voice ready", Duration::from_secs(10), |screen| {
-        screen.enabled("voice-toggle") == Ok(true)
+        screen.enabled("connection-settings") == Ok(true)
     })?;
+    open_face_actions(&mut app)?;
     app.press("wake-guide")?;
+    app.wait_for("nix-settings-window")?;
+    app.press("nix-settings-category-advanced")?;
     app.press("nav-companion")?;
     app.wait_for("back-to-face")?;
     app.press("back-to-face")?;
@@ -104,8 +123,9 @@ fn wake_guide_stays_hidden_after_first_press_and_relaunch() -> Result<(), String
 
     let mut relaunched = start()?;
     relaunched.wait_until("voice ready", Duration::from_secs(10), |screen| {
-        screen.enabled("voice-toggle") == Ok(true)
+        screen.enabled("connection-settings") == Ok(true)
     })?;
+    open_face_actions(&mut relaunched)?;
     relaunched.wait_for_gone("wake-guide", Duration::from_secs(5))?;
     Ok(())
 }
