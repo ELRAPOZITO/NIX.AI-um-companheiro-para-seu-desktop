@@ -82,8 +82,12 @@ jobs:
               .sha256 == $hash and .size == $size and .apkUrl == $url
             ' >/dev/null
           printf 'Baixando o APK confirmado pelo canal.\n'
-          download "$origin/$channel_file" -o "$scratch/$public_file"
-          [[ "$(stat -c %s "$scratch/$public_file")" == "$size" ]]
+          gh release download "$channel_tag" --repo "$channel" --pattern "$channel_file" --output "$scratch/$public_file"
+          actual_size=$(stat -c %s "$scratch/$public_file")
+          if [[ "$actual_size" != "$size" ]]; then
+            printf 'Tamanho recebido: %s bytes. Tamanho esperado: %s bytes.\n' "$actual_size" "$size" >&2
+            exit 1
+          fi
           printf '%s  %s\n' "$EXPECTED_SHA" "$scratch/$public_file" | sha256sum --check
 
           git show "$SOURCE_COMMIT:CHANGELOG.md" |
