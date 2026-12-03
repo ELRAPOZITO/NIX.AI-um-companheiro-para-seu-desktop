@@ -1,31 +1,29 @@
 ![NIX.AI pré-alpha](assets/brand/nix-pre-alpha-banner.png)
 
-O NIX.AI é um companheiro de mesa para Android. Em paisagem, o celular exibe um rosto animado que reage a toques e movimentos. Você pode conversar pelo microfone, receber respostas em voz ou texto e marcar eventos em uma miniagenda. Basta o telefone para usar o NIX.
+O NIX.AI é um companheiro de mesa para Android. Em retrato ou paisagem, o celular exibe um rosto animado que reage a toques e movimentos. Você pode conversar pelo microfone, receber respostas em voz ou texto e marcar eventos em uma miniagenda. Basta o telefone para usar o NIX.
 
 Este projeto deriva do [Super-LOOI](https://github.com/GrinZero/super-looi) e usa a licença GPL-3.0. A base do aplicativo fica em `apps/nsh`. Veja também o [contexto do projeto](CONTEXT.md).
 
-## Versão de teste
+## NIX.AI pré-alpha
 
 | Item | Valor |
 | --- | --- |
-| APK Android | [NIX-Teste-1.18.1-arm64.apk](https://github.com/ELRAPOZITO/NIX-Android-Releases/releases/download/v1.18.1-teste/NIX-Teste-1.18.1-arm64.apk) |
-| Versão Android | `1.18.1`, build `26` |
+| APK Android | [NIX.AI-1.18.2-arm64.apk](https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop/releases/download/v1.18.2/NIX.AI-1.18.2-arm64.apk) |
+| Versão Android | `1.18.2`, build `27` |
 | Arquitetura | `arm64-v8a` |
-| Identificador do NIX Teste | `com.nixdesk.app.teste` |
-| Identificador do NIX | `com.nixdesk.app` |
-| Aparelho principal de teste | Moto G84 5G, Galaxy S23 Ultra |
 
-O NIX Teste pode ser instalado ao lado do NIX. Para atualizar uma instalação existente, o APK deve manter o identificador e a assinatura daquela variante. Veja [Atualizações Android](docs/android-updates.md).
+Quem já instalou a versão distribuída pelo canal de atualização do app pode atualizar pelo próprio aplicativo. A versão 1.18.2 mantém o identificador e a assinatura dessa instalação. [Atualizações Android](docs/android-updates.md)
 
-O canal público do NIX Teste reúne os APKs assinados, as notas e o código-fonte de cada pré-alpha. [Releases públicas do NIX Teste](https://github.com/ELRAPOZITO/NIX-Android-Releases/releases)
+Os APKs assinados e as notas estão nas [Releases do NIX.AI](https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop/releases).
 
 ## O que dá para testar
 
+- **Primeiro acesso e aparência.** Na primeira instalação, o NIX se apresenta com voz, texto e uma animação dos olhos. Você pode preencher um perfil opcional e escolher as cores, a tipografia e o nome exibido em **Configurações → Aparência**.
 - **Conversa e tarefas.** Em **Conexões → Gemini**, cole a chave do Google AI Studio. A aba configura o serviço para chat e tarefas. Em **Conexões → Voz**, selecione Gemini Live para conversar pelo microfone. Ative **Configurações → Interações → Responder por texto** para ler as respostas na tela. O reconhecimento local da palavra de ativação usa **Nix**.
 - **Miniagenda.** Diga **Nix, marcar na agenda** ou toque no ícone na tela do rosto. Escolha o dia, escreva o nome e salve o evento no aparelho. O NIX comemora com confetes após salvar.
 - **Interações.** Os olhos variam o ritmo das piscadas, do olhar e das reações ao toque e ao repouso. Durante a conversa, o Gemini Live pode solicitar uma expressão escolhida pelo NIX no aparelho. O app também oferece personalidades, cores de olhos, relógio em espera, reações ao movimento, memória de texto e o jogo Prisma.
 - **Câmera e S Pen.** O NIX pode tirar selfie ou foto traseira, guardar fotos no álbum local e receber um desenho no Android. Recursos de análise por Gemini usam a chave configurada pelo usuário.
-- **Conta Google.** Quando o APK foi compilado com Firebase configurado, a conta permite salvar e restaurar preferências de idioma, tema, personalidade e reação ao movimento.
+- **Conta Google.** O APK com Firebase permite salvar e restaurar preferências de idioma, tema, personalidade e reação ao movimento. O novo perfil de primeiro acesso fica disponível no aparelho. A sincronização desse perfil depende da publicação das regras no Firebase.
 - **Casa inteligente.** O NIX mantém os caminhos Xiaomi Home e Home Assistant. Na variante com o SDK do Google Home, é possível conceder acesso a uma casa e listar os dispositivos compartilhados com seus cômodos. O controle de lâmpadas e telas por essa integração, inclusive por voz, ainda está pendente. Veja [Google Home no NIX](docs/google-home-android.md).
 
 ## Desenvolvimento
