@@ -1,0 +1,134 @@
+name: Publicar APK no repositório principal
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Versão disponível no canal de atualização
+        required: true
+        type: string
+      source_commit:
+        description: Revisão do código correspondente no repositório principal
+        required: true
+        type: string
+      apk_sha256:
+        description: SHA-256 do APK assinado
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nix-android-public-mirror
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    if: github.ref == 'refs/heads/main' && github.repository == 'ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Conferir e anexar o APK assinado
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          SOURCE_COMMIT: ${{ inputs.source_commit }}
+          EXPECTED_SHA: ${{ inputs.apk_sha256 }}
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$SOURCE_COMMIT" =~ ^[0-9a-f]{40}$ && "$EXPECTED_SHA" =~ ^[0-9a-f]{64}$ ]]
+          git merge-base --is-ancestor "$SOURCE_COMMIT" "$GITHUB_SHA"
+          build=$(git show "$SOURCE_COMMIT:apps/nsh/nsh.json" |
+            jq -er --arg version "$VERSION" 'select(.version == $version) | .build')
+          [[ "$build" =~ ^[1-9][0-9]*$ ]]
+
+          channel=ELRAPOZITO/NIX-Android-Releases
+          channel_tag="v$VERSION-teste"
+          tag="v$VERSION"
+          if git show-ref --quiet --verify "refs/tags/$tag"; then
+            [[ "$(git rev-parse "refs/tags/$tag^{commit}")" == "$SOURCE_COMMIT" ]]
+          fi
+          channel_file="NIX-Teste-$VERSION-arm64.apk"
+          public_file="NIX.AI-$VERSION-arm64.apk"
+          marker="<!-- nix-main-mirror:$SOURCE_COMMIT:$EXPECTED_SHA -->"
+          origin="https://github.com/$channel/releases/download/$channel_tag"
+          scratch=$(mktemp -d)
+          download() {
+            curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+              --retry 2 --retry-max-time 90 --max-time 180 "$@"
+          }
+          download "https://api.github.com/repos/$channel/releases/tags/$channel_tag" -o "$scratch/channel.json"
+          size=$(jq -er --arg file "$channel_file" --arg url "$origin/$channel_file" --arg hash "sha256:$EXPECTED_SHA" '
+            select(.draft == false) | .assets[] |
+            select(.name == $file and .browser_download_url == $url and .digest == $hash) | .size
+          ' "$scratch/channel.json")
+          [[ "$size" =~ ^[1-9][0-9]*$ && "$size" -lt 480000000 ]]
+          jq -e --arg url "$origin/nix-source.tar.gz" 'any(.assets[]; .name == "nix-source.tar.gz" and .browser_download_url == $url)' \
+            "$scratch/channel.json" >/dev/null
+          download "https://raw.githubusercontent.com/$channel/main/android-updates.json?version=$VERSION" |
+            jq -e --arg version "$VERSION" --argjson build "$build" --arg hash "$EXPECTED_SHA" \
+              --argjson size "$size" --arg url "$origin/$channel_file" '
+              .["com.nixdesk.app.teste"] | .version == $version and .versionCode == $build and
+              .sha256 == $hash and .size == $size and .apkUrl == $url
+            ' >/dev/null
+          download "$origin/$channel_file" -o "$scratch/$public_file"
+          [[ "$(stat -c %s "$scratch/$public_file")" == "$size" ]]
+          printf '%s  %s\n' "$EXPECTED_SHA" "$scratch/$public_file" | sha256sum --check
+
+          git show "$SOURCE_COMMIT:CHANGELOG.md" |
+            awk -v version="$VERSION" '
+              /^## / { if (found) done = 1; if (!done) found = index($0, "## " version " ") == 1; next }
+              found && !done { print }
+              END { if (!found) exit 1 }
+            ' > "$scratch/notes.md"
+          {
+            printf '\nAPK Android ARM64, build %s.\n' "$build"
+            if jq -e '.body | contains("Validação em aparelho físico pendente")' "$scratch/channel.json" >/dev/null; then
+              printf 'Pré-alpha com validação em aparelho físico pendente.\n'
+            fi
+            printf '\nQuem já usa a edição distribuída pelo GitHub pode abrir **Configurações → Atualizações**.\n'
+            printf '\n[Código-fonte correspondente e licenças](%s/nix-source.tar.gz)\n' "$origin"
+            printf '\n%s\n' "$marker"
+          } >> "$scratch/notes.md"
+
+          load_release() {
+            gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" |
+              jq -cs --arg tag "$tag" '[.[][] | select(.tag_name == $tag)] | if length < 2 then .[0] else error("tag duplicada") end'
+          }
+          release=$(load_release)
+          if [[ "$release" == null ]]; then
+            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$SOURCE_COMMIT" \
+              --draft --title "NIX.AI $VERSION" --notes-file "$scratch/notes.md"
+            release=$(load_release)
+          fi
+          id=$(jq -er '.id' <<< "$release")
+          verify_asset() {
+            jq -e --arg file "$public_file" --arg hash "sha256:$EXPECTED_SHA" --argjson size "$size" '
+              any(.assets[]; .name == $file and .state == "uploaded" and .digest == $hash and .size == $size)
+            ' >/dev/null
+          }
+          if jq -e '.draft' <<< "$release" >/dev/null; then
+            jq -e --arg marker "$marker" --arg file "$public_file" \
+              '(.body | contains($marker)) and all(.assets[]; .name == $file)' <<< "$release" >/dev/null
+            [[ "$(jq -er '.target_commitish' <<< "$release")" == "$SOURCE_COMMIT" ]]
+            if ! verify_asset <<< "$release"; then
+              jq -e --arg file "$public_file" 'all(.assets[]; .name != $file or .state == "starter")' <<< "$release" >/dev/null
+              starter=$(jq -r --arg file "$public_file" '.assets[] | select(.name == $file and .state == "starter") | .id' <<< "$release")
+              if [[ -n "$starter" ]]; then
+                [[ "$starter" =~ ^[0-9]+$ ]]
+                gh api --method DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$starter"
+              fi
+              gh release upload "$tag" --repo "$GITHUB_REPOSITORY" "$scratch/$public_file"
+            fi
+            gh api "repos/$GITHUB_REPOSITORY/releases/$id" | verify_asset
+            gh api --method PATCH "repos/$GITHUB_REPOSITORY/releases/$id" -F draft=false -F prerelease=false -f make_latest=true >/dev/null
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" | verify_asset
