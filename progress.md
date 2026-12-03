@@ -1,5 +1,9 @@
 # Acompanhamento das versões Android
 
+## NIX.AI 1.18.3 · build 28
+
+O APK ARM64 assinado foi publicado no canal do atualizador e no repositório principal. Os dois endereços servem o mesmo arquivo e a soma SHA-256 foi conferida. A pré-alpha foi autorizada com teste em aparelho físico pendente. [Release do NIX.AI 1.18.3](https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop/releases/tag/v1.18.3)
+
 ## As três telas da prévia
 
 A tela de configurações reúne perfil Google, busca, atalhos e cartão do NIX. As categorias ficam na lateral em paisagem e em grade em retrato. A seleção e os formulários são mantidos ao girar.

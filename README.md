@@ -8,11 +8,11 @@ Este projeto deriva do [Super-LOOI](https://github.com/GrinZero/super-looi) e us
 
 | Item | Valor |
 | --- | --- |
-| APK Android | [NIX.AI-1.18.2-arm64.apk](https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop/releases/download/v1.18.2/NIX.AI-1.18.2-arm64.apk) |
-| Versão Android | `1.18.2`, build `27` |
+| APK Android | [NIX.AI-1.18.3-arm64.apk](https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop/releases/download/v1.18.3/NIX.AI-1.18.3-arm64.apk) |
+| Versão Android | `1.18.3`, build `28` |
 | Arquitetura | `arm64-v8a` |
 
-Quem já instalou a versão distribuída pelo canal de atualização do app pode atualizar pelo próprio aplicativo. A versão 1.18.2 mantém o identificador e a assinatura dessa instalação. [Atualizações Android](docs/android-updates.md)
+Quem já instalou a versão distribuída pelo GitHub pode buscar a nova versão em **Configurações → Atualizações**. O APK mantém o identificador e a assinatura desse canal. [Atualizações Android](docs/android-updates.md)
 
 Os APKs assinados e as notas estão nas [Releases do NIX.AI](https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop/releases).
 

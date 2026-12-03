@@ -4,7 +4,7 @@ A edição pública do código oferece testes e compilação ARM64 de depuraçã
 
 ## Baixar e atualizar
 
-- [NIX Teste 1.18.1, build 26, com APK e fonte correspondente](https://github.com/ELRAPOZITO/NIX-Android-Releases/releases/tag/v1.18.1-teste)
+- [NIX.AI 1.18.3, build 28, com APK e fonte correspondente](https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop/releases/tag/v1.18.3)
 - [Manifesto usado pelo atualizador](https://raw.githubusercontent.com/ELRAPOZITO/NIX-Android-Releases/main/android-updates.json)
 - [Como funciona a atualização Android](android-updates.md)
 
