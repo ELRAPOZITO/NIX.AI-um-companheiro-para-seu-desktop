@@ -1,4 +1,4 @@
-![NIX.AI pré-alpha](assets/brand/nix-pre-alpha-banner.png)
+<img width="1672" height="941" alt="Olhos Luminosos NIX AI" src="https://github.com/user-attachments/assets/268c0cde-1d10-427e-a051-90f1df6bffe2" />
 
 O NIX.AI é um companheiro de mesa para Android. Em retrato ou paisagem, o celular exibe um rosto animado que reage a toques e movimentos. Você pode conversar pelo microfone, receber respostas em voz ou texto e marcar eventos em uma miniagenda. Basta o telefone para usar o NIX.
 
