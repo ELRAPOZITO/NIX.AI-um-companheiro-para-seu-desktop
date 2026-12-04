@@ -62,7 +62,6 @@ fn past_task_errors_do_not_require_review_or_show_startup_reminders() -> Result<
         assert!(!app.shows("subtitle-capsule"));
         app.press("connection-settings")?;
         app.wait_for("settings-open-search")?;
-        app.press("nix-settings-category-advanced")?;
         app.press("nav-companion")?;
         app.press("nav-tasks")?;
         app.wait_for("Inspect interrupted execution")?;

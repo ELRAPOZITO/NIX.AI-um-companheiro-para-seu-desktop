@@ -61,11 +61,9 @@ fn real_app_task_and_home_panels() -> Result<(), String> {
     app.press("nix-chat-close")?;
     app.press("connection-settings")?;
     app.wait_for("settings-open-search")?;
-    app.press("nix-settings-category-advanced")?;
     app.press("nav-connections")?;
     app.press("nav-models")?;
     app.wait_for_within("OpenAI / ChatGPT", Duration::from_secs(5))?;
-    app.press("nix-settings-category-advanced")?;
     app.press("nav-connections")?;
     app.press("nav-voice")?;
     app.wait_for_within("Voice service", Duration::from_secs(5))?;
@@ -77,7 +75,6 @@ fn real_app_task_and_home_panels() -> Result<(), String> {
     app.wait_until("YOLO setting saved", Duration::from_secs(5), |_| {
         storage.entries().get("task-approval-mode").map(String::as_str) == Some("yolo")
     })?;
-    app.press("nix-settings-category-advanced")?;
     app.press("nav-companion")?;
     app.press("back-to-face")?;
     app.wait_for_within("nix-face-brand", Duration::from_secs(5))?;
@@ -107,7 +104,6 @@ fn wake_guide_stays_hidden_after_first_press_and_relaunch() -> Result<(), String
     open_face_actions(&mut app)?;
     app.press("wake-guide")?;
     app.wait_for("nix-settings-window")?;
-    app.press("nix-settings-category-advanced")?;
     app.press("nav-companion")?;
     app.wait_for("back-to-face")?;
     app.press("back-to-face")?;

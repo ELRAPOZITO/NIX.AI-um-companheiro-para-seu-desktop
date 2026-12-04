@@ -173,8 +173,9 @@ function PluginDependencyChips(props: {
 /** Top context bar for the Plugins space: switches between catalog title and detail breadcrumb + identity/dependencies + enable switch. */
 export function PluginsContextBar(props: {
   store: ReturnType<typeof createAppStore>;
+  availableWidth?: number;
 }) {
-  const wide = () => windowSize().width >= 600;
+  const wide = () => (props.availableWidth ?? windowSize().width) >= 600;
   const inspectedId = () => props.store.inspectedPluginId();
   const plugin = () =>
     props.store.plugins().find((item) => item.id === inspectedId());
@@ -265,8 +266,8 @@ export function PluginsContextBar(props: {
                 }
               }}
               class="min-h-11 flex-row items-center justify-center disabled:opacity-40"
-              trackClass="w-11 h-6 rounded-full bg-border border border-border p-0.5 justify-center checked:bg-primary checked:border-primary"
-              thumbClass="w-5 h-5 rounded-full bg-card checked:bg-primary-foreground checked:translate-x-5"
+              trackClass="w-11 h-6 rounded-full bg-border border border-border p-0.5 justify-center transition-colors duration-200 ease-out motion-reduce:transition-none checked:bg-primary checked:border-primary"
+              thumbClass="w-5 h-5 rounded-full bg-card checked:bg-primary-foreground checked:translate-x-5 transition-transform duration-200 ease-out motion-reduce:transition-none"
             />
           </View>
         </View>
@@ -278,8 +279,9 @@ export function PluginsContextBar(props: {
 function PluginDetailPane(props: {
   pluginId: string;
   store: ReturnType<typeof createAppStore>;
+  availableWidth?: number;
 }) {
-  const wide = () => windowSize().width >= 600;
+  const wide = () => (props.availableWidth ?? windowSize().width) >= 600;
   const locale = () => props.store.effectiveLocale();
   const plugin = () =>
     props.store.plugins().find((item) => item.id === props.pluginId);
@@ -385,11 +387,12 @@ function PluginDetailPane(props: {
 /** Plugin catalog directory, category filtering, dependency indicators, and isolated custom SettingsView host. */
 export function PluginsSpaceView(props: {
   store: ReturnType<typeof createAppStore>;
+  availableWidth?: number;
 }) {
   const searchQuery = signal("");
   const selectedCategory = signal<"all" | PluginCategory>("all");
 
-  const wide = () => windowSize().width >= 600;
+  const wide = () => (props.availableWidth ?? windowSize().width) >= 600;
   const locale = () => props.store.effectiveLocale();
 
   const filteredPlugins = computed(() => {
@@ -617,7 +620,7 @@ export function PluginsSpaceView(props: {
       }
     >
       <Each of={inspectedIds()} key={(id) => id}>
-        {(id) => <PluginDetailPane pluginId={id()} store={props.store} />}
+        {(id) => <PluginDetailPane pluginId={id()} store={props.store} availableWidth={props.availableWidth} />}
       </Each>
     </If>
   );

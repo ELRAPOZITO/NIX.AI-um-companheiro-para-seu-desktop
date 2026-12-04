@@ -1,5 +1,11 @@
 # Histórico de versões do NIX
 
+## 1.18.5 · build 30 · pré-alpha Android
+
+- A tela do NIX ganha uma barra flutuante com campo de mensagem, envio e microfone em retrato e paisagem. O texto usa o modelo ativo e a chamada usa o provedor configurado em Voz. O rascunho é mantido ao girar a tela.
+- Os olhos ficam maiores no primeiro acesso e na tela de interação. A voz de boas-vindas lê apenas as perguntas, e o perfil fica salvo no aparelho quando o Firestore recusa a sincronização.
+- Conexões e Companheiro ficam no menu principal de Configurações. Os cartões ficam translúcidos, os interruptores ganham transições e os campos de credenciais usam a tipografia do NIX.
+
 ## 1.18.4 · build 29 · pré-alpha Android
 
 - O primeiro acesso, o rosto do NIX e as Configurações agora seguem o mesmo visual em retrato e paisagem.

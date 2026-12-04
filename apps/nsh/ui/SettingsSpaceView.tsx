@@ -1,15 +1,15 @@
 import { localized, t } from "../i18n";
-import { effect, Image, Keyboard, platform, Scroll, signal, Text, token, View, windowSize, type JSX } from "nsh";
+import { Canvas, effect, Image, Keyboard, platform, Scroll, signal, Text, token, View, windowSize, type JSX } from "nsh";
 import { Button, Input } from "nsh/base";
 import release from "../generated/nix-release";
-import type { SettingsSection, TaskApprovalMode, createAppStore } from "../store";
+import type { ManagementRoot, SettingsSection, TaskApprovalMode, createAppStore } from "../store";
 import { SelectField, SwitchRow } from "./Controls";
 import { NixCameraSettings, NixDeskSettings, NixPersonalitySettings } from "./NixSettingsCards";
 import { NixGoogleAccountSettings } from "./NixGoogleAccountSettings";
 import { appearanceSearchTerms, NixLookSettings } from "./NixLookSettings";
 import { ActionIcon, type ActionIconName } from "./HomeIcons";
 import { RetainedPage } from "./RetainedPage";
-import { NixSettingsEyes, SettingsBlock, SettingsCompanionCard, SettingsRow } from "./SettingsControls";
+import { NixSettingsEyes, SettingsBlock, SettingsCompanionCard, SettingsRow, settingsPanelTint } from "./SettingsControls";
 import { createUpdateCheck, NixUpdateSettings } from "./NixUpdateSettings";
 import { nixEyeSwatches } from "../nix-eye-style";
 
@@ -28,8 +28,29 @@ const voiceTextRepliesDescription = () => localized(
 const colorsAndTextLabel = () => localized("颜色和文字", "Colors and text", "Cores e texto");
 const preferencesBackupLabel = () => localized("偏好设置备份", "Preferences backup", "Backup de preferências");
 
+type WorkspaceSection = Exclude<ManagementRoot, "settings">;
+type NavigationSection = SettingsSection | WorkspaceSection;
+const isWorkspace = (section: NavigationSection | null): section is WorkspaceSection => section === "connections" || section === "companion";
+
+const settingsWindowMaxWidth = 1040;
+
+export function settingsAvailableWidth(insets: { left: number; right: number }, cutout?: { left: number; right: number }) {
+  return Math.max(0, windowSize().width - insets.left - insets.right - (cutout?.left ?? 0) - (cutout?.right ?? 0) - 24);
+}
+
+function settingsSidebarWidth(availableWidth: number, landscape: boolean) {
+  if (!landscape || availableWidth < 510) return 0;
+  return availableWidth >= 680 ? 174 : 146;
+}
+
+export function settingsWorkspaceWidth(availableWidth: number, landscape: boolean) {
+  const side = settingsSidebarWidth(availableWidth, landscape);
+  // Inclui as bordas da janela, o divisor lateral e a margem interna do painel.
+  return Math.max(0, Math.min(availableWidth, settingsWindowMaxWidth) - side - (side ? 43 : 26));
+}
+
 const categories: ReadonlyArray<{
-  id: SettingsSection;
+  id: NavigationSection;
   icon: ActionIconName;
   label: () => string;
   description: () => string;
@@ -45,6 +66,12 @@ const categories: ReadonlyArray<{
       voiceTextRepliesLabel(), voiceTextRepliesDescription(),
       localized("记忆 棱镜 相册", "Memory Prism album", "Memória Prisma álbum"),
     ].join(" ") },
+  { id: "connections", icon: "folder", label: () => localized("连接", "Connections", "Conexões"),
+    description: () => localized("模型、语音和智能家居", "Models, voice and smart home", "Modelos, voz e casa inteligente"),
+    searchTerms: () => "ChatGPT Claude Gemini API" },
+  { id: "companion", icon: "apps", label: () => localized("伙伴", "Companion", "Companheiro"),
+    description: () => localized("任务和插件", "Tasks and plugins", "Tarefas e plugins"),
+    searchTerms: () => t("tasks") },
   { id: "account", icon: "person", label: () => localized("Google 账号", "Google Account", "Conta Google"),
     description: () => localized("Google 登录和备份", "Google sign-in and backup", "Login Google e backup"),
     searchTerms: () => `${preferencesBackupLabel()} ${localized("保存 恢复", "Save Restore", "Salvar restaurar")}` },
@@ -53,16 +80,13 @@ const categories: ReadonlyArray<{
     searchTerms: () => localized("版本 安装", "Version Install", "Versão Instalar Nova atualização") },
   { id: "advanced", icon: "sliders", label: () => localized("高级", "Advanced", "Avançado"),
     description: () => localized("任务权限和确认", "Task permissions and approvals", "Permissões e aprovação de tarefas"),
-    searchTerms: () => [
-      ...approvalOptions.map(option => `${t(option.title)} ${t(option.description)}`),
-      localized("连接 模型 语音 智能家居 插件", "connections models voice smart home plugins", "conexões modelos voz casa inteligente plugins"),
-    ].join(" ") },
+    searchTerms: () => approvalOptions.map(option => `${t(option.title)} ${t(option.description)}`).join(" ") },
 ];
 
 const startLabel = () => localized("主页", "Home", "Início");
 const navigation = [{ id: null, icon: "grid", label: startLabel } as const, ...categories];
 
-export function settingsSectionTitle(section: SettingsSection | null): string {
+export function settingsSectionTitle(section: NavigationSection | null): string {
   return categories.find(item => item.id === section)?.label()
     ?? localized("设置", "Settings", "Configurações");
 }
@@ -72,14 +96,15 @@ const searchable = (text: string) => text.normalize("NFD").replace(/[\u0300-\u03
 export function SettingsSpaceView(props: {
   store: ReturnType<typeof createAppStore>;
   availableWidth: number;
-  workspaceActive?: boolean;
+  landscape?: boolean;
+  workspaceSection?: WorkspaceSection;
   workspaceTitle?: string;
   workspaceOwnBack?: boolean;
   onOpenFaceTools?: () => void;
   children?: JSX.Element;
 }) {
   const store = props.store;
-  const category = () => props.workspaceActive ? "advanced" : store.settingsSection();
+  const category = () => props.workspaceSection ?? store.settingsSection();
   const search = signal("");
   const profilePhotoFailed = signal(false);
   effect(() => {
@@ -97,7 +122,7 @@ export function SettingsSpaceView(props: {
     return {
       page: custom.background ?? token("background"),
       nav: custom.background ?? token("sidebar"),
-      panel: custom.surface ?? token("manager-glass"),
+      panel: settingsPanelTint(custom.surface) ?? token("manager-glass"),
       text: custom.foreground ?? token("foreground"),
       muted: custom.foreground ?? token("muted-foreground"),
       accent: custom.accent ?? token("manager-selected-fg"),
@@ -114,17 +139,17 @@ export function SettingsSpaceView(props: {
     };
   };
   const eye = () => store.nixLook().colors.eyes ?? nixEyeSwatches[store.nixEyeColor()];
-  const landscape = () => windowSize().width > windowSize().height;
-  const canShowSidebar = () => landscape() && props.availableWidth >= (props.workspaceActive ? 840 : 510);
+  const landscape = () => props.landscape ?? windowSize().width > windowSize().height;
+  const sidebarWidth = () => settingsSidebarWidth(props.availableWidth, landscape());
+  const canShowSidebar = () => sidebarWidth() > 0;
   const cardsSideBySide = () => canShowSidebar() && props.availableWidth >= 640;
-  const sidebarWidth = () => props.availableWidth >= 680 ? 174 : 146;
   const navItemWidth = () => canShowSidebar() ? "100%" : landscape()
     ? Math.max(86, Math.floor((props.availableWidth - 18) / navigation.length))
     : props.availableWidth < 330 ? "50%" : "33.33%";
-  const searchNeedsSpace = () => store.settingsSearchOpen() && !props.workspaceActive && windowSize().height < 280;
+  const searchNeedsSpace = () => store.settingsSearchOpen() && !props.workspaceSection && windowSize().height < 280;
   const currentApproval = () => approvalOptions.find(option => option.id === store.taskApprovalMode()) ?? approvalOptions[0];
   const searchLabel = () => localized("搜索设置", "Search settings", "Buscar configuração");
-  const hasQuery = () => !props.workspaceActive && store.settingsSearchOpen() && Boolean(search().trim());
+  const hasQuery = () => !props.workspaceSection && store.settingsSearchOpen() && Boolean(search().trim());
   const matches = (text: string) => {
     const copy = searchable(text);
     return searchable(search().trim()).split(/\s+/).every(part => copy.includes(part));
@@ -142,15 +167,19 @@ export function SettingsSpaceView(props: {
     store.settingsSearchOpen.set(false);
     search.set("");
   };
-  const open = (section: SettingsSection | null) => {
+  const open = (section: NavigationSection | null) => {
     closeSearch();
-    if (props.workspaceActive) store.openSpace("settings");
+    if (isWorkspace(section)) {
+      store.openSpace(section);
+      return;
+    }
+    if (props.workspaceSection) store.openSpace("settings");
     if (section === null) store.settingsSection.set(null);
     else store.openSettingsSection(section);
   };
   const heading = () => (
     <View class="flex-row items-center gap-2">
-      <If when={props.workspaceActive && !props.workspaceOwnBack}>
+      <If when={props.workspaceSection && !props.workspaceOwnBack}>
         <Button testID="back-btn" accessibilityLabel={t("back")} onPress={() => store.goBack()}
           class="w-11 h-11 items-center justify-center rounded-xl border active:opacity-75 focus:border-ring"
           style={{ backgroundColor: colors().panel, borderColor: colors().border }}>
@@ -158,7 +187,7 @@ export function SettingsSpaceView(props: {
         </Button>
       </If>
       <Text role="header" class="flex-1 min-w-0 font-bold" style={{ ...copy(25), fontWeight: "700" }}>
-        {props.workspaceActive ? props.workspaceTitle : hasQuery()
+        {props.workspaceSection ? props.workspaceTitle : hasQuery()
           ? localized("搜索结果", "Search results", "Resultados da busca")
           : category() === null ? startLabel() : settingsSectionTitle(category())}
       </Text>
@@ -187,10 +216,11 @@ export function SettingsSpaceView(props: {
     <Each of={navigation} key={item => item.id ?? "start"}>{item => (
       <View class="min-w-0" style={{ width: navItemWidth(), padding: canShowSidebar() ? 0 : 2 }}>
         <Button
-          testID={item().id === null ? "nix-settings-start" : `${hasQuery() ? "nix-settings-menu" : "nix-settings-category"}-${item().id}`}
+          testID={item().id === null ? "nix-settings-start" : isWorkspace(item().id) ? `nav-${item().id}`
+            : `${hasQuery() ? "nix-settings-menu" : "nix-settings-category"}-${item().id}`}
           accessibilityLabel={item().label()}
           selected={category() === item().id} onPress={() => open(item().id)}
-          class="min-h-11 min-w-0 flex-row items-center gap-1.5 px-2 rounded-xl border active:opacity-75 focus:border-ring"
+          class="min-h-11 min-w-0 flex-row items-center gap-1.5 px-2 rounded-xl border transition-colors duration-200 motion-reduce:transition-none active:opacity-75 focus:border-ring"
           style={{
             backgroundColor: category() === item().id ? colors().selected : "transparent",
             borderColor: category() === item().id ? colors().border : "transparent",
@@ -207,8 +237,19 @@ export function SettingsSpaceView(props: {
   );
 
   return (
-    <View testID="nix-settings-window" class="flex-1 min-h-0 overflow-hidden rounded-3xl border"
-      style={{ maxWidth: 1040, width: "100%", alignSelf: "center", backgroundColor: colors().page, borderColor: colors().border }}>
+    <View testID="nix-settings-window" class="relative flex-1 min-h-0 overflow-hidden rounded-3xl border"
+      style={{ maxWidth: settingsWindowMaxWidth, width: "100%", alignSelf: "center", backgroundColor: colors().page, borderColor: colors().border }}>
+      <Canvas class="absolute inset-0" style={{ pointerEvents: "none" }} draw={(cx, { width, height }) => {
+        if (width < 1 || height < 1) return;
+        cx.clearRect(0, 0, width, height);
+        const glow = cx.createRadialGradient(width * .79, height * .36, 0, width * .79, height * .36, Math.max(width, height) * .65);
+        glow.addColorStop(0, token("manager-selected-fg"));
+        glow.addColorStop(1, "rgba(0,0,0,0)");
+        cx.globalAlpha = .16;
+        cx.fillStyle = glow;
+        cx.fillRect(0, 0, width, height);
+        cx.globalAlpha = 1;
+      }} />
       <If when={!searchNeedsSpace()}>
         <View class="shrink-0 min-h-[66px] flex-row items-center justify-between gap-2.5 py-2"
           style={{ backgroundColor: colors().panel, paddingLeft: canShowSidebar() ? 20 : 11, paddingRight: canShowSidebar() ? 20 : 11 }}>
@@ -223,7 +264,7 @@ export function SettingsSpaceView(props: {
           </Button>
           <Button testID="nix-settings-google-profile" accessibilityLabel={settingsSectionTitle("account")} onPress={() => open("account")}
             class="min-w-0 min-h-11 flex-row items-center gap-2 rounded-full border bg-manager-profile pl-1.5 pr-2.5 py-1 active:opacity-75 focus:border-ring"
-            style={{ maxWidth: canShowSidebar() ? 248 : "54%", backgroundColor: store.nixLook().colors.surface, borderColor: colors().border }}>
+            style={{ maxWidth: canShowSidebar() ? 248 : "54%", backgroundColor: settingsPanelTint(store.nixLook().colors.surface), borderColor: colors().border }}>
             <View class="w-9 h-9 shrink-0 rounded-full overflow-hidden items-center justify-center" style={{ backgroundColor: colors().selected }}>
               <If when={Boolean(store.googleSession()?.photoUrl) && !profilePhotoFailed()} else={
                 <If when={Boolean(store.googleSession())} else={<ActionIcon name="person" size={17} color={colors().accent} />}>
@@ -260,7 +301,7 @@ export function SettingsSpaceView(props: {
               </Scroll>
             </If>
           }>
-            <Scroll testID="nix-settings-navigation" scrollbar={false} class="shrink-0" contentClass="gap-1 px-2.5 py-3"
+            <Scroll testID="nix-settings-navigation" class="shrink-0" contentClass="gap-1 px-2.5 py-3"
               style={{ backgroundColor: colors().nav, width: sidebarWidth() }}>
               {navigationItems()}
             </Scroll>
@@ -269,7 +310,7 @@ export function SettingsSpaceView(props: {
         </If>
 
         <View class={canShowSidebar() ? "flex-1 min-h-0 min-w-0 px-5 pt-3 gap-2" : "flex-1 min-h-0 min-w-0 px-3 pt-2 gap-1.5"}>
-          <If when={!props.workspaceActive}>
+          <If when={!props.workspaceSection}>
             <If when={store.settingsSearchOpen()} else={
               <Button testID="settings-open-search" accessibilityLabel={searchLabel()}
                 onPress={() => store.settingsSearchOpen.set(true)}
@@ -301,7 +342,7 @@ export function SettingsSpaceView(props: {
           </If>
           {heading()}
 
-          <RetainedPage active={Boolean(props.workspaceActive)}>{props.children}</RetainedPage>
+          <RetainedPage active={Boolean(props.workspaceSection)}>{props.children}</RetainedPage>
 
           <RetainedPage active={hasQuery()}>
             <Scroll class="flex-1" contentClass="pb-3">
@@ -396,7 +437,7 @@ export function SettingsSpaceView(props: {
             </Scroll>
           </RetainedPage>
 
-          <RetainedPage active={category() === "advanced" && !props.workspaceActive && !hasQuery()}>
+          <RetainedPage active={category() === "advanced" && !hasQuery()}>
             <Scroll testID="nix-settings-advanced-scroll" class="flex-1" contentClass="gap-2.5 pb-2">
               <SettingsBlock look={store.nixLook()}>
                 <SettingsRow inline={cardsSideBySide()} look={store.nixLook()} title={t("taskApprovalMode")}
@@ -405,14 +446,6 @@ export function SettingsSpaceView(props: {
                     items={approvalOptions.map(option => ({ value: option.id, title: t(option.title) }))}
                     value={store.taskApprovalMode()} onChange={value => store.setTaskApprovalMode(value)} />
                 </SettingsRow>
-              </SettingsBlock>
-              <SettingsBlock look={store.nixLook()}>
-                {quickRow({ id: "nav-connections", icon: "folder", title: localized("连接", "Connections", "Conexões"),
-                  description: localized("模型、语音和智能家居", "Models, voice and smart home", "Modelos, voz e casa inteligente"),
-                  onPress: () => store.openSpace("connections") })}
-                {quickRow({ id: "nav-companion", icon: "apps", title: localized("伙伴", "Companion", "Companheiro"),
-                  description: localized("任务和插件", "Tasks and plugins", "Tarefas e plugins"),
-                  onPress: () => store.openSpace("companion"), last: true })}
               </SettingsBlock>
             </Scroll>
           </RetainedPage>

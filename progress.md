@@ -1,5 +1,19 @@
 # Acompanhamento das versões Android
 
+## Conversa na tela do NIX
+
+A barra flutuante do rosto reúne campo de mensagem, envio e microfone. O texto usa o modelo ativo e mantém o rascunho ao girar a tela ou abrir Modelos. O botão de áudio usa o provedor configurado em Voz e pode aproveitar uma credencial compatível de Gemini Live ou OpenAI Realtime quando a voz ainda estiver sem configuração. O primeiro acesso e o rosto usam o tamanho de olhos aprovado na prévia.
+
+A verificação do NSH e a compilação do Rust passaram no WSL. Os quatro testes integrados do NIX passaram e conferiram o rascunho após girar a tela e voltar de Modelos, além da abertura da configuração de Voz pelo microfone. Os testes de personalização e voz passaram com provedores simulados. O TypeScript geral ainda acusa erros existentes em Modelos e no backup Google. A validação do microfone em aparelho Android fica pendente.
+
+## Configurações em retrato e paisagem
+
+Conexões e Companheiro ficam no menu principal de Configurações. Os painéis de modelos, voz, casa inteligente, tarefas e plugins usam a largura disponível após o menu. Os cartões de Configurações e Primeiro acesso são translúcidos. Os interruptores têm transição e respeitam a preferência de movimento reduzido. Os campos de credenciais e as descrições de modelos usam a fonte da interface.
+
+O primeiro acesso mantém a conta Google conectada e guarda as respostas no aparelho se o Firestore negar a sincronização. A narração se restringe às perguntas do perfil.
+
+O TypeScript, 19 testes de animação e personalização e 13 testes integrados passaram. O teste de rotação conferiu a navegação e a preservação do campo de credenciais em retrato e em duas larguras de paisagem. A validação em aparelho Android fica pendente.
+
 ## NIX.AI 1.18.4 · build 29
 
 O GitHub Actions compilou as duas variantes de validação e criou o APK ARM64 assinado para distribuição. A publicação validou os metadados, o certificado, o alinhamento e a fonte correspondente. O manifesto do atualizador e a Release principal apontam para APKs com o mesmo SHA-256. A validação em aparelho físico está pendente. [Release do NIX.AI 1.18.4](https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop/releases/tag/v1.18.4)

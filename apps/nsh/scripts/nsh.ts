@@ -131,8 +131,8 @@ if (isIos && (command === "run" || command.startsWith("probe-") || command.start
   process.exit(0);
 }
 const uiTarget = command.endsWith("-android") ? "android" : "ios";
-const openConnections = 'await app.press("nix-settings-category-advanced"); await app.press("nav-connections")';
-const openCompanion = 'await app.press("nix-settings-category-advanced"); await app.press("nav-companion")';
+const openConnections = 'await app.press("nav-connections")';
+const openCompanion = 'await app.press("nav-companion")';
 const openFaceActions = 'await app.press("connection-settings"); await app.press("nix-settings-category-interactions"); await app.press("nix-open-face-actions")';
 const standardUiSteps =
   [

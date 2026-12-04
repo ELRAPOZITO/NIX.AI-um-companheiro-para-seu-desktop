@@ -1,8 +1,8 @@
 import { localized, t } from "../i18n";
-import { effect, safeAreaInsets, signal, Text, View, Scroll, windowSize } from "nsh";
+import { effect, safeAreaInsets, signal, Text, View, Scroll } from "nsh";
 import { Button } from "nsh/base";
 import type { LlmBrandId } from "../generated/looi-runtime.js";
-import { nixChatBrands, type createAppStore, type AppSpace } from "../store";
+import { managementRootFor, nixChatBrands, type createAppStore, type AppSpace } from "../store";
 import { ActionButton, IconButton, LightToast } from "./Controls";
 import { ModelsSpaceView } from "./ModelsSpaceView";
 import { GeminiSpaceView } from "./GeminiSpaceView";
@@ -10,16 +10,11 @@ import { VoiceServiceBar, VoiceSpaceView } from "./VoiceSpaceView";
 import { HomeSpaceView } from "./HomeSpaceView";
 import { TasksSpaceView } from "./TasksSpaceView";
 import { PluginsContextBar, PluginsSpaceView } from "./PluginsSpaceView";
-import { SettingsSpaceView } from "./SettingsSpaceView";
+import { settingsAvailableWidth, settingsSectionTitle, settingsWorkspaceWidth, SettingsSpaceView } from "./SettingsSpaceView";
 import { RetainedPage } from "./RetainedPage";
 import { SettingsBlock } from "./SettingsControls";
 import { ActionIcon, type ActionIconName } from "./HomeIcons";
 import { ManagementRow, managementIndexWidth, managementTab } from "./ManagementSurfaces";
-
-const roots = {
-  connections: () => localized("连接", "Connections", "Conexões"),
-  companion: () => localized("伙伴", "Companion", "Companheiro"),
-};
 
 const sections: Record<"connections" | "companion", ReadonlyArray<{
   space: AppSpace;
@@ -51,6 +46,7 @@ export function ManagementShell(props: {
   onNewConversation: () => void;
   onOpenFaceTools?: () => void;
   cutoutInsets?: { left: number; right: number };
+  landscape: boolean;
 }) {
   const insets = safeAreaInsets();
   const leftInset = () => insets().left + (props.cutoutInsets?.left ?? 0);
@@ -86,17 +82,21 @@ export function ManagementShell(props: {
   });
 
   const space = props.store.activeSpace;
-  const activeWorkspace = () => space() !== "settings" && space() !== "face";
+  const workspaceSection = () => {
+    const root = managementRootFor(space());
+    return space() === "face" || root === "settings" ? undefined : root;
+  };
   const workspaceTitle = () => {
     const current = space();
-    if (current === "connections" || current === "companion") return roots[current]();
+    if (current === "connections" || current === "companion") return settingsSectionTitle(current);
     return [...sections.connections, ...sections.companion].find(item => item.space === current)?.title() ?? "";
   };
   const workspaceHasTools = () => ["models", "voice", "home", "tasks", "plugins"].includes(space());
-  const availableWidth = () => Math.max(0, windowSize().width - leftInset() - rightInset() - 24);
+  const availableWidth = () => settingsAvailableWidth(insets(), props.cutoutInsets);
+  const workspaceWidth = () => settingsWorkspaceWidth(availableWidth(), props.landscape);
 
   const renderIndex = (group: "connections" | "companion") => (
-    <Scroll testID={`${group}-index`} class="flex-1" contentClass="pb-4" style={{ width: "100%", maxWidth: managementIndexWidth, alignSelf: "center" }}>
+    <Scroll testID={`${group}-index`} class="flex-1" contentClass="pb-4" style={{ width: "100%", maxWidth: managementIndexWidth, alignSelf: "flex-start" }}>
       <SettingsBlock look={props.store.nixLook()}>
         <Each of={sections[group]} key={item => item.space}>
           {item => (
@@ -163,7 +163,7 @@ export function ManagementShell(props: {
       </If>
 
       <If when={props.store.activeSpace() === "plugins"}>
-        <PluginsContextBar store={props.store} />
+        <PluginsContextBar store={props.store} availableWidth={workspaceWidth()} />
       </If>
       <If when={props.store.activeSpace() === "voice"}>
         <VoiceServiceBar store={props.store} />
@@ -286,10 +286,11 @@ export function ManagementShell(props: {
         <ModelsSpaceView
           store={props.store}
           selectedBrandId={() => selectedBrandId()}
+          availableWidth={workspaceWidth()}
         />
       </RetainedPage>
       <RetainedPage active={props.store.activeSpace() === "voice"}>
-        <VoiceSpaceView store={props.store} />
+        <VoiceSpaceView store={props.store} availableWidth={workspaceWidth()} />
       </RetainedPage>
       <RetainedPage active={props.store.activeSpace() === "gemini"}>
         <GeminiSpaceView store={props.store} />
@@ -298,13 +299,14 @@ export function ManagementShell(props: {
         <HomeSpaceView
           store={props.store}
           modeTab={() => homeModeTab()}
+          availableWidth={workspaceWidth()}
         />
       </RetainedPage>
       <RetainedPage active={props.store.activeSpace() === "tasks"}>
-        <TasksSpaceView store={props.store} />
+        <TasksSpaceView store={props.store} availableWidth={workspaceWidth()} />
       </RetainedPage>
       <RetainedPage active={props.store.activeSpace() === "plugins"}>
-        <PluginsSpaceView store={props.store} />
+        <PluginsSpaceView store={props.store} availableWidth={workspaceWidth()} />
       </RetainedPage>
     </View>
   );
@@ -315,9 +317,9 @@ export function ManagementShell(props: {
       paddingTop: insets().top + 8, paddingBottom: insets().bottom + 8,
       backgroundColor: props.store.nixLook().colors.background,
     }}>
-      <SettingsSpaceView store={props.store} availableWidth={availableWidth()}
-        workspaceActive={activeWorkspace()} workspaceTitle={workspaceTitle()} onOpenFaceTools={props.onOpenFaceTools}
-        workspaceOwnBack={space() === "plugins" && Boolean(props.store.inspectedPluginId())}>
+      <SettingsSpaceView store={props.store} availableWidth={availableWidth()} landscape={props.landscape}
+        workspaceSection={workspaceSection()} workspaceTitle={workspaceTitle()} onOpenFaceTools={props.onOpenFaceTools}
+        workspaceOwnBack={space() === workspaceSection() || (space() === "plugins" && Boolean(props.store.inspectedPluginId()))}>
         <View class="flex-1 min-h-0 gap-2">
           <If when={workspaceHasTools()}>
             <View class="shrink-0 min-w-0 rounded-xl border border-manager-line bg-manager-glass px-2">

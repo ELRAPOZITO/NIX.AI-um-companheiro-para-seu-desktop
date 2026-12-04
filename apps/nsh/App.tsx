@@ -1,11 +1,12 @@
 import { t } from "./i18n";
-import { computed, effect, host, Keyboard, lifecycle, mount, nativeComponent, platform, reduceMotion, safeArea, signal, Text, View } from "nsh";
+import { computed, effect, host, Keyboard, keyboardFrame, lifecycle, mount, nativeComponent, platform, reduceMotion, safeArea, signal, Text, View, windowSize } from "nsh";
 import { BackHandler } from "nsh/mobile";
 import { createAppStore, nixChatBrands } from "./store";
 import type { MotionSample } from "./nix-motion";
 import { nixOpeningDuration, sampleNixOpening } from "./nix-eye-style";
 import { ActionButton, Panel, TextField } from "./ui/Controls";
 import { ManagementShell } from "./ui/ManagementShell";
+import { settingsAvailableWidth, settingsWorkspaceWidth } from "./ui/SettingsSpaceView";
 import { RetainedPage } from "./ui/RetainedPage";
 import { MorphableStage } from "./ui/stage/MorphableStage";
 import { NixChatView, type NixChatTurn } from "./ui/NixChatView";
@@ -20,7 +21,16 @@ const WelcomeSpeech = nativeComponent<{ caption: string }, { installation: { fre
 );
 
 function App() {
-  const store = createAppStore();
+  const missingCutout = signal({ left: 0, right: 0 });
+  const landscape = signal(windowSize().width > windowSize().height);
+  let previousWidth = windowSize().width;
+  effect(() => {
+    const { width, height } = windowSize();
+    if (!keyboardFrame().height) landscape.set(width > height);
+    else if (width !== previousWidth) landscape.set(width > previousWidth);
+    previousWidth = width;
+  });
+  const store = createAppStore(() => settingsWorkspaceWidth(settingsAvailableWidth(safeArea(), missingCutout()), landscape()));
   const welcomeCaption = signal("");
   const openingDone = signal(false);
   const openingTime = signal(0);
@@ -51,7 +61,6 @@ function App() {
     }, 16);
     return () => clearInterval(timer);
   });
-  const missingCutout = signal({ left: 0, right: 0 });
   host.on<{ left: number; right: number }>("super-looi/display-cutout", (insets) => {
     if (missingCutout().left !== insets.left || missingCutout().right !== insets.right)
       missingCutout.set(insets);
@@ -80,10 +89,11 @@ function App() {
   const faceVisible = () => store.activeSpace() === "face" && !store.welcomeVisible() && !compose() && !sketchOpen();
   const turns = signal<NixChatTurn[]>([]);
   let nextTurnId = 0;
-  const activeModel = () => {
-    const model = store.llm().active;
+  const activeModel = () => store.llm().active ?? undefined;
+  const sketchModel = computed(() => {
+    const model = activeModel();
     return model && nixChatBrands.has(model.brandId) ? model : undefined;
-  };
+  });
   let conversationModel = "";
   effect(() => {
     const model = activeModel();
@@ -191,7 +201,7 @@ function App() {
     questionAnswers.set({});
   });
 
-  const toggleLiveVoice = () => {
+  const toggleLiveVoice = (fromComposer = false) => {
     store.dismissWakeGuide();
     if (!store.ready()) return;
     const phase = store.voiceState().phase;
@@ -203,8 +213,11 @@ function App() {
       store.stopVoice();
       return;
     }
-    if (store.voiceConfigured()) {
-      void store.startVoice();
+    const brand = activeModel()?.brandId;
+    const modelVoice = fromComposer && (brand === "google" || brand === "openai") &&
+      store.isVoiceProviderConfigured(brand) ? brand : undefined;
+    if (store.voiceConfigured() || modelVoice) {
+      void store.startVoice(modelVoice);
       return;
     }
     faceToolsOpen.set(false);
@@ -223,6 +236,18 @@ function App() {
     turns.update((previous) => previous.map((turn) => turn.id === id
       ? { ...turn, result: { text: response, ok: sent } }
       : turn));
+  };
+
+  const sendFromFace = () => {
+    if (!draft().trim() || store.busy() || !store.ready()) return;
+    Keyboard.dismiss();
+    if (!activeModel()) {
+      store.openSpace("models");
+      return;
+    }
+    const phase = store.voiceState().phase;
+    if (phase === "connecting" || phase === "listening" || phase === "speaking") store.stopVoice();
+    void send();
   };
 
   return (
@@ -269,10 +294,20 @@ function App() {
           voiceProviderLabel={store.voiceProviderLabel()}
           wakeGuideDismissed={store.wakeGuideDismissed()}
           responseText={responseText()}
+          composer={{
+            draft: draft(),
+            onChange: value => draft.set(value),
+            onSend: sendFromFace,
+            onStop: () => void store.stop(),
+            onVoice: () => {
+              Keyboard.dismiss();
+              toggleLiveVoice(true);
+            },
+          }}
           activeStage={store.activeStage()}
           resumableStage={store.resumableStage()}
           getPluginViewContext={(id) => store.pluginViewContext(id)}
-          onToggleVoice={toggleLiveVoice}
+          onToggleVoice={() => toggleLiveVoice()}
           onToggleCompose={openChat}
           onOpenAgenda={() => { faceToolsOpen.set(false); store.openNixAgenda(); }}
           onOpenSketch={sketchAvailable() && store.ready() ? () => {
@@ -312,6 +347,7 @@ function App() {
         <ManagementShell
           store={store}
           cutoutInsets={missingCutout()}
+          landscape={landscape()}
           onNewConversation={startConversation}
           onOpenFaceTools={useFaceTools() ? () => { store.backToFace(); faceToolsOpen.set(true); } : undefined}
         />
@@ -338,7 +374,7 @@ function App() {
       </If>
       <If when={sketchOpen()}>
         <NixSketchView
-          model={activeModel()}
+          model={sketchModel()}
           eyeColor={store.nixEyeColor()}
           cutoutInsets={missingCutout()}
           analyze={store.analyzeNixSketch}

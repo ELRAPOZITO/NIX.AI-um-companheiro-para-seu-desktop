@@ -14,6 +14,7 @@ import { ActionButton, TextField } from "./Controls";
 export function ModelsSpaceView(props: {
   store: ReturnType<typeof createAppStore>;
   selectedBrandId: LlmBrandId | (() => LlmBrandId);
+  availableWidth?: number;
 }) {
   const brandId = (): LlmBrandId =>
     typeof props.selectedBrandId === "function"
@@ -202,7 +203,7 @@ export function ModelsSpaceView(props: {
             {brand()?.label ?? t("modelService")}
           </Text>
           <Text
-            class="text-muted-foreground text-xs font-mono"
+            class="text-muted-foreground text-xs font-sans"
             style={{ numberOfLines: 1, flexShrink: 1 }}
           >
             {channel().baseUrl || (brandId() === "custom" ? t("customEndpoint") : t("officialEndpoint"))}
@@ -674,8 +675,8 @@ export function ModelsSpaceView(props: {
                     <Text
                       class={
                         active()
-                          ? "text-accent-foreground font-mono text-sm font-medium"
-                          : "text-foreground font-mono text-sm font-medium"
+                          ? "text-accent-foreground font-sans text-sm font-medium"
+                          : "text-foreground font-sans text-sm font-medium"
                       }
                       style={{ numberOfLines: 1 }}
                     >
@@ -747,7 +748,7 @@ export function ModelsSpaceView(props: {
     </View>
   );
 
-  const wide = () => windowSize().width >= 600;
+  const wide = () => (props.availableWidth ?? windowSize().width) >= 600;
 
   return (
     <If

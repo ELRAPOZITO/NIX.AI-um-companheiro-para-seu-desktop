@@ -12,7 +12,8 @@ test("keeps only valid appearance values and normalizes custom eye colors", () =
   assert.equal(look.name, "Meu NIX");
   assert.equal(nixCustomEyePalette(look.colors.eyes!)?.core, "rgb(120, 187, 254)");
   assert.equal(nixCustomEyePalette("bad"), undefined);
-  assert.equal(nixFaceEyeDiameter(320), 52);
+  assert.equal(nixFaceEyeDiameter(200), 52);
+  assert.equal(nixFaceEyeDiameter(400), 94);
   assert.equal(nixFaceEyeDiameter(840), 108);
   assert.equal(nixFaceEyeGap(300), 28);
   assert.equal(nixFaceEyeGap(840), 60);

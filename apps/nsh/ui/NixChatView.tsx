@@ -39,7 +39,7 @@ export function NixChatView(props: {
     return () => clearTimeout(timer);
   });
   const modelLabel = () => props.model
-    ? `${labels[props.model.brandId]} · ${props.model.modelId}`
+    ? `${labels[props.model.brandId] ?? props.model.brandId} · ${props.model.modelId}`
     : localized("请选择并配置模型", "Set up a model to start", "Configure um modelo para começar");
 
   return (

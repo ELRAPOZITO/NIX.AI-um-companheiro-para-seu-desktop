@@ -2,12 +2,18 @@ import { Canvas, Text, View, type JSX } from "nsh";
 import { Button } from "nsh/base";
 import { ActionIcon, type ActionIconName } from "./HomeIcons";
 import { managementDescription, managementLabel } from "./ManagementSurfaces";
-import type { NixLook } from "../nix-look";
+import { isNixHex, type NixLook } from "../nix-look";
+
+export function settingsPanelTint(color?: string) {
+  if (!isNixHex(color)) return undefined;
+  const channels = [1, 3, 5].map(index => Number.parseInt(color.slice(index, index + 2), 16));
+  return `rgba(${channels.join(", ")}, 0.62)`;
+}
 
 export function SettingsBlock(props: { children?: JSX.Element; look?: NixLook }) {
   return (
     <View class="min-w-0 rounded-2xl border border-manager-line bg-manager-glass px-3 py-1"
-      style={{ backgroundColor: props.look?.colors.surface }}>
+      style={{ backgroundColor: settingsPanelTint(props.look?.colors.surface) }}>
       {props.children}
     </View>
   );
@@ -87,7 +93,7 @@ export function SettingsCard(props: {
   children: JSX.Element;
 }) {
   return (
-    <View class="gap-2.5 rounded-2xl border border-manager-line bg-manager-glass p-3" style={{ backgroundColor: props.look?.colors.surface }}>
+    <View class="gap-2.5 rounded-2xl border border-manager-line bg-manager-glass p-3" style={{ backgroundColor: settingsPanelTint(props.look?.colors.surface) }}>
       <View class="flex-row items-center gap-2.5">
         <ActionIcon name={props.icon} tone="muted" size={18} />
         <View class="flex-1 min-w-0 gap-0.5">

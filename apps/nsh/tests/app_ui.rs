@@ -44,7 +44,6 @@ fn face_and_management_spaces_work_with_private_app_storage() -> Result<(), Stri
 
     app.press("connection-settings")?;
     app.wait_for("settings-open-search")?;
-    app.press("nix-settings-category-advanced")?;
     app.press("nav-connections")?;
     app.press("nav-models")?;
     for label in [
@@ -63,7 +62,6 @@ fn face_and_management_spaces_work_with_private_app_storage() -> Result<(), Stri
     app.wait_for("text:https://api.anthropic.com/v1 · Anthropic Messages")?;
     app.wait_for("model-key")?;
 
-    app.press("nix-settings-category-advanced")?;
     app.press("nav-connections")?;
     app.press("nav-voice")?;
     app.wait_for("语音服务")?;
@@ -83,7 +81,6 @@ fn face_and_management_spaces_work_with_private_app_storage() -> Result<(), Stri
 
     assert!(!app.shows("底座"), "the desk app exposes a dock tab");
 
-    app.press("nix-settings-category-advanced")?;
     app.press("nav-connections")?;
     app.press("nav-home")?;
     app.wait_for("我的设备")?;
@@ -127,11 +124,9 @@ fn face_and_management_spaces_work_with_private_app_storage() -> Result<(), Stri
     app.press("home-miot-region")?;
     app.press("新加坡")?;
     app.wait_for("新加坡")?;
-    app.press("nix-settings-category-advanced")?;
     app.press("nav-companion")?;
     app.press("nav-tasks")?;
     app.wait_for("任务记录")?;
-    app.press("nix-settings-category-advanced")?;
     app.press("nav-companion")?;
     app.press("nav-plugins")?;
     for label in [
@@ -169,7 +164,6 @@ fn face_and_management_spaces_work_with_private_app_storage() -> Result<(), Stri
     app.wait_for("让 LOOI 连接更多能力")?;
     app.press("plugin-codex")?;
     app.wait_for("账号连接")?;
-    app.press("nix-settings-category-advanced")?;
     app.press("nav-companion")?;
     app.press("nav-plugins")?;
     app.wait_for("账号连接")?;
@@ -187,7 +181,6 @@ fn face_and_management_spaces_work_with_private_app_storage() -> Result<(), Stri
     app.press("appearance-mode")?;
     app.press("系统")?;
     app.wait_for("当前生效：浅色")?;
-    app.press("nix-settings-category-advanced")?;
     app.press("nav-companion")?;
     app.press("back-to-face")?;
     open_face_actions(&mut app)?;
@@ -225,6 +218,32 @@ fn nix_chat_routes_to_models_and_closes_in_landscape() -> Result<(), String> {
 }
 
 #[test]
+fn nix_conversation_bar_is_available_in_portrait_and_landscape() -> Result<(), String> {
+    let data = tempfile::tempdir().map_err(|error| error.to_string())?;
+    let mut app = open_app(data.path(), MemoryStorage::new([]), "pt-BR")?;
+    app.set_viewport(size(Points(412.0), Points(883.0)))?;
+    app.wait_for("nix-conversation-bar")?;
+    app.wait_until("envio vazio desabilitado", Duration::from_secs(5), |screen| {
+        screen.enabled("send-message") == Ok(false)
+    })?;
+    app.type_text("message-input", "Oi, NIX")?;
+    app.set_viewport(size(Points(883.0), Points(412.0)))?;
+    app.wait_until("rascunho disponível após girar", Duration::from_secs(5), |screen| {
+        screen.enabled("send-message") == Ok(true)
+    })?;
+    app.press("send-message")?;
+    app.wait_for("brand-google")?;
+    app.press("nix-settings-back-to-face")?;
+    app.wait_for("nix-conversation-bar")?;
+    app.wait_until("rascunho mantido ao voltar de Modelos", Duration::from_secs(5), |screen| {
+        screen.enabled("send-message") == Ok(true)
+    })?;
+    app.press("voice-toggle")?;
+    app.wait_for("voice-configuration")?;
+    Ok(())
+}
+
+#[test]
 fn brazilian_portuguese_and_gemini_setup() -> Result<(), String> {
     let data = tempfile::tempdir().map_err(|error| error.to_string())?;
     let mut app = open_app(data.path(), MemoryStorage::new([]), "pt-BR")?;
@@ -238,7 +257,6 @@ fn brazilian_portuguese_and_gemini_setup() -> Result<(), String> {
     app.wait_for("nix-update-play")?;
     app.wait_for("nix-update-channel-status")?;
     app.press("nix-settings-start")?;
-    app.press("nix-settings-category-advanced")?;
     app.press("nav-connections")?;
     app.wait_for("Modelos")?;
     app.press("nav-gemini")?;
@@ -359,18 +377,15 @@ fn language_and_appearance_preferences_survive_reopening() -> Result<(), String>
     restored.press("language-select")?;
     restored.press("跟随系统")?;
     restored.wait_for("Appearance")?;
-    restored.press("nix-settings-category-advanced")?;
     restored.press("nav-connections")?;
     restored.press("nav-voice")?;
     restored.wait_for("Voice service")?;
     assert!(!restored.shows("Dock"), "the desk app exposes a dock tab");
-    restored.press("nix-settings-category-advanced")?;
     restored.press("nav-connections")?;
     restored.press("nav-home")?;
     restored.wait_for("My Devices")?;
     restored.press("home-tab-services")?;
     restored.wait_for("Sign in to Xiaomi Home")?;
-    restored.press("nix-settings-category-advanced")?;
     restored.press("nav-companion")?;
     restored.press("nav-tasks")?;
     restored.wait_for("Tasks")?;
@@ -386,7 +401,6 @@ fn navigation_preserves_model_draft_and_selection() -> Result<(), String> {
         app.set_environment("reduce motion", |env| env.reduce_motion = reduced)?;
         app.press("connection-settings")?;
         app.wait_for("settings-open-search")?;
-        app.press("nix-settings-category-advanced")?;
         app.press("nav-connections")?;
         app.press("nav-models")?;
         app.wait_for("brand-anthropic")?;
@@ -394,15 +408,17 @@ fn navigation_preserves_model_draft_and_selection() -> Result<(), String> {
         app.wait_for("model-key")?;
         app.type_text("model-key", "navigation-draft")?;
         let draft = app.screen().input_text("model-key")?.unwrap().to_owned();
-        app.set_viewport(size(Points(844.0), Points(390.0)))?;
-        app.wait_for("model-key")?;
-        assert_eq!(app.screen().input_text("model-key")?, Some(draft.as_str()));
-        app.press("nix-settings-category-advanced")?;
+        for (width, height) in [(390.0, 780.0), (760.0, 390.0), (844.0, 390.0)] {
+            app.set_viewport(size(Points(width), Points(height)))?;
+            app.wait_for("nav-connections")?;
+            app.wait_for("nav-companion")?;
+            app.wait_for("model-key")?;
+            assert_eq!(app.screen().input_text("model-key")?, Some(draft.as_str()));
+        }
         app.press("nav-connections")?;
         app.press("nav-voice")?;
         app.wait_for("edit-voice-id")?;
         assert!(!app.shows("model-key"));
-        app.press("nix-settings-category-advanced")?;
         app.press("nav-connections")?;
         app.press("nav-models")?;
         app.wait_for("model-key")?;
@@ -410,15 +426,12 @@ fn navigation_preserves_model_draft_and_selection() -> Result<(), String> {
         app.press("back-btn")?;
         app.wait_for("connections-index")?;
         app.back()?;
-        app.wait_for("nav-connections")?;
-        app.back()?;
         app.wait_for("nix-settings-index")?;
         app.back()?;
         app.wait_for("connection-settings")?;
         assert!(!app.shows("nav-models"));
         app.press("connection-settings")?;
         app.wait_for("settings-open-search")?;
-        app.press("nix-settings-category-advanced")?;
         app.press("nav-connections")?;
         app.press("nav-models")?;
         app.wait_for("model-key")?;
@@ -433,7 +446,6 @@ fn back_traverses_home_subpages_before_leaving_management() -> Result<(), String
     let mut app = open_app(data.path(), MemoryStorage::new([]), "zh-CN")?;
     app.press("connection-settings")?;
     app.wait_for("settings-open-search")?;
-    app.press("nix-settings-category-advanced")?;
     app.press("nav-connections")?;
     app.press("nav-home")?;
     app.wait_for("home-tab-services")?;
@@ -451,21 +463,16 @@ fn back_traverses_home_subpages_before_leaving_management() -> Result<(), String
     app.back()?;
     app.wait_for("connections-index")?;
     app.back()?;
-    app.wait_for("nav-connections")?;
-    app.back()?;
     app.wait_for("nix-settings-index")?;
     app.back()?;
     app.wait_for("connection-settings")?;
     app.press("connection-settings")?;
     app.wait_for("settings-open-search")?;
-    app.press("nix-settings-category-advanced")?;
     app.press("nav-connections")?;
     app.press("nav-voice")?;
     app.wait_for("edit-voice-id")?;
     app.back()?;
     app.wait_for("connections-index")?;
-    app.back()?;
-    app.wait_for("nav-connections")?;
     app.back()?;
     app.wait_for("nix-settings-index")?;
     app.back()?;
@@ -481,7 +488,6 @@ fn werewolf_stage_resilience_reentry_and_controls_work_in_landscape() -> Result<
 
     app.press("connection-settings")?;
     app.wait_for("settings-open-search")?;
-    app.press("nix-settings-category-advanced")?;
     app.press("nav-companion")?;
     app.press("nav-plugins")?;
     app.wait_for("plugin-werewolf-judge")?;
@@ -525,7 +531,6 @@ fn werewolf_stage_resilience_reentry_and_controls_work_in_landscape() -> Result<
     // Settings resumable banner and double-tap reset confirmation
     app.press("connection-settings")?;
     app.wait_for("settings-open-search")?;
-    app.press("nix-settings-category-advanced")?;
     app.press("nav-companion")?;
     app.press("nav-plugins")?;
     app.wait_until("werewolf settings or plugin card", Duration::from_secs(5), |screen| {

@@ -71,7 +71,7 @@ export class VoiceRuntime {
     return this.credentials.configuration(this.protocol.providerId);
   }
 
-  selectProvider(providerId: string): VoiceConfigurationSnapshot {
+  selectProvider(providerId: string, autoStandby = true): VoiceConfigurationSnapshot {
     if (this.closed) throw new Error("@looi:runtimeVoiceClosed");
     this.suppressAutoStandbyPrompt = false;
     this.protocol = createVoiceProtocol({
@@ -82,7 +82,7 @@ export class VoiceRuntime {
     this.credentials.setProviderId(this.protocol.providerId);
     this.stop();
     if (
-      this.state.wakeEnabled &&
+      autoStandby && this.state.wakeEnabled &&
       this.credentials.resolveApiKey(this.protocol.providerId)
     ) {
       void this.enterStandby();

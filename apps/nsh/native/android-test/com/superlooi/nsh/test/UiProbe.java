@@ -30,11 +30,9 @@ public final class UiProbe extends Instrumentation {
             waitText("关闭", 5000);
             tapText("关闭");
             tapDescription("打开管理与连接空间");
-            tapText("高级");
             tapText("连接");
             tapText("模型");
             waitText("OpenAI / ChatGPT", 5000);
-            tapText("高级");
             tapText("连接");
             tapText("语音");
             waitText("语音服务", 5000);

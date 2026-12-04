@@ -347,7 +347,7 @@ export const INITIAL_LLM_SNAPSHOT: LlmCatalogSnapshot = {
 };
 
 /** One owner for the surface. Credentials stay in the native vault/runtime. */
-export function createAppStore() {
+export function createAppStore(workspaceWidth: () => number = () => windowSize().width) {
   const languagePreference = signal<LanguagePreference>("system");
   const effectiveLocale = () => resolveLocale(languagePreference(), locale());
   bindLocale(effectiveLocale);
@@ -758,7 +758,7 @@ export function createAppStore() {
     if (!alive || !runtime || activeSpace() !== "tasks") return;
     try {
       const page = historyChanged ? runtime.taskPage(tasks().offset) : undefined;
-      const id = task()?.id ?? (windowSize().width >= 600 ? page?.items[0]?.id : undefined);
+      const id = task()?.id ?? (workspaceWidth() >= 600 ? page?.items[0]?.id : undefined);
       if (id) task.set(runtime.taskDetails(id));
       if (page) tasks.set(page);
     } catch (error) {
@@ -1846,7 +1846,7 @@ export function createAppStore() {
           return true;
         }
       }
-      if (space === "tasks" && windowSize().width < 600 && task() !== undefined) {
+      if (space === "tasks" && workspaceWidth() < 600 && task() !== undefined) {
         api.closeTask();
         return true;
       }
@@ -1857,7 +1857,6 @@ export function createAppStore() {
       }
       if (space === "connections" || space === "companion") {
         api.openSpace("settings");
-        api.openSettingsSection("advanced");
         return true;
       }
       api.backToFace();
@@ -2116,12 +2115,12 @@ export function createAppStore() {
         voice?.configuration().providerLabel ??
           voiceProviderLabel(voiceProviderId()),
       ),
-    selectVoiceProvider(providerId: string) {
+    selectVoiceProvider(providerId: string, autoStandby = true) {
       if (!voice) {
         voiceProviderId.set(providerId);
         return;
       }
-      const nextCfg = voice.selectProvider(providerId);
+      const nextCfg = voice.selectProvider(providerId, autoStandby);
       voiceProviderId.set(nextCfg.providerId);
       voiceConfigured.set(nextCfg.hasKey);
       voiceConfiguredProviders.set(nextCfg.configuredProviders);
@@ -2129,9 +2128,10 @@ export function createAppStore() {
       voiceId.set(nextCfg.voiceId);
       voiceState.set(voice.snapshot());
     },
-    async startVoice() {
+    async startVoice(modelVoice?: "google" | "openai") {
       api.dismissWakeGuide();
       try {
+        if (modelVoice && !voiceConfigured()) api.selectVoiceProvider(modelVoice, false);
         await voice?.start();
       } catch (error) {
         fail(error);
@@ -2502,7 +2502,7 @@ export function createAppStore() {
         const preferredId =
           currentId && (offset === tasks().offset || page.items.some((item) => item.id === currentId))
             ? currentId
-            : windowSize().width >= 600
+            : workspaceWidth() >= 600
               ? page.items[0]?.id
               : undefined;
         const selectedTask = preferredId ? runtime.taskDetails(preferredId) : undefined;

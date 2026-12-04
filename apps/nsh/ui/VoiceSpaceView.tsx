@@ -126,6 +126,7 @@ export function VoiceServiceBar(_props: {
 /** Inline voice conversation stage, voice audition, and modernized credential inspector. */
 export function VoiceSpaceView(props: {
   store: ReturnType<typeof createAppStore>;
+  availableWidth?: number;
 }) {
   const voiceKey = signal("");
   const showPlainKey = signal(false);
@@ -376,8 +377,8 @@ export function VoiceSpaceView(props: {
       testID="voice-session"
       class={
         compact
-          ? "rounded-2xl border border-border bg-card px-4 py-3 items-center justify-between gap-2"
-          : "flex-1 rounded-3xl px-4 py-4 items-center justify-between gap-3 bg-card"
+          ? "rounded-2xl border border-manager-line bg-manager-glass px-4 py-3 items-center justify-between gap-2"
+          : "flex-1 rounded-3xl px-4 py-4 items-center justify-between gap-3 bg-manager-glass"
       }
     >
       {/* Top Status Capsule */}
@@ -577,8 +578,8 @@ export function VoiceSpaceView(props: {
       testID="voice-configuration"
       class={
         compact
-          ? "rounded-3xl border border-border/70 bg-card p-3.5 gap-2.5"
-          : "gap-2.5 bg-card"
+          ? "rounded-3xl border border-manager-line bg-manager-glass p-3.5 gap-2.5"
+          : "gap-2.5"
       }
     >
       {/* Section 1: Voice Services & Modernized Key Management */}
@@ -684,7 +685,7 @@ export function VoiceSpaceView(props: {
             </Text>
             <If when={props.store.voiceConfigured() && Boolean(props.store.voiceKeyHint())}>
               <Text
-                class="text-muted-foreground text-xs font-mono flex-1 min-w-0"
+                class="text-muted-foreground text-xs font-sans flex-1 min-w-0"
                 style={{ numberOfLines: 1 }}
               >
                 {`· ${props.store.voiceKeyHint()}`}
@@ -731,7 +732,7 @@ export function VoiceSpaceView(props: {
                       <Text class="text-muted-foreground text-xs">
                         {t("voiceKeySecurityHint")}
                       </Text>
-                      <Text class="text-foreground text-xs font-mono font-semibold">
+                      <Text class="text-foreground text-xs font-sans font-semibold">
                         {props.store.voiceKeyHint() || "••••••••••••"}
                       </Text>
                     </View>
@@ -819,7 +820,7 @@ export function VoiceSpaceView(props: {
                   autoCapitalize="none"
                   maxLength={8192}
                   onSubmit={saveVoiceKey}
-                  class="h-10 rounded-xl border border-input bg-muted px-3.5 text-foreground text-xs font-mono placeholder:text-muted-foreground focus:border-ring"
+                  class="h-10 rounded-xl border border-input bg-muted px-3.5 text-foreground text-xs font-sans placeholder:text-muted-foreground focus:border-ring"
                 />
 
                 <If when={keyError()}>
@@ -1032,7 +1033,7 @@ export function VoiceSpaceView(props: {
                 autoCapitalize="none"
                 maxLength={256}
                 onSubmit={saveVoiceId}
-                class="h-10 rounded-xl border border-input bg-muted px-3.5 text-foreground text-xs font-mono placeholder:text-muted-foreground focus:border-ring"
+                class="h-10 rounded-xl border border-input bg-muted px-3.5 text-foreground text-xs font-sans placeholder:text-muted-foreground focus:border-ring"
               />
             </View>
 
@@ -1119,8 +1120,8 @@ export function VoiceSpaceView(props: {
             hitSlop={10}
             onChange={(ev) => props.store.setWakeEnabled(ev.checked)}
             class="flex-row items-center justify-center disabled:opacity-40"
-            trackClass="w-11 h-6 rounded-full bg-border border border-border p-0.5 justify-center checked:bg-verified checked:border-verified"
-            thumbClass="w-5 h-5 rounded-full bg-card checked:translate-x-5"
+            trackClass="w-11 h-6 rounded-full bg-border border border-border p-0.5 justify-center transition-colors duration-200 ease-out motion-reduce:transition-none checked:bg-verified checked:border-verified"
+            thumbClass="w-5 h-5 rounded-full bg-card checked:translate-x-5 transition-transform duration-200 ease-out motion-reduce:transition-none"
           />
         </View>
       </View>
@@ -1129,7 +1130,7 @@ export function VoiceSpaceView(props: {
 
   return (
     <If
-      when={windowSize().width >= 600}
+      when={(props.availableWidth ?? windowSize().width) >= 600}
       else={
         <Scroll class="flex-1" contentClass="gap-2 pb-4">
           {renderSession(true)}
@@ -1143,7 +1144,7 @@ export function VoiceSpaceView(props: {
         </View>
         <View
           style={{ flex: 5.8, minWidth: 0, minHeight: 0 }}
-          class="rounded-3xl bg-card overflow-hidden"
+          class="rounded-3xl bg-manager-glass overflow-hidden"
         >
           <Scroll class="flex-1" contentClass="px-4 py-3 pb-4">
             {renderConfiguration(false)}

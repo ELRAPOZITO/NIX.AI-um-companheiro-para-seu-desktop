@@ -150,6 +150,7 @@ function CameraMonitor(props: {
 export function HomeSpaceView(props: {
   store: ReturnType<typeof createAppStore>;
   modeTab?: HomeSourceId | (() => HomeSourceId);
+  availableWidth?: number;
 }) {
   const saved = () => props.store.homeConfiguration();
   const dashboard = () =>
@@ -242,13 +243,14 @@ export function HomeSpaceView(props: {
     if (props.store.googleHomeRequests() > 0) activeServiceTab.set("google_home");
   });
 
-  const isWide = () => windowSize().width >= 600;
+  const panelWidth = () => props.availableWidth ?? windowSize().width;
+  const isWide = () => panelWidth() >= 600;
   const usableCanvasWidth = () => {
     const measured = canvasWidth();
     if (measured > 0) {
       return Math.max(208, measured - 28);
     }
-    const winW = windowSize().width;
+    const winW = panelWidth();
     const sidebarAllowance = isWide() ? (overviewCollapsed() ? 56 : 196) : 0;
     return Math.max(208, winW - sidebarAllowance - 48);
   };
@@ -4706,8 +4708,8 @@ export function HomeSpaceView(props: {
                       hitSlop={8}
                       onChange={(e) => void props.store.setHomeSourceEnabled("direct_miot", e.checked)}
                       class="flex-row items-center justify-center disabled:opacity-40"
-                      trackClass="w-11 h-6 rounded-full bg-border border border-border p-0.5 justify-center checked:bg-primary checked:border-primary"
-                      thumbClass="w-5 h-5 rounded-full bg-card checked:bg-primary-foreground checked:translate-x-5"
+                      trackClass="w-11 h-6 rounded-full bg-border border border-border p-0.5 justify-center transition-colors duration-200 ease-out motion-reduce:transition-none checked:bg-primary checked:border-primary"
+                      thumbClass="w-5 h-5 rounded-full bg-card checked:bg-primary-foreground checked:translate-x-5 transition-transform duration-200 ease-out motion-reduce:transition-none"
                     />
                   </View>
                 </View>
@@ -4850,8 +4852,8 @@ export function HomeSpaceView(props: {
                       hitSlop={8}
                       onChange={(e) => void props.store.setHomeSourceEnabled("external_ha", e.checked)}
                       class="flex-row items-center justify-center disabled:opacity-40"
-                      trackClass="w-11 h-6 rounded-full bg-border border border-border p-0.5 justify-center checked:bg-primary checked:border-primary"
-                      thumbClass="w-5 h-5 rounded-full bg-card checked:bg-primary-foreground checked:translate-x-5"
+                      trackClass="w-11 h-6 rounded-full bg-border border border-border p-0.5 justify-center transition-colors duration-200 ease-out motion-reduce:transition-none checked:bg-primary checked:border-primary"
+                      thumbClass="w-5 h-5 rounded-full bg-card checked:bg-primary-foreground checked:translate-x-5 transition-transform duration-200 ease-out motion-reduce:transition-none"
                     />
                     <Text class="text-foreground text-xs font-medium">{homeText("启用 Home Assistant")}</Text>
                   </View>
@@ -4903,8 +4905,8 @@ export function HomeSpaceView(props: {
                     hitSlop={8}
                     onChange={(e) => void props.store.setHomeSourceEnabled("simulation", e.checked)}
                     class="flex-row items-center justify-center disabled:opacity-40"
-                    trackClass="w-11 h-6 rounded-full bg-border border border-border p-0.5 justify-center checked:bg-primary checked:border-primary"
-                    thumbClass="w-5 h-5 rounded-full bg-card checked:bg-primary-foreground checked:translate-x-5"
+                    trackClass="w-11 h-6 rounded-full bg-border border border-border p-0.5 justify-center transition-colors duration-200 ease-out motion-reduce:transition-none checked:bg-primary checked:border-primary"
+                    thumbClass="w-5 h-5 rounded-full bg-card checked:bg-primary-foreground checked:translate-x-5 transition-transform duration-200 ease-out motion-reduce:transition-none"
                   />
                 </View>
               </View>

@@ -225,8 +225,8 @@ export function TextField(props: {
         onSubmit={() => props.onSubmit?.()}
         class={
           props.compact
-            ? "h-11 rounded-xl border border-input bg-muted px-3.5 text-foreground text-sm placeholder:text-muted-foreground focus:border-ring"
-            : "h-12 rounded-2xl border border-input bg-muted px-4 text-foreground text-base placeholder:text-muted-foreground focus:border-ring"
+            ? "h-11 rounded-xl border border-input bg-muted px-3.5 text-foreground text-sm font-sans placeholder:text-muted-foreground focus:border-ring"
+            : "h-12 rounded-2xl border border-input bg-muted px-4 text-foreground text-base font-sans placeholder:text-muted-foreground focus:border-ring"
         }
       />
     </View>
@@ -357,6 +357,7 @@ export function LiveVoiceButton(props: {
   accessibilityLabel: string;
   disabled?: boolean;
   idleStyle?: { backgroundColor: string; borderColor: string };
+  showMicrophone?: boolean;
   onPress: () => void;
 }) {
   const active = () =>
@@ -409,23 +410,15 @@ export function LiveVoiceButton(props: {
               <If
                 when={props.phase === "listening"}
                 else={
-                  <View
-                    class="flex-row items-center justify-center gap-1"
-                    style={{ height: 20 }}
-                  >
-                    <View
-                      class="rounded-full bg-eye-core"
-                      style={{ width: 2.5, height: 6 }}
-                    />
-                    <View
-                      class="rounded-full bg-eye-core"
-                      style={{ width: 2.5, height: 12 }}
-                    />
-                    <View
-                      class="rounded-full bg-eye-core"
-                      style={{ width: 2.5, height: 6 }}
-                    />
-                  </View>
+                  <If when={props.showMicrophone} else={
+                    <View class="flex-row items-center justify-center gap-1" style={{ height: 20 }}>
+                      <View class="rounded-full bg-eye-core" style={{ width: 2.5, height: 6 }} />
+                      <View class="rounded-full bg-eye-core" style={{ width: 2.5, height: 12 }} />
+                      <View class="rounded-full bg-eye-core" style={{ width: 2.5, height: 6 }} />
+                    </View>
+                  }>
+                    <ActionIcon name="microphone" color="#fbf3ff" />
+                  </If>
                 }
               >
                 <View
@@ -681,7 +674,7 @@ export function SwitchRow(props: {
           ? "min-h-11 py-1.5 border-b border-border flex-row items-center justify-between gap-3"
           : isGlass()
             ? "min-h-20 rounded-t-2xl rounded-b-sm bg-manager-glass border border-manager-line px-4 py-2.5 flex-row items-center gap-4"
-            : "min-h-12 rounded-2xl bg-muted px-4 py-2 flex-row items-center justify-between gap-3"
+            : "min-h-12 rounded-2xl bg-manager-glass px-4 py-2 flex-row items-center justify-between gap-3"
       }
     >
       <If when={props.icon}>{(icon) => <ActionIcon name={icon()} size={22} />}</If>
@@ -699,11 +692,11 @@ export function SwitchRow(props: {
         onChange={(ev) => props.onChange(ev.checked)}
         class="flex-row items-center justify-center disabled:opacity-40"
         trackClass={isGlass()
-          ? "w-12 h-7 rounded-full bg-manager-glass border border-manager-line p-1 justify-center checked:bg-manager-selected checked:border-manager-selected-line"
-          : "w-11 h-6 rounded-full bg-border border border-border p-0.5 justify-center checked:bg-primary checked:border-primary"}
+          ? "w-12 h-7 rounded-full bg-manager-glass border border-manager-line p-1 justify-center transition-colors duration-200 ease-out motion-reduce:transition-none checked:bg-manager-selected checked:border-manager-selected-line"
+          : "w-11 h-6 rounded-full bg-border border border-border p-0.5 justify-center transition-colors duration-200 ease-out motion-reduce:transition-none checked:bg-primary checked:border-primary"}
         thumbClass={isGlass()
-          ? "w-5 h-5 rounded-full bg-foreground checked:translate-x-5"
-          : "w-5 h-5 rounded-full bg-card checked:bg-primary-foreground checked:translate-x-5"}
+          ? "w-5 h-5 rounded-full bg-foreground checked:translate-x-5 transition-transform duration-200 ease-out motion-reduce:transition-none"
+          : "w-5 h-5 rounded-full bg-card checked:bg-primary-foreground checked:translate-x-5 transition-transform duration-200 ease-out motion-reduce:transition-none"}
       />
     </View>
   );

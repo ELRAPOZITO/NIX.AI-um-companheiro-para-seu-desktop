@@ -4,7 +4,7 @@ import firebase from "../generated/firebase-config";
 import { localized } from "../i18n";
 import { nixCustomEyePalette, nixEyePalette, nixEyeSwatches, nixFaceEyeDiameter, nixFaceEyeGap, nixOpeningDuration, sampleNixOpening } from "../nix-eye-style";
 import { nixProfileFrom, type NixProfile, type NixProfileField } from "../nix-profile";
-import { cloudNixProfile, signInWithGoogle, type FirebaseSession } from "../runtime/google-backup";
+import { cloudNixProfile, refreshGoogleSession, signInWithGoogle, type FirebaseSession } from "../runtime/google-backup";
 import type { createAppStore } from "../store";
 import { LoadingIndicator, SelectField, SwitchRow } from "./Controls";
 import { GoogleCredential } from "./NixGoogleAccountSettings";
@@ -156,7 +156,7 @@ export function NixWelcomeView(props: {
     return () => clearInterval(timer);
   });
   effect(() => {
-    props.onCaption(introReady() && !muted() && lifecycle() === "active" && !choosing() ? headline() + " " + subtitle() : "");
+    props.onCaption(!muted() && lifecycle() === "active" ? question()?.label() ?? "" : "");
     return () => props.onCaption("");
   });
   const next = (skip = false) => {
@@ -181,15 +181,33 @@ export function NixWelcomeView(props: {
     const draft = details();
     const gender = draft.gender && draft.gender !== "private" ? genders().find(item => item.value === draft.gender)?.title : undefined;
     const answers = nixProfileFrom({ ...draft, gender });
+    const hasAnswers = Object.keys(answers).length > 0;
+    const sharePreferences = useInGemini();
     let profile: NixProfile = answers;
+    let syncError: string | undefined;
     try {
       if (account && firebase) {
-        profile = await cloudNixProfile(firebase, account, Object.keys(answers).length ? answers : undefined) ?? answers;
-        store.setGoogleSession(account);
+        const current = await refreshGoogleSession(firebase, account);
+        store.setGoogleSession(current);
+        profile = { ...store.nixProfile(), ...answers };
+        if (hasAnswers) store.rememberNixProfile(profile, sharePreferences);
+        try {
+          const synced = await cloudNixProfile(firebase, current, hasAnswers ? answers : undefined);
+          if (synced) profile = { ...profile, ...synced };
+        } catch (failure) {
+          syncError = failure instanceof Error ? failure.message : "Firestore · perfil NIX";
+        }
       }
       finishing.set(true);
       if (!reduceMotion()) await new Promise(resolve => setTimeout(resolve, 640));
-      await store.finishNixWelcome(profile, useInGemini(), account?.uid);
+      await store.finishNixWelcome(profile, sharePreferences, account?.uid);
+      if (syncError) {
+        store.notify(`${localized(
+          "账号已连接。资料已保存在此设备上。",
+          "Account connected. Profile saved on this device.",
+          "Conta conectada. Perfil salvo neste aparelho.",
+        )} ${syncError}`);
+      }
     } catch (failure) {
       error.set(failure instanceof Error ? failure.message : String(failure));
       finishing.set(false);
@@ -200,7 +218,7 @@ export function NixWelcomeView(props: {
   const openGoogle = () => {
     if (!firebase || busy() || choosing()) return;
     const current = store.googleSession();
-    if (current) void complete(current);
+    if (current?.idToken) void complete(current);
     else { error.set(""); choosing.set(true); }
   };
   const enterGoogle = async (token: string) => {

@@ -16,7 +16,6 @@ fn open_voice_page(data: &Path, locale: &str) -> Result<Headless, String> {
     })?;
     app.press("connection-settings")?;
     app.wait_for("settings-open-search")?;
-    app.press("nix-settings-category-advanced")?;
     app.press("nav-connections")?;
     app.press("nav-voice")?;
     app.wait_for("edit-voice-id")?;

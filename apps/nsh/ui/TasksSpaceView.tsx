@@ -252,8 +252,8 @@ function TaskInspector(props: {
   );
 }
 
-export function TasksSpaceView(props: { store: TaskStore }) {
-  const wide = () => windowSize().width >= 600;
+export function TasksSpaceView(props: { store: TaskStore; availableWidth?: number }) {
+  const wide = () => (props.availableWidth ?? windowSize().width) >= 600;
   const currentTask = () => props.store.task();
   const selected = computed(() => {
     const task = currentTask();

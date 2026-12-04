@@ -4,9 +4,9 @@
       "radius": "16px"
     },
     "light": {
-      "manager-device": "#e7d8f7",
-      "manager-profile": "#fcf6ff",
-      "manager-glass": "#fffaff",
+      "manager-device": "rgba(231, 216, 247, 0.62)",
+      "manager-profile": "rgba(252, 246, 255, 0.78)",
+      "manager-glass": "rgba(255, 250, 255, 0.82)",
       "manager-hover": "#f4eaff",
       "manager-line": "#ded4eb",
       "manager-selected": "#eee0fc",
@@ -121,9 +121,9 @@
       "atmo-zero": "rgba(0, 0, 0, 0)"
     },
     "dark": {
-      "manager-device": "#33274c",
-      "manager-profile": "#29243a",
-      "manager-glass": "#242032",
+      "manager-device": "rgba(110, 80, 151, 0.26)",
+      "manager-profile": "rgba(143, 111, 181, 0.16)",
+      "manager-glass": "rgba(143, 111, 181, 0.16)",
       "manager-hover": "#30263e",
       "manager-line": "#3d344f",
       "manager-selected": "#3c2c53",

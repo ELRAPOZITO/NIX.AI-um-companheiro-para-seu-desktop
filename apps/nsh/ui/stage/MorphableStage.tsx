@@ -57,7 +57,16 @@ export interface ActiveStageLeaseView {
 
 import { NixScene } from "../NixScene";
 import { NixAgendaView, type NixAgendaViewProps } from "../NixAgendaView";
-import { drawNixStageBackdrop, NixBrandBadge, nixStageInk, nixStageMuted, nixStageOutline, nixStagePill } from "../NixStageChrome";
+import { ActionIcon } from "../HomeIcons";
+import { drawNixStageBackdrop, NixBrandBadge, nixStageAccent, nixStageInk, nixStageMuted, nixStageOutline, nixStagePill } from "../NixStageChrome";
+
+interface FaceComposer {
+  readonly draft: string;
+  readonly onChange: (value: string) => void;
+  readonly onSend: () => void;
+  readonly onStop: () => void;
+  readonly onVoice: () => void;
+}
 
 export interface MorphableStageProps {
   readonly active: boolean;
@@ -82,6 +91,7 @@ export interface MorphableStageProps {
   readonly voiceProviderLabel: string;
   readonly wakeGuideDismissed: boolean;
   readonly responseText: string;
+  readonly composer?: FaceComposer;
   readonly composeOpen?: boolean;
   readonly composeDraft?: string;
   readonly activeStage: ActiveStageLeaseView | null;
@@ -111,7 +121,7 @@ const FULL_POSTURE: FaceStagePosture = { kind: "full" };
 const AGENDA_POSTURE: FaceStagePosture = { kind: "split_left", widthRatio: 0.35 };
 
 function HomeHeaderIcon(props: {
-  kind: "chat" | "pen" | "calendar" | "settings" | "exit" | "chevronDown";
+  kind: "chat" | "pen" | "calendar" | "settings" | "exit" | "chevronDown" | "send";
   active?: boolean;
   floating?: boolean;
 }) {
@@ -128,7 +138,16 @@ function HomeHeaderIcon(props: {
         cx.lineCap = "round";
         cx.lineJoin = "round";
 
-        if (props.kind === "chat") {
+        if (props.kind === "send") {
+          cx.strokeStyle = "#2c1a44";
+          cx.beginPath();
+          cx.moveTo(12, 19);
+          cx.lineTo(12, 5);
+          cx.moveTo(6, 11);
+          cx.lineTo(12, 5);
+          cx.lineTo(18, 11);
+          cx.stroke();
+        } else if (props.kind === "chat") {
           cx.beginPath();
           cx.moveTo(7, 4.5);
           cx.lineTo(17, 4.5);
@@ -646,26 +665,31 @@ export function MorphableStage(props: MorphableStageProps) {
     return Boolean(props.toolsOpen || props.activeStage || props.resumableStage);
   };
   const floatingChrome = () => !props.activeStage && !props.resumableStage;
+  const showComposer = () => !props.activeStage && !props.composeOpen && Boolean(props.composer);
+  const voiceButton = (floating: boolean, microphone = false) => (
+    <LiveVoiceButton
+      phase={props.voiceState.phase}
+      idleStyle={floating ? nixStagePill : undefined}
+      muted={props.voiceState.muted}
+      audioLevel={props.voiceAudioLevel}
+      accessibilityLabel={
+        props.voiceState.phase === "speaking"
+          ? t("interruptPlayback")
+          : voiceActive()
+            ? t("endLiveVoice")
+            : microphone
+              ? localized("与 NIX 语音对话", "Talk to NIX live", "Falar com o NIX ao vivo")
+              : t("startProviderVoice", { provider: props.voiceProviderLabel })
+      }
+      disabled={!props.ready}
+      showMicrophone={microphone}
+      onPress={microphone ? () => props.composer?.onVoice() : props.onToggleVoice}
+    />
+  );
+
   const faceControls = (floating: boolean) => (
     <>
-      <LiveVoiceButton
-        phase={props.voiceState.phase}
-        idleStyle={floating ? nixStagePill : undefined}
-        muted={props.voiceState.muted}
-        audioLevel={props.voiceAudioLevel}
-        accessibilityLabel={
-          props.voiceState.phase === "speaking"
-            ? t("interruptPlayback")
-            : voiceActive()
-              ? t("endLiveVoice")
-              : t("startProviderVoice", {
-                  provider: props.voiceProviderLabel,
-                })
-        }
-        disabled={!props.ready}
-        onPress={props.onToggleVoice}
-      />
-
+      <If when={!showComposer()}>{voiceButton(floating)}</If>
       <If when={props.onOpenSketch}>
         <Button
           testID="nix-sketch-open"
@@ -1384,12 +1408,12 @@ export function MorphableStage(props: MorphableStageProps) {
           </If>
 
           <If when={floatingChrome()}>
-            <If when={canTouchFace() && !props.toolsOpen && !showResponsePreview()}>
+            <If when={canTouchFace() && !props.toolsOpen && !showResponsePreview() && !keyboardFrame().height}>
               <Text class="text-xs" style={{ color: nixStageMuted, pointerEvents: "none" }}>
                 {localized("点按以互动", "Tap to react", "Toque para reagir")}
               </Text>
             </If>
-            <If when={props.toolsOpen || voiceActive()}>
+            <If when={props.toolsOpen || (voiceActive() && !showComposer())}>
               <View testID="nix-face-dock" class="flex-row flex-wrap items-center justify-center gap-2 rounded-full border p-1.5"
                 style={{ ...nixStagePill, pointerEvents: "box-none" }}>
                 {faceControls(true)}
@@ -1397,6 +1421,43 @@ export function MorphableStage(props: MorphableStageProps) {
             </If>
           </If>
 
+          <If when={showComposer() ? props.composer : undefined}>
+            {(composer) => (
+              <View testID="nix-conversation-bar"
+                class="w-full flex-row items-center gap-1.5 rounded-full border p-1.5 pl-3"
+                style={{ ...nixStagePill, maxWidth: 540, pointerEvents: "auto" }}>
+                <Input
+                  testID="message-input"
+                  accessibilityLabel={t("sendAMessageToLooi")}
+                  value={composer().draft}
+                  onChange={(event) => composer().onChange(event.value)}
+                  onSubmit={() => composer().onSend()}
+                  returnKeyType="send"
+                  maxLength={8192}
+                  placeholder={localized("发送消息给 NIX", "Message NIX", "Mensagem para o NIX")}
+                  class="min-w-0 flex-1 h-11 rounded-2xl border border-transparent bg-transparent px-2 text-sm placeholder:text-stage-pill-muted focus:border-ring"
+                  style={{ color: nixStageInk }}
+                />
+                <If when={props.busy} else={
+                  <Button testID="send-message" accessibilityLabel={t("send")}
+                    disabled={!props.ready || !composer().draft.trim()}
+                    onPress={() => composer().onSend()}
+                    class="w-11 h-11 shrink-0 items-center justify-center rounded-full active:opacity-75 disabled:opacity-40"
+                    style={{ backgroundColor: nixStageAccent }}>
+                    <HomeHeaderIcon kind="send" />
+                  </Button>
+                }>
+                  <Button testID="nix-stop-message" accessibilityLabel={t("stopTask")}
+                    onPress={() => composer().onStop()}
+                    class="w-11 h-11 shrink-0 items-center justify-center rounded-full active:opacity-75"
+                    style={{ backgroundColor: nixStageAccent }}>
+                    <ActionIcon name="stop" color="#2c1a44" />
+                  </Button>
+                </If>
+                {voiceButton(true, true)}
+              </View>
+            )}
+          </If>
           <If when={props.composeOpen}>
             <View
               class="w-full rounded-2xl border border-stage-pill-border bg-ask-bar-bg px-3 py-1.5 flex-row items-center gap-2"
@@ -1406,7 +1467,7 @@ export function MorphableStage(props: MorphableStageProps) {
                 testID="message-input"
                 accessibilityLabel={t("sendAMessageToLooi")}
                 value={props.composeDraft}
-                onChange={(e) => props.onChangeDraft?.(e.value)}
+                onChange={(event) => props.onChangeDraft?.(event.value)}
                 onSubmit={props.onSubmitDraft}
                 autoFocus={props.active}
                 autoCorrect={false}
@@ -1417,16 +1478,12 @@ export function MorphableStage(props: MorphableStageProps) {
               />
               <Button
                 testID="send-message"
-                disabled={
-                  !props.composeDraft?.trim() || !props.ready || props.busy
-                }
+                disabled={!props.composeDraft?.trim() || !props.ready || props.busy}
                 onPress={props.onSubmitDraft}
                 class="rounded-full bg-eye-core px-4 items-center justify-center active:opacity-75 disabled:opacity-40"
                 style={{ minHeight: 44 }}
               >
-                <Text class="text-stage-bg text-xs font-bold">
-                  {t("send")}
-                </Text>
+                <Text class="text-stage-bg text-xs font-bold">{t("send")}</Text>
               </Button>
             </View>
           </If>

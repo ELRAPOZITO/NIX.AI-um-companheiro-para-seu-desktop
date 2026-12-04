@@ -44,7 +44,7 @@ export function nixCustomEyePalette(color: string) {
 }
 
 export const nixOpeningDuration = 1540;
-export const nixFaceEyeDiameter = (width: number) => Math.max(52, Math.min(108, width * .15));
+export const nixFaceEyeDiameter = (width: number) => Math.max(52, Math.min(108, width * .235));
 export const nixFaceEyeGap = (width: number) => Math.max(28, Math.min(60, width * .09));
 export interface NixOpeningFrame {
   spacing: number;
