@@ -536,13 +536,11 @@ export class VoiceRuntime {
     this.session?.interrupt(trigger);
   }
 
-  /**
-   * Plays a short magnetic attach / detach sound cue, sharing the active KWS/voice output
-   * stream when running or opening a temporary output-only stream (no microphone prompt) when idle.
-   */
-  playDockCue(docked: boolean, reaction = false): void {
+  private runOutputCue(holdMs: number, emit: () => void): void {
     if (
       this.closed ||
+      this.standbyPreparing !== undefined ||
+      this.state.phase === "listening" ||
       this.state.phase === "speaking" ||
       this.state.phase === "connecting" ||
       this.state.phase === "permission"
@@ -552,13 +550,7 @@ export class VoiceRuntime {
     const audioRunning = this.options.audio.status().state === "running";
     if (audioRunning && !this.cueStopTimer) {
       try {
-        if (reaction) {
-          this.options.audio.playReadyCue();
-        } else if (this.options.audio.playDockCue) {
-          this.options.audio.playDockCue(docked);
-        } else if (docked) {
-          this.options.audio.playReadyCue();
-        }
+        emit();
       } catch {
         // Ignore transient playback backpressure
       }
@@ -570,13 +562,12 @@ export class VoiceRuntime {
       if (!audioRunning) {
         this.options.audio.start(false);
       }
-      if (reaction) {
-        this.options.audio.playReadyCue();
-      } else if (this.options.audio.playDockCue) {
-        this.options.audio.playDockCue(docked);
-      } else if (docked) {
-        this.options.audio.playReadyCue();
-      }
+      emit();
+      const baseHoldMs = Number.isFinite(holdMs) && holdMs > 0 ? holdMs : 420;
+      const queuedMs = this.options.audio.status().queuedPlaybackMs;
+      const effectiveHoldMs = Number.isFinite(queuedMs) && queuedMs > 0
+        ? Math.max(baseHoldMs, queuedMs + 160)
+        : baseHoldMs;
       const timer = setTimeout(() => {
         if (this.cueStopTimer === timer) {
           this.cueStopTimer = undefined;
@@ -584,18 +575,23 @@ export class VoiceRuntime {
         if (
           !this.closed &&
           !this.session &&
+          this.standbyPreparing === undefined &&
           this.state.phase !== "standby"
         ) {
           try {
             this.options.audio.stop();
           } catch {}
         }
-      }, 420);
+      }, Math.max(320, Math.min(3500, effectiveHoldMs)));
       (timer as ReturnType<typeof setTimeout> & { unref?: () => void }).unref?.();
       this.cueStopTimer = timer;
     } catch {
       this.clearCueStopTimer();
-      if (!this.session && this.state.phase !== "standby") {
+      if (
+        !this.session &&
+        this.standbyPreparing === undefined &&
+        this.state.phase !== "standby"
+      ) {
         try {
           this.options.audio.stop();
         } catch {}
@@ -603,10 +599,46 @@ export class VoiceRuntime {
     }
   }
 
+  /**
+   * Plays a short magnetic attach / detach sound cue, sharing the active KWS/voice output
+   * stream when running or opening a temporary output-only stream (no microphone prompt) when idle.
+   */
+  playDockCue(docked: boolean, reaction = false): void {
+    this.runOutputCue(420, () => {
+      if (reaction) {
+        this.options.audio.playReadyCue();
+      } else if (this.options.audio.playDockCue) {
+        this.options.audio.playDockCue(docked);
+      } else if (docked) {
+        this.options.audio.playReadyCue();
+      }
+    });
+  }
+
+  /**
+   * Plays a short locally synthesized mono PCM16 companion sound without requesting microphone access.
+   */
+  playLocalCue(pcm: Uint8Array, sampleRate = 24_000, durationMs = 360): void {
+    if (!pcm.length || !Number.isFinite(sampleRate) || sampleRate <= 0) return;
+    const safeDurationMs = Number.isFinite(durationMs) && durationMs > 0 ? durationMs : 360;
+    this.runOutputCue(safeDurationMs + 160, () => {
+      if (this.options.audio.playCuePcm) {
+        this.options.audio.playCuePcm(pcm, sampleRate);
+      } else {
+        this.options.audio.enqueue(pcm, sampleRate);
+      }
+    });
+  }
+
   stopIdleCue(): void {
     const hadTimer = Boolean(this.cueStopTimer);
     this.clearCueStopTimer();
-    if (hadTimer && !this.session && this.state.phase === "idle") {
+    if (
+      hadTimer &&
+      !this.session &&
+      this.standbyPreparing === undefined &&
+      (this.state.phase === "idle" || this.state.phase === "error")
+    ) {
       try {
         this.options.audio.stop();
       } catch {}

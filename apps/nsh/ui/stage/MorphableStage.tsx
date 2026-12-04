@@ -77,6 +77,7 @@ export interface MorphableStageProps {
   readonly agenda?: NixAgendaViewProps;
   readonly nixScene?: NixScenePlayback | null;
   readonly nixClock?: boolean;
+  readonly nixWeather?: string;
   readonly nixMotionGaze?: NixGaze;
   readonly eyeColor?: NixEyeColor;
   readonly eyeTint?: string;
@@ -635,6 +636,8 @@ export function MorphableStage(props: MorphableStageProps) {
 
   const showClock = () => props.active && props.ready && props.nixClock &&
     !props.busy && !props.agenda && !props.activeStage && !props.composeOpen && !voiceActive();
+  const showWeather = () => Boolean(props.nixWeather) && props.active && props.ready &&
+    !props.busy && !props.agenda && !props.activeStage && !props.composeOpen && !voiceActive();
   const time = signal(Date.now());
   effect(() => {
     if (!showClock() || lifecycle() !== "active") return;
@@ -1185,18 +1188,18 @@ export function MorphableStage(props: MorphableStageProps) {
 
       {/* Layer 40: Unblockable Host Safety Top Bar & Bottom Ambient/Compose Dock */}
       <View
-        class="absolute inset-0 justify-between"
+        class="absolute inset-0 flex-col justify-between"
         style={{
           zIndex: 40,
           display: props.opening || props.agenda ? "none" : "flex",
           pointerEvents: "box-none",
           paddingTop: effectiveInsets().top + 10,
-          paddingBottom: effectiveInsets().bottom + 10,
+          paddingBottom: Math.max(effectiveInsets().bottom, keyboardFrame().height) + 10,
           paddingLeft: effectiveInsets().left + 16,
           paddingRight: effectiveInsets().right + 16,
         }}
       >
-        <View class="gap-2" style={{ pointerEvents: "box-none" }}>
+        <View class="w-full shrink-0 gap-2" style={{ pointerEvents: "box-none" }}>
           <View
             class="flex-row items-center justify-between gap-3"
             style={{ pointerEvents: "box-none" }}
@@ -1239,6 +1242,11 @@ export function MorphableStage(props: MorphableStageProps) {
                             {formatDate(time(), { hour: "2-digit", minute: "2-digit" })}
                           </Text>
                         </If>
+                        <If when={showWeather()}>
+                          <Text testID="nix-standby-weather" class="text-stage-muted text-xs font-medium" style={{ flexShrink: 1, numberOfLines: 1 }}>
+                            {props.nixWeather}
+                          </Text>
+                        </If>
                       </View>
                     }>
                       <View class="flex-1 min-w-0 flex-row items-center gap-2" style={{ pointerEvents: "none" }}>
@@ -1247,10 +1255,19 @@ export function MorphableStage(props: MorphableStageProps) {
                           <If when={voiceActive() || props.busy || props.voiceState.phase === "error"}>
                             <Text class="text-xs" style={{ color: nixStageMuted, numberOfLines: 1 }}>{props.statusText}</Text>
                           </If>
-                          <If when={showClock()}>
-                            <Text testID="nix-standby-clock" class="text-sm font-semibold" style={{ color: nixStageInk }}>
-                              {formatDate(time(), { hour: "2-digit", minute: "2-digit" })}
-                            </Text>
+                          <If when={showClock() || showWeather()}>
+                            <View class="flex-row items-center gap-2 min-w-0">
+                              <If when={showClock()}>
+                                <Text testID="nix-standby-clock" class="text-sm font-semibold" style={{ color: nixStageInk }}>
+                                  {formatDate(time(), { hour: "2-digit", minute: "2-digit" })}
+                                </Text>
+                              </If>
+                              <If when={showWeather()}>
+                                <Text testID="nix-standby-weather" class="text-xs font-medium" style={{ color: nixStageMuted, flexShrink: 1, numberOfLines: 1 }}>
+                                  {props.nixWeather}
+                                </Text>
+                              </If>
+                            </View>
                           </If>
                         </View>
                       </View>
@@ -1380,9 +1397,8 @@ export function MorphableStage(props: MorphableStageProps) {
         </View>
 
         <View
-          class="items-center gap-2"
+          class="w-full shrink-0 items-center gap-2"
           style={{
-            marginBottom: "env(keyboard-inset-height)",
             pointerEvents: "box-none",
           }}
         >
@@ -1409,7 +1425,7 @@ export function MorphableStage(props: MorphableStageProps) {
 
           <If when={floatingChrome()}>
             <If when={canTouchFace() && !props.toolsOpen && !showResponsePreview() && !keyboardFrame().height}>
-              <Text class="text-xs" style={{ color: nixStageMuted, pointerEvents: "none" }}>
+              <Text testID="nix-touch-hint" class="text-xs text-center" style={{ color: nixStageMuted, pointerEvents: "none" }}>
                 {localized("点按以互动", "Tap to react", "Toque para reagir")}
               </Text>
             </If>

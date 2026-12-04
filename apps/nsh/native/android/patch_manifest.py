@@ -43,7 +43,7 @@ def parse_strings(pool):
 
 
 def extend_pool(pool, strings, values):
-    additions = [value for value in values if value not in strings]
+    additions = list(dict.fromkeys(value for value in values if value not in strings))
     if not additions:
         return pool
     header, count, styles = u16(pool, 2), u32(pool, 8), u32(pool, 12)
@@ -97,6 +97,9 @@ def patch(data, application, allow_backup=False, orientation="landscape", permis
         "android.permission.CAMERA",
         "android.permission.RECORD_AUDIO",
         "android.permission.MODIFY_AUDIO_SETTINGS",
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.READ_CALENDAR",
+        "android.permission.WRITE_CALENDAR",
         "android.permission.REQUEST_INSTALL_PACKAGES",
         "android.permission.BLUETOOTH",
         "android.permission.BLUETOOTH_ADMIN",
@@ -109,14 +112,51 @@ def patch(data, application, allow_backup=False, orientation="landscape", permis
     orientation_value = {"landscape": 0, "fullUser": 13}.get(orientation)
     if orientation_value is None:
         raise ValueError("Unsupported app orientation")
+    reminder_receiver = "com.superlooi.nsh.NixReminderReceiver"
+    notification_listener = "com.superlooi.nsh.NixNotificationListener"
+    bind_listener_permission = "android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
+    listener_action = "android.service.notification.NotificationListenerService"
     add_speech_query = orientation == "fullUser" and TTS_ACTION not in strings
-    extra_strings = ["queries", "intent", "action", TTS_ACTION] if add_speech_query else []
+    add_reminder_receiver = orientation == "fullUser" and reminder_receiver not in strings
+    add_notification_listener = orientation == "fullUser" and notification_listener not in strings
+    extra_strings = []
+    if add_speech_query:
+        extra_strings.extend(["queries", "intent", "action", TTS_ACTION])
+    if add_reminder_receiver:
+        extra_strings.extend(["receiver", "exported", reminder_receiver])
+    if add_notification_listener:
+        extra_strings.extend(["service", "exported", "permission", "intent-filter", "action", notification_listener, bind_listener_permission, listener_action])
     chunks[pool_index] = extend_pool(chunks[pool_index], strings, [ANDROID, "name", "allowBackup", "usesCleartextTraffic", "extractNativeLibs", "screenOrientation", application] + (["uses-permission", *permissions] if permissions else []) + extra_strings)
-    indices = {value: strings.index(value) for value in [ANDROID, "name", "allowBackup", "usesCleartextTraffic", "extractNativeLibs", "screenOrientation", application]}
     resource_index = next(i for i, chunk in enumerate(chunks) if u16(chunk, 0) == 0x180)
     resources = list(struct.unpack("<" + "I" * ((len(chunks[resource_index]) - 8) // 4), chunks[resource_index][8:]))
-    resources.extend([0] * (max(indices["name"], indices["allowBackup"], indices["usesCleartextTraffic"], indices["extractNativeLibs"], indices["screenOrientation"]) + 1 - len(resources)))
-    for name, resource in [("name", NAME_ID), ("allowBackup", BACKUP_ID), ("usesCleartextTraffic", 0x010104ec), ("extractNativeLibs", 0x010104ea), ("screenOrientation", SCREEN_ORIENTATION_ID)]:
+
+    def resolve_attr_index(name, res_id):
+        # Prefere índice já associado ao resource ID na tabela 0x180 (evita conflito com tags homônimas como <permission>)
+        for idx, value in enumerate(strings):
+            if value == name and idx < len(resources) and resources[idx] == res_id:
+                return idx
+        return strings.index(name)
+
+    indices = {
+        ANDROID: strings.index(ANDROID),
+        application: strings.index(application),
+        "name": resolve_attr_index("name", NAME_ID),
+        "allowBackup": resolve_attr_index("allowBackup", BACKUP_ID),
+        "usesCleartextTraffic": resolve_attr_index("usesCleartextTraffic", 0x010104ec),
+        "extractNativeLibs": resolve_attr_index("extractNativeLibs", 0x010104ea),
+        "screenOrientation": resolve_attr_index("screenOrientation", SCREEN_ORIENTATION_ID),
+    }
+    extra_attr_resources = []
+    if add_reminder_receiver or add_notification_listener:
+        indices["exported"] = resolve_attr_index("exported", 0x01010010)
+        extra_attr_resources.append(("exported", 0x01010010))
+    if add_notification_listener:
+        indices["permission"] = resolve_attr_index("permission", 0x01010006)
+        extra_attr_resources.append(("permission", 0x01010006))
+    max_attr_index = max([indices["name"], indices["allowBackup"], indices["usesCleartextTraffic"], indices["extractNativeLibs"], indices["screenOrientation"]] + [indices[n] for n, _ in extra_attr_resources])
+    if max_attr_index + 1 > len(resources):
+        resources.extend([0] * (max_attr_index + 1 - len(resources)))
+    for name, resource in [("name", NAME_ID), ("allowBackup", BACKUP_ID), ("usesCleartextTraffic", 0x010104ec), ("extractNativeLibs", 0x010104ea), ("screenOrientation", SCREEN_ORIENTATION_ID), *extra_attr_resources]:
         index = indices[name]
         if resources[index] not in (0, resource):
             raise ValueError("Conflicting manifest resource ID")
@@ -207,6 +247,33 @@ def patch(data, application, allow_backup=False, orientation="landscape", permis
                                if u16(chunk, 0) == 0x102 and strings[u32(chunk, 20)] == "application")
             query_intent = [query_start, *query_intent, query_end]
         chunks[query_index:query_index] = query_intent
+    sort_attrs = lambda list_attrs: b"".join(sorted(list_attrs, key=lambda a: resources[u32(a, 4)] if u32(a, 4) < len(resources) and resources[u32(a, 4)] else NO_INDEX))
+    app_components = []
+    if add_reminder_receiver:
+        recv_name = strings.index(reminder_receiver)
+        recv_attrs = sort_attrs([
+            struct.pack("<IIIHBBI", indices[ANDROID], indices["name"], recv_name, 8, 0, 3, recv_name),
+            struct.pack("<IIIHBBI", indices[ANDROID], indices["exported"], NO_INDEX, 8, 0, 0x12, 0),
+        ])
+        recv_start, recv_end = element_tags(strings.index("receiver"), recv_attrs)
+        app_components.extend([recv_start, recv_end])
+    if add_notification_listener:
+        svc_name = strings.index(notification_listener)
+        svc_perm = strings.index(bind_listener_permission)
+        svc_attrs = sort_attrs([
+            struct.pack("<IIIHBBI", indices[ANDROID], indices["name"], svc_name, 8, 0, 3, svc_name),
+            struct.pack("<IIIHBBI", indices[ANDROID], indices["permission"], svc_perm, 8, 0, 3, svc_perm),
+            struct.pack("<IIIHBBI", indices[ANDROID], indices["exported"], NO_INDEX, 8, 0, 0x12, 0xFFFFFFFF),
+        ])
+        svc_start, svc_end = element_tags(strings.index("service"), svc_attrs)
+        filter_start, filter_end = element_tags(strings.index("intent-filter"))
+        act_name = strings.index(listener_action)
+        act_attr = struct.pack("<IIIHBBI", indices[ANDROID], indices["name"], act_name, 8, 0, 3, act_name)
+        act_start, act_end = element_tags(strings.index("action"), act_attr)
+        app_components.extend([svc_start, filter_start, act_start, act_end, filter_end, svc_end])
+    if app_components:
+        app_end_index = next(i for i, chunk in enumerate(chunks) if u16(chunk, 0) == 0x103 and strings[u32(chunk, 20)] == "application")
+        chunks[app_end_index:app_end_index] = app_components
     result = bytearray(data[:8] + b"".join(chunks))
     struct.pack_into("<I", result, 4, len(result))
     return bytes(result)

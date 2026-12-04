@@ -25,7 +25,9 @@ import com.google.home.matter.standard.CastingVideoPlayerDevice
 import com.google.home.matter.standard.ColorTemperatureLightDevice
 import com.google.home.matter.standard.DimmableLightDevice
 import com.google.home.matter.standard.ExtendedColorLightDevice
+import com.google.home.matter.standard.OnOff
 import com.google.home.matter.standard.OnOffLightDevice
+import com.google.home.matter.standard.OnOffPluginUnitDevice
 import java.lang.reflect.Proxy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -38,6 +40,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 
 private const val ACCOUNT = "nix.home.account"
 private const val STATUS = "nix.home.status"
@@ -51,6 +54,7 @@ private object NixHomeClient {
     private var active: HomeClient? = null
     private val lights = listOf(OnOffLightDevice, DimmableLightDevice,
         ColorTemperatureLightDevice, ExtendedColorLightDevice)
+    private val plugs = listOf(OnOffPluginUnitDevice)
     private val displays = listOf(BasicVideoPlayerDevice, CastingVideoPlayerDevice)
 
     suspend fun get(context: Context, email: String): HomeClient = mutex.withLock {
@@ -62,11 +66,20 @@ private object NixHomeClient {
         active ?: Home.getClient(context.applicationContext,
             lazy { UserAccount.GoogleAccount(Account(email, "com.google")) },
             HomeConfig(coroutineContext = Dispatchers.IO,
-                factoryRegistry = FactoryRegistry(types = lights + displays)))
+                factoryRegistry = FactoryRegistry(types = lights + plugs + displays, traits = listOf(OnOff))))
             .also { active = it }
     }
 
     fun preparedFor(email: String): HomeClient? = active.takeIf { account == email }
+
+    private suspend fun findOnOff(device: com.google.home.HomeDevice): OnOff? {
+        val types = withTimeoutOrNull(1_500) { device.types().first() } ?: return null
+        for (type in types) {
+            val trait = type.trait(OnOff)
+            if (trait != null) return trait
+        }
+        return null
+    }
 
     suspend fun devices(context: Context, email: String): Map<String, Any> = withTimeout(20_000) {
         val client = get(context, email)
@@ -79,13 +92,71 @@ private object NixHomeClient {
             val kind = when {
                 device.has(OnOffLightDevice) || device.has(DimmableLightDevice) ||
                     device.has(ColorTemperatureLightDevice) || device.has(ExtendedColorLightDevice) -> "light"
+                device.has(OnOffPluginUnitDevice) -> "plug"
                 device.has(BasicVideoPlayerDevice) || device.has(CastingVideoPlayerDevice) -> "display"
                 else -> "device"
             }
-            mapOf("id" to device.id.id, "name" to device.name, "kind" to kind,
-                "room" to rooms[device.roomId].orEmpty(), "home" to homes[device.structureId].orEmpty())
+            val onOff = try { findOnOff(device) } catch (_: Exception) { null }
+            val canToggle = onOff != null && (
+                onOff.supports(OnOff.Command.On) ||
+                onOff.supports(OnOff.Command.Off) ||
+                onOff.supports(OnOff.Command.Toggle)
+            )
+            val isOn = if (onOff != null && onOff.supports(OnOff.Attribute.onOff)) onOff.onOff else null
+            val entry = mutableMapOf<String, Any>(
+                "id" to device.id.id,
+                "name" to device.name,
+                "kind" to kind,
+                "room" to rooms[device.roomId].orEmpty(),
+                "home" to homes[device.structureId].orEmpty(),
+                "canToggle" to canToggle,
+            )
+            if (isOn != null) entry["isOn"] = isOn
+            entry
         }
         mapOf("phase" to "devices", "devices" to devices)
+    }
+
+    suspend fun control(context: Context, email: String, deviceId: String, turnOn: Boolean): Map<String, Any> = withTimeout(20_000) {
+        val client = get(context, email)
+        val grant = client.hasPermissions().first { it != PermissionsState.PERMISSIONS_STATE_UNINITIALIZED }
+        if (grant != PermissionsState.GRANTED) return@withTimeout mapOf("phase" to "permission")
+        val target = client.devices(enableMultipartDevices = true).list().firstOrNull { it.id.id == deviceId }
+            ?: return@withTimeout mapOf("phase" to "error", "error" to "Google Home [stage=home.control code=ERR_NOT_FOUND]: dispositivo não encontrado.")
+        val onOff = findOnOff(target)
+            ?: return@withTimeout mapOf("phase" to "error", "error" to "Google Home [stage=home.control code=ERR_UNSUPPORTED]: este dispositivo não suporta ligar/desligar.")
+        val currentState = if (onOff.supports(OnOff.Attribute.onOff)) onOff.onOff else null
+        when {
+            turnOn && onOff.supports(OnOff.Command.On) -> onOff.on()
+            !turnOn && onOff.supports(OnOff.Command.Off) -> onOff.off()
+            onOff.supports(OnOff.Command.Toggle) -> {
+                if (currentState == null) {
+                    return@withTimeout mapOf("phase" to "error", "error" to "Google Home [stage=home.control code=ERR_STATE_UNKNOWN]: não foi possível ler o estado antes de alternar o dispositivo.")
+                }
+                if (currentState != turnOn) onOff.toggle()
+            }
+            else -> return@withTimeout mapOf("phase" to "error", "error" to "Google Home [stage=home.control code=ERR_COMMAND_UNSUPPORTED]: comando não suportado.")
+        }
+        val readBack = try {
+            withTimeoutOrNull(2_000) {
+                target.types().first { types ->
+                    types.any { type ->
+                        val trait = type.trait(OnOff)
+                        trait != null && trait.supports(OnOff.Attribute.onOff) && trait.onOff == turnOn
+                    }
+                }
+                turnOn
+            } ?: findOnOff(target)?.takeIf { it.supports(OnOff.Attribute.onOff) }?.onOff
+        } catch (_: Exception) {
+            null
+        }
+        val listed = devices(context, email)
+        if (listed["phase"] != "devices") return@withTimeout listed
+        val response = listed.toMutableMap()
+        response["controlledId"] = deviceId
+        if (readBack != null) response["isOn"] = readBack
+        response["verified"] = (readBack == turnOn)
+        response
     }
 }
 
@@ -132,43 +203,77 @@ class NixGoogleHome : Fragment() {
     private var owner: Activity? = null
     private var callback: ((Map<String, Any>) -> Unit)? = null
     private var closed = false
-    private var started = false
+    private var lastReqId = ""
+    private var pendingGrantReqId = ""
     private var email = ""
 
     private fun launch(request: Map<*, *>) {
-        if (started || closed) return
+        if (closed) return
         val activity = owner ?: return
+        val reqId = (request["reqId"] as? String).orEmpty()
+        if (reqId.isNotEmpty() && reqId == lastReqId) return
+        if (reqId.isNotEmpty()) lastReqId = reqId
         email = request["email"] as? String ?: return
-        started = true
+        if (email.isEmpty()) return
         if (Build.VERSION.SDK_INT < 29) {
-            send(mapOf("phase" to "unsupported"))
+            send(withReqId(mapOf("phase" to "unsupported"), reqId))
             return
         }
-        if (request["grant"] != true) { loadDevices(activity); return }
-        scope.launch {
-            try {
-                NixHomeClient.get(activity, email)
-                if (closed) return@launch
-                activity.fragmentManager.beginTransaction().add(this@NixGoogleHome, "nix-google-home").commitNowAllowingStateLoss()
-                startActivityForResult(Intent(activity, NixHomeConsentActivity::class.java).putExtra(ACCOUNT, email), PERMISSION_REQUEST)
-            } catch (failure: CancellationException) {
-                throw failure
-            } catch (failure: Exception) {
-                send(mapOf("phase" to "error", "error" to details(failure)))
+        val action = (request["action"] as? String)
+            ?: if (request["grant"] == true) "grant" else "list"
+        when (action) {
+            "control" -> {
+                val deviceId = (request["deviceId"] as? String).orEmpty()
+                val turnOn = request["turnOn"] == true
+                if (deviceId.isEmpty()) {
+                    send(withReqId(mapOf("phase" to "error", "error" to "Google Home [stage=home.control code=ERR_INVALID_ID]: dispositivo inválido."), reqId))
+                    return
+                }
+                scope.launch {
+                    try {
+                        send(withReqId(NixHomeClient.control(activity, email, deviceId, turnOn), reqId))
+                    } catch (failure: CancellationException) {
+                        throw failure
+                    } catch (failure: Exception) {
+                        send(withReqId(mapOf("phase" to "error", "error" to details(failure)), reqId))
+                    }
+                }
             }
+            "grant" -> {
+                pendingGrantReqId = reqId
+                scope.launch {
+                    try {
+                        NixHomeClient.get(activity, email)
+                        if (closed || activity.isFinishing || activity.isDestroyed) return@launch
+                        if (!isAdded) {
+                            val fm = activity.fragmentManager
+                            val tx = fm.beginTransaction()
+                            val stale = fm.findFragmentByTag("nix-google-home")
+                            if (stale != null && stale !== this@NixGoogleHome) tx.remove(stale)
+                            tx.add(this@NixGoogleHome, "nix-google-home").commitNowAllowingStateLoss()
+                        }
+                        startActivityForResult(Intent(activity, NixHomeConsentActivity::class.java).putExtra(ACCOUNT, email), PERMISSION_REQUEST)
+                    } catch (failure: CancellationException) {
+                        throw failure
+                    } catch (failure: Exception) {
+                        send(withReqId(mapOf("phase" to "error", "error" to details(failure)), reqId))
+                    }
+                }
+            }
+            else -> loadDevices(activity, reqId)
         }
     }
 
-    private fun loadDevices(activity: Activity) {
+    private fun loadDevices(activity: Activity, reqId: String) {
         scope.launch {
             try {
-                send(NixHomeClient.devices(activity, email))
+                send(withReqId(NixHomeClient.devices(activity, email), reqId))
             } catch (failure: TimeoutCancellationException) {
-                send(mapOf("phase" to "error", "error" to details(failure)))
+                send(withReqId(mapOf("phase" to "error", "error" to details(failure)), reqId))
             } catch (failure: CancellationException) {
                 throw failure
             } catch (failure: Exception) {
-                send(mapOf("phase" to "error", "error" to details(failure)))
+                send(withReqId(mapOf("phase" to "error", "error" to details(failure)), reqId))
             }
         }
     }
@@ -177,12 +282,21 @@ class NixGoogleHome : Fragment() {
         super.onActivityResult(request, result, data)
         val activity = owner ?: return
         if (closed || request != PERMISSION_REQUEST) return
+        val reqId = pendingGrantReqId
+        pendingGrantReqId = ""
         val status = data?.getStringExtra(STATUS)
         when {
-            result != Activity.RESULT_OK || status == PermissionsResultStatus.CANCELLED.name -> send(mapOf("phase" to "permission"))
-            status == PermissionsResultStatus.SUCCESS.name -> loadDevices(activity)
-            else -> send(mapOf("phase" to "error", "error" to "$status · ${data?.getStringExtra(DETAILS).orEmpty()}"))
+            result != Activity.RESULT_OK || status == PermissionsResultStatus.CANCELLED.name -> send(withReqId(mapOf("phase" to "permission"), reqId))
+            status == PermissionsResultStatus.SUCCESS.name -> loadDevices(activity, reqId)
+            else -> send(withReqId(mapOf("phase" to "error", "error" to "$status · ${data?.getStringExtra(DETAILS).orEmpty()}"), reqId))
         }
+    }
+
+    private fun withReqId(payload: Map<String, Any>, reqId: String): Map<String, Any> {
+        if (reqId.isEmpty()) return payload
+        val next = payload.toMutableMap()
+        next["reqId"] = reqId
+        return next
     }
 
     private fun send(value: Map<String, Any>) { if (!closed) callback?.invoke(value) }

@@ -83,6 +83,8 @@ public final class SuperLooiApplication extends Application {
                     CameraMedia.registerComponents(value);
                     DeviceCameraBridge.registerComponents(value);
                     MotionSensor.registerComponent(value);
+                    NixBatteryMonitor.registerComponent(value);
+                    NixSystemCompanion.registerComponent(value);
                     GoogleCredential.registerComponent(value);
                     NixWelcomeSpeech.registerComponent(value);
                     NixSketchPad.registerComponent(value);

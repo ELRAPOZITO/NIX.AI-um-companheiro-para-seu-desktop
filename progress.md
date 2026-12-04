@@ -1,8 +1,24 @@
 # Acompanhamento das versões Android
 
+## Prévia local NIX.AI 1.18.6 · build 31
+
+As mudanças do Antigravity foram integradas à branch local. A organização vertical do rosto prende a barra e a dica de toque ao rodapé e reserva o espaço do teclado pela maior das margens inferiores.
+
+O APK ARM64 foi empacotado, teve assinatura de depuração, alinhamento e integridade conferidos e foi instalado como NIX.AI Prévia, com o identificador `com.nixdesk.app.previa`. A versão 1.18.5 permaneceu instalada. Passaram 48 testes Node, 23 testes de voz e a verificação do manifesto Android. Os novos componentes Java compilaram contra o SDK Android 35.
+
+No Moto G84, a barra e o microfone ficaram visíveis em retrato e paisagem. “Toque para reagir” ficou acima do campo em repouso. Ao abrir o teclado, a barra ficou 25 pixels acima dele nas duas orientações. A prévia local foi compilada sem a configuração Firebase e sem o SDK do Google Home. A validação dessas integrações fica para o candidato de distribuição.
+
 ## NIX.AI 1.18.5 · build 30
 
 O GitHub Actions compilou as duas variantes Android ARM64. O APK de distribuição foi assinado com o certificado da versão anterior e teve assinatura, pacote, ABI, versão e alinhamento conferidos. A release principal e o manifesto do atualizador têm o mesmo SHA-256. O download da release principal respondeu sem login. O microfone e a atualização em aparelho físico permanecem pendentes nesta pré-alpha. [Release do NIX.AI 1.18.5](https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop/releases/tag/v1.18.5)
+
+## Google Agenda e Google Home
+
+Os eventos marcados pelo NIX, na agenda do rosto ou pelas ferramentas de voz `nix_schedule_agenda_event` e `nix_list_agenda_events`, podem ser gravados em um calendário Google do aparelho pelo Calendar Provider do Android. O próprio Android sincroniza o calendário com a conta Google. Os eventos de dia inteiro usam limites em UTC para não mudar de dia no fuso do Brasil. A configuração fica em Configurações › Conta Google, com permissão, calendário escolhido, sincronização automática e envio dos pendentes sem duplicar eventos. Apagar um evento no NIX também remove a cópia sincronizada.
+
+O Google Home passou a manter o estado no store, mostra a conexão em Casa e permite ligar e desligar dispositivos com o trait Matter `OnOff`. O sucesso só é informado quando a leitura posterior confirma o novo estado. As ferramentas de voz `nix_google_home_list` e `nix_google_home_control` usam o mesmo caminho.
+
+O `build:probe`, 48 testes Node e os testes do runtime de voz passaram. A alteração do manifesto foi conferida com um AXML sintético. A compilação Java e Kotlin com o Android SDK 35 e o SDK do Google Home fica para o GitHub Actions. A revisão independente não rodou por falta de cota do subagente e foi substituída por uma auditoria própria. A validação no Moto G84 5G está pendente.
 
 ## Conversa na tela do NIX
 

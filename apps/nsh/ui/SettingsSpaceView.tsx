@@ -4,7 +4,15 @@ import { Button, Input } from "nsh/base";
 import release from "../generated/nix-release";
 import type { ManagementRoot, SettingsSection, TaskApprovalMode, createAppStore } from "../store";
 import { SelectField, SwitchRow } from "./Controls";
-import { NixCameraSettings, NixDeskSettings, NixPersonalitySettings } from "./NixSettingsCards";
+import {
+  NixCameraSettings,
+  NixDeskSettings,
+  NixGoogleCalendarSettings,
+  NixNotificationReaderSettings,
+  NixPersonalitySettings,
+  NixRemindersSettings,
+  NixWeatherSettings,
+} from "./NixSettingsCards";
 import { NixGoogleAccountSettings } from "./NixGoogleAccountSettings";
 import { appearanceSearchTerms, NixLookSettings } from "./NixLookSettings";
 import { ActionIcon, type ActionIconName } from "./HomeIcons";
@@ -60,21 +68,22 @@ const categories: ReadonlyArray<{
     description: () => localized("主题、眼睛颜色和语言", "Theme, eye color and language", "Tema, cor dos olhos e idioma"),
     searchTerms: () => `${colorsAndTextLabel()} ${appearanceSearchTerms()}` },
   { id: "interactions", icon: "sparkle", label: () => localized("互动", "Interactions", "Interações"),
-    description: () => localized("性格、动作、动画和相机", "Personality, movement, animations and camera", "Personalidade, movimento, animações e câmera"),
+    description: () => localized("性格、天气、提醒、通知、动作和相机", "Personality, weather, reminders, notifications, movement and camera", "Personalidade, clima, lembretes, notificações, movimento e câmera"),
     searchTerms: () => [
-      t("nixSelfie"), t("nixRearPhoto"), t("nixStartGestures"),
+      t("nixSelfie"), t("nixRearPhoto"), t("nixLookScene"), t("nixReadText"), t("nixContinuousVision"), t("nixStartGestures"),
+      t("nixWeatherTitle"), t("nixRemindersTitle"), t("nixNotifyReadTitle"),
       voiceTextRepliesLabel(), voiceTextRepliesDescription(),
-      localized("记忆 棱镜 相册", "Memory Prism album", "Memória Prisma álbum"),
+      localized("记忆 棱镜 相册 天气 温度 提醒 闹钟 通知", "Memory Prism album weather temperature forecast alarm notifications", "Memória Prisma álbum clima temperatura previsão alarme lembrete notificações"),
     ].join(" ") },
   { id: "connections", icon: "folder", label: () => localized("连接", "Connections", "Conexões"),
     description: () => localized("模型、语音和智能家居", "Models, voice and smart home", "Modelos, voz e casa inteligente"),
-    searchTerms: () => "ChatGPT Claude Gemini API" },
+    searchTerms: () => "ChatGPT Claude Gemini API Google Home Matter" },
   { id: "companion", icon: "apps", label: () => localized("伙伴", "Companion", "Companheiro"),
     description: () => localized("任务和插件", "Tasks and plugins", "Tarefas e plugins"),
     searchTerms: () => t("tasks") },
   { id: "account", icon: "person", label: () => localized("Google 账号", "Google Account", "Conta Google"),
-    description: () => localized("Google 登录和备份", "Google sign-in and backup", "Login Google e backup"),
-    searchTerms: () => `${preferencesBackupLabel()} ${localized("保存 恢复", "Save Restore", "Salvar restaurar")}` },
+    description: () => localized("Google 登录、备份、Google Home 与 Google 日历", "Google sign-in, backup, Google Home and Calendar", "Login Google, backup, Google Home e Google Agenda"),
+    searchTerms: () => `${preferencesBackupLabel()} Google Home ${t("nixGoogleCalendarTitle")} ${localized("保存 恢复 日历 同步 家庭", "Save Restore Calendar Sync Home", "Salvar restaurar agenda calendário sincronizar casa")}` },
   { id: "updates", icon: "download", label: () => localized("更新", "Updates", "Atualizações"),
     description: () => localized("APK 和 Play 商店", "APK and Play Store", "Instalação de APK e Play Store"),
     searchTerms: () => localized("版本 安装", "Version Install", "Versão Instalar Nova atualização") },
@@ -426,6 +435,9 @@ export function SettingsSpaceView(props: {
                 }} />
               <If when={clockError()}><Text role="alert" class="px-4 text-destructive text-xs">{clockError()}</Text></If>
               <NixPersonalitySettings store={store} />
+              <NixWeatherSettings store={store} />
+              <NixRemindersSettings store={store} />
+              <NixNotificationReaderSettings store={store} />
               <NixDeskSettings store={store} />
               <NixCameraSettings store={store} />
             </Scroll>
@@ -434,6 +446,7 @@ export function SettingsSpaceView(props: {
           <RetainedPage active={category() === "account" && !hasQuery()}>
             <Scroll testID="nix-settings-account-scroll" class="flex-1" contentClass="gap-2.5 pb-2">
               <NixGoogleAccountSettings store={store} />
+              <NixGoogleCalendarSettings store={store} />
             </Scroll>
           </RetainedPage>
 

@@ -35,6 +35,74 @@ test("distinguishes slow rest from discovery and avoids replaying the last conve
   assert.equal(isNixConversationEyeIntent("idle"), false);
 });
 
+test("holds calm eyes during the pre-reaction pause before moving and settling", () => {
+  const perform = createNixEyePerformer(() => .25);
+  for (const situation of ["idle", "touch", "listening", "speaking"] as const) {
+    const performance = perform(situation);
+    assert.ok(performance.pauseMs >= 65, `${situation}: pauseMs=${performance.pauseMs}`);
+    assert.ok(performance.duration > performance.pauseMs + 300, situation);
+    const duringPause = sampleNixScene("thinking", Math.floor(performance.pauseMs * .6), false, performance);
+    assert.equal(duringPause.weight, 0, situation);
+    assert.deepEqual(duringPause.gaze, { x: 0, y: 0 }, situation);
+    assert.deepEqual(duringPause.eyes, { openness: [1, 1], tilt: 0 }, situation);
+    const middle = sampleNixScene("thinking", performance.pauseMs + (performance.duration - performance.pauseMs) * .45, false, performance);
+    assert.ok(middle.weight > .8, situation);
+    const ended = sampleNixScene("thinking", performance.duration, false, performance);
+    assert.equal(ended.weight, 0, situation);
+    assert.deepEqual(ended.eyes, { openness: [1, 1], tilt: 0 }, situation);
+  }
+});
+
+test("same interaction yields distinct reactions across consecutive attempts in idle, touch, listening and speaking", () => {
+  const perform = createNixEyePerformer(() => 0);
+  for (const situation of ["idle", "touch", "listening", "speaking"] as const) {
+    const attempts = Array.from({ length: 4 }, () => perform(situation));
+    assert.equal(new Set(attempts.map((a) => a.gesture)).size, 4, `${situation}: ${attempts.map((a) => a.gesture).join(",")}`);
+    for (const attempt of attempts) {
+      assert.equal(attempt.situation, situation);
+      assert.equal(attempt.conversation, situation === "listening" || situation === "speaking");
+      let minOpenness = Infinity;
+      for (let step = 0; step <= 40; step++) {
+        const frame = sampleNixScene("thinking", (attempt.duration * step) / 40, step % 2 === 1, attempt);
+        assert.ok(frame.eyes, attempt.gesture);
+        for (const aperture of frame.eyes.openness) {
+          assert.ok(aperture > 0.05 && aperture <= 1.18, `${attempt.gesture}: ${aperture}`);
+          minOpenness = Math.min(minOpenness, aperture);
+        }
+        assert.ok(Math.abs(frame.gaze.x) <= 1 && Math.abs(frame.gaze.y) <= 1, attempt.gesture);
+      }
+      if (attempt.blinkPattern !== "none") {
+        assert.ok(minOpenness < 0.25, `${attempt.gesture} (${attempt.blinkPattern}) should visibly blink, min=${minOpenness}`);
+      }
+    }
+  }
+});
+
+test("handles boundary random values, negative elapsed time, pauseMs >= duration, and cycle wrap-around without immediate repeat", () => {
+  const highRandom = createNixEyePerformer(() => 1);
+  const lowRandom = createNixEyePerformer(() => -0.5);
+  for (const situation of ["idle", "touch", "listening", "speaking"] as const) {
+    let previous = "";
+    for (let attempt = 0; attempt < 9; attempt++) {
+      const perf = highRandom(situation);
+      assert.notEqual(perf.gesture, previous, `${situation} repeated ${perf.gesture} on attempt ${attempt + 1}`);
+      previous = perf.gesture;
+    }
+    const low = lowRandom(situation);
+    assert.ok(low.pauseMs > 0 && low.duration > low.pauseMs);
+    const beforeStart = sampleNixScene("thinking", -50, false, low);
+    assert.equal(beforeStart.weight, 0);
+    assert.deepEqual(beforeStart.gaze, { x: 0, y: 0 });
+  }
+  const base = highRandom("touch");
+  const stalled = { ...base, pauseMs: base.duration };
+  const nearEnd = sampleNixScene("thinking", stalled.duration - 0.5, false, stalled);
+  assert.equal(nearEnd.weight, 0);
+  assert.deepEqual(nearEnd.eyes, { openness: [1, 1], tilt: 0 });
+  const zeroDur = { ...base, duration: 0, pauseMs: 0 };
+  assert.equal(sampleNixScene("thinking", 0.5, false, zeroDur).weight, 0);
+});
+
 function rig() {
   const motion = new NixMotion();
   const reactions: MotionReaction[] = [];

@@ -5,6 +5,10 @@ export interface NixAgendaEvent {
   id: number;
   day: string;
   title: string;
+  googleEventId?: string;
+  googleCalendarId?: string;
+  googleSyncedAt?: number;
+  googleSyncError?: string;
 }
 
 interface AgendaStorage {
@@ -25,7 +29,7 @@ export function nixDayKey(date: Date): string {
     .join("-");
 }
 
-function isDayKey(day: unknown): day is string {
+export function isNixDayKey(day: unknown): day is string {
   if (typeof day !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return false;
   const [year, month, date] = day.split("-").map(Number);
   return year >= 1000 && nixDayKey(new Date(year, month - 1, date, 12)) === day;
@@ -43,32 +47,65 @@ export function nixAgendaWeeks(month: Date): Array<Array<Date | null>> {
     }));
 }
 
+function normalizeStoredEvent(raw: unknown): NixAgendaEvent | null {
+  if (!raw || typeof raw !== "object") return null;
+  const item = raw as Record<string, unknown>;
+  if (
+    !Number.isSafeInteger(item.id) ||
+    (item.id as number) <= 0 ||
+    !isNixDayKey(item.day) ||
+    typeof item.title !== "string" ||
+    !item.title.trim()
+  ) {
+    return null;
+  }
+  const event: NixAgendaEvent = {
+    id: item.id as number,
+    day: item.day,
+    title: item.title,
+  };
+  if (typeof item.googleEventId === "string" && item.googleEventId.trim()) {
+    event.googleEventId = item.googleEventId.trim();
+  }
+  if (typeof item.googleCalendarId === "string" && item.googleCalendarId.trim()) {
+    event.googleCalendarId = item.googleCalendarId.trim();
+  }
+  if (typeof item.googleSyncedAt === "number" && Number.isFinite(item.googleSyncedAt) && item.googleSyncedAt > 0) {
+    event.googleSyncedAt = Math.trunc(item.googleSyncedAt);
+  }
+  if (typeof item.googleSyncError === "string" && item.googleSyncError.trim()) {
+    event.googleSyncError = item.googleSyncError.trim().slice(0, 240);
+  }
+  return event;
+}
+
 export function createNixAgenda(storage: AgendaStorage) {
   let snapshot: Promise<readonly NixAgendaEvent[]> | undefined;
   let writes = Promise.resolve();
   const load = () => snapshot ??= storage.getItem(STORAGE_KEY).then((stored) => {
     if (stored == null) return [];
     const data: unknown = JSON.parse(stored);
-    if (!Array.isArray(data) || !data.every((event) =>
-      event && Number.isSafeInteger(event.id) && event.id > 0 && isDayKey(event.day) &&
-      typeof event.title === "string" && Boolean(event.title.trim()))) {
+    if (!Array.isArray(data)) {
       throw new Error("Invalid NIX agenda data");
     }
-    return data as NixAgendaEvent[];
+    const parsed: NixAgendaEvent[] = [];
+    for (const entry of data) {
+      const normalized = normalizeStoredEvent(entry);
+      if (!normalized) throw new Error("Invalid NIX agenda data");
+      parsed.push(normalized);
+    }
+    return parsed;
   }).catch((error) => {
     snapshot = undefined;
     throw error;
   });
 
-  function add(day: string, title: string): Promise<readonly NixAgendaEvent[]> {
-    const name = title.trim();
-    if (!isDayKey(day) || !name || name.length > nixEventTitleLimit) {
-      return Promise.reject(new Error("Invalid NIX agenda event"));
-    }
+  function mutate(
+    updater: (previous: readonly NixAgendaEvent[]) => readonly NixAgendaEvent[],
+  ): Promise<readonly NixAgendaEvent[]> {
     const write = writes.then(async () => {
       const previous = await load();
-      const id = previous.reduce((next, event) => Math.max(next, event.id + 1), Date.now());
-      const next = [...previous, { id, day, title: name }];
+      const next = updater(previous);
       await storage.setItem(STORAGE_KEY, JSON.stringify(next));
       snapshot = Promise.resolve(next);
       return next;
@@ -77,5 +114,69 @@ export function createNixAgenda(storage: AgendaStorage) {
     return write;
   }
 
-  return { load, add };
+  function add(day: string, title: string): Promise<readonly NixAgendaEvent[]> {
+    const name = title.trim();
+    if (!isNixDayKey(day) || !name || name.length > nixEventTitleLimit) {
+      return Promise.reject(new Error("Invalid NIX agenda event"));
+    }
+    return mutate((previous) => {
+      const id = previous.reduce((next, event) => Math.max(next, event.id + 1), Date.now());
+      return [...previous, { id, day, title: name }];
+    });
+  }
+
+  function remove(id: number): Promise<readonly NixAgendaEvent[]> {
+    if (!Number.isSafeInteger(id) || id <= 0) {
+      return Promise.reject(new Error("Invalid NIX agenda event id"));
+    }
+    return mutate((previous) => previous.filter((event) => event.id !== id));
+  }
+
+  function markGoogleSynced(
+    id: number,
+    sync: { readonly calendarId: string; readonly eventId: string; readonly syncedAt: number },
+  ): Promise<readonly NixAgendaEvent[]> {
+    const calendarId = sync.calendarId.trim();
+    const eventId = sync.eventId.trim();
+    if (!Number.isSafeInteger(id) || id <= 0 || !calendarId || !eventId || !Number.isFinite(sync.syncedAt)) {
+      return Promise.reject(new Error("Invalid Google Calendar sync metadata"));
+    }
+    return mutate((previous) => previous.map((event) => {
+      if (event.id !== id) return event;
+      return {
+        id: event.id,
+        day: event.day,
+        title: event.title,
+        googleEventId: eventId,
+        googleCalendarId: calendarId,
+        googleSyncedAt: Math.trunc(sync.syncedAt),
+      };
+    }));
+  }
+
+  function markGoogleSyncError(id: number, error: string): Promise<readonly NixAgendaEvent[]> {
+    const detail = error.trim().slice(0, 240);
+    if (!Number.isSafeInteger(id) || id <= 0) {
+      return Promise.reject(new Error("Invalid NIX agenda event id"));
+    }
+    return mutate((previous) => previous.map((event) => {
+      if (event.id !== id) return event;
+      return {
+        ...event,
+        ...(detail ? { googleSyncError: detail } : {}),
+      };
+    }));
+  }
+
+  async function upcoming(fromDay: string, limit = 12): Promise<readonly NixAgendaEvent[]> {
+    if (!isNixDayKey(fromDay)) return [];
+    const items = await load();
+    const safeLimit = Math.max(1, Math.min(50, Math.trunc(limit)));
+    return [...items]
+      .filter((event) => event.day >= fromDay)
+      .sort((a, b) => a.day.localeCompare(b.day) || a.id - b.id)
+      .slice(0, safeLimit);
+  }
+
+  return { load, add, remove, markGoogleSynced, markGoogleSyncError, upcoming };
 }

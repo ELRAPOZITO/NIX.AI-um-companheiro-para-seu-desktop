@@ -7,15 +7,86 @@ import { HomePowerState } from "./runtime/home-power-state";
 import { bindLocale, resolveLocale, t, translateMessage, type LanguagePreference } from "./i18n";
 import { voiceProviderLabel } from "./ui/doubao-voices";
 import { clearDynamicFaceRecipe, registerDynamicFaceRecipe } from "./ui/face-recipes";
-import { encodeJpeg, getNixSceneSpec, isMemeScene, isMotionScene, nixIdleScenes, nixPersonalities, pickNixIdleScene, recognizeNixGesture, type NixPersonality, type NixScene, type NixScenePlayback } from "./nix-interactions";
+import { encodeJpeg, getNixSceneSpec, isMemeScene, isMotionScene, nixIdleScenes, nixPersonalities, pickNixIdleScene, type NixPersonality, type NixScene, type NixScenePlayback } from "./nix-interactions";
+import {
+  createNixContinuousVisionGate,
+  createNixFaceTracker,
+  createNixGestureGate,
+  formatNixContinuousObservation,
+  gestureToNixScene,
+  inspectNixCameraView,
+  recognizeNixGesture,
+  sanitizeVisionMessage,
+  scanNixContinuousVision,
+  type NixVisionMode,
+} from "./nix-vision";
+import {
+  createNixBatteryResponder,
+  createNixLocalSoundGate,
+  describeNixBatteryReaction,
+  NIX_CUE_SAMPLE_RATE,
+  nixCueDurationMs,
+  selectNixSoundForGesture,
+  selectNixSoundForMotion,
+  synthesizeNixCuePcm,
+  type NixBatterySample,
+  type NixLocalSoundCue,
+} from "./nix-battery-sound";
 import { createCatalogRotation } from "./nix-catalog-animations";
 import { createNixEyePerformer, isNixConversationEyeIntent, nixConversationEyeIntents, nixTapAnimations, type NixEyePerformance } from "./nix-eye-animation";
 import { createNixJournal } from "./nix-journal";
-import { createNixAgenda, isNixAgendaCommand } from "./nix-agenda";
+import { createNixAgenda, isNixAgendaCommand, isNixDayKey, nixDayKey, type NixAgendaEvent } from "./nix-agenda";
+import {
+  countPendingGoogleCalendarEvents,
+  defaultNixGoogleCalendarConfig,
+  formatGoogleCalendarSyncSummary,
+  parseNixGoogleCalendarConfig,
+  parseNixGoogleCalendars,
+  selectPreferredGoogleCalendar,
+  syncNixAgendaEventsToGoogle,
+  syncNixAgendaEventToGoogle,
+  type NixCalendarPermissionState,
+  type NixGoogleCalendarAccount,
+  type NixGoogleCalendarConfig,
+} from "./nix-google-calendar";
+import {
+  formatNixGoogleHomeSummary,
+  matchNixGoogleHomeDevice,
+  normalizeNixGoogleHomeDevices,
+  type NixGoogleHomeDevice,
+  type NixGoogleHomePhase,
+  type NixGoogleHomeRequest,
+  type NixGoogleHomeResult,
+} from "./nix-google-home";
+import {
+  describeWmoWeather,
+  fetchNixWeather,
+  formatNixWeatherBadge,
+  formatNixWeatherVoiceSummary,
+  isNixWeatherFresh,
+  NIX_WEATHER_CACHE_TTL_MS,
+  normalizeWeatherCity,
+  parseNixWeatherCache,
+  weatherMatchesCity,
+  type NixWeatherSnapshot,
+} from "./nix-weather";
+import {
+  createNixReminders,
+  duePendingReminders,
+  formatNixReminderBanner,
+  formatNixReminderClock,
+  resolveReminderDueAt,
+  type NixReminder,
+} from "./nix-reminders";
+import {
+  createNixNotificationFilter,
+  type NixIncomingNotification,
+} from "./nix-notifications";
 import { nixProfileContext, nixProfileFrom, type NixProfile } from "./nix-profile";
 import { nixLookFrom, type NixLook } from "./nix-look";
 import { googlePhotoUrl, type FirebaseSession } from "./runtime/google-backup";
 import firebase from "./generated/firebase-config";
+import release from "./generated/nix-release";
 import { centeredNixGaze, NixMotion, type MotionSample } from "./nix-motion";
 import { isNixEyeColor, type NixEyeColor } from "./nix-eye-style";
 import type { PluginViewContext } from "./ui/plugins/ui-contracts";
@@ -27,6 +98,7 @@ import {
   lifecycle,
   locale,
   openUrl,
+  platform,
   reduceMotion,
   setColorScheme,
   signal,
@@ -107,9 +179,16 @@ const NIX_EYE_COLOR_KEY = "nix-eye-color";
 const TASK_APPROVAL_MODE_KEY = "task-approval-mode";
 const NIX_PERSONALITY_KEY = "nix-personality";
 const NIX_MOTION_KEY = "nix-motion-enabled";
+const NIX_CONTINUOUS_VISION_KEY = "nix-continuous-vision";
 const NIX_VOICE_TEXT_REPLIES_KEY = "nix-voice-text-replies";
 const NIX_WELCOME_KEY = "nix-welcome-completed";
 const NIX_LOOK_KEY = "nix-look";
+const NIX_WEATHER_CITY_KEY = "nix-weather-city";
+const NIX_WEATHER_ENABLED_KEY = "nix-weather-enabled";
+const NIX_WEATHER_CACHE_KEY = "nix-weather-cache";
+const NIX_NOTIFY_READ_KEY = "nix-notification-read-enabled";
+const NIX_NOTIFY_SPEAK_KEY = "nix-notification-speak-enabled";
+const NIX_GOOGLE_CALENDAR_CONFIG_KEY = "nix-google-calendar-config";
 
 export const INITIAL_LLM_SNAPSHOT: LlmCatalogSnapshot = {
   brands: [
@@ -361,14 +440,14 @@ export function createAppStore(workspaceWidth: () => number = () => windowSize()
   const foregroundBusy = computed(() => busy() && !voiceTaskRunning());
   const TOAST_DURATION_MS = 3200;
   let toastTimer: ReturnType<typeof setTimeout> | undefined;
-  const notify = (text: string) => {
+  const notify = (text: string, durationMs = TOAST_DURATION_MS) => {
     if (!alive) return;
     if (toastTimer) clearTimeout(toastTimer);
     toast.set(text);
     if (text) {
       toastTimer = setTimeout(() => {
         if (alive) toast.set("");
-      }, TOAST_DURATION_MS);
+      }, durationMs);
     }
   };
   const voiceState = signal<VoiceState>({
@@ -795,14 +874,31 @@ export function createAppStore(workspaceWidth: () => number = () => windowSize()
   const nixCameraActive = signal(false);
   const nixCameraBusy = signal(false);
   const nixCameraError = signal("");
+  const nixVisionSummary = signal("");
+  const nixContinuousVision = signal(false);
+  let continuousVisionTouched = false;
+  const nixCameraGaze = signal(centeredNixGaze);
+  let cameraOpsInFlight = 0;
   const nixMotionEnabled = signal(true);
   const nixMotionGaze = signal(centeredNixGaze);
   const nixEyeColor = signal<NixEyeColor>("original");
   let eyeColorTouched = false;
   const nixMotionResting = signal(false);
+  const nixBattery = signal<NixBatterySample | null>(null);
   let motion = new NixMotion();
+  const batteryResponder = createNixBatteryResponder();
+  const localSoundGate = createNixLocalSoundGate(1100);
+  const playLocalSound = (
+    cue: NixLocalSoundCue | undefined,
+    source: "touch" | "motion" | "battery" | "camera" | "idle",
+  ) => {
+    if (!cue || !voice || !alive) return;
+    if (!localSoundGate.shouldPlay(Date.now(), { personality: nixPersonality(), source })) return;
+    voice.playLocalCue(synthesizeNixCuePcm(cue), NIX_CUE_SAMPLE_RATE, nixCueDurationMs(cue));
+  };
   let sceneTimer: ReturnType<typeof setTimeout> | undefined;
   let interactionAbort: AbortController | undefined;
+  let continuousVisionAbort: AbortController | undefined;
   let cameraSession = "";
   let nixCamera: DeviceCameraHost | undefined;
   let readGeminiKey: (() => string) | undefined;
@@ -832,12 +928,41 @@ export function createAppStore(workspaceWidth: () => number = () => windowSize()
     sceneTimer = undefined;
     nixScene.set(null);
   };
+  const setCameraBusyDelta = (delta: number) => {
+    cameraOpsInFlight = Math.max(0, cameraOpsInFlight + delta);
+    if (alive) nixCameraBusy.set(cameraOpsInFlight > 0);
+  };
+  const redactCameraError = (error: unknown, secret?: string) => {
+    const raw = error instanceof Error ? error.message : String(error);
+    const stripped = sanitizeVisionMessage(raw, secret);
+    return runtime ? runtime.redactSecrets(stripped) : stripped;
+  };
+  const sleepAbortable = (ms: number, signal: AbortSignal) => new Promise<void>((resolve) => {
+    if (signal.aborted) {
+      resolve();
+      return;
+    }
+    const onAbort = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
   const stopNixCamera = () => {
-    if (!interactionAbort) return;
-    interactionAbort.abort();
-    if (cameraSession) nixCamera?.closeSession(cameraSession);
+    const activeAbort = interactionAbort;
+    interactionAbort = undefined;
+    const activeSession = cameraSession;
     cameraSession = "";
-    nixCameraActive.set(false);
+    if (activeAbort) activeAbort.abort();
+    if (activeSession) nixCamera?.closeSession(activeSession);
+    if (alive) {
+      nixCameraActive.set(false);
+      nixCameraGaze.set(centeredNixGaze);
+    }
   };
   const openNixAgenda = () => {
     if (!ready() || lifecycle() !== "active" || foregroundBusy() || activeStage() || interaction()) return false;
@@ -860,8 +985,8 @@ export function createAppStore(workspaceWidth: () => number = () => windowSize()
   };
   const takeNixPhoto = async (facing = "front") => {
     const camera = nixCamera;
-    if (!camera || nixCameraBusy()) return false;
-    nixCameraBusy.set(true);
+    if (!camera || cameraOpsInFlight > 0) return false;
+    setCameraBusyDelta(1);
     nixCameraError.set("");
     let session = "";
     let ownsSession = false;
@@ -869,6 +994,7 @@ export function createAppStore(workspaceWidth: () => number = () => windowSize()
       await cameraPermission(camera);
       if (facing === "front" && cameraSession) session = cameraSession;
       else {
+        if (facing === "back" && (cameraSession || interactionAbort)) stopNixCamera();
         session = await camera.openSession(facing, 960, 12, "");
         ownsSession = true;
       }
@@ -881,77 +1007,285 @@ export function createAppStore(workspaceWidth: () => number = () => windowSize()
       notify(t("nixPhotoSaved"));
       return true;
     } catch (error) {
-      if (alive) nixCameraError.set(error instanceof Error ? error.message : String(error));
+      if (alive) nixCameraError.set(redactCameraError(error));
       return false;
     } finally {
       if (ownsSession && session) camera.closeSession(session);
-      if (alive) nixCameraBusy.set(false);
+      setCameraBusyDelta(-1);
+    }
+  };
+  const lookWithNixCamera = async (options?: { facing?: "front" | "back"; mode?: NixVisionMode; question?: string; signal?: AbortSignal }) => {
+    const camera = nixCamera;
+    if (!camera) {
+      const error = "Visão do NIX [stage=camera code=ERR_DEVICE_CAMERA_UNAVAILABLE]: câmera indisponível.";
+      if (alive) nixCameraError.set(error);
+      return { ok: false, error };
+    }
+    if (cameraOpsInFlight > 0) {
+      return { ok: false, error: "Visão do NIX [stage=camera code=ERR_CAMERA_BUSY]: câmera ocupada em outra captura." };
+    }
+    const apiKey = readGeminiKey?.();
+    if (!apiKey) {
+      const error = t("nixCameraNeedsGemini");
+      nixCameraError.set(error);
+      notify(error);
+      return { ok: false, error };
+    }
+    const facing = options?.facing === "back" ? "back" : "front";
+    const mode = options?.mode ?? "describe";
+    setCameraBusyDelta(1);
+    nixCameraError.set("");
+    nixVisionSummary.set("");
+    let session = "";
+    let ownsSession = false;
+    const reqController = new AbortController();
+    const onExternalAbort = () => reqController.abort();
+    options?.signal?.addEventListener("abort", onExternalAbort, { once: true });
+    const reqTimer = setTimeout(() => reqController.abort(), 20000);
+    try {
+      await cameraPermission(camera);
+      if (reqController.signal.aborted) throw new Error("Visão do NIX [stage=vision code=ERR_ABORTED]: operação cancelada.");
+      if (facing === "front" && cameraSession) session = cameraSession;
+      else {
+        if (facing === "back" && (cameraSession || interactionAbort)) stopNixCamera();
+        session = await camera.openSession(facing, 768, 8, "");
+        ownsSession = true;
+      }
+      const frame = await camera.captureFrame(session, 768, 0);
+      const summary = await inspectNixCameraView(apiKey, frame.jpeg, {
+        mode,
+        locale: effectiveLocale(),
+        question: options?.question,
+        signal: reqController.signal,
+      });
+      if (!alive) return { ok: false, error: "cancelled" };
+      nixVisionSummary.set(summary);
+      if (activeSpace() === "face" && !reduceMotion() && !nixMotionResting()) {
+        const voiceLive = ["connecting", "listening", "speaking"].includes(voicePhase());
+        const discovery = performEyes("discovery");
+        if (voiceLive || !nixScene()) {
+          playNixScene("thinking", Math.random() < .5, { ...discovery, conversation: voiceLive });
+        }
+      }
+      notify(summary);
+      return { ok: true, summary };
+    } catch (error) {
+      const message = reqController.signal.aborted && !options?.signal?.aborted
+        ? "Visão do NIX [stage=vision code=ERR_TIMEOUT]: tempo esgotado ao consultar Gemini."
+        : redactCameraError(error, apiKey);
+      if (alive) {
+        nixCameraError.set(message);
+        notify(message);
+      }
+      return { ok: false, error: message };
+    } finally {
+      clearTimeout(reqTimer);
+      options?.signal?.removeEventListener("abort", onExternalAbort);
+      if (ownsSession && session) camera.closeSession(session);
+      setCameraBusyDelta(-1);
     }
   };
   const startNixCamera = async () => {
     const camera = nixCamera;
-    if (!camera || interactionAbort || nixCameraBusy()) return;
-    const apiKey = readGeminiKey?.();
-    if (!apiKey) {
-      nixCameraError.set(t("nixCameraNeedsGemini"));
-      return;
-    }
+    if (!camera || interactionAbort || cameraOpsInFlight > 0) return;
     const controller = new AbortController();
     interactionAbort = controller;
-    nixCameraBusy.set(true);
+    setCameraBusyDelta(1);
+    let setupHeldBusy = true;
     nixCameraError.set("");
     let session = "";
-    let lastGesture: NixScene | undefined;
-    let lastReaction = 0;
     let lastFrame = 0;
-    const deadline = setTimeout(() => controller.abort(), 60000);
+    let previousJpeg: Uint8Array | undefined;
+    let gestureInFlight = false;
+    let nextGestureAt = 0;
+    let continuousVisionInFlight = false;
+    let lastActivityAt = Date.now();
+    const tracker = createNixFaceTracker();
+    const gestureGate = createNixGestureGate(9500);
+    const continuousVisionGate = createNixContinuousVisionGate();
+    const idleLimitMs = 180000;
+    const releaseSetupBusy = () => {
+      if (setupHeldBusy) {
+        setupHeldBusy = false;
+        setCameraBusyDelta(-1);
+      }
+    };
     try {
       await cameraPermission(camera);
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted || !alive || lifecycle() !== "active") return;
       session = await camera.openSession("front", 640, 8, "");
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted || !alive || lifecycle() !== "active") return;
       cameraSession = session;
       api.backToFace();
       nixCameraActive.set(true);
-      nixCameraBusy.set(false);
-      notify(t("nixCameraActive"));
-      while (!controller.signal.aborted) {
-        const first = await camera.captureFrame(session, 384, lastFrame);
-        await new Promise((resolve) => setTimeout(resolve, 480));
-        if (controller.signal.aborted) break;
-        const second = await camera.captureFrame(session, 384, first.seq);
-        lastFrame = second.seq;
-        const person = second.faces?.[0];
-        if (person) driver.setGaze(person.offsetX, -person.offsetY);
-        const gesture = await recognizeNixGesture(apiKey, [first.jpeg, second.jpeg], controller.signal);
-        if (gesture && !controller.signal.aborted && (gesture !== lastGesture || Date.now() - lastReaction > 10000)) {
-          lastGesture = gesture;
-          lastReaction = Date.now();
-          playNixScene(gesture);
-          if (gesture === "wave" && voiceProviderId() === "google" && voiceState().phase === "listening") {
-            voice?.enqueueNotice({ id: `camera-wave-${lastReaction}`, spokenText: "Oi!", verbatim: true });
-          } else {
-            voice?.playDockCue(true, true);
+      releaseSetupBusy();
+      const hasInitialKey = Boolean(readGeminiKey?.());
+      notify(t(
+        !hasInitialKey
+          ? "nixCameraLocalActive"
+          : nixContinuousVision()
+            ? "nixCameraContinuousActive"
+            : "nixCameraActive",
+      ));
+      while (!controller.signal.aborted && alive && lifecycle() === "active") {
+        const frame = await camera.captureFrame(session, 384, lastFrame);
+        if (controller.signal.aborted || !alive) break;
+        lastFrame = frame.seq;
+        const now = Date.now();
+        const tracked = tracker.update(frame.faces, now);
+        const shownGaze = nixCameraGaze();
+        const gazeMoved = Math.abs(tracked.gaze.x - shownGaze.x) >= 0.006
+          || Math.abs(tracked.gaze.y - shownGaze.y) >= 0.006
+          || (tracked.gaze.x === 0 && tracked.gaze.y === 0 && (shownGaze.x !== 0 || shownGaze.y !== 0));
+        if (gazeMoved) nixCameraGaze.set(tracked.gaze);
+        if (tracked.present) {
+          lastActivityAt = now;
+          if (tracked.arrived && !nixScene() && !reduceMotion() && !nixMotionResting()) {
+            const voiceLive = ["connecting", "listening", "speaking"].includes(voicePhase());
+            if (!voiceLive) {
+              const greeting = performEyes("touch");
+              playNixScene("thinking", tracked.side === -1, greeting);
+              playLocalSound(selectNixSoundForGesture(greeting.gesture) ?? "curious_chirp", "camera");
+            }
           }
-        } else if (!gesture) {
-          lastGesture = undefined;
         }
-        await new Promise((resolve) => setTimeout(resolve, 4500));
+        const apiKey = readGeminiKey?.();
+        if (apiKey && previousJpeg && !gestureInFlight && now >= nextGestureAt) {
+          const pair: readonly Uint8Array[] = [previousJpeg, frame.jpeg];
+          gestureInFlight = true;
+          nextGestureAt = now + 4200;
+          const gestureController = new AbortController();
+          const onSessionAbort = () => gestureController.abort();
+          controller.signal.addEventListener("abort", onSessionAbort, { once: true });
+          const gestureTimer = setTimeout(() => gestureController.abort(), 12000);
+          void recognizeNixGesture(apiKey, pair, gestureController.signal)
+            .then((detected) => {
+              if (controller.signal.aborted || !alive) return;
+              const accepted = gestureGate.accept(detected, Date.now());
+              if (!accepted) return;
+              lastActivityAt = Date.now();
+              const voiceLive = ["connecting", "listening", "speaking"].includes(voicePhase());
+              if (accepted === "photo") {
+                void takeNixPhoto("front");
+                return;
+              }
+              if (accepted === "drowsy") {
+                if (voicePhase() === "speaking") voice?.interrupt();
+                if (!reduceMotion()) {
+                  if (voiceLive) {
+                    const calm = performEyes("listening");
+                    playNixScene("thinking", tracked.side === -1, calm);
+                  } else {
+                    playNixScene(gestureToNixScene(accepted), tracked.side === -1);
+                  }
+                }
+                return;
+              }
+              if (!reduceMotion() && !voiceLive) {
+                playNixScene(gestureToNixScene(accepted), tracked.side === -1);
+              }
+              if (accepted === "wave" && voiceProviderId() === "google" && voicePhase() === "listening") {
+                const spokenText = effectiveLocale() === "en-US" ? "Hi!" : effectiveLocale() === "zh-CN" ? "嗨！" : "Oi!";
+                voice?.enqueueNotice({ id: `camera-wave-${lastActivityAt}`, spokenText, verbatim: true });
+              } else {
+                voice?.playDockCue(true, true);
+              }
+            })
+            .catch((error) => {
+              if (controller.signal.aborted || !alive) return;
+              nextGestureAt = Date.now() + 9000;
+              nixCameraError.set(
+                gestureController.signal.aborted
+                  ? "Câmera gestos [stage=gesture code=ERR_TIMEOUT]: tempo esgotado ao consultar Gemini."
+                  : redactCameraError(error, apiKey),
+              );
+            })
+            .finally(() => {
+              clearTimeout(gestureTimer);
+              controller.signal.removeEventListener("abort", onSessionAbort);
+              gestureInFlight = false;
+            });
+        } else if (
+          apiKey &&
+          nixContinuousVision() &&
+          !continuousVisionInFlight &&
+          !gestureInFlight &&
+          !["connecting", "listening", "speaking"].includes(voicePhase()) &&
+          !nixMotionResting() &&
+          !busy() &&
+          !activeStage() &&
+          frame.jpeg.byteLength > 0 &&
+          continuousVisionGate.shouldScan(now, { jpegBytes: frame.jpeg.byteLength, facePresent: tracked.present })
+        ) {
+          const snapshotJpeg = frame.jpeg;
+          const lookSide = tracked.side;
+          continuousVisionInFlight = true;
+          const visionController = new AbortController();
+          continuousVisionAbort = visionController;
+          const onSessionAbort = () => visionController.abort();
+          controller.signal.addEventListener("abort", onSessionAbort, { once: true });
+          const visionTimer = setTimeout(() => visionController.abort(), 12000);
+          void scanNixContinuousVision(apiKey, snapshotJpeg, {
+            locale: effectiveLocale(),
+            signal: visionController.signal,
+          })
+            .then((observed) => {
+              if (controller.signal.aborted || !alive || !nixContinuousVision()) return;
+              nixCameraError.set("");
+              const accepted = continuousVisionGate.accept(observed, Date.now());
+              if (!accepted) return;
+              const stillAllowed = !["connecting", "listening", "speaking"].includes(voicePhase()) &&
+                !nixMotionResting() &&
+                !busy() &&
+                !activeStage();
+              if (!stillAllowed) return;
+              lastActivityAt = Date.now();
+              const formatted = formatNixContinuousObservation(accepted, effectiveLocale());
+              nixVisionSummary.set(formatted);
+              notify(formatted, 5200);
+              if (!reduceMotion() && nixScene()?.kind !== "photo") {
+                playNixScene(accepted.kind === "text" ? "eureka" : "curious_tilt", lookSide === -1);
+                playLocalSound(accepted.kind === "text" ? "happy_pop" : "curious_chirp", "camera");
+              }
+            })
+            .catch((error) => {
+              if (controller.signal.aborted || !alive || !nixContinuousVision()) return;
+              const detail = visionController.signal.aborted
+                ? "Visão contínua do NIX [stage=continuous_vision code=ERR_TIMEOUT]: tempo esgotado ao consultar Gemini."
+                : redactCameraError(error, apiKey);
+              const isAuthOrQuota = /status=(?:401|403|429)\b/.test(detail);
+              continuousVisionGate.backoff(Date.now(), isAuthOrQuota ? 60_000 : 18_000);
+              nixCameraError.set(detail);
+            })
+            .finally(() => {
+              clearTimeout(visionTimer);
+              controller.signal.removeEventListener("abort", onSessionAbort);
+              if (continuousVisionAbort === visionController) {
+                continuousVisionAbort = undefined;
+              }
+              continuousVisionInFlight = false;
+            });
+        }
+        previousJpeg = frame.jpeg;
+        if (now - lastActivityAt >= idleLimitMs) break;
+        await sleepAbortable(220, controller.signal);
       }
     } catch (error) {
       if (!controller.signal.aborted && alive) {
-        nixCameraError.set(error instanceof Error ? error.message : String(error));
+        nixCameraError.set(redactCameraError(error));
         notify(nixCameraError());
       }
     } finally {
-      clearTimeout(deadline);
+      if (!controller.signal.aborted) controller.abort();
+      releaseSetupBusy();
       if (session) camera.closeSession(session);
       if (cameraSession === session) cameraSession = "";
       if (interactionAbort === controller) {
         interactionAbort = undefined;
+      }
+      if (alive && !interactionAbort) {
         nixCameraActive.set(false);
-        nixCameraBusy.set(false);
-        driver.setGaze(0, 0);
+        nixCameraGaze.set(centeredNixGaze);
       }
     }
   };
@@ -1052,8 +1386,10 @@ export function createAppStore(workspaceWidth: () => number = () => windowSize()
     }
   });
   effect(() => {
-    if (lifecycle() !== "active" || activeSpace() !== "face") {
-      if (nixCameraActive()) stopNixCamera();
+    if (lifecycle() !== "active") {
+      if (nixCameraActive() || interactionAbort) stopNixCamera();
+    } else if (activeSpace() !== "face" && nixCameraActive()) {
+      stopNixCamera();
     }
     if (!nixInteractionAvailable()) return;
     const timer = setInterval(() => {
@@ -1062,7 +1398,9 @@ export function createAppStore(workspaceWidth: () => number = () => windowSize()
         playNixScene(nextCatalogAnimation().id, Math.random() < .5);
       } else {
         if (useNaturalStandby) {
-          playNixScene("thinking", Math.random() < .5, performEyes("idle"));
+          const idlePerf = performEyes("idle");
+          playNixScene("thinking", Math.random() < .5, idlePerf);
+          playLocalSound(selectNixSoundForGesture(idlePerf.gesture), "idle");
         } else {
           lastIdleScene = pickNixIdleScene(lastIdleScene);
           playNixScene(lastIdleScene, Math.random() < .5);
@@ -1073,17 +1411,63 @@ export function createAppStore(workspaceWidth: () => number = () => windowSize()
     }, nixPersonalities[nixPersonality()].intervalMs);
     return () => clearInterval(timer);
   });
+  const voicePhase = computed(() => voiceState().phase);
   effect(() => {
+    const phase = voicePhase();
+    const voiceEyesEligible = ready() && lifecycle() === "active" && activeSpace() === "face" &&
+      !busy() && !activeStage() && !welcomeVisible() && !nixAgendaOpen() && !nixCameraActive() &&
+      !nixMotionResting() && !reduceMotion();
+    if (!voiceEyesEligible || (phase !== "listening" && phase !== "speaking")) return;
+    let disposed = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let activeVoiceEyes: NixEyePerformance | undefined;
+    const scheduleNext = (delayMs: number) => {
+      if (disposed) return;
+      timer = setTimeout(() => {
+        if (disposed || !alive || voicePhase() !== phase) return;
+        if (!nixScene()) {
+          const performance = performEyes(phase);
+          activeVoiceEyes = performance;
+          playNixScene("thinking", Math.random() < .5, performance);
+          const restGap = phase === "listening"
+            ? 1800 + Math.random() * 1900
+            : 900 + Math.random() * 1400;
+          scheduleNext(performance.duration + restGap);
+        } else {
+          scheduleNext(900);
+        }
+      }, delayMs);
+    };
+    scheduleNext(phase === "listening" ? 180 : 120);
+    return () => {
+      disposed = true;
+      if (timer) clearTimeout(timer);
+      if (activeVoiceEyes && nixScene()?.eyes === activeVoiceEyes) clearNixScene();
+    };
+  });
+  effect(() => {
+    const phase = voicePhase();
     if (activeSpace() !== "face" || lifecycle() !== "active" || nixAgendaOpen() || reduceMotion()) return;
+    let disposed = false;
     let timer: ReturnType<typeof setTimeout>;
     const scheduleBlink = () => {
+      if (disposed) return;
+      const delayMs = phase === "listening"
+        ? 3600 + Math.random() * 2600
+        : phase === "speaking"
+          ? 2300 + Math.random() * 2000
+          : 2500 + Math.random() * 3100;
       timer = setTimeout(() => {
-        if (!foregroundBusy() && !activeStage() && !nixScene() && !nixMotionResting()) driver.triggerBlink();
+        if (disposed || !alive) return;
+        if (!busy() && !activeStage() && !nixScene() && !nixMotionResting()) driver.triggerBlink();
         scheduleBlink();
-      }, 2700 + Math.random() * 3100);
+      }, delayMs);
     };
     scheduleBlink();
-    return () => clearTimeout(timer);
+    return () => {
+      disposed = true;
+      clearTimeout(timer);
+    };
   });
   effect(() => {
     if (
@@ -1103,24 +1487,957 @@ export function createAppStore(workspaceWidth: () => number = () => windowSize()
     }, pollMs);
     return () => clearInterval(timer);
   });
+  // --- Clima no rosto e na voz (Open-Meteo sem chave) ---
+  const nixWeatherCity = signal("");
+  let weatherCityTouched = false;
+  const nixWeatherEnabled = signal(true);
+  let weatherEnabledTouched = false;
+  const nixWeather = signal<NixWeatherSnapshot | null>(null);
+  const nixWeatherBusy = signal(false);
+  const nixWeatherError = signal("");
+  let weatherOpsInFlight = 0;
+  let activeWeatherAbort: AbortController | undefined;
+  const nixFaceWeatherText = computed(() => {
+    const current = nixWeather();
+    if (!nixWeatherEnabled() || !current) return "";
+    return formatNixWeatherBadge(current, effectiveLocale(), false);
+  });
+
+  // --- Lembretes com notificação Android + leitura optativa de notificações ---
+  const nixReminders = createNixReminders(Storage);
+  const nixReminderItems = signal<readonly NixReminder[]>([]);
+  const nixReminderBusy = signal(false);
+  const nixReminderError = signal("");
+  const nixNotificationReadEnabled = signal(false);
+  let notifyReadTouched = false;
+  const nixNotificationSpeakEnabled = signal(false);
+  let notifySpeakTouched = false;
+  const nixLastNotification = signal("");
+  const nixNotificationError = signal("");
+  const nixAndroidNotificationPermission = signal<"granted" | "denied" | "undetermined">(
+    platform.os === "android" ? "undetermined" : "granted",
+  );
+  const nixAndroidNotificationAccess = signal(false);
+  const nixSystemConfig = computed(() => JSON.stringify({
+    readNotifications: nixNotificationReadEnabled(),
+  }));
+  const nixSystemCommand = signal("");
+  const notificationFilter = createNixNotificationFilter({ minGapMs: 4_000, dedupeWindowMs: 25_000 });
+  const deliveringReminderIds = new Set<number>();
+
+  type NativeCompanionResult = { readonly ok: boolean; readonly status: string; readonly error: string; readonly data: string };
+  let companionCmdSeq = 0;
+  let companionCmdChain: Promise<unknown> = Promise.resolve();
+  let companionAttached = platform.os !== "android";
+  let companionResynced = false;
+  let resolveCompanionReady: (() => void) | undefined;
+  const companionReadyPromise = companionAttached
+    ? Promise.resolve()
+    : new Promise<void>((resolve) => {
+        resolveCompanionReady = resolve;
+      });
+  const pendingCompanionCmds = new Map<string, {
+    resolve: (res: NativeCompanionResult) => void;
+    timer: ReturnType<typeof setTimeout>;
+  }>();
+
+  const receiveNixSystemCommandResult = (result: { reqId?: string; ok?: boolean; status?: string; error?: string; data?: string }) => {
+    const reqId = typeof result?.reqId === "string" ? result.reqId : "";
+    if (!reqId) return;
+    const entry = pendingCompanionCmds.get(reqId);
+    if (!entry) return;
+    clearTimeout(entry.timer);
+    pendingCompanionCmds.delete(reqId);
+    entry.resolve({
+      ok: Boolean(result.ok),
+      status: typeof result.status === "string" ? result.status : "",
+      error: typeof result.error === "string" ? result.error : "",
+      data: typeof result.data === "string" ? result.data : "",
+    });
+  };
+
+  const sendNativeCompanionCommand = (
+    action: string,
+    payload: Record<string, unknown> = {},
+    awaitResult = true,
+  ): Promise<NativeCompanionResult> => {
+    if (platform.os !== "android") {
+      return Promise.resolve({ ok: true, status: "local_only", error: "", data: "" });
+    }
+    const run = async (): Promise<NativeCompanionResult> => {
+      if (!alive) return { ok: false, status: "disposed", error: "Aplicativo encerrado.", data: "" };
+      if (!companionAttached) {
+        let readyTimer: ReturnType<typeof setTimeout> | undefined;
+        await Promise.race([
+          companionReadyPromise,
+          new Promise<void>((resolve) => {
+            readyTimer = setTimeout(resolve, 2_500);
+          }),
+        ]);
+        if (readyTimer) clearTimeout(readyTimer);
+      }
+      if (!alive) return { ok: false, status: "disposed", error: "Aplicativo encerrado.", data: "" };
+      const seq = ++companionCmdSeq;
+      const reqId = `cmd_${seq}_${Date.now()}`;
+      if (!awaitResult) {
+        nixSystemCommand.set(JSON.stringify({ seq, reqId: "", action, ...payload }));
+        // Pequeno respiro para o host NSH entregar a prop antes de um eventual comando seguinte
+        await new Promise<void>((resolve) => setTimeout(resolve, 60));
+        return { ok: true, status: "sent", error: "", data: "" };
+      }
+      return await new Promise<NativeCompanionResult>((resolve) => {
+        const timer = setTimeout(() => {
+          pendingCompanionCmds.delete(reqId);
+          resolve({
+            ok: false,
+            status: "timeout",
+            error: `Sistema Android [stage=android.${action} code=ERR_TIMEOUT]: sem confirmação do componente nativo.`,
+            data: "",
+          });
+        }, 8_000);
+        pendingCompanionCmds.set(reqId, { resolve, timer });
+        nixSystemCommand.set(JSON.stringify({ seq, reqId, action, ...payload }));
+      });
+    };
+    const next = companionCmdChain.then(run, run);
+    companionCmdChain = next.then(() => {}, () => {});
+    return next;
+  };
+
+  const resyncPendingAndroidReminders = () => {
+    if (platform.os !== "android" || !companionAttached || companionResynced || !alive) return;
+    const future = nixReminderItems().filter((item) => !item.delivered && item.dueAt > Date.now() + 1_000);
+    if (future.length === 0) return;
+    companionResynced = true;
+    const appLabel = nixLook().name || "NIX.AI";
+    for (const item of future) {
+      void sendNativeCompanionCommand(
+        "scheduleReminder",
+        { id: item.id, title: item.title, dueAt: item.dueAt, appLabel },
+        false,
+      );
+    }
+  };
+
+  const refreshNixWeather = async (
+    cityOverride?: string,
+    options?: { readonly signal?: AbortSignal; readonly force?: boolean },
+  ): Promise<NixWeatherSnapshot> => {
+    const targetCity = (cityOverride ?? nixWeatherCity()).trim();
+    if (!targetCity) {
+      throw new Error("Clima do NIX [stage=weather.input code=ERR_EMPTY_CITY]: configure uma cidade nas Configurações ou informe a cidade.");
+    }
+    const isSavedCity = !cityOverride || normalizeWeatherCity(targetCity) === normalizeWeatherCity(nixWeatherCity());
+    const cached = nixWeather();
+    if (
+      isSavedCity &&
+      !options?.force &&
+      cached &&
+      isNixWeatherFresh(cached, Date.now(), NIX_WEATHER_CACHE_TTL_MS) &&
+      weatherMatchesCity(cached, targetCity)
+    ) {
+      return cached;
+    }
+    const controller = new AbortController();
+    let timedOut = false;
+    const onExternalAbort = () => controller.abort();
+    options?.signal?.addEventListener("abort", onExternalAbort, { once: true });
+    if (isSavedCity) {
+      activeWeatherAbort?.abort();
+      activeWeatherAbort = controller;
+    }
+    const timeout = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, 12_000);
+    weatherOpsInFlight++;
+    if (alive) {
+      nixWeatherBusy.set(true);
+      if (isSavedCity) nixWeatherError.set("");
+    }
+    try {
+      const snapshot = await fetchNixWeather(targetCity, {
+        locale: effectiveLocale(),
+        signal: controller.signal,
+      });
+      if (!alive) return snapshot;
+      const stillCurrentSaved = isSavedCity &&
+        activeWeatherAbort === controller &&
+        weatherMatchesCity(snapshot, nixWeatherCity());
+      if (stillCurrentSaved) {
+        nixWeather.set(snapshot);
+        nixWeatherError.set("");
+        void Storage.setItem(NIX_WEATHER_CACHE_KEY, JSON.stringify(snapshot)).catch(() => {});
+      }
+      return snapshot;
+    } catch (error) {
+      const isCurrentSaved = isSavedCity && activeWeatherAbort === controller;
+      if (timedOut && !options?.signal?.aborted) {
+        const timeoutErr = new Error("Clima do NIX [stage=weather code=ERR_TIMEOUT]: tempo esgotado ao consultar o serviço de clima.");
+        if (alive && isCurrentSaved) nixWeatherError.set(timeoutErr.message);
+        throw timeoutErr;
+      }
+      const msg = error instanceof Error ? error.message : String(error);
+      if (alive && isCurrentSaved && !controller.signal.aborted) nixWeatherError.set(msg);
+      throw error;
+    } finally {
+      clearTimeout(timeout);
+      options?.signal?.removeEventListener("abort", onExternalAbort);
+      if (activeWeatherAbort === controller) activeWeatherAbort = undefined;
+      weatherOpsInFlight = Math.max(0, weatherOpsInFlight - 1);
+      if (alive) nixWeatherBusy.set(weatherOpsInFlight > 0);
+    }
+  };
+
+  const setNixWeatherCity = async (rawCity: string): Promise<boolean> => {
+    const city = rawCity.trim().slice(0, 80);
+    const previousCity = nixWeatherCity().trim();
+    weatherCityTouched = true;
+    nixWeatherCity.set(city);
+    nixWeatherError.set("");
+    if (normalizeWeatherCity(city) !== normalizeWeatherCity(previousCity)) {
+      activeWeatherAbort?.abort();
+      nixWeather.set(null);
+      void Storage.setItem(NIX_WEATHER_CACHE_KEY, "").catch(() => {});
+    }
+    const saved = await savePreference(NIX_WEATHER_CITY_KEY, city);
+    if (!saved) return false;
+    if (!city) return true;
+    try {
+      const snap = await refreshNixWeather(city, { force: true });
+      if (alive && normalizeWeatherCity(nixWeatherCity()) === normalizeWeatherCity(city)) {
+        notify(formatNixWeatherBadge(snap, effectiveLocale(), false));
+      }
+      return true;
+    } catch (error) {
+      if (alive && normalizeWeatherCity(nixWeatherCity()) === normalizeWeatherCity(city)) {
+        const msg = error instanceof Error ? error.message : String(error);
+        nixWeatherError.set(msg);
+      }
+      return false;
+    }
+  };
+
+  const setNixWeatherEnabled = (enabled: boolean) => {
+    weatherEnabledTouched = true;
+    nixWeatherEnabled.set(enabled);
+    return savePreference(NIX_WEATHER_ENABLED_KEY, String(enabled));
+  };
+
+  const scheduleNixReminder = async (input: {
+    readonly title: string;
+    readonly delayMinutes?: number;
+    readonly isoTime?: string;
+  }) => {
+    nixReminderBusy.set(true);
+    nixReminderError.set("");
+    try {
+      const dueAt = resolveReminderDueAt({ delayMinutes: input.delayMinutes, isoTime: input.isoTime });
+      const { reminder, items } = await nixReminders.add({ title: input.title, dueAt });
+      const native = await sendNativeCompanionCommand("scheduleReminder", {
+        id: reminder.id,
+        title: reminder.title,
+        dueAt: reminder.dueAt,
+        appLabel: nixLook().name || "NIX.AI",
+      });
+      if (platform.os === "android" && !native.ok) {
+        const rolledBack = await nixReminders.remove(reminder.id).catch(() => items);
+        if (alive) nixReminderItems.set(rolledBack);
+        const cause = native.error || "Lembrete Android [stage=android.alarm code=ERR_SCHEDULE]: não foi possível agendar a notificação.";
+        if (alive) nixReminderError.set(cause);
+        throw new Error(cause);
+      }
+      if (alive) {
+        nixReminderItems.set(items);
+        notify(`${formatNixReminderBanner(reminder.title, effectiveLocale())} · ${formatNixReminderClock(reminder.dueAt, effectiveLocale())}`);
+      }
+      return {
+        reminder,
+        androidNotification: platform.os === "android" && native.ok && native.status === "granted",
+        permission: native.status,
+      };
+    } catch (error) {
+      if (alive) nixReminderError.set(error instanceof Error ? error.message : String(error));
+      throw error;
+    } finally {
+      if (alive) nixReminderBusy.set(false);
+    }
+  };
+
+  const removeNixReminder = async (id: number) => {
+    nixReminderBusy.set(true);
+    nixReminderError.set("");
+    try {
+      const native = await sendNativeCompanionCommand("cancelReminder", { id });
+      if (platform.os === "android" && !native.ok) {
+        const cause = native.error || "Lembrete Android [stage=android.alarm code=ERR_CANCEL]: não foi possível cancelar o alarme.";
+        if (alive) nixReminderError.set(cause);
+        throw new Error(cause);
+      }
+      const items = await nixReminders.remove(id);
+      if (alive) nixReminderItems.set(items);
+      return items;
+    } catch (error) {
+      if (alive) nixReminderError.set(error instanceof Error ? error.message : String(error));
+      throw error;
+    } finally {
+      if (alive) nixReminderBusy.set(false);
+    }
+  };
+
+  const nixAgendaEvents = signal<readonly NixAgendaEvent[]>([]);
+  const nixAndroidCalendarPermission = signal<NixCalendarPermissionState>(
+    platform.os === "android" ? "undetermined" : "unavailable",
+  );
+  const nixGoogleCalendars = signal<readonly NixGoogleCalendarAccount[]>([]);
+  const nixGoogleCalendarConfig = signal<NixGoogleCalendarConfig>(defaultNixGoogleCalendarConfig);
+  const nixGoogleCalendarBusy = signal(false);
+  const nixGoogleCalendarError = signal("");
+  const nixGoogleCalendarStatus = signal("");
+  let googleCalendarConfigTouched = false;
+  let googleCalendarsAutoLoaded = false;
+
+  const nixGoogleCalendarPendingCount = computed(() => {
+    const cfg = nixGoogleCalendarConfig();
+    return cfg.enabled && cfg.calendarId
+      ? countPendingGoogleCalendarEvents(nixAgendaEvents(), cfg.calendarId)
+      : 0;
+  });
+
+  const saveNixGoogleCalendarConfig = async (next: NixGoogleCalendarConfig): Promise<boolean> => {
+    googleCalendarConfigTouched = true;
+    nixGoogleCalendarConfig.set(next);
+    return savePreference(NIX_GOOGLE_CALENDAR_CONFIG_KEY, JSON.stringify(next));
+  };
+
+  const googleCalendarBridge = {
+    async upsertEvent(input: {
+      readonly calendarId: string;
+      readonly title: string;
+      readonly startUtcMs: number;
+      readonly endUtcMs: number;
+      readonly description: string;
+      readonly existingEventId?: string;
+    }) {
+      if (platform.os !== "android") {
+        return {
+          ok: false,
+          error: "Google Agenda [stage=android.calendar code=ERR_UNSUPPORTED]: sincronização nativa disponível apenas no Android.",
+        };
+      }
+      const res = await sendNativeCompanionCommand("upsertCalendarEvent", {
+        calendarId: input.calendarId,
+        title: input.title,
+        startUtcMs: input.startUtcMs,
+        endUtcMs: input.endUtcMs,
+        description: input.description,
+        existingEventId: input.existingEventId ?? "",
+      });
+      return {
+        ok: res.ok,
+        eventId: res.data,
+        error: res.error,
+      };
+    },
+  };
+
+  const refreshNixGoogleCalendars = async (options?: { readonly autoSelect?: boolean; readonly silent?: boolean }) => {
+    if (platform.os !== "android") {
+      return [] as readonly NixGoogleCalendarAccount[];
+    }
+    if (nixGoogleCalendarBusy()) return nixGoogleCalendars();
+    nixGoogleCalendarBusy.set(true);
+    if (!options?.silent) {
+      nixGoogleCalendarError.set("");
+      nixGoogleCalendarStatus.set("");
+    }
+    try {
+      const res = await sendNativeCompanionCommand("listCalendars");
+      if (!alive) return [] as readonly NixGoogleCalendarAccount[];
+      if (!res.ok) {
+        if (!options?.silent) {
+          nixGoogleCalendarError.set(res.error || "Google Agenda [stage=android.calendar.query code=ERR_LIST]: não foi possível ler os calendários.");
+        }
+        return [] as readonly NixGoogleCalendarAccount[];
+      }
+      const calendars = parseNixGoogleCalendars(res.data);
+      nixGoogleCalendars.set(calendars);
+      googleCalendarsAutoLoaded = true;
+      const googleOnly = calendars.filter((item) => item.isGoogle);
+      if (googleOnly.length === 0) {
+        if (!options?.silent) {
+          nixGoogleCalendarError.set(
+            "Google Agenda [stage=android.calendar.query code=ERR_NO_GOOGLE_CALENDAR]: nenhum calendário Google gravável encontrado no aparelho. Abra o Google Agenda e verifique sua conta.",
+          );
+        }
+        return calendars;
+      }
+      const current = nixGoogleCalendarConfig();
+      const chosen = selectPreferredGoogleCalendar(googleOnly, googleSession()?.email, current.calendarId);
+      if (chosen && (options?.autoSelect || !current.calendarId || !googleOnly.some((item) => item.id === current.calendarId))) {
+        await saveNixGoogleCalendarConfig({
+          enabled: current.enabled,
+          calendarId: chosen.id,
+          calendarName: chosen.name,
+          accountName: chosen.accountName,
+        });
+      }
+      return calendars;
+    } finally {
+      if (alive) nixGoogleCalendarBusy.set(false);
+    }
+  };
+
+  const requestNixCalendarPermission = async () => {
+    if (platform.os !== "android") return;
+    nixGoogleCalendarError.set("");
+    nixGoogleCalendarStatus.set("");
+    const res = await sendNativeCompanionCommand("requestCalendarPermission");
+    if (!alive) return;
+    if (!res.ok) {
+      nixGoogleCalendarError.set(res.error || "Google Agenda [stage=android.calendar.permission code=ERR_PERMISSION]: não foi possível solicitar permissão.");
+      return;
+    }
+    if (res.status === "granted") {
+      nixAndroidCalendarPermission.set("granted");
+      await refreshNixGoogleCalendars({ autoSelect: true });
+    }
+  };
+
+  const selectNixGoogleCalendar = async (calendarId: string) => {
+    const target = nixGoogleCalendars().find((item) => item.id === calendarId);
+    if (!target) return false;
+    nixGoogleCalendarError.set("");
+    return saveNixGoogleCalendarConfig({
+      enabled: nixGoogleCalendarConfig().enabled,
+      calendarId: target.id,
+      calendarName: target.name,
+      accountName: target.accountName,
+    });
+  };
+
+  const setNixGoogleCalendarEnabled = async (enabled: boolean) => {
+    nixGoogleCalendarError.set("");
+    nixGoogleCalendarStatus.set("");
+    if (!enabled) {
+      return saveNixGoogleCalendarConfig({ ...nixGoogleCalendarConfig(), enabled: false });
+    }
+    if (platform.os !== "android") {
+      nixGoogleCalendarError.set("Google Agenda [stage=android.calendar code=ERR_UNSUPPORTED]: a sincronização nativa com o Google Agenda exige Android.");
+      return false;
+    }
+    if (nixAndroidCalendarPermission() !== "granted") {
+      await requestNixCalendarPermission();
+      if (nixAndroidCalendarPermission() !== "granted") {
+        return false;
+      }
+    }
+    let calendars = nixGoogleCalendars().filter((item) => item.isGoogle);
+    if (calendars.length === 0) {
+      const loaded = await refreshNixGoogleCalendars({ autoSelect: true });
+      calendars = loaded.filter((item) => item.isGoogle);
+    }
+    const current = nixGoogleCalendarConfig();
+    const chosen = selectPreferredGoogleCalendar(calendars, googleSession()?.email, current.calendarId);
+    if (!chosen) {
+      nixGoogleCalendarError.set(
+        "Google Agenda [stage=android.calendar.config code=ERR_NO_GOOGLE_CALENDAR]: nenhum calendário Google encontrado no aparelho.",
+      );
+      return false;
+    }
+    const saved = await saveNixGoogleCalendarConfig({
+      enabled: true,
+      calendarId: chosen.id,
+      calendarName: chosen.name,
+      accountName: chosen.accountName,
+    });
+    if (saved && countPendingGoogleCalendarEvents(nixAgendaEvents(), chosen.id) > 0) {
+      void syncNixAgendaToGoogle();
+    }
+    return saved;
+  };
+
+  const syncNixAgendaToGoogle = async () => {
+    if (platform.os !== "android") {
+      const error = "Google Agenda [stage=android.calendar code=ERR_UNSUPPORTED]: disponível apenas no Android.";
+      nixGoogleCalendarError.set(error);
+      return { synced: 0, failed: 0, skipped: nixAgendaEvents().length, lastError: error, events: nixAgendaEvents() };
+    }
+    if (nixGoogleCalendarBusy()) {
+      return { synced: 0, failed: 0, skipped: 0, lastError: "", events: nixAgendaEvents() };
+    }
+    if (nixAndroidCalendarPermission() !== "granted") {
+      await requestNixCalendarPermission();
+      if (nixAndroidCalendarPermission() !== "granted") {
+        const error = "Google Agenda [stage=android.calendar.permission code=ERR_PERMISSION_DENIED]: conceda acesso à agenda do Android para sincronizar.";
+        nixGoogleCalendarError.set(error);
+        return { synced: 0, failed: 0, skipped: nixAgendaEvents().length, lastError: error, events: nixAgendaEvents() };
+      }
+    }
+    let config = nixGoogleCalendarConfig();
+    if (!config.calendarId) {
+      const loaded = await refreshNixGoogleCalendars({ autoSelect: true });
+      const chosen = selectPreferredGoogleCalendar(loaded.filter((item) => item.isGoogle), googleSession()?.email);
+      if (chosen) {
+        await saveNixGoogleCalendarConfig({
+          enabled: true,
+          calendarId: chosen.id,
+          calendarName: chosen.name,
+          accountName: chosen.accountName,
+        });
+        config = nixGoogleCalendarConfig();
+      }
+    }
+    if (!config.calendarId) {
+      const error = "Google Agenda [stage=android.calendar.config code=ERR_NO_GOOGLE_CALENDAR]: selecione um calendário Google antes de sincronizar.";
+      nixGoogleCalendarError.set(error);
+      return { synced: 0, failed: 0, skipped: nixAgendaEvents().length, lastError: error, events: nixAgendaEvents() };
+    }
+    nixGoogleCalendarBusy.set(true);
+    nixGoogleCalendarError.set("");
+    nixGoogleCalendarStatus.set("");
+    try {
+      const report = await syncNixAgendaEventsToGoogle(
+        nixAgenda,
+        { calendarId: config.calendarId, locale: effectiveLocale() },
+        googleCalendarBridge,
+      );
+      if (alive) {
+        nixAgendaEvents.set(report.events);
+        const summary = formatGoogleCalendarSyncSummary(report, effectiveLocale());
+        nixGoogleCalendarStatus.set(summary);
+        if (report.lastError) nixGoogleCalendarError.set(report.lastError);
+        notify(summary);
+      }
+      return report;
+    } finally {
+      if (alive) nixGoogleCalendarBusy.set(false);
+    }
+  };
+
+  const addNixAgendaEvent = async (day: string, title: string) => {
+    const added = await nixAgenda.add(day, title);
+    if (alive) nixAgendaEvents.set(added);
+    const created = added.at(-1);
+    const config = nixGoogleCalendarConfig();
+    if (created && platform.os === "android" && config.enabled && config.calendarId) {
+      try {
+        const outcome = await syncNixAgendaEventToGoogle(
+          nixAgenda,
+          created,
+          { calendarId: config.calendarId, locale: effectiveLocale() },
+          googleCalendarBridge,
+        );
+        if (alive) {
+          nixAgendaEvents.set(outcome.events);
+          if (outcome.ok) {
+            nixGoogleCalendarError.set("");
+          } else if (outcome.error) {
+            nixGoogleCalendarError.set(outcome.error);
+          }
+        }
+        return {
+          events: outcome.events,
+          event: outcome.events.find((item) => item.id === created.id) ?? created,
+          syncedToGoogle: outcome.ok,
+          calendarName: config.calendarName || config.accountName,
+          syncError: outcome.error ?? "",
+        };
+      } catch (error) {
+        const msg = error instanceof Error ? error.message : String(error);
+        const marked = await nixAgenda.markGoogleSyncError(created.id, msg).catch(() => added);
+        if (alive) {
+          nixAgendaEvents.set(marked);
+          nixGoogleCalendarError.set(msg);
+        }
+        return {
+          events: marked,
+          event: marked.find((item) => item.id === created.id) ?? created,
+          syncedToGoogle: false,
+          calendarName: config.calendarName || config.accountName,
+          syncError: msg,
+        };
+      }
+    }
+    return {
+      events: added,
+      event: created,
+      syncedToGoogle: false,
+      calendarName: config.calendarName || config.accountName,
+      syncError: "",
+    };
+  };
+
+  const deleteNixAgendaEvent = async (id: number) => {
+    const current = await nixAgenda.load();
+    const existing = current.find((item) => item.id === id);
+    if (existing?.googleEventId) {
+      const res = await sendNativeCompanionCommand("deleteCalendarEvent", { eventId: existing.googleEventId });
+      if (!res.ok) {
+        const detail = res.error || "Google Agenda [stage=android.calendar.delete code=ERR_UNCONFIRMED]: exclusão não confirmada.";
+        if (alive) nixGoogleCalendarError.set(detail);
+        throw new Error(detail);
+      }
+    }
+    const next = await nixAgenda.remove(id);
+    if (alive) nixAgendaEvents.set(next);
+    return next;
+  };
+
+  const googleHomeSupported = platform.os === "android" && release.googleHomeEnabled;
+  const googleHomePhase = signal<NixGoogleHomePhase>("idle");
+  const googleHomeDevices = signal<readonly NixGoogleHomeDevice[]>([]);
+  const googleHomeBusy = signal(false);
+  const googleHomeGranting = signal(false);
+  const googleHomeControlBusyId = signal<string | null>(null);
+  const googleHomeError = signal("");
+  const googleHomeCommand = signal<NixGoogleHomeRequest | null>(null);
+  let googleHomeCmdSeq = 0;
+  let googleHomeCmdChain: Promise<unknown> = Promise.resolve();
+  let googleHomeLastAutoEmail = "";
+  let googleHomeInFlight: Promise<NixGoogleHomeResult> | null = null;
+  const pendingGoogleHomeCmds = new Map<string, {
+    resolve: (res: NixGoogleHomeResult) => void;
+    timer: ReturnType<typeof setTimeout>;
+  }>();
+
+  const receiveGoogleHomeResult = (raw: NixGoogleHomeResult) => {
+    if (!alive || !raw) return;
+    const reqId = typeof raw.reqId === "string" ? raw.reqId : "";
+    if (reqId && !pendingGoogleHomeCmds.has(reqId)) return;
+    const normalized: NixGoogleHomeResult = raw.phase === "devices"
+      ? {
+          ...raw,
+          devices: normalizeNixGoogleHomeDevices(raw.devices),
+        }
+      : raw;
+    if (normalized.phase === "devices") {
+      googleHomePhase.set("devices");
+      googleHomeDevices.set(normalized.devices);
+      googleHomeError.set("");
+    } else if (normalized.phase === "permission") {
+      googleHomePhase.set("permission");
+      googleHomeDevices.set([]);
+      googleHomeError.set("");
+    } else if (normalized.phase === "unsupported") {
+      googleHomePhase.set("unsupported");
+      googleHomeDevices.set([]);
+      googleHomeError.set("");
+    } else if (normalized.phase === "error") {
+      googleHomePhase.set("error");
+      googleHomeError.set(normalized.error || "Google Home [stage=home code=ERR_UNKNOWN]: falha inesperada.");
+    }
+    const key = reqId || pendingGoogleHomeCmds.keys().next().value;
+    if (key) {
+      const entry = pendingGoogleHomeCmds.get(key);
+      if (entry) {
+        clearTimeout(entry.timer);
+        pendingGoogleHomeCmds.delete(key);
+        entry.resolve(normalized);
+      }
+    }
+  };
+
+  const sendGoogleHomeCommand = (
+    action: "list" | "grant" | "control",
+    extra: { readonly deviceId?: string; readonly turnOn?: boolean } = {},
+  ): Promise<NixGoogleHomeResult> => {
+    if (!googleHomeSupported) {
+      return Promise.resolve({
+        phase: "error",
+        error: "Google Home [stage=home code=ERR_UNSUPPORTED]: esta compilação não inclui o SDK do Google Home.",
+      });
+    }
+    const email = googleSession()?.email?.trim() ?? "";
+    if (!email) {
+      return Promise.resolve({
+        phase: "error",
+        error: "Google Home [stage=home.auth code=ERR_NO_ACCOUNT]: entre com uma conta Google antes de vincular o Google Home.",
+      });
+    }
+    const run = async (): Promise<NixGoogleHomeResult> => {
+      if (!alive) return { phase: "error", error: "Aplicativo encerrado." };
+      const reqId = `gh_${++googleHomeCmdSeq}_${Date.now()}`;
+      const timeoutMs = action === "grant" ? 90_000 : 25_000;
+      return await new Promise<NixGoogleHomeResult>((resolve) => {
+        const timer = setTimeout(() => {
+          pendingGoogleHomeCmds.delete(reqId);
+          const err: NixGoogleHomeResult = {
+            phase: "error",
+            reqId,
+            error: `Google Home [stage=home.${action} code=ERR_TIMEOUT]: tempo esgotado ao comunicar com o Google Home.`,
+          };
+          if (alive) {
+            googleHomePhase.set("error");
+            googleHomeError.set(err.error);
+          }
+          resolve(err);
+        }, timeoutMs);
+        pendingGoogleHomeCmds.set(reqId, { resolve, timer });
+        googleHomeCommand.set({
+          reqId,
+          email,
+          grant: action === "grant",
+          action,
+          ...(extra.deviceId ? { deviceId: extra.deviceId } : {}),
+          ...(extra.turnOn !== undefined ? { turnOn: extra.turnOn } : {}),
+        });
+      });
+    };
+    const next = googleHomeCmdChain.then(run, run);
+    googleHomeCmdChain = next.then(() => {}, () => {});
+    return next;
+  };
+
+  const refreshGoogleHome = async (grant = false): Promise<NixGoogleHomeResult> => {
+    if (googleHomeInFlight) {
+      return googleHomeInFlight;
+    }
+    googleHomeBusy.set(true);
+    googleHomeGranting.set(grant);
+    googleHomeError.set("");
+    const task = sendGoogleHomeCommand(grant ? "grant" : "list").finally(() => {
+      if (googleHomeInFlight === task) googleHomeInFlight = null;
+      if (alive) {
+        googleHomeBusy.set(false);
+        googleHomeGranting.set(false);
+      }
+    });
+    googleHomeInFlight = task;
+    return task;
+  };
+
+  const controlGoogleHomeDevice = async (deviceId: string, turnOn: boolean) => {
+    if (!deviceId.trim()) {
+      return {
+        ok: false,
+        verified: false,
+        error: "Google Home [stage=home.control code=ERR_INVALID_ID]: dispositivo inválido.",
+      };
+    }
+    googleHomeControlBusyId.set(deviceId);
+    googleHomeError.set("");
+    try {
+      const result = await sendGoogleHomeCommand("control", { deviceId, turnOn });
+      if (result.phase === "devices") {
+        const device = result.devices.find((item) => item.id === deviceId);
+        return {
+          ok: true,
+          verified: result.verified === true,
+          isOn: result.isOn ?? device?.isOn,
+          device,
+          error: "",
+        };
+      }
+      return {
+        ok: false,
+        verified: false,
+        error: result.phase === "error"
+          ? result.error
+          : "Google Home [stage=home.control code=ERR_PERMISSION]: autorize o acesso à casa no Google Home.",
+      };
+    } finally {
+      if (alive && googleHomeControlBusyId() === deviceId) {
+        googleHomeControlBusyId.set(null);
+      }
+    }
+  };
+
+  // Mantém o estado do Google Home sincronizado com a conta Google ativa
+  effect(() => {
+    const email = googleSession()?.email?.trim() ?? "";
+    if (!email) {
+      googleHomeLastAutoEmail = "";
+      googleHomePhase.set("idle");
+      googleHomeDevices.set([]);
+      googleHomeError.set("");
+      return;
+    }
+    if (googleHomeSupported && ready() && googleHomeLastAutoEmail !== email) {
+      googleHomeLastAutoEmail = email;
+      void refreshGoogleHome(false);
+    }
+  });
+
+  const receiveNixSystemStatus = (status: { postPermission?: string; listenerGranted?: boolean; calendarPermission?: string }) => {
+    if (!alive || !status) return;
+    if (!companionAttached) {
+      companionAttached = true;
+      resolveCompanionReady?.();
+      resolveCompanionReady = undefined;
+    }
+    if (status.postPermission === "granted" || status.postPermission === "denied" || status.postPermission === "undetermined") {
+      nixAndroidNotificationPermission.set(status.postPermission);
+    }
+    if (typeof status.listenerGranted === "boolean") {
+      nixAndroidNotificationAccess.set(status.listenerGranted);
+    }
+    if (status.calendarPermission === "granted" || status.calendarPermission === "denied" || status.calendarPermission === "undetermined") {
+      const prev = nixAndroidCalendarPermission();
+      nixAndroidCalendarPermission.set(status.calendarPermission);
+      if (status.calendarPermission === "granted" && (!googleCalendarsAutoLoaded || prev !== "granted")) {
+        void refreshNixGoogleCalendars({ autoSelect: !nixGoogleCalendarConfig().calendarId, silent: true });
+      }
+    }
+    resyncPendingAndroidReminders();
+  };
+
+  const receiveNixNotification = (raw: NixIncomingNotification) => {
+    if (!alive || !ready() || !nixNotificationReadEnabled()) return;
+    const summary = notificationFilter.accept(raw, Date.now(), effectiveLocale());
+    if (!summary) return;
+    nixLastNotification.set(summary.display);
+    if (lifecycle() !== "active" || welcomeVisible() || nixMotionResting()) return;
+    const phase = voicePhase();
+    const voiceLive = ["connecting", "listening", "speaking"].includes(phase);
+    if (!voiceLive) {
+      notify(summary.display, 5_000);
+    }
+    const faceFree = activeSpace() === "face" && !busy() && !activeStage() && !nixAgendaOpen() && !voiceLive;
+    if (faceFree) {
+      if (!reduceMotion() && nixScene()?.kind !== "photo") {
+        playNixScene("curious_tilt", false);
+      }
+      // Só fala via TTS offline quando phase === "idle" (nunca em "standby", evitando eco no KWS)
+      const willSpeak = nixNotificationSpeakEnabled() && platform.os === "android" && phase === "idle";
+      if (willSpeak) {
+        void sendNativeCompanionCommand("speakLocal", { text: summary.spoken, locale: effectiveLocale() }, false);
+      } else {
+        playLocalSound("curious_chirp", "camera");
+      }
+    }
+  };
+
+  cleanup(() => {
+    activeWeatherAbort?.abort();
+    resolveCompanionReady?.();
+    resolveCompanionReady = undefined;
+    for (const [, entry] of pendingCompanionCmds) {
+      clearTimeout(entry.timer);
+      entry.resolve({ ok: false, status: "disposed", error: "Aplicativo encerrado.", data: "" });
+    }
+    pendingCompanionCmds.clear();
+    for (const [, entry] of pendingGoogleHomeCmds) {
+      clearTimeout(entry.timer);
+      entry.resolve({ phase: "error", error: "Aplicativo encerrado." });
+    }
+    pendingGoogleHomeCmds.clear();
+  });
+
+  // Atualização periódica de clima enquanto o app está ativo (não re-inscreve em nixWeather)
+  effect(() => {
+    if (!ready() || lifecycle() !== "active" || !nixWeatherEnabled()) return;
+    const city = nixWeatherCity().trim();
+    if (!city) return;
+    const initial = setTimeout(() => {
+      if (!alive || lifecycle() !== "active" || !nixWeatherEnabled()) return;
+      if (!isNixWeatherFresh(nixWeather(), Date.now(), NIX_WEATHER_CACHE_TTL_MS) || !weatherMatchesCity(nixWeather(), city)) {
+        void refreshNixWeather(city).catch(() => {});
+      }
+    }, 0);
+    const timer = setInterval(() => {
+      if (alive && lifecycle() === "active" && nixWeatherEnabled() && nixWeatherCity().trim()) {
+        void refreshNixWeather(nixWeatherCity().trim()).catch(() => {});
+      }
+    }, NIX_WEATHER_CACHE_TTL_MS);
+    return () => {
+      clearTimeout(initial);
+      clearInterval(timer);
+    };
+  });
+
+  // Disparo in-app de lembretes vencidos sem reentrada reativa (complementa a notificação nativa Android)
+  effect(() => {
+    if (!ready() || lifecycle() !== "active") return;
+    const checkDue = () => {
+      const now = Date.now();
+      const due = duePendingReminders(nixReminderItems(), now);
+      if (due.length === 0) return;
+      for (const item of due) {
+        if (deliveringReminderIds.has(item.id)) continue;
+        deliveringReminderIds.add(item.id);
+        const stale = now - item.dueAt > 2 * 60_000;
+        void nixReminders.markDelivered(item.id).then(({ changed, items: updated }) => {
+          if (!alive) return;
+          nixReminderItems.set(updated);
+          if (!changed || stale) return;
+          const banner = formatNixReminderBanner(item.title, effectiveLocale());
+          notify(banner, 6_000);
+          const phase = voicePhase();
+          const voiceLive = ["connecting", "listening", "speaking"].includes(phase);
+          if (!voiceLive && activeSpace() === "face" && !nixMotionResting()) {
+            if (!reduceMotion() && nixScene()?.kind !== "photo") {
+              playNixScene("eureka", false);
+            }
+            // Evita eco de TTS no microfone do KWS em standby e evita sobrepor chime + fala
+            if (platform.os === "android" && phase === "idle") {
+              void sendNativeCompanionCommand("speakLocal", { text: banner, locale: effectiveLocale() }, false);
+            } else {
+              playLocalSound("full_chime", "battery");
+            }
+          }
+        }).catch(() => {}).finally(() => {
+          deliveringReminderIds.delete(item.id);
+        });
+      }
+    };
+    const initial = setTimeout(checkDue, 250);
+    const timer = setInterval(checkDue, 5_000);
+    return () => {
+      clearTimeout(initial);
+      clearInterval(timer);
+    };
+  });
+
   void (async () => {
     try {
-      const [savedLanguage, savedAppearance, savedWakeGuide, savedTaskApprovalMode, savedMotion, savedEyeColor, savedVoiceTextReplies, savedWelcome, savedLook] =
+      const [
+        savedLanguage, savedAppearance, savedWakeGuide, savedTaskApprovalMode,
+        savedMotion, savedContinuousVision, savedEyeColor, savedVoiceTextReplies,
+        savedWelcome, savedLook, savedWeatherCity, savedWeatherEnabled, savedWeatherCache,
+        savedNotifyRead, savedNotifySpeak, savedReminders, savedGoogleCalendarConfig, savedAgendaEvents,
+      ] =
         await Promise.all([
           Storage.getItem(LANGUAGE_PREFERENCE_KEY),
           Storage.getItem(APPEARANCE_PREFERENCE_KEY),
           Storage.getItem(WAKE_GUIDE_DISMISSED_KEY),
           Storage.getItem(TASK_APPROVAL_MODE_KEY),
           Storage.getItem(NIX_MOTION_KEY),
+          Storage.getItem(NIX_CONTINUOUS_VISION_KEY),
           Storage.getItem(NIX_EYE_COLOR_KEY),
           Storage.getItem(NIX_VOICE_TEXT_REPLIES_KEY),
           Storage.getItem(NIX_WELCOME_KEY),
           Storage.getItem(NIX_LOOK_KEY),
+          Storage.getItem(NIX_WEATHER_CITY_KEY),
+          Storage.getItem(NIX_WEATHER_ENABLED_KEY),
+          Storage.getItem(NIX_WEATHER_CACHE_KEY),
+          Storage.getItem(NIX_NOTIFY_READ_KEY),
+          Storage.getItem(NIX_NOTIFY_SPEAK_KEY),
+          nixReminders.load().catch(() => [] as readonly NixReminder[]),
+          Storage.getItem(NIX_GOOGLE_CALENDAR_CONFIG_KEY),
+          nixAgenda.load().catch(() => [] as readonly NixAgendaEvent[]),
         ]);
       if (!alive) return;
       welcomeComplete.set(savedWelcome === "true");
       try { nixLook.set(nixLookFrom(savedLook ? JSON.parse(savedLook) : undefined)); } catch { nixLook.set(nixLookFrom()); }
       nixMotionEnabled.set(savedMotion !== "false");
+      if (!continuousVisionTouched) nixContinuousVision.set(savedContinuousVision === "true");
+      if (!weatherCityTouched && typeof savedWeatherCity === "string" && savedWeatherCity.trim()) {
+        nixWeatherCity.set(savedWeatherCity.trim());
+      }
+      if (!weatherEnabledTouched) nixWeatherEnabled.set(savedWeatherEnabled !== "false");
+      const cachedWeather = parseNixWeatherCache(savedWeatherCache);
+      if (cachedWeather && !nixWeather() && weatherMatchesCity(cachedWeather, nixWeatherCity())) {
+        nixWeather.set(cachedWeather);
+      }
+      if (!notifyReadTouched) nixNotificationReadEnabled.set(savedNotifyRead === "true");
+      if (!notifySpeakTouched) nixNotificationSpeakEnabled.set(savedNotifySpeak === "true");
+      if (!googleCalendarConfigTouched) {
+        nixGoogleCalendarConfig.set(parseNixGoogleCalendarConfig(savedGoogleCalendarConfig));
+      }
+      nixAgendaEvents.set(savedAgendaEvents);
+      nixReminderItems.set(savedReminders);
+      resyncPendingAndroidReminders();
       voiceTextReplies.set(savedVoiceTextReplies === "true");
       if (!eyeColorTouched && isNixEyeColor(savedEyeColor)) nixEyeColor.set(savedEyeColor);
       if (
@@ -1356,6 +2673,23 @@ export function createAppStore(workspaceWidth: () => number = () => windowSize()
           if (voiceProviderId() === "google") {
             context.push("Use nix_express_eyes ocasionalmente para expressar atenção, pensamento, descoberta ou alegria quando surgir no diálogo. Em seguida, responda normalmente.");
           }
+          if (voiceProviderId() === "google" || Boolean(readGeminiKey?.())) {
+            context.push("Use nix_look_camera quando a pessoa perguntar o que você está vendo ou pedir para ler algo na câmera.");
+          }
+          const currentWeather = nixWeather();
+          if (currentWeather && nixWeatherEnabled()) {
+            context.push(`Clima atual disponível: ${formatNixWeatherVoiceSummary(currentWeather, effectiveLocale())}`);
+          }
+          context.push("Use nix_get_weather quando a pessoa perguntar sobre o clima ou previsão do tempo em alguma cidade.");
+          context.push("Use nix_schedule_reminder para criar lembretes com notificação e nix_list_reminders para consultar lembretes pendentes.");
+          const calCfg = nixGoogleCalendarConfig();
+          if (calCfg.enabled && calCfg.calendarId) {
+            context.push(`Google Agenda vinculado (${calCfg.calendarName || calCfg.accountName}). Eventos marcados via nix_schedule_agenda_event são sincronizados com o Google Agenda; só confirme sincronização se syncedToGoogle for true.`);
+          }
+          context.push("Use nix_schedule_agenda_event para marcar eventos em uma data (YYYY-MM-DD) na agenda do NIX e nix_list_agenda_events para consultar próximos compromissos.");
+          if (googleHomePhase() === "devices") {
+            context.push(`${formatNixGoogleHomeSummary(googleHomeDevices(), effectiveLocale())}. Use nix_google_home_list e nix_google_home_control para consultar ou ligar/desligar dispositivos do Google Home, confirmando apenas após retorno ok=true.`);
+          }
           if (voiceProviderId() === "google" && note && useInGemini) {
             context.push(`Preferências informadas pelo usuário. Use como contexto de conversa: ${JSON.stringify(note)}`);
           }
@@ -1370,6 +2704,237 @@ export function createAppStore(workspaceWidth: () => number = () => windowSize()
             parametersJsonSchema: { type: "object", properties: { facing: { type: "string", enum: ["front", "back"] } }, additionalProperties: false },
             execute: async ({ facing }) => ({ saved: await takeNixPhoto(facing === "back" ? "back" : "front") }),
           },
+          {
+            name: "nix_get_weather",
+            description: "Consulta o clima atual e máxima/mínima do dia. Use city se a pessoa informar outra cidade, ou omita para usar a cidade configurada no NIX.",
+            parametersJsonSchema: {
+              type: "object",
+              properties: {
+                city: { type: "string" },
+              },
+              additionalProperties: false,
+            },
+            execute: async ({ city }: Record<string, unknown>, context?: { signal?: AbortSignal }) => {
+              const snapshot = await refreshNixWeather(typeof city === "string" && city.trim() ? city : undefined, {
+                signal: context?.signal,
+              });
+              const presentation = describeWmoWeather(snapshot.weatherCode, snapshot.isDay, effectiveLocale());
+              return {
+                city: snapshot.city,
+                temperatureC: Math.round(snapshot.temperatureC),
+                apparentC: Math.round(snapshot.apparentC),
+                condition: presentation.label,
+                highC: snapshot.highC !== undefined ? Math.round(snapshot.highC) : undefined,
+                lowC: snapshot.lowC !== undefined ? Math.round(snapshot.lowC) : undefined,
+                precipitationChance: snapshot.precipitationChance,
+                summary: formatNixWeatherVoiceSummary(snapshot, effectiveLocale()),
+              };
+            },
+          },
+          {
+            name: "nix_schedule_reminder",
+            description: "Agenda um lembrete com notificação no aparelho. Informe title e delay_minutes (em minutos a partir de agora) ou iso_time (data/hora ISO futura).",
+            parametersJsonSchema: {
+              type: "object",
+              properties: {
+                title: { type: "string" },
+                delay_minutes: { type: "number" },
+                iso_time: { type: "string" },
+              },
+              required: ["title"],
+              additionalProperties: false,
+            },
+            execute: async ({ title, delay_minutes, iso_time }: Record<string, unknown>) => {
+              const result = await scheduleNixReminder({
+                title: typeof title === "string" ? title : "",
+                delayMinutes: typeof delay_minutes === "number" ? delay_minutes : undefined,
+                isoTime: typeof iso_time === "string" ? iso_time : undefined,
+              });
+              return {
+                scheduled: true,
+                id: result.reminder.id,
+                title: result.reminder.title,
+                dueAt: new Date(result.reminder.dueAt).toISOString(),
+                clock: formatNixReminderClock(result.reminder.dueAt, effectiveLocale()),
+                androidNotification: result.androidNotification,
+                permission: result.permission,
+              };
+            },
+          },
+          {
+            name: "nix_list_reminders",
+            description: "Lista os lembretes pendentes salvos no NIX.",
+            parametersJsonSchema: { type: "object", properties: {}, additionalProperties: false },
+            execute: async () => {
+              const items = await nixReminders.load();
+              const pending = items.filter((item) => !item.delivered);
+              return {
+                count: pending.length,
+                reminders: pending.map((item) => ({
+                  id: item.id,
+                  title: item.title,
+                  clock: formatNixReminderClock(item.dueAt, effectiveLocale()),
+                  dueAt: new Date(item.dueAt).toISOString(),
+                })),
+              };
+            },
+          },
+          {
+            name: "nix_schedule_agenda_event",
+            description: "Marca um evento em uma data específica (day no formato YYYY-MM-DD) na agenda do NIX e sincroniza automaticamente com o Google Agenda se estiver vinculado.",
+            parametersJsonSchema: {
+              type: "object",
+              properties: {
+                day: { type: "string" },
+                title: { type: "string" },
+              },
+              required: ["day", "title"],
+              additionalProperties: false,
+            },
+            execute: async ({ day, title }: Record<string, unknown>) => {
+              const targetDay = typeof day === "string" ? day.trim() : "";
+              const targetTitle = typeof title === "string" ? title.trim() : "";
+              if (!isNixDayKey(targetDay) || !targetTitle) {
+                throw new Error("Agenda do NIX [stage=agenda.input code=ERR_INVALID_ARGS]: informe data YYYY-MM-DD válida e nome do evento.");
+              }
+              const result = await addNixAgendaEvent(targetDay, targetTitle);
+              return {
+                saved: true,
+                day: targetDay,
+                title: result.event?.title ?? targetTitle,
+                syncedToGoogle: result.syncedToGoogle,
+                calendarName: result.calendarName || undefined,
+                syncError: result.syncError || undefined,
+              };
+            },
+          },
+          {
+            name: "nix_list_agenda_events",
+            description: "Lista os próximos eventos marcados na agenda do NIX e informa se estão sincronizados com o Google Agenda.",
+            parametersJsonSchema: {
+              type: "object",
+              properties: {
+                from_day: { type: "string" },
+              },
+              additionalProperties: false,
+            },
+            execute: async ({ from_day }: Record<string, unknown>) => {
+              const startDay = typeof from_day === "string" && isNixDayKey(from_day.trim())
+                ? from_day.trim()
+                : nixDayKey(new Date());
+              const upcoming = await nixAgenda.upcoming(startDay, 12);
+              const cfg = nixGoogleCalendarConfig();
+              return {
+                fromDay: startDay,
+                googleCalendarLinked: cfg.enabled && Boolean(cfg.calendarId),
+                calendarName: cfg.calendarName || cfg.accountName || undefined,
+                count: upcoming.length,
+                events: upcoming.map((item) => ({
+                  id: item.id,
+                  day: item.day,
+                  title: item.title,
+                  syncedToGoogle: Boolean(item.googleEventId && (!cfg.calendarId || item.googleCalendarId === cfg.calendarId)),
+                })),
+              };
+            },
+          },
+          ...(googleHomeSupported ? [
+            {
+              name: "nix_google_home_list",
+              description: "Lista os dispositivos conectados na casa vinculada do Google Home.",
+              parametersJsonSchema: { type: "object", properties: {}, additionalProperties: false },
+              execute: async () => {
+                const res = googleHomePhase() === "devices" && googleHomeDevices().length > 0
+                  ? { phase: "devices" as const, devices: googleHomeDevices() }
+                  : await refreshGoogleHome(false);
+                if (res.phase !== "devices") {
+                  return {
+                    linked: false,
+                    phase: res.phase,
+                    error: res.phase === "error" ? res.error : undefined,
+                  };
+                }
+                return {
+                  linked: true,
+                  count: res.devices.length,
+                  devices: res.devices.map((item) => ({
+                    id: item.id,
+                    name: item.name,
+                    room: item.room,
+                    home: item.home,
+                    kind: item.kind,
+                    canToggle: item.canToggle,
+                    isOn: item.isOn,
+                  })),
+                };
+              },
+            },
+            {
+              name: "nix_google_home_control",
+              description: "Liga ou desliga um dispositivo compatível no Google Home pelo nome (ou device_id). Só informe sucesso se ok=true.",
+              parametersJsonSchema: {
+                type: "object",
+                properties: {
+                  device_id: { type: "string" },
+                  name: { type: "string" },
+                  room: { type: "string" },
+                  turn_on: { type: "boolean" },
+                },
+                required: ["turn_on"],
+                additionalProperties: false,
+              },
+              execute: async ({ device_id, name, room, turn_on }: Record<string, unknown>) => {
+                if (typeof turn_on !== "boolean") {
+                  throw new Error("Google Home [stage=home.control code=ERR_INVALID_ARGS]: informe turn_on (true ou false).");
+                }
+                if (googleHomePhase() !== "devices" && googleSession()?.email) {
+                  await refreshGoogleHome(false);
+                }
+                const list = googleHomeDevices();
+                let target = typeof device_id === "string" && device_id.trim()
+                  ? list.find((item) => item.id === device_id.trim())
+                  : undefined;
+                if (!target && typeof name === "string" && name.trim()) {
+                  const matched = matchNixGoogleHomeDevice(list, name, typeof room === "string" ? room : undefined);
+                  if (matched.kind === "ambiguous") {
+                    return {
+                      ok: false,
+                      needsSelection: true,
+                      candidates: matched.candidates.map((item) => ({ id: item.id, name: item.name, room: item.room })),
+                    };
+                  }
+                  if (matched.kind === "matched") target = matched.device;
+                }
+                if (!target) {
+                  return {
+                    ok: false,
+                    error: "Google Home [stage=home.control code=ERR_NOT_FOUND]: dispositivo não encontrado na casa vinculada.",
+                  };
+                }
+                return controlGoogleHomeDevice(target.id, turn_on);
+              },
+            },
+          ] : []),
+          ...(voiceProviderId() === "google" || Boolean(readGeminiKey?.()) ? [{
+            name: "nix_look_camera",
+            description: "Observa a câmera do telefone para identificar objetos, descrever a cena ou ler texto visível quando a pessoa pedir.",
+            parametersJsonSchema: {
+              type: "object",
+              properties: {
+                facing: { type: "string", enum: ["front", "back"] },
+                mode: { type: "string", enum: ["describe", "read_text", "question"] },
+                question: { type: "string" },
+              },
+              additionalProperties: false,
+            },
+            execute: async ({ facing, mode, question }: Record<string, unknown>, context?: { signal?: AbortSignal }) =>
+              lookWithNixCamera({
+                facing: facing === "back" ? "back" : "front",
+                mode: mode === "read_text" || mode === "question" ? mode : "describe",
+                question: typeof question === "string" ? question : undefined,
+                signal: context?.signal,
+              }),
+          }] : []),
           ...(voiceProviderId() === "google" ? [{
             name: "nix_express_eyes",
             description: "Expressa uma intenção breve pelo olhar do NIX. Use apenas quando fizer sentido na conversa.",
@@ -1484,7 +3049,7 @@ export function createAppStore(workspaceWidth: () => number = () => windowSize()
   })();
   cleanup(() => {
     alive = false;
-    interactionAbort?.abort();
+    stopNixCamera();
     if (sceneTimer) clearTimeout(sceneTimer);
     unsubscribeTaskActivity?.();
     unsubscribePlugins?.();
@@ -1536,24 +3101,85 @@ export function createAppStore(workspaceWidth: () => number = () => windowSize()
     openNixAgenda,
     closeNixAgenda,
     nixAgendaSaving,
+    nixAgendaEvents,
     async saveNixAgendaEvent(day: string, title: string) {
       if (!nixAgendaOpen() || nixAgendaSaving()) throw new Error("NIX agenda is not ready to save");
       nixAgendaSaving.set(true);
       try {
-        const events = await nixAgenda.add(day, title);
+        const result = await addNixAgendaEvent(day, title);
         if (alive && nixAgendaOpen()) playNixScene("cheer");
-        return events;
+        return result.events;
       } finally {
         if (alive) nixAgendaSaving.set(false);
       }
     },
+    deleteNixAgendaEvent,
+    nixAndroidCalendarPermission,
+    nixGoogleCalendars,
+    nixGoogleCalendarConfig,
+    nixGoogleCalendarBusy,
+    nixGoogleCalendarError,
+    nixGoogleCalendarStatus,
+    nixGoogleCalendarPendingCount,
+    requestNixCalendarPermission,
+    refreshNixGoogleCalendars,
+    selectNixGoogleCalendar,
+    setNixGoogleCalendarEnabled,
+    syncNixAgendaToGoogle,
+    async openNixGoogleCalendarApp() {
+      nixGoogleCalendarError.set("");
+      if (platform.os !== "android") {
+        await openUrl("https://calendar.google.com/");
+        return;
+      }
+      const res = await sendNativeCompanionCommand("openCalendarApp");
+      if (!res.ok) {
+        if (alive) nixGoogleCalendarError.set(res.error);
+        await openUrl("https://calendar.google.com/").catch(() => {});
+      }
+    },
+    googleHomeSupported: () => googleHomeSupported,
+    googleHomePhase,
+    googleHomeDevices,
+    googleHomeBusy,
+    googleHomeGranting,
+    googleHomeControlBusyId,
+    googleHomeError,
+    googleHomeCommand,
+    receiveGoogleHomeResult,
+    refreshGoogleHome,
+    controlGoogleHomeDevice,
     nixInteractionAvailable,
     playNixInteraction(side?: -1 | 1) {
       if (!nixInteractionAvailable() || nixMotionResting()) return;
       if (touchReactions++ % 5 === 4) {
-        playNixScene(tapScenes[tapSceneIndex++ % tapScenes.length], side === -1);
+        const scene = tapScenes[tapSceneIndex++ % tapScenes.length];
+        playNixScene(scene, side === -1);
+        playLocalSound(scene === "wink" || scene === "cheer" || scene === "heart" ? "happy_pop" : "curious_chirp", "touch");
       } else {
-        playNixScene("thinking", side === -1, performEyes("touch"));
+        const performance = performEyes("touch");
+        playNixScene("thinking", side === -1, performance);
+        playLocalSound(selectNixSoundForGesture(performance.gesture), "touch");
+      }
+    },
+    nixBattery,
+    receiveNixBattery(sample: NixBatterySample) {
+      if (!alive || !Number.isFinite(sample.level) || !Number.isFinite(sample.ms) || sample.ms < 0) return;
+      nixBattery.set(sample);
+      if (!ready() || lifecycle() !== "active" || welcomeVisible()) return;
+      const reaction = batteryResponder.update(sample);
+      if (!reaction) return;
+      const canAnimateOnFace = activeSpace() === "face" &&
+        !busy() && !activeStage() && !nixAgendaOpen() && !nixMotionResting() &&
+        !["connecting", "listening", "speaking"].includes(voicePhase());
+      if (canAnimateOnFace) {
+        if (!reduceMotion() && nixScene()?.kind !== "photo") {
+          playNixScene(reaction.scene, false);
+        }
+        playLocalSound(reaction.sound, "battery");
+      }
+      if (!nixMotionResting()) {
+        notify(describeNixBatteryReaction(reaction.event, reaction.level, effectiveLocale()));
       }
     },
     nixMotionEnabled,
@@ -1582,7 +3208,10 @@ export function createAppStore(workspaceWidth: () => number = () => windowSize()
       const x = updatedAxis(gaze.x, movement.gaze.x);
       const y = updatedAxis(gaze.y, movement.gaze.y);
       if (x !== gaze.x || y !== gaze.y) nixMotionGaze.set({ x, y });
-      if (movement.reaction && nixScene()?.kind !== "photo") playNixScene(movement.reaction, movement.gaze.x < 0);
+      if (movement.reaction && nixScene()?.kind !== "photo") {
+        playNixScene(movement.reaction, movement.gaze.x < 0);
+        playLocalSound(selectNixSoundForMotion(movement.reaction), "motion");
+      }
     },
     resetNixMotion() {
       motion = new NixMotion();
@@ -1595,8 +3224,81 @@ export function createAppStore(workspaceWidth: () => number = () => windowSize()
     nixCameraActive,
     nixCameraBusy,
     nixCameraError,
+    nixCameraGaze,
+    nixVisionSummary,
+    nixContinuousVision,
+    setNixContinuousVision(enabled: boolean) {
+      continuousVisionTouched = true;
+      nixContinuousVision.set(enabled);
+      if (!enabled) {
+        continuousVisionAbort?.abort();
+        continuousVisionAbort = undefined;
+      } else if (ready() && !readGeminiKey?.()) {
+        notify(t("nixCameraNeedsGemini"));
+      }
+      return savePreference(NIX_CONTINUOUS_VISION_KEY, String(enabled));
+    },
     nixJournal,
+    nixWeatherCity,
+    nixWeatherEnabled,
+    nixWeather,
+    nixWeatherBusy,
+    nixWeatherError,
+    nixFaceWeatherText,
+    refreshNixWeather,
+    setNixWeatherCity,
+    setNixWeatherEnabled,
+    nixReminderItems,
+    nixReminderBusy,
+    nixReminderError,
+    scheduleNixReminder,
+    removeNixReminder,
+    nixNotificationReadEnabled,
+    nixNotificationSpeakEnabled,
+    nixLastNotification,
+    nixNotificationError,
+    nixAndroidNotificationPermission,
+    nixAndroidNotificationAccess,
+    nixSystemConfig,
+    nixSystemCommand,
+    effectiveLocale,
+    receiveNixSystemStatus,
+    receiveNixSystemCommandResult,
+    receiveNixNotification,
+    setNixNotificationReadEnabled(enabled: boolean) {
+      notifyReadTouched = true;
+      nixNotificationError.set("");
+      nixNotificationReadEnabled.set(enabled);
+      if (!enabled) {
+        notificationFilter.reset();
+      } else if (platform.os === "android" && !nixAndroidNotificationAccess()) {
+        notify(t("nixNotifyAccessMissing"));
+      }
+      return savePreference(NIX_NOTIFY_READ_KEY, String(enabled));
+    },
+    setNixNotificationSpeakEnabled(enabled: boolean) {
+      notifySpeakTouched = true;
+      nixNotificationSpeakEnabled.set(enabled);
+      return savePreference(NIX_NOTIFY_SPEAK_KEY, String(enabled));
+    },
+    async requestNixNotificationPermission() {
+      nixReminderError.set("");
+      const result = await sendNativeCompanionCommand("requestNotificationPermission", {});
+      if (!result.ok && alive) {
+        nixReminderError.set(result.error || "Permissão Android [stage=android.permission code=ERR_REQUEST]: não foi possível solicitar permissão.");
+      }
+      return result;
+    },
+    async openNixNotificationAccess() {
+      nixNotificationError.set("");
+      const result = await sendNativeCompanionCommand("openNotificationAccess", {});
+      if (!result.ok && alive) {
+        nixNotificationError.set(result.error || "Acesso a notificações [stage=android.settings code=ERR_OPEN_SETTINGS]: não foi possível abrir as configurações.");
+      }
+      return result;
+    },
     takeNixPhoto,
+    lookWithNixCamera,
     startNixCamera,
     stopNixCamera,
     setNixPersonality(value: NixPersonality) {

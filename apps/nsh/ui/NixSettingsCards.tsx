@@ -1,9 +1,12 @@
-import { Image, signal, Text, View } from "nsh";
+import { effect, Image, platform, signal, Text, View } from "nsh";
 import { formatDate, localized, t } from "../i18n";
+import { formatCalendarOptionLabel } from "../nix-google-calendar";
 import type { NixPersonality } from "../nix-interactions";
 import { nixAlbumLimit, nixMemoryLimit } from "../nix-journal";
+import { formatNixReminderClock, nixReminderTitleLimit } from "../nix-reminders";
+import { formatNixWeatherVoiceSummary } from "../nix-weather";
 import type { createAppStore } from "../store";
-import { ActionButton, Panel, SelectField, SwitchRow, TextField } from "./Controls";
+import { ActionButton, LoadingIndicator, Panel, SelectField, SwitchRow, TextField } from "./Controls";
 import { SettingsCard } from "./SettingsControls";
 import { NixPrismGame } from "./NixPrismGame";
 import { NixAnimationLibrary } from "./NixAnimationLibrary";
@@ -26,6 +29,294 @@ export function NixPersonalitySettings(props: { store: Store }) {
   </SettingsCard>;
 }
 
+export function NixWeatherSettings(props: { store: Store }) {
+  const draftCity = signal(props.store.nixWeatherCity());
+  let lastStoreCity = props.store.nixWeatherCity();
+  effect(() => {
+    const next = props.store.nixWeatherCity();
+    if (next !== lastStoreCity) {
+      lastStoreCity = next;
+      draftCity.set(next);
+    }
+  });
+  return <SettingsCard icon="cloud" title={t("nixWeatherTitle")}>
+    <TextField
+      testID="nix-weather-city-input"
+      compact={true}
+      maxLength={80}
+      label={t("nixWeatherCityLabel")}
+      placeholder={t("nixWeatherCityPlaceholder")}
+      value={draftCity()}
+      onChange={(value) => draftCity.set(value)}
+      onSubmit={() => void props.store.setNixWeatherCity(draftCity())}
+    />
+    <View class="flex-row flex-wrap gap-2">
+      <ActionButton
+        testID="nix-weather-save"
+        compact={true}
+        kind="primary"
+        label={t("nixWeatherSave")}
+        disabled={props.store.nixWeatherBusy()}
+        onPress={() => void props.store.setNixWeatherCity(draftCity())}
+      />
+    </View>
+    <SwitchRow
+      testID="nix-weather-show-face"
+      label={t("nixWeatherShowFace")}
+      description={t("nixWeatherShowFaceDescription")}
+      checked={props.store.nixWeatherEnabled()}
+      onChange={(enabled) => void props.store.setNixWeatherEnabled(enabled)}
+    />
+    <If when={Boolean(props.store.nixWeather())}>
+      <Text testID="nix-weather-summary" class="text-foreground text-xs">
+        {formatNixWeatherVoiceSummary(props.store.nixWeather()!, props.store.effectiveLocale())}
+      </Text>
+    </If>
+    <If when={Boolean(props.store.nixWeatherError())}>
+      <Text role="alert" class="text-destructive text-xs">{props.store.nixWeatherError()}</Text>
+    </If>
+  </SettingsCard>;
+}
+
+export function NixRemindersSettings(props: { store: Store }) {
+  const titleDraft = signal("");
+  const minutesDraft = signal("15");
+  const pending = () => props.store.nixReminderItems().filter((item) => !item.delivered);
+
+  async function addReminder(delayOverride?: number) {
+    const minutes = delayOverride ?? Number(minutesDraft().replace(",", "."));
+    try {
+      await props.store.scheduleNixReminder({
+        title: titleDraft(),
+        delayMinutes: Number.isFinite(minutes) ? minutes : undefined,
+      });
+      titleDraft.set("");
+    } catch {
+      // Erro já registrado em nixReminderError com etapa, código e causa
+    }
+  }
+
+  return <SettingsCard icon="clock" title={t("nixRemindersTitle")}>
+    <TextField
+      testID="nix-reminder-title-input"
+      compact={true}
+      maxLength={nixReminderTitleLimit}
+      label={t("nixRemindersTitleLabel")}
+      placeholder={t("nixRemindersTitlePlaceholder")}
+      value={titleDraft()}
+      onChange={(value) => titleDraft.set(value)}
+      onSubmit={() => { if (titleDraft().trim()) void addReminder(); }}
+    />
+    <TextField
+      testID="nix-reminder-minutes-input"
+      compact={true}
+      maxLength={6}
+      label={t("nixRemindersMinutesLabel")}
+      placeholder="15"
+      value={minutesDraft()}
+      onChange={(value) => minutesDraft.set(value)}
+      onSubmit={() => { if (titleDraft().trim()) void addReminder(); }}
+    />
+    <View class="flex-row flex-wrap gap-2">
+      <ActionButton
+        testID="nix-reminder-add"
+        compact={true}
+        kind="primary"
+        label={t("nixRemindersAdd")}
+        disabled={props.store.nixReminderBusy() || !titleDraft().trim()}
+        onPress={() => void addReminder()}
+      />
+      <ActionButton
+        compact={true}
+        label="5 min"
+        disabled={props.store.nixReminderBusy() || !titleDraft().trim()}
+        onPress={() => void addReminder(5)}
+      />
+      <ActionButton
+        compact={true}
+        label="30 min"
+        disabled={props.store.nixReminderBusy() || !titleDraft().trim()}
+        onPress={() => void addReminder(30)}
+      />
+      <If when={platform.os === "android" && props.store.nixAndroidNotificationPermission() !== "granted"}>
+        <ActionButton
+          testID="nix-reminder-permission"
+          compact={true}
+          label={t("nixRemindersPermissionGrant")}
+          onPress={() => void props.store.requestNixNotificationPermission()}
+        />
+      </If>
+    </View>
+    <If when={platform.os === "android" && props.store.nixAndroidNotificationPermission() === "denied"}>
+      <Text class="text-muted-foreground text-xs">{t("nixRemindersPermissionDenied")}</Text>
+    </If>
+    <If when={pending().length === 0}>
+      <Text class="text-muted-foreground text-xs">{t("nixRemindersEmpty")}</Text>
+    </If>
+    <If when={pending().length > 0}>
+      <View class="gap-1.5">
+        <Each of={pending()} key={(item) => String(item.id)}>{(item) => (
+          <View class="flex-row items-center justify-between gap-2 rounded-xl border border-border px-2.5 py-1.5">
+            <Text class="flex-1 text-foreground text-xs" style={{ numberOfLines: 1 }}>
+              {item().title} · {formatNixReminderClock(item().dueAt, props.store.effectiveLocale())}
+            </Text>
+            <ActionButton
+              compact={true}
+              kind="danger"
+              label={localized("取消", "Cancel", "Cancelar")}
+              accessibilityLabel={localized(`取消提醒 ${item().title}`, `Cancel reminder ${item().title}`, `Cancelar lembrete ${item().title}`)}
+              disabled={props.store.nixReminderBusy()}
+              onPress={() => void props.store.removeNixReminder(item().id)}
+            />
+          </View>
+        )}</Each>
+      </View>
+    </If>
+    <If when={Boolean(props.store.nixReminderError())}>
+      <Text role="alert" class="text-destructive text-xs">{props.store.nixReminderError()}</Text>
+    </If>
+  </SettingsCard>;
+}
+
+export function NixNotificationReaderSettings(props: { store: Store }) {
+  return <SettingsCard icon="message" title={t("nixNotifyReadTitle")}>
+    <SwitchRow
+      testID="nix-notify-read-enable"
+      label={t("nixNotifyReadEnable")}
+      description={t("nixNotifyReadDescription")}
+      checked={props.store.nixNotificationReadEnabled()}
+      onChange={(enabled) => void props.store.setNixNotificationReadEnabled(enabled)}
+    />
+    <If when={props.store.nixNotificationReadEnabled()}>
+      <SwitchRow
+        testID="nix-notify-read-speak"
+        label={t("nixNotifyReadSpeak")}
+        description={t("nixNotifyReadSpeakDescription")}
+        checked={props.store.nixNotificationSpeakEnabled()}
+        onChange={(enabled) => void props.store.setNixNotificationSpeakEnabled(enabled)}
+      />
+    </If>
+    <If when={platform.os === "android"}>
+      <View class="gap-1.5 items-start">
+        <Text class="text-muted-foreground text-xs">
+          {props.store.nixAndroidNotificationAccess() ? t("nixNotifyAccessGranted") : t("nixNotifyAccessMissing")}
+        </Text>
+        <If when={!props.store.nixAndroidNotificationAccess()}>
+          <ActionButton
+            testID="nix-notify-access-open"
+            compact={true}
+            label={t("nixNotifyAccessOpen")}
+            onPress={() => void props.store.openNixNotificationAccess()}
+          />
+        </If>
+      </View>
+    </If>
+    <If when={Boolean(props.store.nixLastNotification())}>
+      <Text testID="nix-last-notification" class="text-foreground text-xs">{props.store.nixLastNotification()}</Text>
+    </If>
+    <If when={Boolean(props.store.nixNotificationError())}>
+      <Text role="alert" class="text-destructive text-xs">{props.store.nixNotificationError()}</Text>
+    </If>
+  </SettingsCard>;
+}
+
+export function NixGoogleCalendarSettings(props: { store: Store }) {
+  const store = props.store;
+  const android = platform.os === "android";
+  const permission = () => store.nixAndroidCalendarPermission();
+  const googleCalendars = () => store.nixGoogleCalendars().filter((item) => item.isGoogle);
+  const config = () => store.nixGoogleCalendarConfig();
+  const pendingCount = () => store.nixGoogleCalendarPendingCount();
+  const busy = () => store.nixGoogleCalendarBusy();
+
+  return <SettingsCard icon="clock" title={t("nixGoogleCalendarTitle")} description={t("nixGoogleCalendarDescription")}>
+    <If when={!android}>
+      <Text class="text-muted-foreground text-xs">{t("nixGoogleCalendarUnsupported")}</Text>
+      <ActionButton
+        testID="nix-google-calendar-open-web"
+        compact={true}
+        label={t("nixGoogleCalendarOpenApp")}
+        onPress={() => void store.openNixGoogleCalendarApp()}
+      />
+    </If>
+    <If when={android}>
+      <If when={permission() !== "granted"}>
+        <View class="gap-2 items-start">
+          <If when={permission() === "denied"}>
+            <Text class="text-muted-foreground text-xs">{t("nixGoogleCalendarPermissionDenied")}</Text>
+          </If>
+          <ActionButton
+            testID="nix-google-calendar-permission"
+            compact={true}
+            kind="primary"
+            label={t("nixGoogleCalendarPermissionGrant")}
+            disabled={busy()}
+            onPress={() => void store.requestNixCalendarPermission()}
+          />
+        </View>
+      </If>
+      <If when={permission() === "granted"}>
+        <SwitchRow
+          testID="nix-google-calendar-enable"
+          label={t("nixGoogleCalendarEnable")}
+          description={t("nixGoogleCalendarEnableDescription")}
+          checked={config().enabled}
+          disabled={busy()}
+          onChange={(enabled) => void store.setNixGoogleCalendarEnabled(enabled)}
+        />
+        <If when={googleCalendars().length > 0}>
+          <SelectField
+            testID="nix-google-calendar-select"
+            accessibilityLabel={t("nixGoogleCalendarSelect")}
+            value={config().calendarId || googleCalendars()[0]?.id || ""}
+            items={googleCalendars().map((cal) => ({
+              value: cal.id,
+              title: formatCalendarOptionLabel(cal),
+            }))}
+            disabled={busy()}
+            onChange={(value) => void store.selectNixGoogleCalendar(value)}
+          />
+        </If>
+        <If when={!busy() && googleCalendars().length === 0}>
+          <Text class="text-muted-foreground text-xs">{t("nixGoogleCalendarEmpty")}</Text>
+        </If>
+        <View class="flex-row flex-wrap gap-2">
+          <ActionButton
+            testID="nix-google-calendar-sync-now"
+            compact={true}
+            kind="primary"
+            label={pendingCount() > 0 ? `${t("nixGoogleCalendarSyncNow")} (${pendingCount()})` : t("nixGoogleCalendarSyncNow")}
+            disabled={busy() || !config().calendarId}
+            onPress={() => void store.syncNixAgendaToGoogle()}
+          />
+          <ActionButton
+            testID="nix-google-calendar-refresh"
+            compact={true}
+            label={t("nixGoogleCalendarRefresh")}
+            disabled={busy()}
+            onPress={() => void store.refreshNixGoogleCalendars({ autoSelect: !config().calendarId })}
+          />
+          <ActionButton
+            testID="nix-google-calendar-open-app"
+            compact={true}
+            label={t("nixGoogleCalendarOpenApp")}
+            onPress={() => void store.openNixGoogleCalendarApp()}
+          />
+        </View>
+      </If>
+      <If when={busy()}>
+        <LoadingIndicator inline={true} label={localized("正在同步 Google 日历…", "Syncing Google Calendar…", "Sincronizando com o Google Agenda…")} />
+      </If>
+      <If when={Boolean(store.nixGoogleCalendarStatus()) && !busy()}>
+        <Text testID="nix-google-calendar-status" class="text-foreground text-xs">{store.nixGoogleCalendarStatus()}</Text>
+      </If>
+      <If when={Boolean(store.nixGoogleCalendarError())}>
+        <Text role="alert" class="text-destructive text-xs">{store.nixGoogleCalendarError()}</Text>
+      </If>
+    </If>
+  </SettingsCard>;
+}
+
 export function NixCameraSettings(props: { store: Store }) {
   return <SettingsCard icon="camera" title={t("nixCamera")}>
     <View class="flex-row flex-wrap gap-2">
@@ -35,11 +326,32 @@ export function NixCameraSettings(props: { store: Store }) {
         onPress={() => void props.store.takeNixPhoto("back")} />
       <NixAlbum store={props.store} />
     </View>
+    <View class="flex-row flex-wrap gap-2">
+      <ActionButton testID="nix-camera-describe" label={t("nixLookScene")} disabled={props.store.nixCameraBusy()}
+        onPress={() => void props.store.lookWithNixCamera({ facing: "front", mode: "describe" })} />
+      <ActionButton testID="nix-camera-read-text" label={t("nixReadText")} disabled={props.store.nixCameraBusy()}
+        onPress={() => void props.store.lookWithNixCamera({ facing: "back", mode: "read_text" })} />
+    </View>
     <View class="gap-1.5 items-start">
-      <ActionButton label={t("nixStartGestures")} disabled={props.store.nixCameraBusy()}
-        onPress={() => void props.store.startNixCamera()} />
+      <If when={props.store.nixCameraActive()} else={
+        <ActionButton testID="nix-camera-start" label={t("nixStartGestures")} disabled={props.store.nixCameraBusy()}
+          onPress={() => void props.store.startNixCamera()} />
+      }>
+        <ActionButton testID="nix-camera-stop" kind="danger" label={t("nixStopGestures")}
+          onPress={props.store.stopNixCamera} />
+      </If>
       <Text class="text-muted-foreground text-xs">{t("nixGestureDescription")}</Text>
     </View>
+    <SwitchRow
+      testID="nix-camera-continuous-vision"
+      label={t("nixContinuousVision")}
+      description={t("nixContinuousVisionDescription")}
+      checked={props.store.nixContinuousVision()}
+      onChange={(enabled) => void props.store.setNixContinuousVision(enabled)}
+    />
+    <If when={Boolean(props.store.nixVisionSummary())}>
+      <Text testID="nix-vision-summary" class="text-foreground text-xs">{props.store.nixVisionSummary()}</Text>
+    </If>
     <If when={Boolean(props.store.nixCameraError())}>
       <Text role="alert" class="text-destructive text-xs">{props.store.nixCameraError()}</Text>
     </If>

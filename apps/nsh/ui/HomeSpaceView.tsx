@@ -4376,9 +4376,31 @@ export function HomeSpaceView(props: {
             class={serviceTabClass("google_home")}
           >
             <View class={serviceIconBoxClass()}>
-              <ActionIcon name="display" size={20} tone="foreground" />
+              <ActionIcon name="house" size={20} tone="foreground" />
             </View>
-            <Text class="text-foreground text-sm font-semibold">Google Home</Text>
+            <View class="flex-1 min-w-0 gap-1 items-start justify-center">
+              <Text class="text-foreground text-sm font-semibold" style={{ numberOfLines: 1 }}>Google Home</Text>
+              <View class="flex-row items-center gap-1">
+                <View
+                  class={
+                    props.store.googleHomePhase() === "devices"
+                      ? "w-1.5 h-1.5 rounded-full bg-verified"
+                      : "w-1.5 h-1.5 rounded-full bg-subtle-text"
+                  }
+                />
+                <Text
+                  class={
+                    props.store.googleHomePhase() === "devices"
+                      ? "text-verified text-xs font-medium"
+                      : "text-muted-foreground text-xs"
+                  }
+                >
+                  {props.store.googleHomePhase() === "devices"
+                    ? `${t("connected")} · ${props.store.googleHomeDevices().length} ${localized("台设备", "devices", "dispositivos")}`
+                    : homeText("未连接")}
+                </Text>
+              </View>
+            </View>
           </Button>
 
           {/* 1. Mijia Direct Card */}

@@ -3,6 +3,9 @@ import { computed, effect, host, Keyboard, keyboardFrame, lifecycle, mount, nati
 import { BackHandler } from "nsh/mobile";
 import { createAppStore, nixChatBrands } from "./store";
 import type { MotionSample } from "./nix-motion";
+import type { NixBatterySample } from "./nix-battery-sound";
+import type { NixIncomingNotification } from "./nix-notifications";
+import type { NixGoogleHomeRequest, NixGoogleHomeResult } from "./nix-google-home";
 import { nixOpeningDuration, sampleNixOpening } from "./nix-eye-style";
 import { ActionButton, Panel, TextField } from "./ui/Controls";
 import { ManagementShell } from "./ui/ManagementShell";
@@ -15,6 +18,27 @@ import { NixWelcomeView } from "./ui/NixWelcomeView";
 
 const MotionSensor = nativeComponent<Record<never, never>, { sample: MotionSample }>(
   "nix.MotionSensor", { props: [], events: ["sample"] },
+);
+const BatteryMonitor = nativeComponent<Record<never, never>, { change: NixBatterySample }>(
+  "nix.BatteryMonitor", { props: [], events: ["change"] },
+);
+const SystemCompanion = nativeComponent<
+  { config: string; command: string },
+  {
+    status: { postPermission?: string; listenerGranted?: boolean; calendarPermission?: string };
+    commandResult: { reqId?: string; ok?: boolean; status?: string; error?: string; data?: string };
+    notification: NixIncomingNotification;
+  }
+>(
+  "nix.SystemCompanion",
+  { props: ["config", "command"], events: ["status", "commandResult", "notification"] },
+);
+const GoogleHomeBridge = nativeComponent<
+  { request: NixGoogleHomeRequest | null },
+  { result: NixGoogleHomeResult }
+>(
+  "nix.GoogleHome",
+  { props: ["request"], events: ["result"] },
 );
 const WelcomeSpeech = nativeComponent<{ caption: string }, { installation: { fresh: boolean } }>(
   "nix.WelcomeSpeech", { props: ["caption"], events: ["installation"] },
@@ -275,8 +299,19 @@ function App() {
           cutoutInsets={missingCutout()}
           faceState={store.face()}
           agenda={store.nixAgendaOpen() ? {
-            load: store.nixAgenda.load, saving: store.nixAgendaSaving(),
-            onSave: store.saveNixAgendaEvent, onClose: closeAgenda,
+            load: store.nixAgenda.load,
+            saving: store.nixAgendaSaving(),
+            onSave: store.saveNixAgendaEvent,
+            onClose: closeAgenda,
+            googleCalendarLinked: store.nixGoogleCalendarConfig().enabled && Boolean(store.nixGoogleCalendarConfig().calendarId),
+            googleCalendarId: store.nixGoogleCalendarConfig().calendarId,
+            googleCalendarName: store.nixGoogleCalendarConfig().calendarName || store.nixGoogleCalendarConfig().accountName,
+            onDelete: store.deleteNixAgendaEvent,
+            onOpenCalendarSettings: () => {
+              closeAgenda();
+              store.openSpace("settings");
+              store.openSettingsSection("account");
+            },
           } : undefined}
           eyeColor={store.nixEyeColor()}
           eyeTint={store.nixLook().colors.eyes}
@@ -285,7 +320,16 @@ function App() {
           opening={opening()}
           nixScene={store.nixScene()}
           nixClock={store.nixJournal.clockEnabled() && !store.nixCameraActive() && !store.nixMotionResting()}
-          nixMotionGaze={motionActive() && !store.nixMotionResting() ? store.nixMotionGaze() : undefined}
+          nixWeather={!store.nixCameraActive() && !store.nixMotionResting() ? store.nixFaceWeatherText() : ""}
+          nixMotionGaze={
+            store.nixMotionResting()
+              ? undefined
+              : store.nixCameraActive()
+                ? store.nixCameraGaze()
+                : motionActive()
+                  ? store.nixMotionGaze()
+                  : undefined
+          }
           onNixInteraction={store.nixInteractionAvailable() && !store.nixMotionResting() ? store.playNixInteraction : undefined}
           statusText={store.status()}
           toastText={store.toast()}
@@ -333,13 +377,43 @@ function App() {
         <SketchPad style={{ position: "absolute", top: 0, left: 0, width: 1, height: 1, opacity: 0, pointerEvents: "none" }}
           onSupport={event => sketchAvailable.set(event.available)} />
       </If>
+      <If when={platform.os === "android" && store.ready()}>
+        <SystemCompanion
+          style={{ position: "absolute", top: 0, left: 0, width: 1, height: 1, opacity: 0, pointerEvents: "none" }}
+          config={store.nixSystemConfig()}
+          command={store.nixSystemCommand()}
+          onStatus={(status) => store.receiveNixSystemStatus(status)}
+          onCommandResult={(result) => store.receiveNixSystemCommandResult(result)}
+          onNotification={(item) => store.receiveNixNotification(item)}
+        />
+      </If>
+      <If when={platform.os === "android" && store.googleHomeSupported() && store.ready()}>
+        <GoogleHomeBridge
+          style={{ position: "absolute", top: 0, left: 0, width: 1, height: 1, opacity: 0, pointerEvents: "none" }}
+          request={store.googleHomeCommand()}
+          onResult={(result) => store.receiveGoogleHomeResult(result)}
+        />
+      </If>
+      <If when={platform.os === "android" && store.ready() && lifecycle() === "active"}>
+        <BatteryMonitor style={{ position: "absolute", top: 0, left: 0, width: 1, height: 1, opacity: 0, pointerEvents: "none" }}
+          onChange={(sample) => store.receiveNixBattery(sample)} />
+      </If>
       <If when={motionActive()}>
         <MotionSensor style={{ position: "absolute", top: 0, left: 0, width: 1, height: 1, opacity: 0, pointerEvents: "none" }}
           onSample={(sample) => { if (motionActive()) store.receiveNixMotion(sample); }} />
       </If>
-      <If when={faceVisible() && store.nixCameraActive()}>
-        <View class="absolute flex-row gap-2" style={{ zIndex: 90, top: safeArea().top + 62, right: safeArea().right + missingCutout().right + 12 }}>
+      <If when={faceVisible() && store.nixCameraActive() && !responseOpen() && !store.interaction()}>
+        <View
+          class="absolute flex-row flex-wrap justify-end gap-2"
+          style={{
+            zIndex: 90,
+            top: safeArea().top + 62,
+            left: safeArea().left + missingCutout().left + 12,
+            right: safeArea().right + missingCutout().right + 12,
+          }}
+        >
           <ActionButton compact={true} label={t("nixSelfie")} disabled={store.nixCameraBusy()} onPress={() => void store.takeNixPhoto()} />
+          <ActionButton compact={true} label={t("nixLookScene")} disabled={store.nixCameraBusy()} onPress={() => void store.lookWithNixCamera({ facing: "front", mode: "describe" })} />
           <ActionButton compact={true} label={t("nixStopGestures")} onPress={store.stopNixCamera} />
         </View>
       </If>

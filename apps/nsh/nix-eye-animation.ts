@@ -21,47 +21,126 @@ function beat(at: number, x = 0, y = 0, left = 1, right = left, tilt = 0, lift =
 const start = beat(0);
 const end = beat(1);
 
+// Coreografias próprias dos dois olhos do NIX inspiradas na observação do LOOI:
+// cada gesto combina pausa de reação, piscadas acopladas ao contexto e olhar assimétrico.
 const eyeGestures = {
-  orient: [start, beat(.16, .67, .19, 1.08, .99, .06, 2), beat(.58, .58, .17, 1, .92), end],
-  recoil: [start, beat(.11, -.47, -.18, 1.15, 1.1, -.13, 4), beat(.26, -.32, -.08, .81),
-    beat(.45, .54, .12, 1.01, .92, .07), beat(.72, .52, .12, .96, .88), end],
-  acknowledge: [start, beat(.15, .28, .22, 1.03), beat(.29, .27, -.16, .09, .16, .02, -3),
-    beat(.40, .24, .12, .97), beat(.60, .20, .09), end],
-  doubleTake: [start, beat(.13, .55, .08, .92), beat(.26, -.34, -.12, .84, .94, -.1),
-    beat(.39, .83, .13, 1.14, .94, .12, 4), beat(.70, .73, .15, 1.02, .82, .08), end],
-  sideEye: [start, beat(.19, .62, .07, .91, .55, .13), beat(.65, .66, .05, .87, .51, .12), end],
+  // Toque (espelhado conforme o lado tocado)
+  orient: [start, beat(.14, .67, .19, 1.09, .99, .06, 2), beat(.48, .60, .17, 1.01, .92, .05, 1),
+    beat(.63, .44, .10, .10, .14, .03), beat(.73, .36, .08, .99, .96, .02), end],
+  recoil: [start, beat(.07, -.50, -.18, 1.15, 1.10, -.13, 4), beat(.22, -.34, -.09, .82, .86, -.08),
+    beat(.31, -.14, -.04, .11, .14, -.02), beat(.47, .56, .13, 1.03, .92, .08, 2),
+    beat(.74, .50, .11, .97, .90, .06), end],
+  acknowledge: [start, beat(.15, .28, .22, 1.04, 1.02, .03, 2), beat(.29, .26, -.15, .09, .15, .02, -3),
+    beat(.41, .24, .14, .99, .97, .02, 2), beat(.64, .18, .08, .98, .98), end],
+  doubleTake: [start, beat(.12, .56, .08, .93, .90, .05), beat(.25, -.35, -.12, .84, .95, -.10),
+    beat(.39, .83, .14, 1.14, .94, .12, 4), beat(.66, .74, .15, 1.02, .84, .08, 2),
+    beat(.76, .42, .08, .12, .16, .04), beat(.85, .26, .05, .98, .96), end],
+  sideEye: [start, beat(.19, .62, .07, .91, .55, .13), beat(.66, .66, .05, .87, .51, .12), end],
+  winkSettle: [start, beat(.14, .26, .09, 1.05, .96, .05, 2), beat(.26, .34, .11, 1.06, .11, .09, 3),
+    beat(.46, .33, .11, 1.04, .14, .09, 3), beat(.63, .26, .09, 1.00, 1.06, .04, 1), end],
+
+  // Escuta ativa (olhar focado na pessoa, piscadas contidas e micro-acenos de confirmação)
+  listenLock: [start, beat(.15, .12, .16, 1.07, 1.03, .05, 3), beat(.56, .10, .15, 1.06, 1.02, .04, 3),
+    beat(.66, .09, .08, .13, .17, .02), beat(.76, .08, .13, 1.04, 1.02, .02, 2), end],
+  listenNod: [start, beat(.16, .06, .12, 1.04, 1.04, .01, 2), beat(.34, .05, -.12, .14, .18, .01, -3),
+    beat(.48, .06, .15, 1.05, 1.03, .02, 3), beat(.74, .05, .10, 1.02, 1.01, .01, 1), end],
+  listenCuriousTilt: [start, beat(.17, .22, .15, 1.07, .78, .12, 2), beat(.54, .24, .14, 1.06, .76, .13, 2),
+    beat(.64, .18, .08, .12, .15, .07), beat(.76, .12, .10, 1.02, .94, .04, 1), end],
+  listenFollow: [start, beat(.15, .06, .11, 1.04, 1.03, .02, 2), beat(.34, .34, .28, .96, 1.03, .07, 2),
+    beat(.54, .31, .26, .95, 1.02, .06, 2), beat(.63, .14, .10, .11, .14, .02),
+    beat(.74, .04, .12, 1.05, 1.04, 0, 2), end],
+
+  // Fala expressiva (contato visual, desvios de formulação e piscadas nas pausas de frase)
+  speakEngage: [start, beat(.14, .16, .18, 1.09, 1.05, .05, 3), beat(.38, .14, .15, 1.02, .99, .03, 2),
+    beat(.46, .08, .06, .10, .13, .01), beat(.58, -.14, .16, 1.06, 1.09, -.05, 3),
+    beat(.79, -.08, .10, 1.01, 1.03, -.02, 1), end],
+  speakRecall: [start, beat(.16, .46, .44, .85, .93, .08, 2), beat(.44, .48, .46, .83, .92, .08, 2),
+    beat(.53, .22, .18, .11, .14, .03), beat(.65, .06, .16, 1.12, 1.08, .02, 4),
+    beat(.83, .04, .11, 1.03, 1.02, .01, 2), end],
+  speakWarmth: [start, beat(.16, .12, .16, 1.06, 1.04, .04, 3), beat(.36, .14, .12, .64, .70, .06, 4),
+    beat(.56, .11, .10, .68, .73, .05, 4), beat(.68, .08, .04, .12, .15, .02),
+    beat(.80, .05, .10, 1.03, 1.02, .01, 2), end],
+  speakEmphasize: [start, beat(.13, .26, .19, 1.10, 1.02, .07, 4), beat(.34, .22, .14, .96, .92, .04, 1),
+    beat(.42, .04, .04, .09, .12), beat(.52, -.22, .18, 1.01, 1.09, -.07, 3),
+    beat(.69, -.18, .12, .94, .98, -.05, 1), beat(.76, -.06, .04, .12, .09),
+    beat(.86, -.02, .07, 1.02, 1.03, 0, 1), end],
+
+  // Intenções conversacionais adicionais
   lookUp: [start, beat(.18, .46, .48, .88, .95, .07), beat(.53, .44, .46, .83, .94, .07),
     beat(.72, -.31, .33, .87, .95, -.05), end],
   weigh: [start, beat(.19, .48, -.28, .75, .97, .09), beat(.43, .48, -.28, .74, .95, .09),
     beat(.59, -.41, .22, .96, .74, -.08), beat(.79, -.41, .22, .92, .74, -.08), end],
-  focus: [start, beat(.2, 0, -.04, .82, .87), beat(.77, .04, -.04, .79, .86), end],
+  focus: [start, beat(.18, .02, -.04, .81, .86), beat(.52, .05, -.04, .79, .85),
+    beat(.60, .04, -.04, .09, .12), beat(.69, .03, -.02, .97, .96),
+    beat(.77, .02, -.02, .11, .09), beat(.87, .01, 0, 1.01, 1.01), end],
   realize: [start, beat(.25, .15, -.27, .78, .88, .02, -2), beat(.39, .31, .47, 1.17, 1.1, .06, 6),
     beat(.72, .25, .35, 1.08, 1.04, .03, 3), end],
   brighten: [start, beat(.15, .27, .26, 1.13, 1.06, .06, 3), beat(.44, .25, .23, .82, .75, .05, 2),
     beat(.57, .23, .20, 1.05), end],
-  pause: [start, beat(.38, .08, -.04, .9, .88), beat(.47, .08, -.05, .08, .11),
-    beat(.55, .08, -.04, .92, .94), beat(.84, .06, -.02, .96, .93), end],
-  glance: [start, beat(.18, .53, .14, .98, .9, .06), beat(.57, .54, .13, .95, .88, .06), end],
-  drowsy: [start, beat(.29, .09, -.11, .73, .69, .025, -1), beat(.62, .08, -.18, .47, .43, .025, -3),
-    beat(.77, .04, -.12, .6, .57, .01, -2), end],
+
+  // Repouso (piscada irregular, troca de olhar acoplada à piscada e pálpebras pesadas)
+  pause: [start, beat(.36, .08, -.04, .90, .88), beat(.46, .08, -.05, .07, .10),
+    beat(.55, .08, -.04, .93, .95), beat(.83, .06, -.02, .96, .94), end],
+  glance: [start, beat(.10, .14, .04, .10, .13, .02), beat(.21, .58, .14, .98, .90, .06, 1),
+    beat(.58, .55, .13, .95, .88, .06), beat(.70, .24, .05, .12, .15, .02),
+    beat(.81, .08, .02, .98, .97), end],
+  drowsy: [start, beat(.26, .09, -.11, .72, .68, .025, -1), beat(.57, .08, -.18, .44, .40, .025, -3),
+    beat(.68, .06, -.15, .12, .15, .015, -3), beat(.80, .04, -.10, .74, .71, .01, -1), end],
+  horizonDrift: [start, beat(.18, -.56, .16, .95, .89, -.07, 1), beat(.38, -.52, .14, .93, .87, -.06),
+    beat(.47, -.04, .08, .09, .12), beat(.60, .54, .20, .89, .96, .07, 2),
+    beat(.80, .50, .18, .90, .95, .06, 1), end],
 } as const satisfies Record<string, readonly EyeBeat[]>;
 
+export type NixEyeGesture = keyof typeof eyeGestures;
+export type NixBlinkPattern = "none" | "single" | "double" | "wink" | "saccade" | "acknowledge" | "heavy";
+
+const gestureTiming: Record<NixEyeGesture, { pauseMs: number; baseDuration: number; blinkPattern: NixBlinkPattern }> = {
+  orient: { pauseMs: 110, baseDuration: 1680, blinkPattern: "single" },
+  recoil: { pauseMs: 75, baseDuration: 1720, blinkPattern: "single" },
+  acknowledge: { pauseMs: 145, baseDuration: 1760, blinkPattern: "acknowledge" },
+  doubleTake: { pauseMs: 90, baseDuration: 1880, blinkPattern: "single" },
+  sideEye: { pauseMs: 185, baseDuration: 1920, blinkPattern: "none" },
+  winkSettle: { pauseMs: 125, baseDuration: 1640, blinkPattern: "wink" },
+  listenLock: { pauseMs: 145, baseDuration: 2250, blinkPattern: "acknowledge" },
+  listenNod: { pauseMs: 190, baseDuration: 2150, blinkPattern: "acknowledge" },
+  listenCuriousTilt: { pauseMs: 225, baseDuration: 2550, blinkPattern: "single" },
+  listenFollow: { pauseMs: 165, baseDuration: 2400, blinkPattern: "saccade" },
+  speakEngage: { pauseMs: 115, baseDuration: 2100, blinkPattern: "single" },
+  speakRecall: { pauseMs: 185, baseDuration: 2500, blinkPattern: "saccade" },
+  speakWarmth: { pauseMs: 145, baseDuration: 2150, blinkPattern: "acknowledge" },
+  speakEmphasize: { pauseMs: 105, baseDuration: 2280, blinkPattern: "double" },
+  lookUp: { pauseMs: 175, baseDuration: 2500, blinkPattern: "none" },
+  weigh: { pauseMs: 190, baseDuration: 2550, blinkPattern: "none" },
+  focus: { pauseMs: 290, baseDuration: 2450, blinkPattern: "double" },
+  realize: { pauseMs: 140, baseDuration: 1680, blinkPattern: "none" },
+  brighten: { pauseMs: 110, baseDuration: 1620, blinkPattern: "none" },
+  pause: { pauseMs: 320, baseDuration: 2500, blinkPattern: "single" },
+  glance: { pauseMs: 260, baseDuration: 2350, blinkPattern: "saccade" },
+  drowsy: { pauseMs: 390, baseDuration: 3700, blinkPattern: "heavy" },
+  horizonDrift: { pauseMs: 350, baseDuration: 3350, blinkPattern: "saccade" },
+};
+
 const eyeVariations = {
-  touch: ["orient", "recoil", "acknowledge", "doubleTake", "sideEye"],
-  idle: ["pause", "glance", "drowsy", "focus"],
-  attention: ["orient", "acknowledge", "focus"],
-  thinking: ["lookUp", "weigh", "focus"],
+  touch: ["orient", "recoil", "acknowledge", "doubleTake", "sideEye", "winkSettle"],
+  idle: ["pause", "glance", "drowsy", "focus", "horizonDrift"],
+  listening: ["listenLock", "listenNod", "listenCuriousTilt", "listenFollow"],
+  speaking: ["speakEngage", "speakRecall", "speakWarmth", "speakEmphasize"],
+  attention: ["orient", "listenLock", "acknowledge", "focus"],
+  thinking: ["lookUp", "weigh", "speakRecall", "focus"],
   discovery: ["realize", "brighten"],
-  joy: ["brighten", "acknowledge"],
-} as const satisfies Record<string, readonly (keyof typeof eyeGestures)[]>;
+  joy: ["brighten", "speakWarmth", "acknowledge"],
+} as const satisfies Record<string, readonly NixEyeGesture[]>;
 
 export const nixConversationEyeIntents = ["attention", "thinking", "discovery", "joy"] as const;
 type NixConversationEyeIntent = (typeof nixConversationEyeIntents)[number];
-type EyeSituation = keyof typeof eyeVariations;
+export type NixEyeSituation = keyof typeof eyeVariations;
 export type NixEyePerformance = {
-  gesture: keyof typeof eyeGestures;
+  gesture: NixEyeGesture;
+  situation: NixEyeSituation;
+  pauseMs: number;
   duration: number;
   conversation: boolean;
+  blinkPattern: NixBlinkPattern;
   beats: readonly EyeBeat[];
 };
 
@@ -69,19 +148,53 @@ export function isNixConversationEyeIntent(value: unknown): value is NixConversa
   return nixConversationEyeIntents.some((intent) => intent === value);
 }
 
+type PerformerGroup = "touch" | "idle" | "listening" | "speaking" | "conversation";
+
+function groupForSituation(situation: NixEyeSituation): PerformerGroup {
+  if (situation === "touch" || situation === "idle" || situation === "listening" || situation === "speaking") {
+    return situation;
+  }
+  return "conversation";
+}
+
 export function createNixEyePerformer(random = Math.random) {
-  const previous = new Map<"touch" | "idle" | "conversation", NixEyePerformance["gesture"]>();
-  return (situation: EyeSituation): NixEyePerformance => {
-    const group = situation === "touch" || situation === "idle" ? situation : "conversation";
-    const choices = eyeVariations[situation].filter((gesture) => gesture !== previous.get(group));
-    const gesture = choices[Math.floor(random() * choices.length)];
-    previous.set(group, gesture);
-    const baseDuration = gesture === "drowsy" ? 3300 : gesture === "lookUp" || gesture === "weigh" ? 2500 :
-      gesture === "pause" || gesture === "focus" ? 2100 : 1550;
+  const lastByGroup = new Map<PerformerGroup, NixEyeGesture>();
+  const seenBySituation = new Map<NixEyeSituation, Set<NixEyeGesture>>();
+  const sampleUnit = () => {
+    const value = random();
+    if (!Number.isFinite(value) || value <= 0) return 0;
+    return value >= 1 ? 1 - Number.EPSILON : value;
+  };
+  return (situation: NixEyeSituation): NixEyePerformance => {
+    const group = groupForSituation(situation);
+    const pool = eyeVariations[situation];
+    const last = lastByGroup.get(group);
+    let seen = seenBySituation.get(situation);
+    if (!seen) {
+      seen = new Set<NixEyeGesture>();
+      seenBySituation.set(situation, seen);
+    }
+    let candidates = pool.filter((gesture) => !seen.has(gesture) && gesture !== last);
+    if (candidates.length === 0) {
+      seen.clear();
+      candidates = pool.filter((gesture) => gesture !== last);
+    }
+    if (candidates.length === 0) candidates = [...pool];
+    const index = Math.min(candidates.length - 1, Math.floor(sampleUnit() * candidates.length));
+    const gesture = candidates[index];
+    seen.add(gesture);
+    if (seen.size >= pool.length) seen.clear();
+    lastByGroup.set(group, gesture);
+    const timing = gestureTiming[gesture];
+    const tempo = .88 + sampleUnit() * .24;
+    const pauseMs = Math.round(timing.pauseMs * (.90 + sampleUnit() * .20));
     return {
       gesture,
-      duration: Math.round(baseDuration * (.88 + random() * .24)),
-      conversation: group === "conversation",
+      situation,
+      pauseMs,
+      duration: Math.max(pauseMs + 320, Math.round(timing.baseDuration * tempo)),
+      conversation: group === "listening" || group === "speaking" || group === "conversation",
+      blinkPattern: timing.blinkPattern,
       beats: eyeGestures[gesture],
     };
   };

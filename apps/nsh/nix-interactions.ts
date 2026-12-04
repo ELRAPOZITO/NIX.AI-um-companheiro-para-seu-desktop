@@ -129,12 +129,52 @@ function followPath(path: readonly Waypoint[], progress: number): Point {
 
 export function sampleNixScene(kind: NixScene, elapsedMs: number, mirror = false, performance?: NixEyePerformance): NixSceneFrame {
   const duration = performance?.duration ?? getNixSceneSpec(kind).ms;
-  const progress = Math.max(0, Math.min(1, elapsedMs / duration));
+  if (!Number.isFinite(duration) || duration <= 0) {
+    return {
+      kind,
+      gaze: { x: 0, y: 0 },
+      focus: { x: 0, y: 0 },
+      progress: 1,
+      weight: 0,
+      blink: 0,
+      lift: 0,
+      eyes: { openness: [1, 1], tilt: 0 },
+    };
+  }
+  const rawPauseMs = Math.max(0, performance?.pauseMs ?? 0);
+  if (rawPauseMs >= duration) {
+    return {
+      kind,
+      gaze: { x: 0, y: 0 },
+      focus: { x: 0, y: 0 },
+      progress: elapsedMs >= duration ? 1 : 0,
+      weight: 0,
+      blink: 0,
+      lift: 0,
+      eyes: { openness: [1, 1], tilt: 0 },
+    };
+  }
+  const pauseMs = rawPauseMs;
+  if (pauseMs > 0 && elapsedMs <= pauseMs) {
+    return {
+      kind,
+      gaze: { x: 0, y: 0 },
+      focus: { x: 0, y: 0 },
+      progress: 0,
+      weight: 0,
+      blink: 0,
+      lift: 0,
+      eyes: { openness: [1, 1], tilt: 0 },
+    };
+  }
+  const activeElapsed = Math.max(0, elapsedMs - pauseMs);
+  const activeDuration = duration - pauseMs;
+  const progress = Math.max(0, Math.min(1, activeElapsed / activeDuration));
   const catalog = isCatalogScene(kind) ? findNixCatalogEntry(kind) : undefined;
   const beats = performance?.beats ?? (isAuthoredScene(kind) ? nixEyeAnimations[kind].beats : isMotionScene(kind) ? nixMotionEyes[kind] : undefined);
-  const fadeIn = beats || catalog ? Math.min(210, duration * 0.11) : 320;
-  const fadeOut = Math.min(670, duration * 0.26);
-  const weight = nixSmoothstep(elapsedMs / fadeIn) * nixSmoothstep((duration - elapsedMs) / fadeOut);
+  const fadeIn = beats || catalog ? Math.min(210, activeDuration * 0.11) : 320;
+  const fadeOut = Math.min(670, activeDuration * 0.26);
+  const weight = nixSmoothstep(activeElapsed / fadeIn) * nixSmoothstep((activeDuration - activeElapsed) / fadeOut);
   const eyes = catalog ? sampleCatalogEyes(catalog, progress, mirror) : beats ? sampleNixEyes(beats, progress, mirror) : undefined;
   if (eyes) {
     const { gaze, openness, tilt, lift } = eyes;
@@ -208,23 +248,4 @@ export function encodeJpeg(bytes: Uint8Array): string {
       + (i + 2 < bytes.length ? alphabet[c & 63] : "=");
   }
   return result;
-}
-
-export async function recognizeNixGesture(apiKey: string, frames: readonly Uint8Array[], signal: AbortSignal): Promise<NixScene | undefined> {
-  const response = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent", {
-    method: "POST",
-    headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
-    signal,
-    body: JSON.stringify({
-      contents: [{ parts: [
-        { text: "Compare these consecutive camera images. Reply only WAVE for waving a hand, HEART for a hand heart, CHEER for thumbs up, peace sign or clapping, or NONE if there is no deliberate gesture. Never identify anyone." },
-        ...frames.map((jpeg) => ({ inlineData: { mimeType: "image/jpeg", data: encodeJpeg(jpeg) } })),
-      ] }],
-      generationConfig: { temperature: 0 },
-    }),
-  });
-  if (!response.ok) throw new Error(`Gemini câmera · HTTP ${response.status}`);
-  const result = await response.json() as { candidates?: Array<{ content?: { parts?: { text?: string }[] } }> };
-  const gesture = result.candidates?.[0]?.content?.parts?.find((part) => part.text)?.text?.trim().toLowerCase();
-  return gesture === "wave" || gesture === "heart" || gesture === "cheer" ? gesture : undefined;
 }

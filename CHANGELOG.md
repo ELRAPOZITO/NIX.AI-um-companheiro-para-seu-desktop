@@ -1,5 +1,12 @@
 # Histórico de versões do NIX
 
+## 1.18.6 · build 31 · pré-alpha Android
+
+- A barra de mensagem e a dica de toque ficam centralizadas na parte inferior em retrato e paisagem. A barra sobe acima do teclado.
+- Novas variações de olhar, piscada e reação dos olhos. O NIX reage também a mudanças na carga da bateria.
+- Clima, lembretes e leitura optativa de notificações ficam em Companheiro. A câmera pode acompanhar rosto e gestos, descrever a cena e ler texto.
+- A agenda pode sincronizar eventos com um calendário Google no Android. O código do Google Home inclui controle Matter com confirmação de estado.
+
 ## 1.18.5 · build 30 · pré-alpha Android
 
 - A tela do NIX ganha uma barra flutuante com campo de mensagem, envio e microfone em retrato e paisagem. O texto usa o modelo ativo e a chamada usa o provedor configurado em Voz. O rascunho é mantido ao girar a tela.

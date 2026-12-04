@@ -25,6 +25,7 @@ export interface VoiceAudioPort {
   setCaptureMode(mode: string): void;
   playReadyCue(): void;
   playDockCue?(docked: boolean): void;
+  playCuePcm?(pcm: Uint8Array, rate: number): void;
   drainCapture(): Array<{
     pcm: Uint8Array;
     timestampMs: number;

@@ -118,7 +118,9 @@ export function NixGoogleAccountSettings(props: { store: ReturnType<typeof creat
             <ActionIcon name="check" tone="verified" size={20} />
           </View>
           <View class="flex-row flex-wrap gap-2">
-            <ActionButton compact={true} label="Google Home" disabled={busy()} onPress={() => store.openGoogleHome()} />
+            <ActionButton compact={true} label={store.googleHomePhase() === "devices"
+              ? `Google Home · ${store.googleHomeDevices().length}`
+              : "Google Home"} disabled={busy()} onPress={() => store.openGoogleHome()} />
             <ActionButton compact={true} kind="primary" label={localized("保存备份", "Save backup", "Salvar backup")}
               disabled={busy() || !store.ready()} onPress={() => void backup(false)} />
             <ActionButton compact={true} label={localized("恢复备份", "Restore backup", "Restaurar backup")}

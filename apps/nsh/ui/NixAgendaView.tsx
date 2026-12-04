@@ -9,6 +9,11 @@ export interface NixAgendaViewProps {
   saving: boolean;
   onSave: (day: string, title: string) => Promise<readonly NixAgendaEvent[]>;
   onClose: () => void;
+  googleCalendarLinked?: boolean;
+  googleCalendarId?: string;
+  googleCalendarName?: string;
+  onDelete?: (id: number) => Promise<readonly NixAgendaEvent[]>;
+  onOpenCalendarSettings?: () => void;
 }
 
 const weekdays = Array.from({ length: 7 }, (_, index) => ({
@@ -23,6 +28,7 @@ export function NixAgendaView(props: NixAgendaViewProps) {
   const title = signal("");
   const events = signal<readonly NixAgendaEvent[]>([]);
   const saved = signal(false);
+  const savedNotice = signal("");
   const error = signal("");
   let mounted = true;
   cleanup(() => { mounted = false; });
@@ -50,23 +56,47 @@ export function NixAgendaView(props: NixAgendaViewProps) {
     if (props.saving) return;
     selected.set(date);
     saved.set(false);
+    savedNotice.set("");
     error.set("");
   };
+  const isSyncedEvent = (event: NixAgendaEvent) =>
+    Boolean(event.googleEventId && (!props.googleCalendarId || event.googleCalendarId === props.googleCalendarId));
   const save = async () => {
     const date = selected();
     const value = title().trim();
     if (!date || !value || props.saving) return;
     saved.set(false);
+    savedNotice.set("");
     error.set("");
     try {
-      const items = await props.onSave(nixDayKey(date), value);
+      const day = nixDayKey(date);
+      const items = await props.onSave(day, value);
       if (!mounted) return;
       events.set(items);
       title.set("");
       saved.set(true);
+      const created = items.at(-1);
+      if (created && isSyncedEvent(created)) {
+        savedNotice.set(localized("已添加到日程并同步到 Google 日历。", "Event added and synced to Google Calendar.", "Evento marcado e sincronizado com o Google Agenda."));
+      } else if (created?.googleSyncError) {
+        savedNotice.set(localized("已保存到本机日程，但同步 Google 日历失败。", "Saved locally, but Google Calendar sync failed.", "Salvo na agenda local, mas falhou ao sincronizar com o Google Agenda."));
+        error.set(created.googleSyncError);
+      } else {
+        savedNotice.set(localized("已添加到日程。", "Event added to the agenda.", "Evento marcado na agenda."));
+      }
       Keyboard.dismiss();
     } catch {
       if (mounted) error.set(localized("无法保存。请重试。", "Could not save. Try again.", "Não foi possível salvar. Tente de novo."));
+    }
+  };
+  const removeEvent = async (id: number) => {
+    if (!props.onDelete || props.saving) return;
+    error.set("");
+    try {
+      const items = await props.onDelete(id);
+      if (mounted) events.set(items);
+    } catch {
+      if (mounted) error.set(localized("无法删除活动。", "Could not delete the event.", "Não foi possível remover o evento."));
     }
   };
 
@@ -74,8 +104,26 @@ export function NixAgendaView(props: NixAgendaViewProps) {
   return (
     <View testID="nix-agenda" class="flex-1 min-h-0 rounded-3xl border border-border bg-card p-3">
       <View class="flex-row items-center justify-between gap-2 pb-1">
-        <Text role="header" class="text-lg font-semibold text-foreground">{localized("日程", "Agenda", "Agenda")}</Text>
-        <ActionButton testID="nix-agenda-close" compact={true} label={t("close")} disabled={props.saving} onPress={props.onClose} />
+        <View class="flex-1 min-w-0">
+          <Text role="header" class="text-lg font-semibold text-foreground">{localized("日程", "Agenda", "Agenda")}</Text>
+          <Text class="text-xs text-muted-foreground" style={{ numberOfLines: 1 }}>
+            {props.googleCalendarLinked
+              ? `${t("nixGoogleCalendarLinkedBadge")}${props.googleCalendarName ? ` · ${props.googleCalendarName}` : ""}`
+              : t("nixGoogleCalendarLocalBadge")}
+          </Text>
+        </View>
+        <View class="flex-row items-center gap-1.5 shrink-0">
+          <If when={Boolean(props.onOpenCalendarSettings)}>
+            <ActionButton
+              testID="nix-agenda-google-sync"
+              compact={true}
+              label={props.googleCalendarLinked ? t("nixGoogleCalendarTitle") : t("nixGoogleCalendarLinkAction")}
+              disabled={props.saving}
+              onPress={() => props.onOpenCalendarSettings?.()}
+            />
+          </If>
+          <ActionButton testID="nix-agenda-close" compact={true} label={t("close")} disabled={props.saving} onPress={props.onClose} />
+        </View>
       </View>
       <Scroll class="flex-1 min-h-0" contentClass="gap-2 pb-1">
         <If when={selected()} else={
@@ -140,13 +188,32 @@ export function NixAgendaView(props: NixAgendaViewProps) {
             </View>
             <If when={saved()}>
               <Text role="alert" class="text-primary text-sm">
-                {localized("已添加到日程。", "Event added to the agenda.", "Evento marcado na agenda.")}
+                {savedNotice() || localized("已添加到日程。", "Event added to the agenda.", "Evento marcado na agenda.")}
               </Text>
             </If>
             <If when={dayEvents().length > 0}>
               <Text role="header" class="text-muted-foreground text-xs">{localized("当天活动", "Events on this day", "Eventos deste dia")}</Text>
               <Each of={dayEvents()} key={(event) => event.id}>
-                {(event) => <Text class="text-foreground text-sm">{event().title}</Text>}
+                {(event) => (
+                  <View class="flex-row items-center justify-between gap-2 rounded-xl border border-border bg-muted/50 px-2.5 py-1.5">
+                    <View class="flex-1 min-w-0 gap-0.5">
+                      <Text class="text-foreground text-sm">{event().title}</Text>
+                      <If when={isSyncedEvent(event())}>
+                        <Text class="text-verified text-xs">{t("nixGoogleCalendarTitle")} ✓</Text>
+                      </If>
+                    </View>
+                    <If when={Boolean(props.onDelete)}>
+                      <ActionButton
+                        compact={true}
+                        kind="danger"
+                        label={localized("删除", "Remove", "Remover")}
+                        accessibilityLabel={localized(`删除活动 ${event().title}`, `Remove event ${event().title}`, `Remover evento ${event().title}`)}
+                        disabled={props.saving}
+                        onPress={() => void removeEvent(event().id)}
+                      />
+                    </If>
+                  </View>
+                )}
               </Each>
             </If>
           </View>

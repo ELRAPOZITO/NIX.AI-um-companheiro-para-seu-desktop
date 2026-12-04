@@ -484,9 +484,33 @@ impl VoiceAudio {
                 pcm.extend_from_slice(&sample.to_le_bytes());
             }
         }
+        self.play_cue_pcm(pcm, 24000)
+    }
+
+    /// Play a bounded locally synthesized 24 kHz mono PCM16LE cue with KWS echo suppression
+    /// and separate cue playback accounting so it does not skew voice playback drain.
+    pub fn play_cue_pcm(&mut self, pcm: Vec<u8>, sample_rate: u32) -> Result<(), String> {
+        self.refresh_native();
+        if self.native.is_none() {
+            return Err("Voice audio is not running".into());
+        }
+        if sample_rate != pcm::PLAYBACK_RATE
+            || pcm.is_empty()
+            || pcm.len() % 2 != 0
+            || pcm.len() > pcm::MAX_PLAYBACK_SAMPLES * 2
+        {
+            return Err("Expected bounded 24000 Hz mono PCM16LE".into());
+        }
+        let total_samples = pcm.len() / 2;
         let suppress_16k = ((total_samples as u64) * 16000 / 24000) + 1400;
         {
             let mut state = self.shared.lock().map_err(|_| "Audio state unavailable")?;
+            if !state.error.is_empty() {
+                return Err(state.error.clone());
+            }
+            if state.pending_samples + total_samples > pcm::MAX_PLAYBACK_SAMPLES {
+                return Err("Voice playback queue is full".into());
+            }
             state.suppress_until_sample = state
                 .suppress_until_sample
                 .max(state.captured_samples + suppress_16k);
@@ -497,7 +521,7 @@ impl VoiceAudio {
             state.cue_pending_samples += total_samples;
             state.cue_queued_samples += total_samples;
         }
-        let result = self.enqueue(pcm, 24000);
+        let result = self.enqueue(pcm, sample_rate);
         if result.is_err() {
             if let Ok(mut state) = self.shared.lock() {
                 state.cue_pending_samples = state.cue_pending_samples.saturating_sub(total_samples);
