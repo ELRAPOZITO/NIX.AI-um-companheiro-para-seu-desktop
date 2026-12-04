@@ -4,7 +4,7 @@ A edição pública do código oferece testes e compilação ARM64 de depuraçã
 
 ## Baixar e atualizar
 
-- [NIX.AI 1.18.4, build 29, com APK e fonte correspondente](https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop/releases/tag/v1.18.4)
+- [NIX.AI 1.18.5, build 30, com APK e fonte correspondente](https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop/releases/tag/v1.18.5)
 - [Manifesto usado pelo atualizador](https://raw.githubusercontent.com/ELRAPOZITO/NIX-Android-Releases/main/android-updates.json)
 - [Como funciona a atualização Android](android-updates.md)
 

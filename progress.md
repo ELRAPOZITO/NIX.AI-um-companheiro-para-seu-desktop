@@ -1,5 +1,9 @@
 # Acompanhamento das versões Android
 
+## NIX.AI 1.18.5 · build 30
+
+O GitHub Actions compilou as duas variantes Android ARM64. O APK de distribuição foi assinado com o certificado da versão anterior e teve assinatura, pacote, ABI, versão e alinhamento conferidos. A release principal e o manifesto do atualizador têm o mesmo SHA-256. O download da release principal respondeu sem login. O microfone e a atualização em aparelho físico permanecem pendentes nesta pré-alpha. [Release do NIX.AI 1.18.5](https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop/releases/tag/v1.18.5)
+
 ## Conversa na tela do NIX
 
 A barra flutuante do rosto reúne campo de mensagem, envio e microfone. O texto usa o modelo ativo e mantém o rascunho ao girar a tela ou abrir Modelos. O botão de áudio usa o provedor configurado em Voz e pode aproveitar uma credencial compatível de Gemini Live ou OpenAI Realtime quando a voz ainda estiver sem configuração. O primeiro acesso e o rosto usam o tamanho de olhos aprovado na prévia.
