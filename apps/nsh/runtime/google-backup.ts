@@ -37,15 +37,27 @@ export function googlePhotoUrl(value: unknown): string | undefined {
   } catch { return; }
 }
 
-async function authResponse(response: Response) {
-  if (!response.ok) throw await serviceError("Firebase Auth", response);
+export function sanitizeGoogleDetail(raw: string): string {
+  return raw
+    .replace(/Bearer\s+[A-Za-z0-9._~+/=-]+/gi, "Bearer [redacted]")
+    .replace(/([?&](?:key|id_token|refresh_token|access_token)=)[^&\s]+/gi, "$1[redacted]")
+    .replace(/\b(?:AIza[0-9A-Za-z_-]{16,}|ya29\.[0-9A-Za-z._-]{16,}|eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)\b/g, "[redacted]")
+    .trim();
+}
+
+async function authResponse(response: Response, stage = "firebase.auth") {
+  if (!response.ok) throw await serviceError("Firebase Auth", response, stage);
   return await response.json() as Record<string, string>;
 }
 
-async function serviceError(service: string, response: Response): Promise<Error> {
+async function serviceError(service: string, response: Response, stage?: string): Promise<Error> {
   const body = await response.json().catch(() => undefined) as { error?: { status?: string; message?: string } } | undefined;
   const code = /^(?:[A-Z][A-Z0-9_]+)(?=$|\s|:)/.exec(body?.error?.status ?? body?.error?.message ?? "")?.[0];
-  return new Error(`${service} · HTTP ${response.status}${code ? ` · ${code}` : ""}`);
+  const stageSuffix = stage ? ` [stage=${stage}]` : "";
+  const hint = response.status === 403 && code === "PERMISSION_DENIED" && stage === "firestore.profile"
+    ? " — login Google concluído; verifique se apps/nsh/firestore.rules (nixProfiles/{uid}) está publicado no projeto Firebase."
+    : "";
+  return new Error(sanitizeGoogleDetail(`${service}${stageSuffix} · HTTP ${response.status}${code ? ` · ${code}` : ""}${hint}`));
 }
 
 export async function signInWithGoogle(config: FirebaseConfig, googleToken: string): Promise<FirebaseSession> {
@@ -59,8 +71,8 @@ export async function signInWithGoogle(config: FirebaseConfig, googleToken: stri
     }),
     signal: timeout(),
   });
-  const data = await authResponse(response);
-  if (!data.localId || !data.idToken || !data.refreshToken) throw new Error("Firebase Auth · sessão inválida");
+  const data = await authResponse(response, "firebase.auth.signin");
+  if (!data.localId || !data.idToken || !data.refreshToken) throw new Error("Firebase Auth [stage=firebase.auth.signin] · sessão inválida");
   return {
     uid: data.localId,
     name: data.displayName || data.email || "Google",
@@ -80,10 +92,10 @@ export async function loadGoogleProfile(config: FirebaseConfig, session: Firebas
     signal: timeout(),
     body: JSON.stringify({ idToken: current.idToken }),
   });
-  if (!response.ok) throw await serviceError("Firebase Auth", response);
+  if (!response.ok) throw await serviceError("Firebase Auth", response, "firebase.auth.lookup");
   const { users } = await response.json() as { users?: Array<Record<string, string>> };
   const user = users?.find(entry => entry.localId === current.uid);
-  if (!user) throw new Error("Firebase Auth · perfil indisponível");
+  if (!user) throw new Error("Firebase Auth [stage=firebase.auth.lookup] · perfil indisponível");
   return { ...current, name: user.displayName || current.name, email: user.email || "", photoUrl: googlePhotoUrl(user.photoUrl) };
 }
 
@@ -95,8 +107,8 @@ export async function refreshGoogleSession(config: FirebaseConfig, session: Fire
     body: `grant_type=refresh_token&refresh_token=${encodeURIComponent(session.refreshToken)}`,
     signal: timeout(),
   });
-  const data = await authResponse(response);
-  if (data.user_id !== session.uid || !data.id_token || !data.refresh_token) throw new Error("Firebase Auth · sessão inválida");
+  const data = await authResponse(response, "firebase.auth.refresh");
+  if (data.user_id !== session.uid || !data.id_token || !data.refresh_token) throw new Error("Firebase Auth [stage=firebase.auth.refresh] · sessão inválida");
   return {
     ...session,
     idToken: data.id_token,
@@ -107,7 +119,11 @@ export async function refreshGoogleSession(config: FirebaseConfig, session: Fire
 
 type Field = { stringValue?: string; booleanValue?: boolean; integerValue?: string };
 
-export async function cloudNixProfile(config: FirebaseConfig, session: FirebaseSession, profile?: NixProfile): Promise<NixProfile | undefined> {
+export async function cloudNixProfileWithSession(
+  config: FirebaseConfig,
+  session: FirebaseSession,
+  profile?: NixProfile,
+): Promise<{ profile: NixProfile | undefined; session: FirebaseSession }> {
   const current = await refreshGoogleSession(config, session);
   const url = "https://firestore.googleapis.com/v1/projects/" + config.projectId
     + "/databases/(default)/documents/nixProfiles/" + encodeURIComponent(current.uid);
@@ -122,16 +138,25 @@ export async function cloudNixProfile(config: FirebaseConfig, session: FirebaseS
   const response = await fetch(profileUrl, profile
     ? { method: "PATCH", headers, signal: timeout(), body: JSON.stringify({ fields }) }
     : { headers, signal: timeout() });
-  if (!profile && response.status === 404) return undefined;
-  if (!response.ok) throw await serviceError("Firestore · perfil NIX", response);
+  if (!profile && response.status === 404) return { profile: undefined, session: current };
+  if (!response.ok) throw await serviceError("Firestore · perfil NIX", response, "firestore.profile");
   const data = await response.json() as { fields?: Record<string, Field> };
-  if (data.fields?.schema?.integerValue !== "1") throw new Error("Firestore · perfil incompatível");
-  return nixProfileFrom(Object.fromEntries(Object.entries(data.fields).map(([key, field]) => [key, field.stringValue ?? field.integerValue])));
+  if (data.fields?.schema?.integerValue !== "1") throw new Error("Firestore · perfil NIX [stage=firestore.profile] · perfil incompatível");
+  return {
+    profile: nixProfileFrom(Object.fromEntries(Object.entries(data.fields).map(([key, field]) => [key, field.stringValue ?? field.integerValue]))),
+    session: current,
+  };
+}
+
+export async function cloudNixProfile(config: FirebaseConfig, session: FirebaseSession, profile?: NixProfile): Promise<NixProfile | undefined> {
+  const result = await cloudNixProfileWithSession(config, session, profile);
+  return result.profile;
 }
 
 export async function cloudPreferences(config: FirebaseConfig, session: FirebaseSession, preferences?: NixPreferences): Promise<NixPreferences | undefined> {
-  const url = `https://firestore.googleapis.com/v1/projects/${config.projectId}/databases/(default)/documents/nixPreferences/${encodeURIComponent(session.uid)}`;
-  const headers = { Authorization: `Bearer ${session.idToken}`, "Content-Type": "application/json" };
+  const current = await refreshGoogleSession(config, session);
+  const url = `https://firestore.googleapis.com/v1/projects/${config.projectId}/databases/(default)/documents/nixPreferences/${encodeURIComponent(current.uid)}`;
+  const headers = { Authorization: `Bearer ${current.idToken}`, "Content-Type": "application/json" };
   const response = await fetch(url, preferences ? {
     method: "PATCH", headers, signal: timeout(),
     body: JSON.stringify({ fields: {
@@ -143,7 +168,7 @@ export async function cloudPreferences(config: FirebaseConfig, session: Firebase
     } }),
   } : { headers, signal: timeout() });
   if (!preferences && response.status === 404) return undefined;
-  if (!response.ok) throw await serviceError("Firestore", response);
+  if (!response.ok) throw await serviceError("Firestore · preferências", response, "firestore.preferences");
   if (preferences) return preferences;
   const { fields } = await response.json() as { fields?: Record<string, Field> };
   const language = fields?.language?.stringValue;
@@ -154,7 +179,7 @@ export async function cloudPreferences(config: FirebaseConfig, session: Firebase
       || !["system", "pt-BR", "en-US", "zh-CN"].includes(language ?? "")
       || !["system", "light", "dark"].includes(appearance ?? "")
       || !personality || !Object.hasOwn(nixPersonalities, personality) || typeof motion !== "boolean") {
-    throw new Error("Firestore · backup incompatível");
+    throw new Error("Firestore · preferências [stage=firestore.preferences] · backup incompatível");
   }
   return { schema: 1, language: language as LanguagePreference, appearance: appearance as AppearancePreference, personality: personality as NixPersonality, motion };
 }

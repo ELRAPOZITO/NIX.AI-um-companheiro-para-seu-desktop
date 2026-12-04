@@ -33,7 +33,17 @@ import {
   type NixLocalSoundCue,
 } from "./nix-battery-sound";
 import { createCatalogRotation } from "./nix-catalog-animations";
-import { createNixEyePerformer, isNixConversationEyeIntent, nixConversationEyeIntents, nixTapAnimations, type NixEyePerformance } from "./nix-eye-animation";
+import {
+  conversationPhasePacing,
+  createNixEyePerformer,
+  isNixConversationEyeIntent,
+  nextNixBlinkDelay,
+  nixConversationEyeIntents,
+  nixTapAnimations,
+  planNixIdleStep,
+  type NixConversationPhase,
+  type NixEyePerformance,
+} from "./nix-eye-animation";
 import { createNixJournal } from "./nix-journal";
 import { createNixAgenda, isNixAgendaCommand, isNixDayKey, nixDayKey, type NixAgendaEvent } from "./nix-agenda";
 import {
@@ -476,6 +486,7 @@ export function createAppStore(workspaceWidth: () => number = () => windowSize()
   const googleSession = signal<FirebaseSession | null>(null);
   const nixProfile = signal<NixProfile>({});
   const nixProfileUseInGemini = signal(false);
+  const nixProfileSyncError = signal("");
   const nixLook = signal(nixLookFrom());
   const profileSlot = (uid?: string) => uid ? "nix-profile:google:" + uid : "nix-profile:guest";
   function restoreLocalProfile(vault: CredentialVault, uid?: string) {
@@ -499,6 +510,7 @@ export function createAppStore(workspaceWidth: () => number = () => windowSize()
     }
     googleSession.set(current);
     if (previous !== current?.uid) {
+      nixProfileSyncError.set("");
       try { restoreLocalProfile(vault, current?.uid); } catch { nixProfile.set({}); }
     }
   }
@@ -1392,53 +1404,79 @@ export function createAppStore(workspaceWidth: () => number = () => windowSize()
       stopNixCamera();
     }
     if (!nixInteractionAvailable()) return;
-    const timer = setInterval(() => {
-      if (nixScene() || nixMotionResting()) return;
-      if (catalogNextInStandby) {
-        playNixScene(nextCatalogAnimation().id, Math.random() < .5);
-      } else {
-        if (useNaturalStandby) {
-          const idlePerf = performEyes("idle");
-          playNixScene("thinking", Math.random() < .5, idlePerf);
-          playLocalSound(selectNixSoundForGesture(idlePerf.gesture), "idle");
-        } else {
-          lastIdleScene = pickNixIdleScene(lastIdleScene);
-          playNixScene(lastIdleScene, Math.random() < .5);
+    let disposed = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let consecutiveStillness = 0;
+    const scheduleIdle = () => {
+      if (disposed) return;
+      const step = planNixIdleStep(nixPersonalities[nixPersonality()].intervalMs, consecutiveStillness);
+      timer = setTimeout(() => {
+        if (disposed || !alive) return;
+        if (!nixScene() && !nixMotionResting()) {
+          if (step.mode === "stillness") {
+            // Deixa o NIX simplesmente quieto neste ciclo, só respirando e piscando.
+            consecutiveStillness += 1;
+          } else if (step.mode === "short_glance") {
+            consecutiveStillness = 0;
+            const idlePerf = performEyes("idle");
+            playNixScene("thinking", Math.random() < .5, idlePerf);
+            playLocalSound(selectNixSoundForGesture(idlePerf.gesture), "idle");
+          } else {
+            consecutiveStillness = 0;
+            if (catalogNextInStandby) {
+              playNixScene(nextCatalogAnimation().id, Math.random() < .5);
+            } else {
+              lastIdleScene = pickNixIdleScene(lastIdleScene);
+              playNixScene(lastIdleScene, Math.random() < .5);
+            }
+            catalogNextInStandby = !catalogNextInStandby;
+          }
         }
-        useNaturalStandby = !useNaturalStandby;
-      }
-      catalogNextInStandby = !catalogNextInStandby;
-    }, nixPersonalities[nixPersonality()].intervalMs);
-    return () => clearInterval(timer);
+        scheduleIdle();
+      }, step.delayMs);
+    };
+    scheduleIdle();
+    return () => {
+      disposed = true;
+      if (timer) clearTimeout(timer);
+    };
   });
   const voicePhase = computed(() => voiceState().phase);
-  effect(() => {
+  const conversationalEyePhase = computed<NixConversationPhase | null>(() => {
     const phase = voicePhase();
+    if (phase === "listening") return "listening";
+    if (phase === "speaking") {
+      return voiceTextReplies() && voiceState().purpose === "conversation" ? "thinking" : "speaking";
+    }
+    if (phase === "connecting" || (foregroundBusy() && !activeStage())) return "thinking";
+    return null;
+  });
+  effect(() => {
+    const phase = conversationalEyePhase();
     const voiceEyesEligible = ready() && lifecycle() === "active" && activeSpace() === "face" &&
-      !busy() && !activeStage() && !welcomeVisible() && !nixAgendaOpen() && !nixCameraActive() &&
+      !activeStage() && !welcomeVisible() && !nixAgendaOpen() && !nixCameraActive() &&
       !nixMotionResting() && !reduceMotion();
-    if (!voiceEyesEligible || (phase !== "listening" && phase !== "speaking")) return;
+    if (!voiceEyesEligible || !phase) return;
     let disposed = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let activeVoiceEyes: NixEyePerformance | undefined;
+    const pacing = conversationPhasePacing(phase);
     const scheduleNext = (delayMs: number) => {
       if (disposed) return;
       timer = setTimeout(() => {
-        if (disposed || !alive || voicePhase() !== phase) return;
+        if (disposed || !alive || conversationalEyePhase() !== phase) return;
         if (!nixScene()) {
           const performance = performEyes(phase);
           activeVoiceEyes = performance;
           playNixScene("thinking", Math.random() < .5, performance);
-          const restGap = phase === "listening"
-            ? 1800 + Math.random() * 1900
-            : 900 + Math.random() * 1400;
+          const restGap = pacing.restGapMinMs + Math.random() * (pacing.restGapMaxMs - pacing.restGapMinMs);
           scheduleNext(performance.duration + restGap);
         } else {
-          scheduleNext(900);
+          scheduleNext(720);
         }
       }, delayMs);
     };
-    scheduleNext(phase === "listening" ? 180 : 120);
+    scheduleNext(pacing.initialDelayMs);
     return () => {
       disposed = true;
       if (timer) clearTimeout(timer);
@@ -1446,22 +1484,20 @@ export function createAppStore(workspaceWidth: () => number = () => windowSize()
     };
   });
   effect(() => {
-    const phase = voicePhase();
+    const phase = conversationalEyePhase() ?? "idle";
     if (activeSpace() !== "face" || lifecycle() !== "active" || nixAgendaOpen() || reduceMotion()) return;
     let disposed = false;
     let timer: ReturnType<typeof setTimeout>;
+    let afterDouble = false;
     const scheduleBlink = () => {
       if (disposed) return;
-      const delayMs = phase === "listening"
-        ? 3600 + Math.random() * 2600
-        : phase === "speaking"
-          ? 2300 + Math.random() * 2000
-          : 2500 + Math.random() * 3100;
+      const next = nextNixBlinkDelay(phase, afterDouble);
+      afterDouble = next.isDouble;
       timer = setTimeout(() => {
         if (disposed || !alive) return;
-        if (!busy() && !activeStage() && !nixScene() && !nixMotionResting()) driver.triggerBlink();
+        if (!activeStage() && !nixScene() && !nixMotionResting()) driver.triggerBlink();
         scheduleBlink();
-      }, delayMs);
+      }, next.delayMs);
     };
     scheduleBlink();
     return () => {
@@ -2091,6 +2127,7 @@ export function createAppStore(workspaceWidth: () => number = () => windowSize()
   const googleHomeGranting = signal(false);
   const googleHomeControlBusyId = signal<string | null>(null);
   const googleHomeError = signal("");
+  const googleHomeNotice = signal("");
   const googleHomeCommand = signal<NixGoogleHomeRequest | null>(null);
   let googleHomeCmdSeq = 0;
   let googleHomeCmdChain: Promise<unknown> = Promise.resolve();
@@ -2196,6 +2233,7 @@ export function createAppStore(workspaceWidth: () => number = () => windowSize()
     googleHomeBusy.set(true);
     googleHomeGranting.set(grant);
     googleHomeError.set("");
+    googleHomeNotice.set("");
     const task = sendGoogleHomeCommand(grant ? "grant" : "list").finally(() => {
       if (googleHomeInFlight === task) googleHomeInFlight = null;
       if (alive) {
@@ -2217,24 +2255,44 @@ export function createAppStore(workspaceWidth: () => number = () => windowSize()
     }
     googleHomeControlBusyId.set(deviceId);
     googleHomeError.set("");
+    googleHomeNotice.set("");
     try {
       const result = await sendGoogleHomeCommand("control", { deviceId, turnOn });
       if (result.phase === "devices") {
         const device = result.devices.find((item) => item.id === deviceId);
+        const observed = result.isOn ?? device?.isOn;
+        const confirmed = result.verified === true && observed === turnOn;
+        if (!confirmed) {
+          const desired = turnOn ? "ligado" : "desligado";
+          const detail = `Google Home [stage=home.control.verify code=ERR_UNCONFIRMED]: comando enviado para ${device?.name ?? deviceId}, mas o dispositivo ainda não confirmou o estado ${desired}.`;
+          if (alive) googleHomeError.set(detail);
+          return {
+            ok: false,
+            verified: false,
+            isOn: observed,
+            device,
+            error: detail,
+          };
+        }
+        if (alive) {
+          googleHomeNotice.set(`${device?.name ?? "Dispositivo"} ${turnOn ? "ligado" : "desligado"} (confirmado pelo dispositivo).`);
+        }
         return {
           ok: true,
-          verified: result.verified === true,
-          isOn: result.isOn ?? device?.isOn,
+          verified: true,
+          isOn: observed,
           device,
           error: "",
         };
       }
+      const errDetail = result.phase === "error"
+        ? result.error
+        : "Google Home [stage=home.control code=ERR_PERMISSION]: autorize o acesso à casa no Google Home.";
+      if (alive) googleHomeError.set(errDetail);
       return {
         ok: false,
         verified: false,
-        error: result.phase === "error"
-          ? result.error
-          : "Google Home [stage=home.control code=ERR_PERMISSION]: autorize o acesso à casa no Google Home.",
+        error: errDetail,
       };
     } finally {
       if (alive && googleHomeControlBusyId() === deviceId) {
@@ -2251,6 +2309,7 @@ export function createAppStore(workspaceWidth: () => number = () => windowSize()
       googleHomePhase.set("idle");
       googleHomeDevices.set([]);
       googleHomeError.set("");
+      googleHomeNotice.set("");
       return;
     }
     if (googleHomeSupported && ready() && googleHomeLastAutoEmail !== email) {
@@ -3078,6 +3137,7 @@ export function createAppStore(workspaceWidth: () => number = () => windowSize()
     setGoogleSession,
     nixProfile,
     nixProfileUseInGemini,
+    nixProfileSyncError,
     nixLook,
     async setNixLook(value: NixLook) {
       const look = nixLookFrom(value);
@@ -3145,6 +3205,7 @@ export function createAppStore(workspaceWidth: () => number = () => windowSize()
     googleHomeGranting,
     googleHomeControlBusyId,
     googleHomeError,
+    googleHomeNotice,
     googleHomeCommand,
     receiveGoogleHomeResult,
     refreshGoogleHome,
@@ -3208,9 +3269,16 @@ export function createAppStore(workspaceWidth: () => number = () => windowSize()
       const x = updatedAxis(gaze.x, movement.gaze.x);
       const y = updatedAxis(gaze.y, movement.gaze.y);
       if (x !== gaze.x || y !== gaze.y) nixMotionGaze.set({ x, y });
-      if (movement.reaction && nixScene()?.kind !== "photo") {
+      if (movement.reaction && !reduceMotion() && nixScene()?.kind !== "photo") {
         playNixScene(movement.reaction, movement.gaze.x < 0);
         playLocalSound(selectNixSoundForMotion(movement.reaction), "motion");
+      } else if (movement.continuousShake && !reduceMotion()) {
+        const activeScene = nixScene();
+        if (activeScene && (activeScene.kind === "dizzy" || activeScene.kind === "grumpy")) {
+          // Estende a recuperação da mesma reação enquanto o celular continua balançando.
+          if (sceneTimer) clearTimeout(sceneTimer);
+          sceneTimer = setTimeout(() => nixScene.set(null), 1600);
+        }
       }
     },
     resetNixMotion() {

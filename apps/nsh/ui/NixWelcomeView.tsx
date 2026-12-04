@@ -4,7 +4,7 @@ import firebase from "../generated/firebase-config";
 import { localized } from "../i18n";
 import { nixCustomEyePalette, nixEyePalette, nixEyeSwatches, nixFaceEyeDiameter, nixFaceEyeGap, nixOpeningDuration, sampleNixOpening } from "../nix-eye-style";
 import { nixProfileFrom, type NixProfile, type NixProfileField } from "../nix-profile";
-import { cloudNixProfile, refreshGoogleSession, signInWithGoogle, type FirebaseSession } from "../runtime/google-backup";
+import { cloudNixProfileWithSession, refreshGoogleSession, sanitizeGoogleDetail, signInWithGoogle, type FirebaseSession } from "../runtime/google-backup";
 import type { createAppStore } from "../store";
 import { LoadingIndicator, SelectField, SwitchRow } from "./Controls";
 import { GoogleCredential } from "./NixGoogleAccountSettings";
@@ -192,10 +192,17 @@ export function NixWelcomeView(props: {
         profile = { ...store.nixProfile(), ...answers };
         if (hasAnswers) store.rememberNixProfile(profile, sharePreferences);
         try {
-          const synced = await cloudNixProfile(firebase, current, hasAnswers ? answers : undefined);
+          const { profile: synced, session: refreshed } = await cloudNixProfileWithSession(
+            firebase,
+            current,
+            hasAnswers ? answers : undefined,
+          );
+          if (refreshed !== current) store.setGoogleSession(refreshed);
+          store.nixProfileSyncError.set("");
           if (synced) profile = { ...profile, ...synced };
         } catch (failure) {
-          syncError = failure instanceof Error ? failure.message : "Firestore · perfil NIX";
+          syncError = sanitizeGoogleDetail(failure instanceof Error ? failure.message : "Firestore · perfil NIX [stage=firestore.profile]");
+          store.nixProfileSyncError.set(syncError);
         }
       }
       finishing.set(true);
@@ -209,7 +216,7 @@ export function NixWelcomeView(props: {
         )} ${syncError}`);
       }
     } catch (failure) {
-      error.set(failure instanceof Error ? failure.message : String(failure));
+      error.set(sanitizeGoogleDetail(failure instanceof Error ? failure.message : String(failure)));
       finishing.set(false);
     } finally {
       busy.set(false);
@@ -229,7 +236,7 @@ export function NixWelcomeView(props: {
       busy.set(false);
       await complete(account);
     } catch (failure) {
-      error.set(String(failure));
+      error.set(sanitizeGoogleDetail(failure instanceof Error ? failure.message : String(failure)));
     } finally {
       busy.set(false);
     }
@@ -410,7 +417,7 @@ export function NixWelcomeView(props: {
             else if (result.error !== "cancelled") {
               error.set(result.error === "unsupported"
                 ? localized("此版本的 Google 登录需要 Android 14。", "Google sign-in needs Android 14 in this version.", "O login com Google precisa do Android 14 nesta versão.")
-                : localized("无法打开 Google 登录。", "Google sign-in was unavailable.", "Não foi possível entrar com Google."));
+                : `${localized("无法打开 Google 登录。", "Google sign-in was unavailable.", "Não foi possível entrar com Google.")}${result.error ? ` [stage=google.credential code=${sanitizeGoogleDetail(result.error)}]` : ""}`);
             }
           }} />
       </If>

@@ -1,7 +1,7 @@
 import { effect, Image, nativeComponent, platform, signal, Text, View } from "nsh";
 import firebase from "../generated/firebase-config";
 import { localized, t } from "../i18n";
-import { cloudNixProfile, cloudPreferences, loadGoogleProfile, refreshGoogleSession, signInWithGoogle, type FirebaseSession } from "../runtime/google-backup";
+import { cloudNixProfileWithSession, cloudPreferences, loadGoogleProfile, refreshGoogleSession, sanitizeGoogleDetail, signInWithGoogle, type FirebaseSession } from "../runtime/google-backup";
 import type { createAppStore } from "../store";
 import { ActionButton, LoadingIndicator, SwitchRow } from "./Controls";
 import { ActionIcon } from "./HomeIcons";
@@ -29,7 +29,7 @@ export function NixGoogleAccountSettings(props: { store: ReturnType<typeof creat
       await operation();
     } catch (error) {
       failure.set(true);
-      status.set(error instanceof Error ? error.message : String(error));
+      status.set(sanitizeGoogleDetail(error instanceof Error ? error.message : String(error)));
     } finally {
       busy.set(false);
     }
@@ -38,6 +38,35 @@ export function NixGoogleAccountSettings(props: { store: ReturnType<typeof creat
     if (current.photoUrl !== session()?.photoUrl) imageFailed.set(false);
     store.setGoogleSession(current);
   };
+  const syncProfile = (saveToCloud: boolean) => run(async () => {
+    const current = session();
+    if (!firebase || !current) return;
+    const localProfile = store.nixProfile();
+    if (saveToCloud && Object.keys(localProfile).length === 0) {
+      status.set(localized("暂无可保存的本地资料。", "No local NIX profile to save yet.", "Ainda não há perfil local do NIX para salvar."));
+      return;
+    }
+    try {
+      const { profile: saved, session: refreshed } = await cloudNixProfileWithSession(
+        firebase,
+        current,
+        saveToCloud ? localProfile : undefined,
+      );
+      if (session()?.uid !== current.uid) return;
+      if (refreshed !== current) saveSession(refreshed);
+      store.nixProfileSyncError.set("");
+      if (saved) store.rememberNixProfile(saved);
+      status.set(saveToCloud
+        ? localized("个人资料已同步到 Google。", "NIX profile saved to Google.", "Perfil do NIX salvo na conta Google.")
+        : saved
+          ? localized("个人资料已恢复。", "NIX profile restored.", "Perfil do NIX restaurado.")
+          : localized("没有云端资料。", "No cloud profile was found.", "Nenhum perfil foi encontrado na conta."));
+    } catch (error) {
+      const detail = sanitizeGoogleDetail(error instanceof Error ? error.message : String(error));
+      store.nixProfileSyncError.set(detail);
+      throw new Error(detail);
+    }
+  });
   const backup = (restore: boolean) => run(async () => {
     const current = session();
     if (!current || !firebase || !store.ready()) return;
@@ -125,20 +154,15 @@ export function NixGoogleAccountSettings(props: { store: ReturnType<typeof creat
               disabled={busy() || !store.ready()} onPress={() => void backup(false)} />
             <ActionButton compact={true} label={localized("恢复备份", "Restore backup", "Restaurar backup")}
               disabled={busy() || !store.ready()} onPress={() => void backup(true)} />
+            <If when={Object.keys(store.nixProfile()).length > 0}>
+              <ActionButton testID="nix-google-save-profile" compact={true} label={localized("同步个人资料", "Sync NIX profile", "Salvar perfil no Google")}
+                disabled={busy()} onPress={() => void syncProfile(true)} />
+            </If>
+            <ActionButton testID="nix-google-restore-profile" compact={true} label={localized("恢复个人资料", "Restore NIX profile", "Restaurar perfil do NIX")}
+              disabled={busy()} onPress={() => void syncProfile(false)} />
             <ActionButton compact={true} label={localized("退出", "Sign out", "Sair")}
               disabled={busy()} onPress={() => void run(async () => {
                 store.setGoogleSession(null);
-              })} />
-            <ActionButton compact={true} label={localized("恢复个人资料", "Restore NIX profile", "Restaurar perfil do NIX")}
-              disabled={busy()} onPress={() => void run(async () => {
-                const current = session();
-                if (!firebase || !current) return;
-                const saved = await cloudNixProfile(firebase, current);
-                if (session()?.uid !== current.uid) return;
-                if (saved) store.rememberNixProfile(saved);
-                status.set(saved
-                  ? localized("个人资料已恢复。", "NIX profile restored.", "Perfil do NIX restaurado.")
-                  : localized("没有云端资料。", "No cloud profile was found.", "Nenhum perfil foi encontrado na conta."));
               })} />
           </View>
         </If>
@@ -156,21 +180,51 @@ export function NixGoogleAccountSettings(props: { store: ReturnType<typeof creat
             if (result.token && firebase) {
               const config = firebase;
               const token = result.token;
-              void run(async () => saveSession(await signInWithGoogle(config, token)));
+              void run(async () => {
+                const signedIn = await signInWithGoogle(config, token);
+                saveSession(signedIn);
+                const localProfile = store.nixProfile();
+                const hasLocal = Object.keys(localProfile).length > 0;
+                try {
+                  const { profile: synced, session: refreshed } = await cloudNixProfileWithSession(
+                    config,
+                    signedIn,
+                    hasLocal ? localProfile : undefined,
+                  );
+                  if (session()?.uid !== signedIn.uid) return;
+                  if (refreshed !== signedIn) saveSession(refreshed);
+                  store.nixProfileSyncError.set("");
+                  if (synced) store.rememberNixProfile({ ...localProfile, ...synced });
+                  status.set(localized("Google 账号已连接。", "Google account connected.", "Conta Google conectada."));
+                } catch (syncFailure) {
+                  // Mantém a conta conectada e o perfil salvo no aparelho mesmo se o Firestore negar acesso.
+                  const detail = sanitizeGoogleDetail(syncFailure instanceof Error ? syncFailure.message : String(syncFailure));
+                  store.nixProfileSyncError.set(detail);
+                  failure.set(true);
+                  status.set(`${localized(
+                    "账号已连接，但云端资料同步失败。",
+                    "Account connected, but cloud profile sync failed.",
+                    "Conta conectada. Perfil mantido neste aparelho, mas a sincronização falhou:",
+                  )} ${detail}`);
+                }
+              });
             } else if (result.error !== "cancelled") {
               failure.set(true);
               const message = result.error === "timeout"
                 ? localized("Google 账号选择未响应。", "Google account selection timed out.", "O seletor de contas Google demorou a responder. Tente de novo.")
                 : localized("无法打开 Google 登录。", "Google account selection failed.", "Não foi possível entrar com Google.");
-              status.set(`${message}${result.error && result.error !== "timeout" ? ` (${result.error})` : ""}`);
+              status.set(`${message}${result.error && result.error !== "timeout" ? ` [stage=google.credential code=${sanitizeGoogleDetail(result.error)}]` : ""}`);
             }
           }} />
       </If>
       <If when={choosing() || busy()}>
         <LoadingIndicator inline={true} label={choosing() ? selectAccountLabel() : localized("请稍候…", "Contacting Google…", "Conectando ao Google…")} />
       </If>
-      <If when={!busy() && status()}>
-        <Text role={failure() ? "alert" : undefined} class={failure() ? "text-destructive text-sm" : "text-muted-foreground text-sm"}>{status()}</Text>
+      <If when={!busy() && (status() || store.nixProfileSyncError())}>
+        <Text role={failure() || (!status() && Boolean(store.nixProfileSyncError())) ? "alert" : undefined}
+          class={failure() || (!status() && Boolean(store.nixProfileSyncError())) ? "text-destructive text-sm" : "text-muted-foreground text-sm"}>
+          {status() || `${localized("上次资料同步失败：", "Last profile sync failed: ", "Última sincronização do perfil falhou: ")}${store.nixProfileSyncError()}`}
+        </Text>
       </If>
     </SettingsCard>
   );

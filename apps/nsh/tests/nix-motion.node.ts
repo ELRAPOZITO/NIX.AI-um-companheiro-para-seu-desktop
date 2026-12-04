@@ -2,7 +2,16 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { centeredNixGaze, followNixGaze, NixMotion, type MotionReaction } from "../nix-motion.js";
 import { nixOpeningDuration, sampleNixOpening } from "../nix-eye-style.js";
-import { createNixEyePerformer, isNixConversationEyeIntent, nixStandbyAnimations } from "../nix-eye-animation.js";
+import {
+  blendNixEyeMotion,
+  conversationPhasePacing,
+  createNixEyePerformer,
+  isNixConversationEyeIntent,
+  neutralNixBlendedEyeMotion,
+  nextNixBlinkDelay,
+  nixStandbyAnimations,
+  planNixIdleStep,
+} from "../nix-eye-animation.js";
 import { createCatalogRotation, nixCatalog } from "../nix-catalog-animations.js";
 import { getNixSceneSpec, nixScenes, pickNixIdleScene, sampleNixScene, type NixScene } from "../nix-interactions.js";
 
@@ -269,4 +278,89 @@ test("a standby pass visits every catalog entry before reshuffling", () => {
   const cycle = Array.from({ length: nixCatalog.length }, () => next().id);
   assert.equal(new Set(cycle).size, nixCatalog.length);
   assert.notEqual(next().id, cycle.at(-1));
+});
+
+test("continuous shake coalesces into one reaction, loses intensity gradually, and settles back to center", () => {
+  const { advance, reactions } = rig();
+  // Inclinação leve: classifica como tilt e não dispara reação de sacudida
+  const gentle = advance(600, -2.5, 9.4)!;
+  assert.equal(gentle.kind, "tilt");
+  assert.equal(gentle.continuousShake, false);
+  assert.deepEqual(reactions, []);
+  advance(800, 0, 9.8);
+
+  // Sacudida contínua prolongada (~2.4s sem pausa) deve gerar apenas UMA reação (dizzy)
+  let peakIntensity = 0;
+  let sawContinuous = false;
+  for (let cycle = 0; cycle < 4; cycle++) {
+    for (const x of [7.8, -7.8]) {
+      for (let step = 0; step < 5; step++) {
+        const state = advance(40, x)!;
+        peakIntensity = Math.max(peakIntensity, state.intensity ?? 0);
+        if (state.continuousShake) sawContinuous = true;
+      }
+    }
+  }
+  assert.deepEqual(reactions, ["dizzy"]);
+  assert.equal(sawContinuous, true);
+  assert.ok(peakIntensity > 0.85, `peakIntensity=${peakIntensity}`);
+
+  // Ao parar de sacudir, a intensidade decai gradualmente até retornar ao centro
+  const settling = advance(400, 0, 9.8)!;
+  const calmed = advance(1600, 0, 9.8)!;
+  assert.ok((calmed.intensity ?? 0) < (settling.intensity ?? 1));
+  assert.ok(Math.abs(calmed.gaze.x) < 0.08);
+});
+
+test("touch repertoire includes look, wink, surprise, and delayed peek with distinct consecutive attempts", () => {
+  const perform = createNixEyePerformer(() => 0);
+  const eight = Array.from({ length: 8 }, () => perform("touch"));
+  const names = new Set(eight.map((item) => item.gesture));
+  assert.equal(names.size, 8);
+  assert.ok(names.has("orient"));
+  assert.ok(names.has("winkSettle"));
+  assert.ok(names.has("surprisedPop"));
+  assert.ok(names.has("delayedPeek"));
+  const delayed = eight.find((item) => item.gesture === "delayedPeek")!;
+  const surprised = eight.find((item) => item.gesture === "surprisedPop")!;
+  assert.ok(delayed.pauseMs > surprised.pauseMs + 120);
+});
+
+test("idle planner includes quiet stillness stretches and blinks vary irregularly across phases", () => {
+  const quiet = planNixIdleStep(43_000, 0, () => 0.1);
+  assert.equal(quiet.mode, "stillness");
+  assert.ok(quiet.delayMs >= 5_000 && quiet.delayMs <= 18_000);
+  // Depois de 2 ciclos quietos seguidos, volta a fazer olhar curto ou cena
+  const afterQuiet = planNixIdleStep(43_000, 2, () => 0.1);
+  assert.notEqual(afterQuiet.mode, "stillness");
+
+  const doubleBlink = nextNixBlinkDelay("idle", false, () => 0.05);
+  assert.equal(doubleBlink.isDouble, true);
+  assert.ok(doubleBlink.delayMs < 600);
+  const noBackToBackDouble = nextNixBlinkDelay("idle", true, () => 0.05);
+  assert.equal(noBackToBackDouble.isDouble, false);
+
+  const listeningPace = conversationPhasePacing("listening");
+  const thinkingPace = conversationPhasePacing("thinking");
+  const speakingPace = conversationPhasePacing("speaking");
+  assert.ok(listeningPace.restGapMinMs > speakingPace.restGapMinMs);
+  assert.ok(thinkingPace.initialDelayMs > speakingPace.initialDelayMs);
+});
+
+test("eye motion blending transitions smoothly between phases without single-frame snaps", () => {
+  const target = {
+    focus: { x: 0.65, y: 0.25 },
+    weight: 1,
+    blink: 0,
+    lift: 3,
+    openness: [1.08, 0.72] as [number, number],
+    tilt: 0.12,
+    eyesWeight: 1,
+  };
+  let shown = blendNixEyeMotion(neutralNixBlendedEyeMotion, target, 16);
+  assert.ok(shown.focus.x > 0 && shown.focus.x < target.focus.x);
+  assert.ok(shown.openness[1] < 1 && shown.openness[1] > target.openness[1]);
+  for (let i = 0; i < 60; i++) shown = blendNixEyeMotion(shown, target, 16);
+  assert.ok(Math.abs(shown.focus.x - target.focus.x) < 0.01);
+  assert.ok(Math.abs(shown.openness[1] - target.openness[1]) < 0.01);
 });

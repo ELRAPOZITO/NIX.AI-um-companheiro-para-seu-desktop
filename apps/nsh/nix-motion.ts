@@ -3,15 +3,28 @@ export type MotionSample = Gravity & { ms: number; gravity?: Gravity };
 export type NixGaze = { x: number; y: number };
 export const centeredNixGaze: NixGaze = { x: 0, y: 0 };
 export type MotionReaction = "dizzy" | "grumpy" | "surprised" | "relieved" | "waking";
+export type NixMotionKind = "still" | "tilt" | "shake" | "jolt";
 
-type MotionState = {
+export type MotionState = {
   gaze: NixGaze;
   resting: boolean;
   reaction?: MotionReaction;
+  /** Classificação atual do movimento para distinguir inclinação leve de sacudida real. */
+  kind?: NixMotionKind;
+  /** Intensidade normalizada (0..1) que decai gradualmente quando o aparelho acalma. */
+  intensity?: number;
+  /** Verdadeiro enquanto uma mesma sacudida contínua ainda está em andamento. */
+  continuousShake?: boolean;
 };
 
+const clampUnit = (value: number) => Math.max(-1, Math.min(1, value));
+
 export function followNixGaze(shown: NixGaze, target: NixGaze, dt: number): NixGaze {
-  const blend = 1 - Math.exp(-Math.max(0, dt) / 57);
+  const safeDt = Math.max(0, dt);
+  // Retorno ao centro é mais calmo do que acompanhar um movimento novo.
+  const returningToRest = Math.abs(target.x) < 0.01 && Math.abs(target.y) < 0.01;
+  const tau = returningToRest ? 112 : 62;
+  const blend = 1 - Math.exp(-safeDt / tau);
   const axis = (from: number, to: number) => Math.abs(to - from) <= .0015 ? to : from + (to - from) * blend;
   const x = axis(shown.x, target.x);
   const y = axis(shown.y, target.y);
@@ -32,12 +45,17 @@ export class NixMotion {
   private lastBeat = -Infinity;
   private lastShake = -Infinity;
   private lastMotion = -Infinity;
+  private shakeSessionActive = false;
+  private swayX = 0;
+  private swayY = 0;
+  private shakeEnergy = 0;
   private surpriseAt = -Infinity;
   private pendingJolt: number | undefined;
   private recoverAt = Infinity;
   private resting = false;
   private poseSince: number | undefined;
   private pitchAtRest: number | undefined;
+  private baseGaze = centeredNixGaze;
   private gaze = centeredNixGaze;
 
   update(sample: MotionSample): MotionState | undefined {
@@ -47,14 +65,20 @@ export class NixMotion {
     if (!previous || ms - previous.ms > 700) {
       this.gravity = sample;
       this.shakeBeats = 0;
+      this.shakeSessionActive = false;
+      this.swayX = 0;
+      this.swayY = 0;
+      this.shakeEnergy = 0;
       this.pendingJolt = undefined;
       this.poseSince = undefined;
       this.pitchAtRest = undefined;
+      this.baseGaze = centeredNixGaze;
       this.gaze = centeredNixGaze;
       return;
     }
 
-    const smoothing = 1 - Math.exp(-(ms - previous.ms) / 210);
+    const dt = ms - previous.ms;
+    const smoothing = 1 - Math.exp(-dt / 210);
     const gx = previous.x + (x - previous.x) * smoothing;
     const gy = previous.y + (y - previous.y) * smoothing;
     const gz = previous.z + (z - previous.z) * smoothing;
@@ -66,6 +90,21 @@ export class NixMotion {
       && Math.hypot(native.x, native.y, native.z) >= 7 && Math.hypot(native.x, native.y, native.z) <= 12;
     const orientation = fused ? native : this.gravity;
     if (impulse > 2.8) this.lastMotion = ms;
+
+    // Decaimento suave da energia e do embalo da sacudida para perder intensidade aos poucos.
+    const energyDecay = Math.exp(-dt / 520);
+    const swayDecay = Math.exp(-dt / 320);
+    this.shakeEnergy *= energyDecay;
+    this.swayX *= swayDecay;
+    this.swayY *= swayDecay;
+    if (this.shakeEnergy < 0.015) this.shakeEnergy = 0;
+    if (Math.abs(this.swayX) < 0.004) this.swayX = 0;
+    if (Math.abs(this.swayY) < 0.004) this.swayY = 0;
+
+    // Encerra a sessão de sacudida contínua apenas após uma pausa real de movimento.
+    if (this.shakeSessionActive && ms - this.lastMotion >= 620) {
+      this.shakeSessionActive = false;
+    }
 
     const wasResting = this.resting;
     const changedPose = wasResting ? orientation.z > -5.0 : orientation.z < -8.4 && impulse < 2.8;
@@ -83,16 +122,21 @@ export class NixMotion {
         this.lastShake = -Infinity;
         this.lastBeat = -Infinity;
         this.shakeBeats = 0;
+        this.shakeSessionActive = false;
+        this.swayX = 0;
+        this.swayY = 0;
+        this.shakeEnergy = 0;
         this.pendingJolt = undefined;
         this.recoverAt = Infinity;
       }
+      this.baseGaze = centeredNixGaze;
       this.gaze = centeredNixGaze;
-      return { gaze: this.gaze, resting: true };
+      return { gaze: this.gaze, resting: true, kind: "still", intensity: 0, continuousShake: false };
     }
     if (wasResting) {
       this.surpriseAt = ms;
       this.pitchAtRest = Math.atan2(orientation.y, orientation.z);
-      return { gaze: this.gaze, resting: false, reaction: "waking" };
+      return { gaze: this.gaze, resting: false, reaction: "waking", kind: "tilt", intensity: 0.4, continuousShake: false };
     }
 
     let reaction: MotionReaction | undefined;
@@ -100,8 +144,22 @@ export class NixMotion {
     const dominant = Math.abs(ax) >= Math.abs(ay) ? 0 : 1;
     const axis = this.shakeBeats ? this.shakeAxis : dominant;
     const swing = axis === 0 ? ax : ay;
-    // Alternating peaks on the same screen axis distinguish shaking from a single knock.
-    if (ms - this.lastShake > 1000 && Math.abs(swing) >= 4.4 && ms - this.lastBeat >= 95) {
+
+    // Acompanhamento orgânico durante sacudida ativa (sem disparar uma reação nova no meio da mesma sacudida).
+    if (this.shakeSessionActive && Math.abs(swing) >= 3.4) {
+      const impulseNorm = Math.min(1, Math.abs(swing) / 11);
+      this.shakeEnergy = Math.min(1, Math.max(this.shakeEnergy, 0.45 + impulseNorm * 0.55));
+      if (axis === 0) {
+        this.swayX = clampUnit(this.swayX * 0.45 + Math.sign(-swing) * impulseNorm * 0.62);
+      } else {
+        this.swayY = clampUnit(this.swayY * 0.45 + Math.sign(swing) * impulseNorm * 0.46);
+      }
+      this.recoverAt = ms + 4200;
+      this.pendingJolt = undefined;
+    }
+
+    // Picos alternados no mesmo eixo diferenciam sacudida de um impacto isolado ou inclinação leve.
+    if (!this.shakeSessionActive && ms - this.lastShake > 1000 && Math.abs(swing) >= 4.4 && ms - this.lastBeat >= 95) {
       const direction = Math.sign(swing);
       if (!this.shakeBeats || direction !== this.shakeDirection) {
         if (!this.shakeBeats) this.firstBeat = ms;
@@ -109,17 +167,22 @@ export class NixMotion {
         this.shakeDirection = direction;
         this.shakeAxis = axis;
         this.lastBeat = ms;
+        const beatWeight = Math.min(1, Math.abs(swing) / 10);
+        if (axis === 0) this.swayX = clampUnit(-direction * beatWeight * 0.36);
+        else this.swayY = clampUnit(direction * beatWeight * 0.28);
       }
       if (this.shakeBeats >= 3) {
         reaction = ms - this.lastShake < 14000 ? "grumpy" : "dizzy";
         this.lastShake = ms;
         this.shakeBeats = 0;
+        this.shakeSessionActive = true;
+        this.shakeEnergy = 1;
         this.recoverAt = ms + 4600;
         this.pendingJolt = undefined;
       }
     }
 
-    if (!reaction && ms - this.lastShake > 4800 && ms - this.surpriseAt > 5500) {
+    if (!reaction && !this.shakeSessionActive && ms - this.lastShake > 4800 && ms - this.surpriseAt > 5500) {
       if (impulse > 8.5 && this.shakeBeats < 2) this.pendingJolt ??= ms;
       if (this.shakeBeats >= 2) this.pendingJolt = undefined;
       if (this.pendingJolt !== undefined && ms - this.pendingJolt >= 520 && ms - this.lastMotion > 290) {
@@ -129,7 +192,7 @@ export class NixMotion {
       }
     }
 
-    if (!reaction && ms >= this.recoverAt && ms - this.lastMotion > 900) {
+    if (!reaction && !this.shakeSessionActive && ms >= this.recoverAt && ms - this.lastMotion > 900) {
       reaction = "relieved";
       this.recoverAt = Infinity;
     }
@@ -138,11 +201,35 @@ export class NixMotion {
       const pitch = Math.atan2(orientation.y, orientation.z);
       this.pitchAtRest ??= pitch;
       const delta = pitch - this.pitchAtRest;
-      this.gaze = {
+      this.baseGaze = {
         x: tiltAxis(-orientation.x, .8, 6.1),
         y: tiltAxis(Math.atan2(Math.sin(delta), Math.cos(delta)), .085, .9) * .70,
       };
     }
-    return { gaze: this.gaze, resting: false, reaction };
+
+    // Combina inclinação sustentada com o embalo que perde intensidade aos poucos.
+    const swayInfluence = this.shakeSessionActive || this.shakeEnergy > 0.02 ? 1 : 0;
+    const gxOut = clampUnit(this.baseGaze.x + this.swayX * swayInfluence);
+    const gyOut = clampUnit(this.baseGaze.y + this.swayY * swayInfluence);
+    this.gaze = gxOut === 0 && gyOut === 0 ? centeredNixGaze : { x: gxOut, y: gyOut };
+
+    const tiltMag = Math.hypot(this.baseGaze.x, this.baseGaze.y);
+    const kind: NixMotionKind = this.shakeSessionActive || this.shakeEnergy > 0.15
+      ? "shake"
+      : reaction === "surprised" || this.pendingJolt !== undefined
+        ? "jolt"
+        : tiltMag > 0.04
+          ? "tilt"
+          : "still";
+    const intensity = Math.min(1, Math.max(this.shakeEnergy, tiltMag * 0.72));
+
+    return {
+      gaze: this.gaze,
+      resting: false,
+      reaction,
+      kind,
+      intensity,
+      continuousShake: this.shakeSessionActive,
+    };
   }
 }

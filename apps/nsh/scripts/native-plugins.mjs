@@ -130,15 +130,27 @@ export function nativePluginEnvironment(buildVariables = {}, targets = {}) {
     "native/android/com/superlooi/nsh/NixWelcomeSpeech.java",
     "native/android/com/superlooi/nsh/NixApkUpdate.java",
     "native/android/com/superlooi/nsh/MiotLoginDialog.java", "native/android/com/superlooi/nsh/CameraMedia.java", "native/android/com/superlooi/nsh/DeviceCameraBridge.java",
+    "native/android/home/NixGoogleHome.kt", "native/android/home/build.gradle", "native/android/home/settings.gradle", "native/android/home/gradle.properties", "native/android/home/relink.py",
     "native/linux/sources.lock.json",
     ...readdirSync(join(app,"native/linux/licenses")).map(name=>`native/linux/licenses/${name}`),
   ]) pluginHash.update(readFileSync(join(app,source)));
+  pluginHash.update(env.NIX_GOOGLE_HOME_SDK ? "home-sdk:on" : "home-sdk:off");
   const pluginStamp = join(app,".nsh/android-plugin.stamp"), digest = pluginHash.digest("hex");
   if (!existsSync(pluginStamp) || readFileSync(pluginStamp,"utf8") !== digest) {
     for (const stamp of [".nsh/android/runtime.stamp", ".nsh/test/android/runtime.stamp"])
       rmSync(join(app,stamp),{force:true});
     mkdirSync(dirname(pluginStamp),{recursive:true});
     writeFileSync(pluginStamp,digest);
+  }
+  if (env.NIX_GOOGLE_HOME_SDK) {
+    for (const required of [
+      "com/google/android/gms/play-services-home/17.12.0",
+      "com/google/android/gms/play-services-home-types/17.12.0",
+    ]) {
+      if (!existsSync(join(env.NIX_GOOGLE_HOME_SDK, required))) {
+        throw new Error(`NIX_GOOGLE_HOME_SDK incompleto (ausente ${required}). Restaure home.android.sdk_1_12_0.zip conforme SETUP.md.`);
+      }
+    }
   }
   const sdk =
     env.NSH_REAL_ANDROID_SDK ??

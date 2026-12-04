@@ -15,6 +15,7 @@ export function NixGoogleHomeSettings(props: { store: ReturnType<typeof createAp
   const granting = () => store.googleHomeGranting();
   const controlBusyId = () => store.googleHomeControlBusyId();
   const error = () => store.googleHomeError();
+  const notice = () => store.googleHomeNotice();
 
   effect(() => {
     if (!supported() || store.activeSpace() !== "home" || store.homeSubView() !== "services") return;
@@ -70,7 +71,9 @@ export function NixGoogleHomeSettings(props: { store: ReturnType<typeof createAp
                   <ActionButton
                     compact={true}
                     kind={device().isOn === true ? "quiet" : "primary"}
-                    label={device().isOn === true ? t("nixGoogleHomeTurnOff") : t("nixGoogleHomeTurnOn")}
+                    label={controlBusyId() === device().id
+                      ? localized("确认中…", "Confirming…", "Confirmando…")
+                      : device().isOn === true ? t("nixGoogleHomeTurnOff") : t("nixGoogleHomeTurnOn")}
                     accessibilityLabel={`${device().isOn === true ? t("nixGoogleHomeTurnOff") : t("nixGoogleHomeTurnOn")} ${device().name}`}
                     disabled={busy() || controlBusyId() === device().id}
                     onPress={() => void store.controlGoogleHomeDevice(device().id, device().isOn !== true)}
@@ -80,6 +83,9 @@ export function NixGoogleHomeSettings(props: { store: ReturnType<typeof createAp
             )}
           </Each>
         </View>
+      </If>
+      <If when={!error() && notice()}>
+        <Text class="text-muted-foreground text-sm">{notice()}</Text>
       </If>
       <If when={error()}>
         <Text role="alert" class="text-destructive text-sm">{error()}</Text>

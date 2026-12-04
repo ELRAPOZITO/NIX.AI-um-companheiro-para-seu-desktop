@@ -21,6 +21,7 @@ import {
 import { Button, Input } from "nsh/base";
 import { formatDate, localized, t } from "../../i18n";
 import { isEyeAnimation, isNixIdleScene, nixSmoothstep, sampleNixScene, type NixScenePlayback } from "../../nix-interactions";
+import { blendNixEyeMotion, neutralNixBlendedEyeMotion, type NixBlendedEyeMotion } from "../../nix-eye-animation";
 import { centeredNixGaze, followNixGaze, type NixGaze } from "../../nix-motion";
 import type { NixEyeColor, NixOpeningFrame } from "../../nix-eye-style";
 import type { VoiceState } from "../../generated/looi-runtime.js";
@@ -552,11 +553,12 @@ export function MorphableStage(props: MorphableStageProps) {
     }
   });
 
+  const conversationActive = () => voiceActive() || props.busy;
   const scene = computed(() => {
     const current = props.nixScene;
     if (!current || !canPlayScene() || (props.agenda && current.kind !== "cheer")) return null;
-    if (current.eyes) return !props.busy && current.eyes.conversation === voiceActive() ? current : null;
-    if (isNixIdleScene(current.kind) && (voiceActive() || props.busy)) return null;
+    if (current.eyes) return current.eyes.conversation === conversationActive() ? current : null;
+    if (isNixIdleScene(current.kind) && conversationActive()) return null;
     return current;
   });
   const sceneClock = signal(Date.now());
@@ -607,8 +609,8 @@ export function MorphableStage(props: MorphableStageProps) {
       if (step.x === targetTilt.x && step.y === targetTilt.y) stopTilt();
     }, 16);
   });
-  const sceneMotion = computed(() => {
-    if (voiceActive() && !scene()?.eyes?.conversation) return null;
+  const rawSceneMotion = computed<NixBlendedEyeMotion | null>(() => {
+    if (conversationActive() && !scene()?.eyes?.conversation) return null;
     const frame = sceneFrame();
     const tracked = tiltAvailable();
     const tilt = displayedTilt();
@@ -618,8 +620,21 @@ export function MorphableStage(props: MorphableStageProps) {
     } : frame?.gaze ?? tilt;
     const weight = tracked ? 1 : frame?.weight ?? 0;
     const target = canTouchFace() ? finger() : null;
-    const eyes = frame?.eyes && { ...frame.eyes, weight: frame.weight };
-    if (!target) return frame ? { ...frame, eyes, focus: visual, weight } : tracked ? { focus: visual, weight, blink: 0, lift: 0 } : null;
+    const openness: [number, number] = frame?.eyes ? [frame.eyes.openness[0], frame.eyes.openness[1]] : [1, 1];
+    const eyeTilt = frame?.eyes?.tilt ?? 0;
+    const eyesWeight = frame?.eyes ? frame.weight : 0;
+    if (!target) {
+      if (!frame && !tracked) return null;
+      return {
+        focus: visual,
+        weight,
+        blink: frame?.blink ?? 0,
+        lift: frame?.lift ?? 0,
+        openness,
+        tilt: eyeTilt,
+        eyesWeight,
+      };
+    }
     const release = releasedAt();
     const hold = release === null ? 1 : 1 - nixSmoothstep((sceneClock() - release) / releaseMs);
     return {
@@ -630,7 +645,63 @@ export function MorphableStage(props: MorphableStageProps) {
       weight: Math.max(hold, weight),
       blink: frame?.blink ?? 0,
       lift: frame?.lift ?? 0,
-      eyes: eyes && { ...eyes, weight: eyes.weight * (1 - hold) },
+      openness,
+      tilt: eyeTilt,
+      eyesWeight: eyesWeight * (1 - hold),
+    };
+  });
+
+  const blendedMotion = signal<NixBlendedEyeMotion>(neutralNixBlendedEyeMotion);
+  let shownMotion: NixBlendedEyeMotion = neutralNixBlendedEyeMotion;
+  let targetMotion: NixBlendedEyeMotion = neutralNixBlendedEyeMotion;
+  let motionBlendTimer: ReturnType<typeof setInterval> | undefined;
+  const stopMotionBlend = () => {
+    if (motionBlendTimer !== undefined) clearInterval(motionBlendTimer);
+    motionBlendTimer = undefined;
+  };
+  cleanup(stopMotionBlend);
+
+  const motionEqual = (a: NixBlendedEyeMotion, b: NixBlendedEyeMotion) =>
+    a.focus.x === b.focus.x && a.focus.y === b.focus.y &&
+    a.weight === b.weight && a.blink === b.blink && a.lift === b.lift &&
+    a.openness[0] === b.openness[0] && a.openness[1] === b.openness[1] &&
+    a.tilt === b.tilt && a.eyesWeight === b.eyesWeight;
+
+  effect(() => {
+    const raw = rawSceneMotion();
+    if (!canPlayScene()) {
+      stopMotionBlend();
+      shownMotion = neutralNixBlendedEyeMotion;
+      targetMotion = neutralNixBlendedEyeMotion;
+      blendedMotion.set(neutralNixBlendedEyeMotion);
+      return;
+    }
+    targetMotion = raw ?? neutralNixBlendedEyeMotion;
+    if (motionBlendTimer !== undefined || motionEqual(shownMotion, targetMotion)) return;
+    let lastTick = Date.now();
+    motionBlendTimer = setInterval(() => {
+      const now = Date.now();
+      const dt = Math.min(64, Math.max(1, now - lastTick));
+      lastTick = now;
+      const tau = targetMotion.weight === 0 && targetMotion.eyesWeight === 0 ? 115 : 72;
+      const next = blendNixEyeMotion(shownMotion, targetMotion, dt, tau);
+      shownMotion = next;
+      blendedMotion.set(next);
+      if (motionEqual(next, targetMotion)) stopMotionBlend();
+    }, 16);
+  });
+
+  const sceneMotion = computed(() => {
+    const m = blendedMotion();
+    if (m.weight <= 0.001 && m.eyesWeight <= 0.001 && m.blink <= 0.001 && Math.abs(m.lift) <= 0.01) {
+      return null;
+    }
+    return {
+      focus: m.focus,
+      weight: m.weight,
+      blink: m.blink,
+      lift: m.lift,
+      eyes: m.eyesWeight > 0.001 ? { openness: m.openness, tilt: m.tilt, weight: m.eyesWeight } : undefined,
     };
   });
 

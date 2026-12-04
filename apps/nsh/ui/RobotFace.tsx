@@ -2355,7 +2355,13 @@ export function RobotFace(props: {
             ),
           };
 
-    transitionDurationMs = exprChanged ? 295 : gazeDelta >= 0.01 ? 155 : 85;
+    const isConversational = (expr: FaceExpression) =>
+      expr === "neutral" || expr === "listening" || expr === "thinking" || expr === "speaking" || expr === "curious";
+    transitionDurationMs = exprChanged
+      ? (isConversational(startFrom.expression) && isConversational(next.expression) ? 360 : 295)
+      : gazeDelta >= 0.01
+        ? 165
+        : 85;
     transitionStartMs = now;
     fromSnapshot = startFrom;
     toSnapshot = next;

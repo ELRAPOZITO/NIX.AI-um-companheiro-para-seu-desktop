@@ -29,13 +29,15 @@ export async function buildRuntime(options: { release?: boolean; debugTelemetry?
   let firebaseConfig = null;
   if (googleServices) {
     const config = JSON.parse(googleServices);
-    const client = config.client?.find((entry: any) =>
-      entry.client_info?.android_client_info?.package_name === "com.nixdesk.app");
-    const webClient = client?.oauth_client?.find((entry: any) => entry.client_type === 3);
+    const findClient = (pkg: string) => config.client?.find((entry: any) =>
+      entry.client_info?.android_client_info?.package_name === pkg);
+    const client = findClient(id) ?? findClient("com.nixdesk.app");
+    const webClient = client?.oauth_client?.find((entry: any) => entry.client_type === 3)
+      ?? config.client?.flatMap((entry: any) => entry.oauth_client ?? []).find((entry: any) => entry.client_type === 3);
     const projectId = config.project_info?.project_id;
     const apiKey = client?.api_key?.[0]?.current_key;
     if (!projectId || !apiKey || !webClient?.client_id)
-      throw new Error("O google-services.json precisa ser do com.nixdesk.app e incluir o cliente OAuth da Web.");
+      throw new Error(`O google-services.json precisa incluir o pacote ${id} (ou com.nixdesk.app) e o cliente OAuth da Web (client_type 3).`);
     firebaseConfig = { projectId, apiKey, webClientId: webClient.client_id };
   }
   await writeGenerated(resolve(root, "generated/firebase-config.ts"),

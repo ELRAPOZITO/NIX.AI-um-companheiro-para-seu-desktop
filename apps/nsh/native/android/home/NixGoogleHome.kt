@@ -138,7 +138,7 @@ private object NixHomeClient {
             else -> return@withTimeout mapOf("phase" to "error", "error" to "Google Home [stage=home.control code=ERR_COMMAND_UNSUPPORTED]: comando não suportado.")
         }
         val readBack = try {
-            withTimeoutOrNull(2_000) {
+            withTimeoutOrNull(4_000) {
                 target.types().first { types ->
                     types.any { type ->
                         val trait = type.trait(OnOff)
