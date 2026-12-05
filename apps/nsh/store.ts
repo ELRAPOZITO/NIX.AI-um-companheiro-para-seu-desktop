@@ -1332,9 +1332,14 @@ export function createAppStore(workspaceWidth: () => number = () => windowSize()
     }
   };
   void nixJournal.loaded.catch(fail);
-  const stop = async () => {
+  let stopLocal: ((background: boolean) => void) | undefined;
+  const stop = async (background = false) => {
     interaction.set(undefined);
     try {
+      if (stopLocal) {
+        stopLocal(background);
+        return;
+      }
       if (voiceTaskCoordinator?.hasActiveTask) {
         await voiceTaskCoordinator.cancel();
         return;
@@ -1373,7 +1378,7 @@ export function createAppStore(workspaceWidth: () => number = () => windowSize()
         conversational: null,
         idle: "neutral",
       });
-      if (lifecycle() === "background" && busy()) void stop();
+      if (lifecycle() === "background" && busy()) void stop(true);
     } else {
       driver.setHostPresence({
         systemCritical: null,
@@ -4316,8 +4321,9 @@ export function createAppStore(workspaceWidth: () => number = () => windowSize()
       status.set("@looi:runtimeStandingBy");
       notify("@looi:runtimeModelConfigured");
     },
-    async sendLocal(complete: () => Promise<string>) {
+    async sendLocal(complete: () => Promise<string>, cancel: (background: boolean) => void) {
       if (busy() || !ready()) return false;
+      stopLocal = cancel;
       api.dismissWakeGuide();
       busy.set(true);
       shellOutput.set(undefined);
@@ -4334,6 +4340,7 @@ export function createAppStore(workspaceWidth: () => number = () => windowSize()
         if (alive) fail(error);
         return false;
       } finally {
+        stopLocal = undefined;
         if (alive) busy.set(false);
       }
     },

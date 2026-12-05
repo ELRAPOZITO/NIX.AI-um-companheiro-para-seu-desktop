@@ -9,6 +9,8 @@ import zipfile
 from pathlib import Path
 from patch_manifest import patch, parse_strings, u16, u32, ANDROID, NO_INDEX
 
+NORA_LICENSE = "assets/licenses/nora/llama.cpp-LICENSE"
+
 
 def application_name(manifest):
     chunks, offset = [], 8
@@ -55,6 +57,10 @@ def merge(original, dex, out, application, backup, orientation, permissions=()):
             number += 1
         dex_name = f"classes{number}.dex"
         native_libs = {}
+        previous_nora = set(previous.get("nora_libs", ())) if previous else set()
+        if previous_nora and not previous_nora.issubset(previous.get("native_libs", {})):
+            raise ValueError("Invalid Nora library marker")
+        nora_libs = []
         cache = os.environ.get("LOOI_SHERPA_CACHE_DIR")
         if cache:
             for abi in ("arm64-v8a", "armeabi-v7a", "x86_64"):
@@ -87,10 +93,13 @@ def merge(original, dex, out, application, backup, orientation, permissions=()):
                 if name in native_libs or (name in names and name not in (previous or {}).get("native_libs", {})):
                     raise ValueError(f"Nora native library conflicts with existing APK entry: {source.name}")
                 linux_sources[name] = source
+                nora_libs.append(name)
                 with source.open("rb") as file:
                     native_libs[name] = hashlib.file_digest(file, "sha256").hexdigest()
-            linux_sources["assets/licenses/nora/llama.cpp-LICENSE"] = runtime / "llama.cpp-LICENSE"
+            linux_sources[NORA_LICENSE] = runtime / "llama.cpp-LICENSE"
         for item in src.infolist():
+            if item.filename in previous_nora or (previous_nora and item.filename == NORA_LICENSE):
+                continue
             if item.filename.startswith("META-INF/") or item.filename in ("AndroidManifest.xml", marker, owned) or item.filename in native_libs or item.filename in linux_sources:
                 continue
             with src.open(item) as reader, dst.open(item, "w") as writer:
@@ -105,7 +114,10 @@ def merge(original, dex, out, application, backup, orientation, permissions=()):
             dst.write(source, name, compress_type=zipfile.ZIP_STORED)
         with open(dex, "rb") as file:
             digest = hashlib.file_digest(file, "sha256").hexdigest()
-        dst.writestr(marker, json.dumps({"version": 1, "dex": dex_name, "sha256": digest, "native_libs": native_libs}), compress_type=zipfile.ZIP_DEFLATED)
+        metadata = {"version": 1, "dex": dex_name, "sha256": digest, "native_libs": native_libs}
+        if nora_libs:
+            metadata["nora_libs"] = sorted(nora_libs)
+        dst.writestr(marker, json.dumps(metadata), compress_type=zipfile.ZIP_DEFLATED)
 
 
 if __name__ == "__main__":

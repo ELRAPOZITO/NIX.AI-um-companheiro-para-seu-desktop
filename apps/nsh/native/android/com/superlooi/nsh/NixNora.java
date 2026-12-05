@@ -108,7 +108,7 @@ public final class NixNora extends View {
         try {
             JSONObject packet = new JSONObject(data);
             if (active != null) {
-                if (packet.optLong("cancel") == active.id) {
+                if (packet.optLong("cancel") == active.id && !(active.selectingModel && packet.optBoolean("background"))) {
                     Request request = active;
                     request.cancel();
                     finish(request, null, "Resposta da Nora cancelada.");
@@ -123,9 +123,11 @@ public final class NixNora extends View {
                 run(request, null);
                 return;
             }
+            request.selectingModel = true;
             ModelPicker picker = new ModelPicker();
             picker.onPick = uri -> {
                 if (active != request) return;
+                request.selectingModel = false;
                 if (uri == null) finish(request, null, "Selecione " + WEIGHTS + " para usar a Nora.");
                 else run(request, uri);
             };
@@ -248,6 +250,7 @@ public final class NixNora extends View {
     private static final class Request {
         final long id;
         final String prompt;
+        boolean selectingModel;
         volatile boolean cancelled;
         volatile Process process;
 

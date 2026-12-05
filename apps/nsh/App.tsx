@@ -120,6 +120,7 @@ function App() {
   const noraAvailable = signal(false);
   const noraRequest = signal("");
   let pendingNora: { id: number; resolve: (answer: string) => void; reject: (error: Error) => void } | undefined;
+  let noraCancelSequence = 0;
   const completeNora = ({ id, answer, error }: { id: number; answer?: string; error?: string }) => {
     const pending = pendingNora;
     if (!pending || pending.id !== id) return;
@@ -134,9 +135,8 @@ function App() {
     }));
     noraRequest.set(JSON.stringify({ id, text, history }));
   });
-  const stopChat = () => {
-    if (pendingNora) noraRequest.set(JSON.stringify({ cancel: pendingNora.id }));
-    else void store.stop();
+  const cancelNora = (background: boolean) => {
+    if (pendingNora) noraRequest.set(JSON.stringify({ cancel: pendingNora.id, background, sequence: ++noraCancelSequence }));
   };
   const activeModel = () => store.llm().active ?? undefined;
   const sketchModel = computed(() => {
@@ -280,7 +280,7 @@ function App() {
     store.latestVoiceTextReply.set("");
     turns.update((previous) => [...previous, { id, prompt: text }]);
     draft.set("");
-    const sent = noraAvailable() ? await store.sendLocal(() => askNora(id, text)) : await store.send(text);
+    const sent = noraAvailable() ? await store.sendLocal(() => askNora(id, text), cancelNora) : await store.send(text);
     const response = store.message();
     turns.update((previous) => previous.map((turn) => turn.id === id
       ? { ...turn, result: { text: response, ok: sent } }
@@ -368,9 +368,10 @@ function App() {
           composer={{
             draft: draft(),
             placeholder: noraAvailable() ? "Mensagem para a Nora" : undefined,
+            maxLength: noraAvailable() ? 800 : undefined,
             onChange: value => draft.set(value),
             onSend: sendFromFace,
-            onStop: stopChat,
+            onStop: () => void store.stop(),
             onVoice: () => {
               Keyboard.dismiss();
               toggleLiveVoice(true);
@@ -470,7 +471,7 @@ function App() {
             store.openSpace("models");
           }}
           onNew={startConversation}
-          onStop={stopChat}
+          onStop={() => void store.stop()}
           onChange={(value) => draft.set(value)}
           onSend={() => void send()}
         />

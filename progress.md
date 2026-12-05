@@ -4,6 +4,7 @@
 
 - A prévia Android ARM64 da branch `poc/nora-nix-preview` usa o Qwen3 0.6B do trabalho em `poc/nix-offline`, identificado como Nora. A barra do rosto e a conversa de texto utilizam o mesmo motor local da prévia.
 - O primeiro envio abre o seletor Android para importar `Qwen3-0.6B-Q8_0.gguf`. O APK inclui o runtime llama.cpp b12992. O peso fica no aparelho após a importação.
+- Para compilar, use o ambiente do [SETUP.md](SETUP.md) e o [arquivo Android ARM64 do llama.cpp b12992](https://github.com/ggml-org/llama.cpp/releases/tag/b12992). Execute `python3 apps/nsh/scripts/prepare-nora-runtime.py <arquivo-tar.gz> <diretório-do-runtime>`, exporte esse diretório em `NIX_NORA_RUNTIME_DIR` e empacote o alvo `android --abi arm64-v8a` pelo NSH. Na cópia de build da prévia, use o identificador `com.nixdesk.app.nora` e o nome `NIX.AI Nora`.
 
 ## Animações naturais, login Google/Firebase, Google Home e roda de cores (branch `nix/animacoes-google-cores`)
 

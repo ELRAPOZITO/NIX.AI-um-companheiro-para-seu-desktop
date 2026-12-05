@@ -64,6 +64,7 @@ import { drawNixStageBackdrop, NixBrandBadge, nixStageAccent, nixStageInk, nixSt
 interface FaceComposer {
   readonly draft: string;
   readonly placeholder?: string;
+  readonly maxLength?: number;
   readonly onChange: (value: string) => void;
   readonly onSend: () => void;
   readonly onStop: () => void;
@@ -1521,7 +1522,7 @@ export function MorphableStage(props: MorphableStageProps) {
                   onChange={(event) => composer().onChange(event.value)}
                   onSubmit={() => composer().onSend()}
                   returnKeyType="send"
-                  maxLength={8192}
+                  maxLength={composer().maxLength ?? 8192}
                   placeholder={composer().placeholder ?? localized("发送消息给 NIX", "Message NIX", "Mensagem para o NIX")}
                   class="min-w-0 flex-1 h-11 rounded-2xl border border-transparent bg-transparent px-2 text-sm placeholder:text-stage-pill-muted focus:border-ring"
                   style={{ color: nixStageInk }}

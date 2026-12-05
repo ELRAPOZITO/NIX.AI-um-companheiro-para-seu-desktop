@@ -4,12 +4,15 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 import zipfile
 from merge_apk import merge
 
 
 class AndroidPluginTest(unittest.TestCase):
+    @patch.dict(os.environ)
     def test_preserves_manifest_resources_and_secondary_dex_on_reapplication(self):
+        os.environ.pop("NIX_NORA_RUNTIME_DIR", None)
         sdk = Path(os.environ.get("NSH_REAL_ANDROID_SDK", Path.home() / "Library/Android/sdk"))
         tools = sdk / "build-tools/36.0.0"
         jar = sdk / "platforms/android-35/android.jar"
@@ -121,6 +124,24 @@ class AndroidPluginTest(unittest.TestCase):
             for permission in permissions:
                 self.assertEqual(len([line for line in permission_tree.splitlines() if f'"{permission}"' in line]), 1, permission)
             self.assertEqual(tree(added), permission_tree)
+
+            nora_runtime = root / "nora"
+            nora_runtime.mkdir()
+            (nora_runtime / "libnix_completion.so").write_bytes(b"Nora runtime")
+            (nora_runtime / "llama.cpp-LICENSE").write_bytes(b"Nora runtime license")
+            with_nora = root / "with-nora.apk"
+            without_nora = root / "without-nora.apk"
+            with patch.dict(os.environ, {"NIX_NORA_RUNTIME_DIR": str(nora_runtime)}):
+                merge(original, dex, with_nora, application, False, "fullUser")
+            merge(with_nora, dex, without_nora, application, False, "fullUser")
+            nora_library = "lib/arm64-v8a/libnix_completion.so"
+            nora_license = "assets/licenses/nora/llama.cpp-LICENSE"
+            with zipfile.ZipFile(with_nora) as included, zipfile.ZipFile(without_nora) as removed:
+                self.assertEqual(included.getinfo(nora_library).compress_type, zipfile.ZIP_STORED)
+                self.assertEqual(included.read(nora_library), b"Nora runtime")
+                self.assertEqual(included.read(nora_license), b"Nora runtime license")
+                self.assertNotIn(nora_library, removed.namelist())
+                self.assertNotIn(nora_license, removed.namelist())
 
 
 

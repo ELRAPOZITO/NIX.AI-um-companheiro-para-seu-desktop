@@ -87,7 +87,7 @@ export function NixChatView(props: {
             onChange={(event) => props.onChange(event.value)}
             onSubmit={props.onSend}
             returnKeyType="send"
-            maxLength={8192}
+            maxLength={props.localModel ? 800 : 8192}
             placeholder={localized("发送消息给 NIX", "Message NIX", "Mande uma mensagem ao NIX")}
             class="flex-1 rounded-2xl border border-input bg-muted px-4 h-11 text-foreground text-sm placeholder:text-muted-foreground focus:border-ring"
           />
