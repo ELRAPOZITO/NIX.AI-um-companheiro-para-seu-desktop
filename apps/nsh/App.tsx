@@ -43,6 +43,10 @@ const GoogleHomeBridge = nativeComponent<
 const WelcomeSpeech = nativeComponent<{ caption: string }, { installation: { fresh: boolean } }>(
   "nix.WelcomeSpeech", { props: ["caption"], events: ["installation"] },
 );
+const Nora = nativeComponent<
+  { request: string },
+  { available: { enabled: boolean }; result: { id: number; answer?: string; error?: string } }
+>("nix.Nora", { props: ["request"], events: ["available", "result"] });
 
 function App() {
   const missingCutout = signal({ left: 0, right: 0 });
@@ -113,6 +117,27 @@ function App() {
   const faceVisible = () => store.activeSpace() === "face" && !store.welcomeVisible() && !compose() && !sketchOpen();
   const turns = signal<NixChatTurn[]>([]);
   let nextTurnId = 0;
+  const noraAvailable = signal(false);
+  const noraRequest = signal("");
+  let pendingNora: { id: number; resolve: (answer: string) => void; reject: (error: Error) => void } | undefined;
+  const completeNora = ({ id, answer, error }: { id: number; answer?: string; error?: string }) => {
+    const pending = pendingNora;
+    if (!pending || pending.id !== id) return;
+    pendingNora = undefined;
+    if (answer) pending.resolve(answer);
+    else pending.reject(new Error(error || "A Nora não retornou uma resposta."));
+  };
+  const askNora = (id: number, text: string) => new Promise<string>((resolve, reject) => {
+    pendingNora = { id, resolve, reject };
+    const history = turns().filter(turn => turn.result?.ok).slice(-2).map(turn => ({
+      user: turn.prompt.slice(0, 160), assistant: turn.result!.text.slice(0, 160),
+    }));
+    noraRequest.set(JSON.stringify({ id, text, history }));
+  });
+  const stopChat = () => {
+    if (pendingNora) noraRequest.set(JSON.stringify({ cancel: pendingNora.id }));
+    else void store.stop();
+  };
   const activeModel = () => store.llm().active ?? undefined;
   const sketchModel = computed(() => {
     const model = activeModel();
@@ -250,12 +275,12 @@ function App() {
 
   const send = async () => {
     const text = draft().trim();
-    if (!text || store.busy() || !store.ready() || !activeModel()) return;
+    if (!text || store.busy() || !store.ready() || !(noraAvailable() || activeModel())) return;
     const id = ++nextTurnId;
     store.latestVoiceTextReply.set("");
     turns.update((previous) => [...previous, { id, prompt: text }]);
     draft.set("");
-    const sent = await store.send(text);
+    const sent = noraAvailable() ? await store.sendLocal(() => askNora(id, text)) : await store.send(text);
     const response = store.message();
     turns.update((previous) => previous.map((turn) => turn.id === id
       ? { ...turn, result: { text: response, ok: sent } }
@@ -265,7 +290,7 @@ function App() {
   const sendFromFace = () => {
     if (!draft().trim() || store.busy() || !store.ready()) return;
     Keyboard.dismiss();
-    if (!activeModel()) {
+    if (!noraAvailable() && !activeModel()) {
       store.openSpace("models");
       return;
     }
@@ -284,6 +309,8 @@ function App() {
       }
     >
       <If when={platform.os === "android"}>
+        <Nora request={noraRequest()} onAvailable={event => noraAvailable.set(event.enabled)} onResult={completeNora}
+          style={{ position: "absolute", top: 0, left: 0, width: 1, height: 1, opacity: 0, pointerEvents: "none" }} />
         <WelcomeSpeech caption={store.welcomeVisible() ? JSON.stringify({ text: welcomeCaption(), locale: store.effectiveLocale() }) : ""}
           style={{ position: "absolute", top: 0, left: 0, width: 1, height: 1, opacity: 0, pointerEvents: "none" }}
           onInstallation={event => store.markFreshInstall(event.fresh)} />
@@ -340,9 +367,10 @@ function App() {
           responseText={responseText()}
           composer={{
             draft: draft(),
+            placeholder: noraAvailable() ? "Mensagem para a Nora" : undefined,
             onChange: value => draft.set(value),
             onSend: sendFromFace,
-            onStop: () => void store.stop(),
+            onStop: stopChat,
             onVoice: () => {
               Keyboard.dismiss();
               toggleLiveVoice(true);
@@ -431,6 +459,7 @@ function App() {
           turns={turns()}
           draft={draft()}
           model={activeModel()}
+          localModel={noraAvailable() ? "Nora · no aparelho" : undefined}
           busy={store.busy()}
           ready={store.ready()}
           status={store.status()}
@@ -441,7 +470,7 @@ function App() {
             store.openSpace("models");
           }}
           onNew={startConversation}
-          onStop={() => void store.stop()}
+          onStop={stopChat}
           onChange={(value) => draft.set(value)}
           onSend={() => void send()}
         />

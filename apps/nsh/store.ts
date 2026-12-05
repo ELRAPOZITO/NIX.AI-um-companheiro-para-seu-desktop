@@ -4316,6 +4316,27 @@ export function createAppStore(workspaceWidth: () => number = () => windowSize()
       status.set("@looi:runtimeStandingBy");
       notify("@looi:runtimeModelConfigured");
     },
+    async sendLocal(complete: () => Promise<string>) {
+      if (busy() || !ready()) return false;
+      api.dismissWakeGuide();
+      busy.set(true);
+      shellOutput.set(undefined);
+      message.set("");
+      status.set("Nora está pensando no aparelho…");
+      try {
+        const answer = await complete();
+        if (alive) {
+          message.set(answer);
+          status.set("@looi:runtimeStandingBy");
+        }
+        return true;
+      } catch (error) {
+        if (alive) fail(error);
+        return false;
+      } finally {
+        if (alive) busy.set(false);
+      }
+    },
     async send(prompt: string, agentOnly = false, traceContext?: TraceContext) {
       if (busy() || !runtime || !prompt.trim()) return false;
       api.dismissWakeGuide();

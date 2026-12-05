@@ -128,6 +128,7 @@ export function nativePluginEnvironment(buildVariables = {}, targets = {}) {
     "native/android/com/superlooi/nsh/NixSketchPad.java",
     "native/android/com/superlooi/nsh/GoogleCredential.java",
     "native/android/com/superlooi/nsh/NixWelcomeSpeech.java",
+    "native/android/com/superlooi/nsh/NixNora.java",
     "native/android/com/superlooi/nsh/NixApkUpdate.java",
     "native/android/com/superlooi/nsh/MiotLoginDialog.java", "native/android/com/superlooi/nsh/CameraMedia.java", "native/android/com/superlooi/nsh/DeviceCameraBridge.java",
     "native/android/home/NixGoogleHome.kt", "native/android/home/build.gradle", "native/android/home/settings.gradle", "native/android/home/gradle.properties", "native/android/home/relink.py",
@@ -135,6 +136,11 @@ export function nativePluginEnvironment(buildVariables = {}, targets = {}) {
     ...readdirSync(join(app,"native/linux/licenses")).map(name=>`native/linux/licenses/${name}`),
   ]) pluginHash.update(readFileSync(join(app,source)));
   pluginHash.update(env.NIX_GOOGLE_HOME_SDK ? "home-sdk:on" : "home-sdk:off");
+  if (env.NIX_NORA_RUNTIME_DIR) {
+    for (const name of readdirSync(env.NIX_NORA_RUNTIME_DIR).sort()) {
+      pluginHash.update(name).update(readFileSync(join(env.NIX_NORA_RUNTIME_DIR, name)));
+    }
+  }
   const pluginStamp = join(app,".nsh/android-plugin.stamp"), digest = pluginHash.digest("hex");
   if (!existsSync(pluginStamp) || readFileSync(pluginStamp,"utf8") !== digest) {
     for (const stamp of [".nsh/android/runtime.stamp", ".nsh/test/android/runtime.stamp"])
@@ -310,7 +316,7 @@ function applyAndroidPlugin(apk, sdk, tools) {
       return value;
     };
     const packageId = field(/^package: name='([^']+)'/m);
-    if (!["com.nixdesk.app", "com.nixdesk.app.teste", "com.longbridge.nsh.host"].includes(packageId))
+  if (!["com.nixdesk.app", "com.nixdesk.app.teste", "com.nixdesk.app.nora", "com.longbridge.nsh.host"].includes(packageId))
       throw new Error("Native plugin received an unrelated app");
     const min = field(/^(?:minSdkVersion|sdkVersion):'([^']+)'/m);
     const classes = join(work, "classes"),
@@ -339,6 +345,7 @@ function applyAndroidPlugin(apk, sdk, tools) {
       join(app, "native/android/com/superlooi/nsh/NixSketchPad.java"),
       join(app, "native/android/com/superlooi/nsh/GoogleCredential.java"),
       join(app, "native/android/com/superlooi/nsh/NixWelcomeSpeech.java"),
+      join(app, "native/android/com/superlooi/nsh/NixNora.java"),
       join(app, "native/android/com/superlooi/nsh/NixApkUpdate.java"),
     ]);
     run(join(tools, "d8"), [

@@ -20,6 +20,7 @@ export function NixChatView(props: {
   turns: readonly NixChatTurn[];
   draft: string;
   model?: { brandId: LlmBrandId; modelId: string };
+  localModel?: string;
   ready: boolean;
   busy: boolean;
   status: string;
@@ -38,9 +39,9 @@ export function NixChatView(props: {
     const timer = setTimeout(() => transcript?.scrollTo({ y: 1_000_000, animated: false }), 40);
     return () => clearTimeout(timer);
   });
-  const modelLabel = () => props.model
+  const modelLabel = () => props.localModel ?? (props.model
     ? `${labels[props.model.brandId] ?? props.model.brandId} · ${props.model.modelId}`
-    : localized("请选择并配置模型", "Set up a model to start", "Configure um modelo para começar");
+    : localized("请选择并配置模型", "Set up a model to start", "Configure um modelo para começar"));
 
   return (
     <View testID="nix-chat" class="flex-1 bg-background" style={{
@@ -75,7 +76,7 @@ export function NixChatView(props: {
           )}
         </Each>
       </Scroll>
-      <If when={props.model} else={
+      <If when={props.localModel || props.model} else={
         <ActionButton testID="nix-chat-models" kind="primary" label={localized("配置模型", "Set up a model", "Configurar modelo")} onPress={props.onModels} />
       }>
         <View class="flex-row items-center gap-2 border-t border-border pt-2">

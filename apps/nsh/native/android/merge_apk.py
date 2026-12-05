@@ -77,6 +77,19 @@ def merge(original, dex, out, application, backup, orientation, permissions=()):
             linux_sources["assets/alpine-minirootfs.tar.gz"] = Path(linux) / "alpine-minirootfs.tar.gz"
             for license in (Path(__file__).parents[1] / "linux/licenses").iterdir():
                 if license.is_file(): linux_sources[f"assets/licenses/linux-shell/{license.name}"] = license
+        nora = os.environ.get("NIX_NORA_RUNTIME_DIR")
+        if nora and "lib/arm64-v8a/libnsh.so" in names:
+            runtime = Path(nora)
+            if not (runtime / "libnix_completion.so").is_file() or not (runtime / "llama.cpp-LICENSE").is_file():
+                raise ValueError("Incomplete Nora runtime")
+            for source in runtime.glob("lib*.so"):
+                name = f"lib/arm64-v8a/{source.name}"
+                if name in native_libs or (name in names and name not in (previous or {}).get("native_libs", {})):
+                    raise ValueError(f"Nora native library conflicts with existing APK entry: {source.name}")
+                linux_sources[name] = source
+                with source.open("rb") as file:
+                    native_libs[name] = hashlib.file_digest(file, "sha256").hexdigest()
+            linux_sources["assets/licenses/nora/llama.cpp-LICENSE"] = runtime / "llama.cpp-LICENSE"
         for item in src.infolist():
             if item.filename.startswith("META-INF/") or item.filename in ("AndroidManifest.xml", marker, owned) or item.filename in native_libs or item.filename in linux_sources:
                 continue

@@ -1,5 +1,10 @@
 # Acompanhamento das versões Android
 
+## Prévia da Nora na conversa do NIX
+
+- A prévia Android ARM64 da branch `poc/nora-nix-preview` usa o Qwen3 0.6B do trabalho em `poc/nix-offline`, identificado como Nora. A barra do rosto e a conversa de texto utilizam o mesmo motor local da prévia.
+- O primeiro envio abre o seletor Android para importar `Qwen3-0.6B-Q8_0.gguf`. O APK inclui o runtime llama.cpp b12992. O peso fica no aparelho após a importação.
+
 ## Animações naturais, login Google/Firebase, Google Home e roda de cores (branch `nix/animacoes-google-cores`)
 
 Sobre a base da 1.18.6 · build 31 (árvore `2ed9f8e9ba73f158cbaf1b6f262401402d8db49c`, preservando a correção da barra de mensagem validada no Moto G84):
