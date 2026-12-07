@@ -65,7 +65,8 @@ public final class NixNora extends View {
     private static final String KEY_BACKEND = "selected_backend";
     private static final int DEFAULT_CTX = 2048;
     private static final int DEFAULT_THREADS = 4;
-    private static final int HEALTH_TIMEOUT_MS = 45_000;
+    private static final int HEALTH_TIMEOUT_MS = 60_000;
+    private static final long NO_HOST_THRESHOLD_BYTES = 2_500_000_000L;
 
     private final Activity activity;
     private final Object bridge;
@@ -83,15 +84,22 @@ public final class NixNora extends View {
 
     // Estado do processo residente llama-server
     private Process serverProcess;
+    private int serverPid = -1;
     private int serverPort = -1;
     private String serverToken;
     private String loadedModelName;
     private String loadedModelPath;
     private int loadedContextLimit = DEFAULT_CTX;
+    private boolean noHostActive;
     private long lastSwapMs = -1L;
     private String activeBackendId;     // "npu-hexagon-qnn" | "cpu-arm64" | "gpu-opencl-adreno"
     private String activeBackendLabel;  // "HTP0" | "CPU" | "GPUOpenCL"
     private String fallbackReason;
+    private boolean switchingModel;
+    private String switchingTargetModel;
+    private String lastSwitchError;
+    private String previousModelName;
+    private int previousContextLimit = DEFAULT_CTX;
     private final StringBuilder lastStderr = new StringBuilder();
 
     static void registerComponent(Activity activity) {
@@ -175,29 +183,48 @@ public final class NixNora extends View {
         Map<String, Object> st = new HashMap<>();
         boolean alive;
         String mName;
+        int pid;
+        int ctx;
+        boolean noHost;
         String bId;
         String bLabel;
         String fb;
         long swap;
+        boolean switching;
+        String switchingTarget;
+        String err;
+        String prevModel;
         synchronized (serverLock) {
             alive = serverProcess != null && serverProcess.isAlive();
-            mName = loadedModelName;
-            bId = activeBackendId;
-            bLabel = activeBackendLabel;
+            mName = alive ? loadedModelName : null;
+            pid = alive ? serverPid : -1;
+            ctx = alive ? loadedContextLimit : 0;
+            noHost = alive && noHostActive;
+            bId = alive ? activeBackendId : null;
+            bLabel = alive ? activeBackendLabel : null;
             fb = fallbackReason;
             swap = lastSwapMs;
+            switching = switchingModel;
+            switchingTarget = switchingTargetModel;
+            err = lastSwitchError;
+            prevModel = previousModelName;
         }
-        if (mName == null) {
-            File target = resolveTargetModel(null);
-            if (target != null) mName = target.getName();
-        }
+        File configured = resolveTargetModel(null);
         st.put("resident", alive);
         st.put("activeModel", mName);
+        st.put("configuredModel", configured != null ? configured.getName() : null);
         st.put("activeBackend", bId);
         st.put("activeBackendLabel", bLabel);
         st.put("preferredBackend", prefs.getString(KEY_BACKEND, "auto"));
         st.put("availableModels", listModelNames());
         st.put("fallbackReason", fb);
+        st.put("switching", switching);
+        st.put("switchingTarget", switchingTarget);
+        st.put("lastError", err);
+        st.put("previousModel", prevModel);
+        st.put("noHostActive", noHost);
+        if (pid > 0) st.put("serverPid", pid); else st.put("serverPid", null);
+        if (ctx > 0) st.put("contextLimit", ctx); else st.put("contextLimit", null);
         if (swap >= 0) st.put("lastSwapMs", (double) swap);
         st.put("modelsDir", externalModelsDir != null ? externalModelsDir.getAbsolutePath() : internalModelsDir.getAbsolutePath());
         activity.runOnUiThread(() -> {
@@ -263,36 +290,37 @@ public final class NixNora extends View {
             case "switchModel": {
                 String modelName = packet.optString("model", "").trim();
                 String backend = packet.optString("backend", "").trim();
-                SharedPreferences.Editor ed = prefs.edit();
-                if (!modelName.isEmpty()) ed.putString(KEY_MODEL, modelName);
-                if (!backend.isEmpty()) ed.putString(KEY_BACKEND, backend);
-                ed.apply();
+                int requestedCtx = packet.optInt("contextLimit", DEFAULT_CTX);
+                int safeCtx = Math.max(1024, Math.min(4096, requestedCtx));
+                if (!backend.isEmpty()) {
+                    prefs.edit().putString(KEY_BACKEND, backend).apply();
+                }
+                worker.execute(() -> performModelSwitch(modelName, backend, safeCtx));
+                break;
+            }
+            case "rollbackPrevious": {
                 worker.execute(() -> {
-                    stopServer();
-                    File target = resolveTargetModel(modelName.isEmpty() ? null : modelName);
-                    if (target != null) {
-                        try {
-                            ensureServerReady(target, prefs.getString(KEY_BACKEND, "auto"));
-                        } catch (Exception err) {
-                            Log.e(TAG, "switchModel_boot_fail", err);
-                        }
+                    String prev;
+                    int prevCtx;
+                    synchronized (serverLock) {
+                        prev = previousModelName;
+                        prevCtx = previousContextLimit > 0 ? previousContextLimit : DEFAULT_CTX;
                     }
-                    emitStatus();
+                    if (prev != null && !prev.isEmpty()) {
+                        performModelSwitch(prev, prefs.getString(KEY_BACKEND, "auto"), prevCtx);
+                    } else {
+                        synchronized (serverLock) {
+                            lastSwitchError = "Nenhum modelo anterior disponível para restauração.";
+                        }
+                        emitStatus();
+                    }
                 });
                 break;
             }
             case "warmup": {
-                worker.execute(() -> {
-                    File target = resolveTargetModel(packet.optString("model", null));
-                    if (target != null) {
-                        try {
-                            ensureServerReady(target, prefs.getString(KEY_BACKEND, "auto"));
-                        } catch (Exception err) {
-                            Log.e(TAG, "warmup_fail", err);
-                        }
-                    }
-                    emitStatus();
-                });
+                String modelName = packet.optString("model", "").trim();
+                int reqCtx = Math.max(1024, Math.min(4096, packet.optInt("contextLimit", DEFAULT_CTX)));
+                worker.execute(() -> performModelSwitch(modelName, prefs.getString(KEY_BACKEND, "auto"), reqCtx));
                 break;
             }
             case "importModel": {
@@ -301,13 +329,14 @@ public final class NixNora extends View {
                     worker.execute(() -> {
                         try {
                             File imported = importModelFromUri(null, uri);
-                            prefs.edit().putString(KEY_MODEL, imported.getName()).apply();
-                            stopServer();
-                            ensureServerReady(imported, prefs.getString(KEY_BACKEND, "auto"));
+                            performModelSwitch(imported.getName(), prefs.getString(KEY_BACKEND, "auto"), DEFAULT_CTX);
                         } catch (Exception err) {
                             Log.e(TAG, "import_model_fail", err);
+                            synchronized (serverLock) {
+                                lastSwitchError = "Falha ao importar GGUF: " + err.getMessage();
+                            }
+                            emitStatus();
                         }
-                        emitStatus();
                     });
                 }, () -> { });
                 break;
@@ -446,8 +475,10 @@ public final class NixNora extends View {
     }
 
     private boolean canTryHexagon() {
-        return new File("/dev/adsprpc-smd").exists()
-            && new File(nativeLibDir, "libggml-hexagon.so").isFile()
+        // Não usar File("/dev/adsprpc-smd").exists() porque SELinux de untrusted_app pode bloquear stat()
+        // mesmo quando libcdsprpc.so consegue abrir /dev/adsprpc-smd ou /dev/adsprpc-smd-secure diretamente.
+        // Caso HTP0 falhe no contexto do app, ensureServerReady() aplica fallback automático para CPU Kryo.
+        return new File(nativeLibDir, "libggml-hexagon.so").isFile()
             && new File(nativeLibDir, "libggml-htp-v73.so").isFile();
     }
 
@@ -472,6 +503,7 @@ public final class NixNora extends View {
                 && canTryHexagon();
             boolean wantOpenCl = "GPUOpenCL".equalsIgnoreCase(preferredBackend)
                 && new File(nativeLibDir, "libggml-opencl.so").isFile();
+            Log.i(TAG, "ensureServerReady model=" + modelFile.getName() + " pref=" + preferredBackend + " wantHexagon=" + wantHexagon + " ctx=" + contextLimit);
 
             if (wantHexagon) {
                 try {
@@ -521,7 +553,8 @@ public final class NixNora extends View {
         cmd.add("-c"); cmd.add(String.valueOf(contextLimit));
         // Hexagon HTP v73 (SM8550) opera com IOVA FastRPC de 32 bits (DMA64 desabilitado):
         // modelos > 2,5 GB (ex.: gemma-4-E4B-it-Q4_0 = 4,28 GB) exigem --no-host para evitar estouro de IOVA.
-        if ("HTP0".equals(devArg) && modelFile.length() > 2_500_000_000L) {
+        boolean useNoHost = "HTP0".equals(devArg) && modelFile.length() > NO_HOST_THRESHOLD_BYTES;
+        if (useNoHost) {
             cmd.add("--no-host");
         }
         cmd.add("--no-webui");
@@ -536,11 +569,13 @@ public final class NixNora extends View {
 
         Process proc = pb.start();
         serverProcess = proc;
+        serverPid = extractPid(proc);
         serverPort = port;
         serverToken = token;
         loadedModelName = modelFile.getName();
         loadedModelPath = modelFile.getAbsolutePath();
         loadedContextLimit = contextLimit;
+        noHostActive = useNoHost;
         activeBackendId = backendId;
         activeBackendLabel = backendLabel;
 
@@ -737,6 +772,72 @@ public final class NixNora extends View {
         return text.substring(0, Math.min(text.length(), max)).replace("\0", "");
     }
 
+    private void performModelSwitch(String requestedModelName, String requestedBackend, int contextLimit) {
+        File target = resolveTargetModel(requestedModelName != null && !requestedModelName.isEmpty() ? requestedModelName : null);
+        if (target == null || !target.isFile()) {
+            synchronized (serverLock) {
+                switchingModel = false;
+                switchingTargetModel = null;
+                lastSwitchError = "Arquivo GGUF não encontrado: " + (requestedModelName != null ? requestedModelName : "(nenhum)");
+            }
+            emitStatus();
+            return;
+        }
+
+        String backendToUse = (requestedBackend != null && !requestedBackend.isEmpty())
+            ? requestedBackend
+            : prefs.getString(KEY_BACKEND, "auto");
+
+        synchronized (serverLock) {
+            if (loadedModelName != null && !loadedModelName.equals(target.getName())) {
+                previousModelName = loadedModelName;
+                previousContextLimit = loadedContextLimit > 0 ? loadedContextLimit : DEFAULT_CTX;
+            }
+            switchingModel = true;
+            switchingTargetModel = target.getName();
+            lastSwitchError = null;
+        }
+        emitStatus();
+
+        try {
+            // Descarrega explicitamente o modelo anterior antes de carregar o próximo para liberar RAM
+            stopServer();
+            ensureServerReady(target, backendToUse, contextLimit);
+            prefs.edit().putString(KEY_MODEL, target.getName()).apply();
+            synchronized (serverLock) {
+                switchingModel = false;
+                switchingTargetModel = null;
+                lastSwitchError = null;
+            }
+            Log.i(TAG, "Troca de modelo concluída: " + target.getName() + " pid=" + serverPid + " swapMs=" + lastSwapMs);
+        } catch (Exception err) {
+            Log.e(TAG, "switchModel_boot_fail: " + target.getName(), err);
+            stopServer();
+            synchronized (serverLock) {
+                switchingModel = false;
+                switchingTargetModel = null;
+                lastSwitchError = "Falha ao carregar " + target.getName() + ": " + err.getMessage();
+            }
+        }
+        emitStatus();
+    }
+
+    private static int extractPid(Process proc) {
+        if (proc == null) return -1;
+        String s = proc.toString();
+        int idx = s.indexOf("pid=");
+        if (idx >= 0) {
+            int end = idx + 4;
+            while (end < s.length() && Character.isDigit(s.charAt(end))) end++;
+            if (end > idx + 4) {
+                try {
+                    return Integer.parseInt(s.substring(idx + 4, end));
+                } catch (NumberFormatException ignored) { }
+            }
+        }
+        return -1;
+    }
+
     private void stopServer() {
         synchronized (serverLock) {
             stopServerLocked();
@@ -745,18 +846,29 @@ public final class NixNora extends View {
 
     private void stopServerLocked() {
         if (serverProcess != null) {
+            int oldPid = serverPid;
+            String oldModel = loadedModelName;
             try {
                 serverProcess.destroy();
-                if (!serverProcess.waitFor(1500, TimeUnit.MILLISECONDS)) {
+                if (!serverProcess.waitFor(2000, TimeUnit.MILLISECONDS)) {
                     serverProcess.destroyForcibly();
+                    serverProcess.waitFor(2000, TimeUnit.MILLISECONDS);
                 }
             } catch (InterruptedException ignored) {
                 serverProcess.destroyForcibly();
             }
+            Log.i(TAG, "Modelo anterior descarregado: " + oldModel + " (pid=" + oldPid + ")");
             serverProcess = null;
         }
+        serverPid = -1;
         serverPort = -1;
+        serverToken = null;
+        loadedModelName = null;
         loadedModelPath = null;
+        loadedContextLimit = 0;
+        noHostActive = false;
+        activeBackendId = null;
+        activeBackendLabel = null;
     }
 
     private void finish(Request req, String answer, String error, InferenceResult metrics) {

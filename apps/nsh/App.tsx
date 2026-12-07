@@ -8,13 +8,14 @@ import type { NixIncomingNotification } from "./nix-notifications";
 import type { NixGoogleHomeRequest, NixGoogleHomeResult } from "./nix-google-home";
 import { nixOpeningDuration, sampleNixOpening } from "./nix-eye-style";
 import {
+  customTierOverrides,
   formatLocalModelBadge,
+  intelligenceStorageReady,
   lastModelSwitchAtMs,
   localAiStatus,
   registerLocalAiControlSender,
   registerLocalAiDirectRunner,
   resolvedIntelligenceTier,
-  customTierOverrides,
   routerNotice,
   selectedIntelligenceLevel,
   setSelectedIntelligenceLevel,
@@ -27,8 +28,10 @@ import {
   buildUniversalNixSystemPrompt,
   classifyModelTier,
   reconstructConversationContext,
+  resolveModelForTier,
   routeIntelligenceRequest,
-  type NixIntelligenceLevel,
+  TIER_BUDGETS,
+  type NixResolvedTier,
 } from "./nix-intelligence-router";
 import type { ComputeBackendId } from "./nix-ai-engine";
 import { ActionButton, Panel, TextField } from "./ui/Controls";
@@ -74,7 +77,7 @@ const Nora = nativeComponent<
       enabled: boolean;
       residentSupported?: boolean;
       activeModel?: string | null;
-      preferredBackend?: string;
+      preferredBackend?: LocalAiEngineStatus["preferredBackend"];
       availableModels?: string[];
     };
     status: Partial<LocalAiEngineStatus>;
@@ -260,32 +263,68 @@ function App() {
       temperature: params.temperature,
     }));
   }));
-  const handleSelectIntelligenceLevel = (level: NixIntelligenceLevel) => {
-    setSelectedIntelligenceLevel(level);
+  let initialTierLoaded = false;
+  const switchToTier = (tier: NixResolvedTier, forceReload = false) => {
+    setSelectedIntelligenceLevel(tier);
     const st = localAiStatus();
-    const telem = sharedTelemetrySummary();
-    if (level !== "automatica") {
-      const decision = routeIntelligenceRequest(level, "", {
-        availableModels: st.availableModels,
-        loadedModel: st.activeModel,
-        loadedTier: st.activeModel ? classifyModelTier(st.activeModel) : null,
-        lastSwitchAtMs: lastModelSwitchAtMs(),
-        nowMs: Date.now(),
-        ramAvailMb: telem.ramAvailMb,
-        thermalState: telem.thermalState,
-        batteryPercent: telem.batteryPercent,
-        preferredBackend: st.preferredBackend,
-        customTierOverrides: customTierOverrides(),
-      });
-      resolvedIntelligenceTier.set(decision.resolvedTier);
-      routerNotice.set(decision.notice ?? `Nível ${decision.budget.labelPt} selecionado.`);
-      if (decision.selectedModel && decision.selectedModel !== st.activeModel) {
-        noraRequest.set(JSON.stringify({ action: "switchModel", model: decision.selectedModel, sequence: ++noraCancelSequence }));
-      }
-    } else {
-      routerNotice.set("Modo Automático ativo: o NIX ajusta o nível conforme a tarefa.");
+    const resolved = resolveModelForTier(tier, st.availableModels, customTierOverrides());
+    const budget = TIER_BUDGETS[resolved.actualTier];
+    resolvedIntelligenceTier.set(resolved.actualTier);
+
+    if (!resolved.model) {
+      routerNotice.set(`Nenhum modelo GGUF encontrado para o nível ${budget.labelPt}.`);
+      return;
     }
+
+    const alreadyLoaded = st.resident && st.activeModel === resolved.model && !forceReload;
+    if (alreadyLoaded) {
+      routerNotice.set(`Nível ${budget.labelPt} ativo (${resolved.model.replace(/\.gguf$/i, "")}).`);
+      return;
+    }
+
+    routerNotice.set(`Trocando para ${budget.labelPt} (${resolved.model.replace(/\.gguf$/i, "")})…`);
+    updateLocalAiStatus({
+      switching: true,
+      switchingTarget: resolved.model,
+      lastError: null,
+    });
+    noraRequest.set(JSON.stringify({
+      action: "switchModel",
+      model: resolved.model,
+      contextLimit: budget.contextLimit,
+      sequence: ++noraCancelSequence,
+    }));
   };
+
+  const handleSelectIntelligenceLevel = (level: NixResolvedTier) => {
+    switchToTier(level, false);
+  };
+
+  const handleRollbackIntelligenceModel = () => {
+    const prev = localAiStatus().previousModel;
+    if (!prev) return;
+    const prevTier = classifyModelTier(prev);
+    setSelectedIntelligenceLevel(prevTier);
+    resolvedIntelligenceTier.set(prevTier);
+    routerNotice.set(`Restaurando modelo anterior (${prev.replace(/\.gguf$/i, "")})…`);
+    updateLocalAiStatus({ switching: true, switchingTarget: prev, lastError: null });
+    noraRequest.set(JSON.stringify({
+      action: "rollbackPrevious",
+      sequence: ++noraCancelSequence,
+    }));
+  };
+
+  // Ao reiniciar o app, restaura o nível salvo e carrega efetivamente o modelo correspondente na NPU
+  effect(() => {
+    if (initialTierLoaded) return;
+    if (!noraAvailable() || !intelligenceStorageReady()) return;
+    const st = localAiStatus();
+    if (st.availableModels.length === 0) return;
+    initialTierLoaded = true;
+    const saved = selectedIntelligenceLevel();
+    const tier: NixResolvedTier = saved === "baixa" || saved === "alta" ? saved : "media";
+    switchToTier(tier, false);
+  });
   const askNora = (id: number, text: string) => new Promise<string>((resolve, reject) => {
     const st = localAiStatus();
     const telem = sharedTelemetrySummary();
@@ -523,12 +562,20 @@ function App() {
             noraAvailable.set(event.enabled);
             updateLocalAiStatus({
               enabled: event.enabled,
-              activeModel: event.activeModel ?? null,
+              configuredModel: event.activeModel ?? null,
               preferredBackend: event.preferredBackend ?? "auto",
               availableModels: event.availableModels ?? [],
             });
           }}
-          onStatus={(event) => updateLocalAiStatus(event)}
+          onStatus={(event) => {
+            updateLocalAiStatus(event);
+            if (!event.switching && event.resident && event.activeModel) {
+              lastModelSwitchAtMs.set(Date.now());
+              routerNotice.set(event.fallbackReason ? event.fallbackReason : null);
+            } else if (!event.switching && event.lastError) {
+              routerNotice.set(event.lastError);
+            }
+          }}
           onResult={completeNora}
           style={{ position: "absolute", top: 0, left: 0, width: 1, height: 1, opacity: 0, pointerEvents: "none" }} />
         <WelcomeSpeech caption={store.welcomeVisible() ? JSON.stringify({ text: welcomeCaption(), locale: store.effectiveLocale() }) : ""}
@@ -585,16 +632,9 @@ function App() {
           voiceProviderLabel={store.voiceProviderLabel()}
           wakeGuideDismissed={store.wakeGuideDismissed()}
           responseText={responseText()}
-          levelSelector={noraAvailable() ? {
-            selectedLevel: selectedIntelligenceLevel(),
-            resolvedTier: resolvedIntelligenceTier(),
-            activeModel: localAiStatus().activeModel,
-            activeBackend: localAiStatus().activeBackendLabel ?? localAiStatus().activeBackend,
-            resident: localAiStatus().resident,
-            busy: store.busy(),
-            notice: routerNotice(),
-            onSelectLevel: handleSelectIntelligenceLevel,
-          } : undefined}
+          showLevelSelector={noraAvailable()}
+          onSelectIntelligenceLevel={handleSelectIntelligenceLevel}
+          onRollbackIntelligenceModel={handleRollbackIntelligenceModel}
           composer={{
             draft: draft(),
             placeholder: noraAvailable() ? "Mensagem para o NIX (local)" : undefined,

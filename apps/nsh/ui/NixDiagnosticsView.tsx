@@ -19,6 +19,7 @@ import {
   localAiStatus,
   recordComparisonRating,
   savedModelRatings,
+  selectedIntelligenceLevel,
   setCustomTierOverride,
   sharedTelemetrySummary,
   type ComparisonResultEntry,
@@ -147,7 +148,7 @@ export function NixDiagnosticsView(props: {
             <ActionButton
               testID="nix-diagnostics-refresh"
               compact={true}
-              kind="secondary"
+              kind="quiet"
               label={localized("刷新遥测", "Refresh telemetry", "Atualizar telemetria")}
               onPress={() => props.onRefresh?.()}
             />
@@ -392,15 +393,27 @@ export function NixDeveloperDiagnosticsSection() {
     const models = localAiStatus().availableModels;
     if (models.length === 0) return;
     const currentOverride = customTierOverrides()[tier] ?? null;
+    let nextModel: string | null;
     if (!currentOverride) {
-      setCustomTierOverride(tier, models[0]);
-      return;
-    }
-    const idx = models.indexOf(currentOverride);
-    if (idx < 0 || idx + 1 >= models.length) {
-      setCustomTierOverride(tier, null);
+      nextModel = models[0];
     } else {
-      setCustomTierOverride(tier, models[idx + 1]);
+      const idx = models.indexOf(currentOverride);
+      nextModel = idx < 0 || idx + 1 >= models.length ? null : models[idx + 1];
+    }
+    setCustomTierOverride(tier, nextModel);
+
+    // Se o nível alterado for o nível atualmente selecionado, já executa a troca real do modelo
+    const sel = selectedIntelligenceLevel();
+    const activeTier: NixResolvedTier = sel === "baixa" || sel === "alta" ? sel : "media";
+    if (activeTier === tier) {
+      const resolved = resolveModelForTier(tier, models, customTierOverrides());
+      if (resolved.model) {
+        dispatchLocalAiControl({
+          action: "switchModel",
+          model: resolved.model,
+          contextLimit: TIER_BUDGETS[tier].contextLimit,
+        });
+      }
     }
   };
 
@@ -440,12 +453,32 @@ export function NixDeveloperDiagnosticsSection() {
             />
           </If>
           <SettingsCard icon="sparkle" title="Motor Local Residente (Hexagon HTP0 / CPU)">
+            <Text testID="nix-diag-loaded-model" class="text-xs font-semibold text-foreground">
+              {`Modelo em execução real: ${localAiStatus().resident && localAiStatus().activeModel ? localAiStatus().activeModel : "Nenhum (descarregado)"}`}
+            </Text>
             <Text class="text-xs text-muted-foreground">
-              {`Status: ${localAiStatus().resident ? "Residente na memória/NPU" : "Sob demanda"} · Preferência: ${localAiStatus().preferredBackend}`}
+              {`Nível ativo: ${selectedIntelligenceLevel().toUpperCase()} · Backend real: ${formatBackendShort(localAiStatus().activeBackendLabel ?? localAiStatus().activeBackend)}${localAiStatus().noHostActive ? " (--no-host)" : ""} · PID: ${localAiStatus().serverPid ?? "n/d"} · Ctx: ${localAiStatus().contextLimit ?? "n/d"}`}
+            </Text>
+            <Text class="text-xs text-muted-foreground">
+              {`Status: ${localAiStatus().switching ? `Trocando para ${localAiStatus().switchingTarget ?? "..."}` : localAiStatus().resident ? "Residente na memória/NPU" : "Aguardando carga"}${localAiStatus().lastSwapMs !== null ? ` · Última troca: ${Math.round(localAiStatus().lastSwapMs!)} ms` : ""}`}
             </Text>
             <Text class="text-xs text-muted-foreground">
               {`Modelos GGUF (${localAiStatus().availableModels.length}): ${localAiStatus().availableModels.join(", ") || "nenhum"}`}
             </Text>
+            <If when={Boolean(localAiStatus().lastError)}>
+              <View class="gap-1.5 pt-1">
+                <Text class="text-xs text-destructive">{localAiStatus().lastError}</Text>
+                <If when={Boolean(localAiStatus().previousModel)}>
+                  <ActionButton
+                    testID="nix-diag-rollback"
+                    compact={true}
+                    kind="quiet"
+                    label={`Voltar ao anterior (${localAiStatus().previousModel!.replace(/\.gguf$/i, "")})`}
+                    onPress={() => dispatchLocalAiControl({ action: "rollbackPrevious" })}
+                  />
+                </If>
+              </View>
+            </If>
             <View class="flex-row flex-wrap gap-2 pt-1">
               <ActionButton
                 testID="nix-local-warmup"
@@ -457,7 +490,7 @@ export function NixDeveloperDiagnosticsSection() {
               <ActionButton
                 testID="nix-local-switch-backend"
                 compact={true}
-                kind="secondary"
+                kind="quiet"
                 label={localAiStatus().preferredBackend === "CPU" ? "Usar NPU (auto)" : "Forçar CPU"}
                 onPress={toggleBackend}
               />
@@ -465,7 +498,7 @@ export function NixDeveloperDiagnosticsSection() {
                 <ActionButton
                   testID="nix-local-switch-model"
                   compact={true}
-                  kind="secondary"
+                  kind="quiet"
                   label="Alternar modelo"
                   onPress={cycleModel}
                 />
@@ -473,7 +506,7 @@ export function NixDeveloperDiagnosticsSection() {
               <ActionButton
                 testID="nix-local-import-model"
                 compact={true}
-                kind="secondary"
+                kind="quiet"
                 label="Importar GGUF"
                 onPress={() => dispatchLocalAiControl({ action: "importModel" })}
               />
@@ -488,7 +521,7 @@ export function NixDeveloperDiagnosticsSection() {
                     <ActionButton
                       testID={`nix-assign-tier-${tier()}`}
                       compact={true}
-                      kind={customTierOverrides()[tier()] ? "primary" : "secondary"}
+                      kind={customTierOverrides()[tier()] ? "primary" : "quiet"}
                       label={tierAssignmentLabel(tier())}
                       onPress={() => cycleTierAssignment(tier())}
                     />
@@ -514,7 +547,7 @@ export function NixDeveloperDiagnosticsSection() {
               <Each of={STANDARD_INTELLIGENCE_BENCHMARK_PROMPTS} key={(p) => p.id}>{(preset) => (
                 <ActionButton
                   compact={true}
-                  kind="secondary"
+                  kind="quiet"
                   label={preset().category.split(" ")[0]}
                   disabled={comparisonSession().running}
                   onPress={() => compareDraft.set(preset().prompt)}
@@ -565,7 +598,7 @@ export function NixDeveloperDiagnosticsSection() {
                           <Each of={[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]} key={(n) => String(n)}>{(score) => (
                             <ActionButton
                               compact={true}
-                              kind={entry().rating === score() ? "primary" : "secondary"}
+                              kind={entry().rating === score() ? "primary" : "quiet"}
                               label={String(score())}
                               onPress={() => recordComparisonRating(entry().model, score())}
                             />

@@ -12,6 +12,7 @@ export interface LocalAiEngineStatus {
   enabled: boolean;
   resident: boolean;
   activeModel: string | null;
+  configuredModel: string | null;
   activeBackend: ComputeBackendId | null;
   activeBackendLabel: string | null;
   preferredBackend: "auto" | "HTP0" | "CPU" | "GPUOpenCL";
@@ -19,6 +20,13 @@ export interface LocalAiEngineStatus {
   fallbackReason: string | null;
   modelsDir: string | null;
   lastSwapMs: number | null;
+  switching: boolean;
+  switchingTarget: string | null;
+  lastError: string | null;
+  previousModel: string | null;
+  serverPid: number | null;
+  contextLimit: number | null;
+  noHostActive: boolean;
 }
 
 export interface ComparisonResultEntry {
@@ -56,6 +64,7 @@ export const localAiStatus = signal<LocalAiEngineStatus>({
   enabled: false,
   resident: false,
   activeModel: null,
+  configuredModel: null,
   activeBackend: null,
   activeBackendLabel: null,
   preferredBackend: "auto",
@@ -63,6 +72,13 @@ export const localAiStatus = signal<LocalAiEngineStatus>({
   fallbackReason: null,
   modelsDir: null,
   lastSwapMs: null,
+  switching: false,
+  switchingTarget: null,
+  lastError: null,
+  previousModel: null,
+  serverPid: null,
+  contextLimit: null,
+  noHostActive: false,
 });
 
 export const localAiMetrics = signal<InferenceMetrics>({
@@ -75,10 +91,11 @@ export const localAiMetrics = signal<InferenceMetrics>({
   contextLimit: null,
 });
 
-export const selectedIntelligenceLevel = signal<NixIntelligenceLevel>("automatica");
+export const selectedIntelligenceLevel = signal<NixIntelligenceLevel>("media");
 export const resolvedIntelligenceTier = signal<NixResolvedTier>("media");
 export const routerNotice = signal<string | null>(null);
 export const lastModelSwitchAtMs = signal<number | null>(null);
+export const intelligenceStorageReady = signal<boolean>(false);
 
 export const sharedTelemetrySummary = signal<SharedTelemetrySummary>({
   ramAvailMb: null,
@@ -98,27 +115,33 @@ export const savedModelRatings = signal<Record<string, number[]>>({});
 export const customTierOverrides = signal<Partial<Record<NixResolvedTier, string>>>({});
 
 // Restaura nível escolhido, atribuições manuais de níveis e notas 0–10 salvas localmente
-void Storage.getItem(LEVEL_STORAGE_KEY).then((raw) => {
-  if (raw === "baixa" || raw === "media" || raw === "alta" || raw === "automatica") {
-    selectedIntelligenceLevel.set(raw);
-  }
-}).catch(() => {});
-
-void Storage.getItem(RATINGS_STORAGE_KEY).then((raw) => {
-  if (!raw) return;
-  try {
-    const parsed = JSON.parse(raw) as Record<string, number[]>;
-    if (parsed && typeof parsed === "object") savedModelRatings.set(parsed);
-  } catch { }
-}).catch(() => {});
-
-void Storage.getItem(TIER_OVERRIDES_STORAGE_KEY).then((raw) => {
-  if (!raw) return;
-  try {
-    const parsed = JSON.parse(raw) as Partial<Record<NixResolvedTier, string>>;
-    if (parsed && typeof parsed === "object") customTierOverrides.set(parsed);
-  } catch { }
-}).catch(() => {});
+void Promise.all([
+  Storage.getItem(LEVEL_STORAGE_KEY).then((raw) => {
+    if (raw === "baixa" || raw === "media" || raw === "alta") {
+      selectedIntelligenceLevel.set(raw);
+      resolvedIntelligenceTier.set(raw);
+    } else if (raw === "automatica") {
+      selectedIntelligenceLevel.set("media");
+      resolvedIntelligenceTier.set("media");
+    }
+  }).catch(() => {}),
+  Storage.getItem(TIER_OVERRIDES_STORAGE_KEY).then((raw) => {
+    if (!raw) return;
+    try {
+      const parsed = JSON.parse(raw) as Partial<Record<NixResolvedTier, string>>;
+      if (parsed && typeof parsed === "object") customTierOverrides.set(parsed);
+    } catch { }
+  }).catch(() => {}),
+  Storage.getItem(RATINGS_STORAGE_KEY).then((raw) => {
+    if (!raw) return;
+    try {
+      const parsed = JSON.parse(raw) as Record<string, number[]>;
+      if (parsed && typeof parsed === "object") savedModelRatings.set(parsed);
+    } catch { }
+  }).catch(() => {}),
+]).finally(() => {
+  intelligenceStorageReady.set(true);
+});
 
 export function setSelectedIntelligenceLevel(level: NixIntelligenceLevel): void {
   selectedIntelligenceLevel.set(level);

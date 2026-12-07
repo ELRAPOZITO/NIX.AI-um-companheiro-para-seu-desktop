@@ -102,3 +102,29 @@
   - `NIX.AI S23 NPU.apk` (`com.nixdesk.app.nora`, `1.18.8-s23npu`, `versionCode 33`, `665 MB`, `apksigner` + `zipalign -c -P 16 4` OK).
   - Instalado via `adb install -r` (`Success`) preservando os 3 arquivos `.gguf` em `/sdcard/Android/data/com.nixdesk.app.nora/files/models/`.
   - Abertura validada no SM-S918B (`PID=12369`, zero crash).
+
+
+---
+
+## 5. Validação ao Vivo no SM-S918B — APK `1.18.9-s23npu` (build `34`)
+
+### 5.1 Causas Raiz Corrigidas em relação à `1.18.8-s23npu`
+
+1. **Visibilidade do seletor na interface principal ([MorphableStage.tsx](file:///home/nixdev/src/nix-s23-ai-engine/apps/nsh/ui/stage/MorphableStage.tsx) + [NixLevelSelector.tsx](file:///home/nixdev/src/nix-s23-ai-engine/apps/nsh/ui/NixLevelSelector.tsx)):** corrigida referência inexistente `!openingActive()` → `!props.opening` e removido o spread JSX `{...props.levelSelector!}`; `NixLevelSelector` passou a ler os sinais reativos diretamente, exibindo os 3 níveis (**Baixa**, **Média**, **Alta**), indicador discreto de carregamento (`switching`), modelo/backend reais e botão de restauração (`rollbackPrevious`) em caso de falha.
+2. **Aceleração real na NPU Hexagon `HTP0` dentro do sandbox do app ([NixNora.java](file:///home/nixdev/src/nix-s23-ai-engine/apps/nsh/native/android/com/superlooi/nsh/NixNora.java)):** removida checagem prévia `File("/dev/adsprpc-smd").exists()` bloqueada por SELinux `untrusted_app` (mantendo fallback automático seguro para CPU se `HTP0` falhar). Com isso, `libnix_server.so` passou a executar **efetivamente em `-dev HTP0 -ngl 99`** dentro de `com.nixdesk.app.nora`, ativando `--no-host` automaticamente para o `gemma-4-E4B-it-Q4_0.gguf`.
+3. **Troca real, descarga prévia de RAM, persistência e diagnóstico real ([NixNora.java](file:///home/nixdev/src/nix-s23-ai-engine/apps/nsh/native/android/com/superlooi/nsh/NixNora.java) + [App.tsx](file:///home/nixdev/src/nix-s23-ai-engine/apps/nsh/App.tsx) + [NixDiagnosticsView.tsx](file:///home/nixdev/src/nix-s23-ai-engine/apps/nsh/ui/NixDiagnosticsView.tsx)):** `emitStatus()` reporta apenas o modelo realmente em execução (`resident`, `activeModel`, `serverPid`, `contextLimit`, `noHostActive`, `lastSwapMs`, `switching`, `lastError`, `previousModel`); ao reiniciar o app, `effect()` restaura e carrega automaticamente o modelo do nível salvo.
+
+### 5.2 Evidências Medidas ao Vivo no Galaxy S23 Ultra (`192.168.18.98:46669`, ADB Wi-Fi)
+
+| Etapa (Operada pela UI do App) | Processos `libnix_server.so` | PID Ativo | Modelo & Flags Reais em Execução | `MemAvailable` | Bateria |
+| --- | :---: | ---: | --- | ---: | ---: |
+| **App encerrado (`force-stop`)** | **`0`** | — | nenhum (sem vazamento / sem órfãos) | `7,21 GiB` | `31,3 °C` |
+| **1. Nível Média (NPU ativada)** | **`1`** | `10308` | `Qwen3-4B-Instruct-2507-Q4_0.gguf` (`-dev HTP0 -ngl 99 -c 2048`, troca `2.787 ms`) | `3,87 GiB` | `30,4 °C` |
+| **2. Troca UI → Baixa** | **`1`** | `11794` | `Qwen3-0.6B-Q8_0.gguf` (`-dev HTP0 -ngl 99 -c 1024`) — PID `10308` encerrado | **`5,93 GiB`** (`+2,06 GiB` livres) | `30,4 °C` |
+| **3. Troca UI → Média (meio da conversa)** | **`1`** | `13421` | `Qwen3-4B-Instruct-2507-Q4_0.gguf` (`-dev HTP0 -ngl 99 -c 2048`) — PID `11794` encerrado | `3,78 GiB` | `31,2 °C` |
+| **4. Troca UI → Alta (meio da conversa)** | **`1`** | `16375` | `gemma-4-E4B-it-Q4_0.gguf` (`-dev HTP0 -ngl 99 -c 3072 --no-host`) — PID `13421` encerrado | `1,60 GiB` | `31,1 °C` |
+| **5. Troca UI → Média (retorno)** | **`1`** | `18443` | `Qwen3-4B-Instruct-2507-Q4_0.gguf` (`-dev HTP0 -ngl 99 -c 2048`) — PID `16375` encerrado | **`3,98 GiB`** (`+2,38 GiB` livres) | `31,1 °C` |
+| **6. Persistência após reinício completo** | **`1`** | `30666` | `gemma-4-E4B-it-Q4_0.gguf` (`-c 3072`) restaurado automaticamente no relançamento | `3,23 GiB` | `31,1 °C` |
+
+- **Continuidade de conversa comprovada:** Turno 1 enviado no nível **Baixa (`Qwen3-0.6B`)** informando `"código azul 42"`; após alternar no meio da conversa para **Média** e **Alta (`gemma-4-E4B`, `HTP0 --no-host`)**, o Gemma 4 recuperou `"código azul"` do histórico reconstruído e respondeu corretamente `"12 vezes 3 é 36"`.
+- **Verificações estáticas e unitárias:** `tsc --noEmit` (**zero erros** em todos os arquivos editados), `javac`, `esbuild`, `node --test` (**`13 / 13 PASS`**) e `test_plugin.py` (**PASS**).
