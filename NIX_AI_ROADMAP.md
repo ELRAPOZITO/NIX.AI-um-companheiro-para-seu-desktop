@@ -74,3 +74,13 @@ Todos os checkouts anteriores em `/home/nixdev/src/*` e `C:\Users\foxne\Document
 - **Suíte padronizada dos 3 níveis executada no SM-S918B** (`Qwen3-0.6B-Q8_0`, `Qwen3-4B-Instruct-2507-Q4_0`, `gemma-4-E4B-it-Q4_0`) com avaliação objetiva de qualidade PT-BR, memória seletiva, matemática, planejamento, tool-calling e humor.
 - **Painel de Diagnóstico ampliado** com comparação lado a lado sequencial dos modelos instalados, notas **0 a 10** persistentes, importação de novos `.gguf` e atribuição manual de modelos aos níveis **Baixa**, **Média** e **Alta**.
 - **Próxima fase (somente após validação contínua de segurança elétrica da bateria adaptada):** investigar aplicabilidade de `--no-host` em modelos maiores (`Qwen3-8B Q4_0`) e visão multimodal (`mmproj-gemma-4-E4B-it-Q8_0.gguf` via `libmtmd.so`).
+
+
+---
+
+## 6. Diretrizes de Memória Virtual (12 + 12 GB) e Escala de Modelos (Atualizado após Testes 8B e 14B)
+
+- **Papel validado dos 12 GB de RAM Plus (`16 GiB` zRAM `lzo-rle` + UFS `loop34`):** libera `~7,5 – 8,0 GiB` de RAM física LPDDR5X ao comprimir apps/sistema Android (`~4×`), mas **não equivale a 24 GB de RAM física** porque pesos quantizados `Q4_0` são incompressíveis (`huge_pages` cresceu `9×` em 14B `-lm none`) e streaming via UFS 4.0 (`1,6 GiB/s` F2FS) é ~40× mais lento que LPDDR5X.
+- **Teto prático aprovado no S23 Ultra:** modelos até **`8B Q4_0` (`4,45 GiB`)** com **offload parcial na NPU Hexagon `HTP0` (`-ngl 24..28 --no-host 1`)**, Flash Attention (`-fa on`), KV Cache quantizado (`-ctv q8_0`) e carregamento dinâmico de 1 modelo por vez.
+- **Modelos de 12B (limítrofe), 14B (reprovado em teste real: `3,07 t/s` pp, `< 0,27 t/s` tg, `PSI full 31,8%`), 20B, 30B MoE e Muse Glimmer 30B:** **não aprovados** para o S23 Ultra; reservados para o PC principal futuro (Ryzen 5 5500 + 32 GB RAM + RX 5700 XT).
+- **Próximas otimizações de motor (sem root, preservando proteções):** integrar `-fa on`, `-ctv q8_0` e retry automático de offload parcial `-ngl 24 --no-host` no [NixNora.java](file:///home/nixdev/src/nix-s23-ai-engine/apps/nsh/native/android/com/superlooi/nsh/NixNora.java) quando `-ngl 99 --no-host` exceder o limite de `~3,3 GiB` de IOVA do Hexagon v73.

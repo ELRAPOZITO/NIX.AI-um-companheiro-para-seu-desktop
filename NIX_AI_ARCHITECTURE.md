@@ -91,3 +91,22 @@ Implementado na branch `experimental/s23-ultra-ai-engine` preservando integralme
 | **Memória Universal Seletiva** | `selectContextualMemories` + `buildUniversalNixSystemPrompt` em [nix-intelligence-router.ts](file:///home/nixdev/src/nix-s23-ai-engine/apps/nsh/nix-intelligence-router.ts) | Memórias pertencem ao NIX (não ao modelo). Recuperação estritamente contextual por interseção de termos de conteúdo (com stopwords PT-BR), impedindo que jogos, comidas, frutas ou hobbies sejam injetados em conversas irrelevantes. Instrui também contra saudações formais repetitivas. |
 | **Motor Residente 1-Modelo-por-Vez + `--no-host`** | [NixNora.java](file:///home/nixdev/src/nix-s23-ai-engine/apps/nsh/native/android/com/superlooi/nsh/NixNora.java) | Encerra o processo residente anterior (`stopServerLocked()`) antes de carregar outro `.gguf` (garantindo 1 único modelo em RAM), adapta `-c` por nível (`1024 / 2048 / 3072`), mede `swapMs`, aplica **`--no-host` automaticamente em `HTP0` para modelos > 2,5 GB** (solução do limite IOVA 32 bits do Hexagon v73), passa `chat_template_kwargs: { enable_thinking: false }` e limpa `<think>`/`<|thought|>`. |
 | **Estado Persistente + Comparação 0–10 + Mapeamento Manual** | [nix-local-ai-state.ts](file:///home/nixdev/src/nix-s23-ai-engine/apps/nsh/nix-local-ai-state.ts) + [NixDiagnosticsView.tsx](file:///home/nixdev/src/nix-s23-ai-engine/apps/nsh/ui/NixDiagnosticsView.tsx) + [App.tsx](file:///home/nixdev/src/nix-s23-ai-engine/apps/nsh/App.tsx) | Persiste nível selecionado, atribuições manuais (`customTierOverrides` para Baixa/Média/Alta após importar qualquer `.gguf`) e notas **0 a 10** por modelo no novo painel **Comparação de Modelos (Lado a Lado · Sequencial)** dentro de `Configurações → Avançado`. |
+
+
+---
+
+## 5. Estratégia de Aproveitamento de Memória Virtual (12 GB RAM Física + 12 GB RAM Plus / 16 GiB zRAM)
+
+Validada empiricamente no SM-S918B com modelos de `0,6B` a `14B` (sem root e preservando todas as proteções):
+
+1. **Separação de papéis entre RAM física e zRAM (`lzo-rle` + UFS `loop34`):**
+   - Os `16 GiB` de `zram0` (12 GB RAM Plus + 4 GB base) comprimem apps/processos do Android a **`3,78× – 4,24×`**, liberando até **`~7,5 – 8,0 GiB`** de LPDDR5X física limpa para o motor do NIX.
+   - Pesos quantizados (`Q4_0`) são incompressíveis em `lzo-rle` (`huge_pages` cresceu `9×` sob `Qwen3-14B -lm none`) e causam colapso de throughput (`3,07 t/s` pp, `< 0,27 t/s` tg, `PSI full 31,8%`) ao exceder a RAM física livre.
+2. **Regras operacionais da camada `NIX Hardware Manager` / `NixNora.java`:**
+   - **Carregamento dinâmico estrito:** 1 único modelo residente na RAM por vez (`stopServerLocked()` antes de carregar o próximo).
+   - **`load-mode mmap`** em modelos maiores sobre F2FS interno (`filesDir`, `+26%` mais rápido que `/sdcard` FUSE).
+   - **Política de IOVA Hexagon HTP v73 (`SM8550`, teto prático `~3,2 – 3,4 GiB`):**
+     - Modelos até `~2,5 GB` (`0.6B`, `4B`): `HTP0 -ngl 99`.
+     - Modelos de `2,5 – 4,3 GiB` com embeddings pesados no host (`Gemma 4 E4B`): `HTP0 -ngl 99 --no-host`.
+     - Modelos densos `~4,4 – 5,5 GiB` (`Qwen3-8B Q4_0`): **offload parcial `HTP0 -ngl 24..28 --no-host`** (`~3,1 GiB` na NPU + restante na CPU Kryo, mantendo GPU Adreno 740 em `0%`).
+   - **Otimização de KV Cache & Contexto Adaptativo:** `-fa on` + `-ctv q8_0` (reduzindo metade da RAM do cache V com `< 1%` de impacto no decode) e contexto adaptativo por nível (`1024 / 2048 / 3072`).

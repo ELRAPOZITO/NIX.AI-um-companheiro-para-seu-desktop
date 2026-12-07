@@ -107,3 +107,20 @@ Durante o diagnóstico somente leitura de `dumpsys battery` e `dumpsys thermalse
      - `cpu7` (Cortex-X3): `2.227 MHz` → **`2.842 MHz` (+27,6%)**
      - **GPU Adreno 740 (`max_clock_mhz`):** `348 MHz` (`thermal_pwrlevel=6`) → **`615–719 MHz` (`thermal_pwrlevel=0–2`, +76,7% a +106,6%!)**
    - **Observação sobre os ~15% finais na CPU:** `settings get global restricted_device_performance` retornou `1, 1` (**Perfil de desempenho: Leve** da One UI; `low_power=0`). Não se trata mais de falha de sensor nem cold-throttling; quando o Maicon desejar os `3,36 GHz` completos, basta alternar o perfil de desempenho da One UI para *Padrão* (nenhuma proteção original foi desativada).
+
+
+---
+
+## 7. Auditoria Real de Memória Virtual (12 GB RAM Física + 12 GB RAM Plus / 16 GiB zRAM)
+
+Coletado diretamente no **SM-S918B** sem root (`/proc/meminfo`, `/sys/block/zram0/*`, `/proc/pressure/memory`, `getprop`, `settings`):
+
+| Parâmetro Real Medido | Valor no SM-S918B | Implicação Técnica para IA Local |
+| --- | --- | --- |
+| **`MemTotal` (RAM física utilizável)** | `11.309.736 kB` (`10,79 GiB` LPDDR5X) | Única memória com largura de banda plena (~67 GB/s) para pesos ativos |
+| **`SwapTotal` (`/dev/block/zram0`)** | `16.777.212 kB` (**`16,00 GiB`**, `ram_expand_size = 12288`) | 12 GB RAM Plus + 4 GB zRAM base; `14,21 GiB` livres em idle |
+| **Algoritmo de compressão zRAM** | **`lzo-rle`** (`8` streams; disponíveis: `lzo`, `lzo-rle`, `lz4`, `zstd`) | Comprime apps Android em **`3,78× – 4,24×`**, liberando até **`~7,8 – 8,4 GiB`** de RAM física limpa |
+| **Backing storage (UFS 4.0 writeback)** | `/dev/block/loop34` (`bd_stat` ativo) | Cota diária anti-desgaste Samsung: `persist.sys.zram.daily_quota = 13.107.200` (~50 GB/dia) |
+| **Limiares SLMK (`lmkd`) & UMR** | `psi_medium = 70 ms`, **`psi_critical = 120 ms`**, `swap_free_low = 10%`, `DAMON = true` | Acima de ~120 ms de PSI `full`, o `lmkd` encerra processos pesados para proteger o sistema |
+| **Leitura sequencial UFS 4.0 real (`1 GiB`)** | `/sdcard` (FUSE): **`1,3 GiB/s`** · `/data/local/tmp` (F2FS nativo): **`1,6 GiB/s`** (`+26%`) | Armazenar `.gguf` em F2FS interno (`filesDir`) evita overhead do FUSE; mesmo assim, `1,6 GiB/s` é ~40× mais lento que LPDDR5X |
+| **Comportamento com pesos quantizados (`Q4_0`)** | `huge_pages` subiu **`9×` (`10.840 → 99.786`)** sob `Qwen3-14B` `-lm none` | Pesos quantizados têm entropia próxima do máximo e **não comprimem em `lzo-rle`**; nunca forçar modelos > RAM física via `-lm none` |

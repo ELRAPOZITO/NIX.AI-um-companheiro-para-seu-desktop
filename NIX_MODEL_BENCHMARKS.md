@@ -187,3 +187,51 @@ Todos os três modelos foram executados sequencialmente (1 modelo por vez na RAM
 - **Baixa (`Qwen3-0.6B-Q8_0`):** latência instantânea (`57,8 ms` TTFT, `51 t/s`), consumo mínimo (`1,0 GB` RAM). Ideal apenas para cumprimentos, confirmações e economia térmica/energética.
 - **Média (`Qwen3-4B-Instruct-2507-Q4_0`):** **melhor equilíbrio para uso cotidiano, humor e tool-calling rápido** — `2,2×` menos TTFT, metade da RAM (`4,2 GiB` livres) e troca em `5,6 s`.
 - **Alta (`gemma-4-E4B-it-Q4_0` com `--no-host`):** **salto real e comprovado em raciocínio matemático, planejamento técnico e disciplina de memória**, ao custo de `10,2 s` de carga, `~5,6 GB` de RAM ocupada e maior aquecimento em rajadas longas.
+
+
+---
+
+## 7. Investigação Progressiva de Memória Virtual (12 + 12 GB) e Modelos 8B, 12B, 14B, 20B, 30B e Muse Glimmer
+
+### 7.1 KV Cache Quantizado, Flash Attention (`-fa 1`) e `load-mode` (`gemma-4-E4B-it-Q4_0`, `HTP0 --no-host 1`)
+
+| Configuração (`llama-bench p=128 n=64 r=1`) | Prefill (`pp128`) | Decode (`tg64`) | Observação de Memória / zRAM |
+| --- | ---: | ---: | --- |
+| `HTP0 -ngl 99 --no-host 1` (sem `-fa`) | `978,08 t/s` | `11,91 t/s` | Baseline anterior (`gpu_busy = 0%`) |
+| `HTP0 -ngl 99 --no-host 1 -fa 1` (`KV f16/f16`) | `966,04 t/s` | **`12,63 t/s`** (`+6%`) | Ganho direto no decode com Flash Attention |
+| `HTP0 -ngl 99 --no-host 1 -fa 1 -ctk f16 -ctv q8_0` | `865,99 t/s` | **`12,52 t/s`** | Corta RAM do cache V pela metade com `< 1%` perda em decode |
+| `HTP0 -ngl 99 --no-host 1 -lm mmap` | `857,84 t/s` | **`12,46 t/s`** | Melhor isolamento de page cache read-only (não polui zRAM) |
+| `HTP0 -ngl 99 --no-host 1 -lm none` | **`984,93 t/s`** | `12,23 t/s` | Empurrou `+610 MB` de apps Android ao zRAM (`3,78×`), elevando `MemAvailable` a `7,94 GiB` |
+
+### 7.2 Descoberta do Teto Exato de IOVA do Hexagon HTP v73 (`SM8550`) e Benchmarks Reais 8B e 14B
+
+| Modelo & Quantização | Backend / Offload / `lm` / KV | Prefill (`pp128`) | Decode (`tg64/32`) | `MemAvail` pós | `PSI some / full` | `BAT` / Potência | Resultado |
+| --- | --- | ---: | ---: | ---: | --- | --- | --- |
+| **`Qwen3-8B-Q4_0`** (`4,45 GiB`, `8,19B`, 36 camadas) | `HTP0 -ngl 99 --no-host 1` | falha IOVA | falha IOVA | — | — | `30,3 °C` | `fastrpc_mmap failed` (36 camadas ≈ `4,0 GiB` > IOVA `~3,3 GiB`) |
+| **`Qwen3-8B-Q4_0`** (`4,45 GiB`) | **`HTP0 -ngl 28 --no-host 1 -fa 1`** | **`71,91 t/s`** (`3,12×` CPU) | **`7,46 t/s`** (`+56%` CPU) | `7,24 GiB` | baixo | `30,9 °C` | **APROVADO (offload parcial ~3,14 GiB na NPU)** |
+| **`Qwen3-8B-Q4_0`** (`4,45 GiB`) | `HTP0 -ngl 24 --no-host 1 -fa 1` | `54,82 t/s` (`2,38×` CPU) | **`7,60 t/s`** (`+59%` CPU) | `7,24 GiB` | `2,04%` (`bd_cnt=0`) | `31,1 °C` / `8,82 W` | **APROVADO (estável, zero swap em UFS)** |
+| **`Qwen3-8B-Q4_0`** (`4,45 GiB`) | `HTP0 -ngl 32 / 34 --no-host 1` | falha IOVA | falha IOVA | — | — | `30,8 °C` | Confirma teto prático do IOVA 32 bits v73 em **`~3,2 – 3,4 GiB`** |
+| **`Qwen3-8B-Q4_0`** (`4,45 GiB`) | `CPU -ngl 0 -t 4 -fa 1 -ctk/v q8_0` | `23,06 t/s` | `4,79 t/s` | `7,45 GiB` | `0,99%` | `30,8 °C` / `6,66 W` | Estável (baseline CPU) |
+| **`Qwen3-14B-Q4_0`** (`7,95 GiB`, `14,77B`, 40 camadas) | `HTP0 -ngl 14 --no-host 1 -lm mmap -fa 1 -ctk/v q8_0` | **`3,07 t/s`** (`-96%` vs 8B!) | `< 0,27 t/s` (timeout `120 s`) | `6,44 GiB` | **`38,47%`** | `36,2 °C` / `5,83 W` | **REPROVADO** — thrashing contínuo de page cache na UFS 4.0 |
+| **`Qwen3-14B-Q4_0`** (`7,95 GiB`) | `CPU -ngl 0 -lm mmap -fa 1 -ctk/v q8_0` | timeout `120 s` | timeout `120 s` | `7,76 GiB` | `28,23%` | `37,1 °C` / `7,16 W` | **REPROVADO** — CPU `82,1 °C` + thrashing |
+| **`Qwen3-14B-Q4_0`** (`7,95 GiB`) | `CPU -ngl 0 -lm none -fa 1 -ctk/v q8_0` (forçando zRAM/RAM Plus) | **`2,89 t/s`** | morto por `lmkd` / timeout | `8,02 GiB` | **`39,59% / full 31,79%`** | `37,2 °C` / `6,26 W` | **REPROVADO** — `zram mem_used_max = 9,13 GB`, `huge_pages = 99.786` (`9×`), `lmkd` encerrou o processo |
+
+### 7.3 Veredito Final da Escada Progressiva (8B → 12B → 14B → 20B → 30B e Muse Glimmer)
+
+| Faixa | Candidatos Avaliados | Veredito no S23 Ultra (`12 GB + 12 GB RAM Plus`) | Justificativa Técnica |
+| --- | --- | --- | --- |
+| **8B** | `Qwen3-8B-Q4_0` (`4,45 GiB`) | **APROVADO (com offload parcial `-ngl 24..28 --no-host`)** | Cabe 100% na RAM física (`MemAvailable` após zRAM comprimir Android), acelera `3,1×` prefill / `+59%` decode em `HTP0`, `PSI = 2%`, zero writeback em UFS. |
+| **12B** | `gemma-3-12b-it-Q4_0` (`6,43 GiB`) | **LIMÍTROFE / NÃO RECOMENDADO residente** | Com KV + runtime (`~7,4–7,8 GiB`), opera na borda exata do precipício medido no 14B; qualquer pressão do Android/UI derruba para `< 0,5 t/s` e aciona `lmkd`. |
+| **14B** | `Qwen3-14B-Q4_0` (`7,95 GiB`) | **REPROVADO** | Comprovado no silício real: `3,07 t/s` pp, `< 0,27 t/s` tg, `PSI full 31,8%`, `99.786` páginas incompressíveis no zRAM e `lmkd` kill em `-lm none`. |
+| **20B MoE** | `gpt-oss-20b-MXFP4` (`11,28 GiB`, `3,6B` ativos) | **REPROVADO no S23 Ultra** | Excede `MemTotal` (`10,79 GiB`); `MXFP4` sem aceleração `HTP0`; streaming de especialistas via UFS (`1,6 GiB/s`) gera I/O contínuo, `PSI` alto e desgaste de flash. |
+| **30B MoE** | `Qwen3-30B-A3B` (`16,19 GiB` Q4_0 / `9,63 GiB` IQ2_XXS) | **REPROVADO no S23 Ultra** | Incompatível com RAM física; `Q4_0` gera thrashing severo e `IQ2_XXS` degrada gravemente a qualidade em PT-BR mantendo pressão crítica de memória. |
+| **30B Denso (Muse)** | `meta-models/Muse-Glimmer-30B-GGUF` (`15,61 GiB` Q4_K_M / `9,32 GiB` UD-IQ2_XXS) | **INVIÁVEL no S23 Ultra (reservar ao PC de 32 GB)** | Modelo denso lê 100% dos pesos a **cada token**: a `1,6 GiB/s` (F2FS UFS 4.0), o teto físico absoluto é **`≤ 0,10 tok/s` (`≥ 10 s/token`)** em `Q4_K_M` e `≤ 0,17–0,25 tok/s` em `UD-IQ2_XXS`, com risco garantido de `lmkd`, calor e desgaste da UFS. |
+
+### 7.4 Estratégia Ótima de Memória para o NIX.AI no S23 Ultra
+
+1. **Manter os `12 GB` de RAM Plus ativos** para que o `zram0` (`lzo-rle`) comprima apps de fundo do Android (`~4×`) e libere **`~7,5 – 8,0 GiB` de LPDDR5X física limpa** para o NIX.
+2. **Manter o teto operacional em `4,5 – 5,5 GiB` por modelo (`Q4_0`)**, com **1 único modelo carregado por vez** e `load-mode mmap` (nunca enviar pesos quantizados ao zRAM).
+3. **Adotar na próxima evolução do [NixNora.java](file:///home/nixdev/src/nix-s23-ai-engine/apps/nsh/native/android/com/superlooi/nsh/NixNora.java):**
+   - **Flash Attention (`-fa on`)** e **KV Cache quantizado (`-ctv q8_0` / `-ctk q8_0`)** com contexto adaptativo (`1024 / 2048 / 3072`).
+   - **Retry automático de offload parcial (`-ngl 24 --no-host`)** caso `-ngl 99 --no-host` falhe por IOVA (`> 3,3 GiB`), desbloqueando modelos `8B Q4_0` na NPU `HTP0` dentro do app.
+   - Preferência por armazenamento interno F2FS (`filesDir/models`) para novos downloads/importações (`+26%` mais rápido que `/sdcard` FUSE).
