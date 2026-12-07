@@ -19,6 +19,7 @@ import { ActionIcon, type ActionIconName } from "./HomeIcons";
 import { RetainedPage } from "./RetainedPage";
 import { NixSettingsEyes, SettingsBlock, SettingsCompanionCard, SettingsRow, settingsPanelTint } from "./SettingsControls";
 import { createUpdateCheck, NixUpdateSettings } from "./NixUpdateSettings";
+import { NixDeveloperDiagnosticsSection } from "./NixDiagnosticsView";
 import { nixEyeSwatches } from "../nix-eye-style";
 
 const approvalOptions = [
@@ -460,6 +461,7 @@ export function SettingsSpaceView(props: {
                     value={store.taskApprovalMode()} onChange={value => store.setTaskApprovalMode(value)} />
                 </SettingsRow>
               </SettingsBlock>
+              <NixDeveloperDiagnosticsSection />
             </Scroll>
           </RetainedPage>
           <RetainedPage active={category() === "updates" && !hasQuery()}>

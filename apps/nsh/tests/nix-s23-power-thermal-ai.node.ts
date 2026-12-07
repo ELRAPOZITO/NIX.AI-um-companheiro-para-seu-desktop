@@ -182,6 +182,41 @@ test("NixBrainOrchestrator troca modelo/backend sem perder identidade nem memór
   assert.equal(diag.inference.tokensPerSecond, null); // Nunca simula métrica ausente
 });
 
+test("NixPowerManager compensa queda de tensão real sob carga de IA (R_int ≈ 0,18 Ω medido no SM-S918B)", () => {
+  const pm = new NixPowerManager();
+  // Leituras reais coletadas durante benchmark CPU do SM-S918B:
+  // Repouso: 4047 mV @ -571 mA -> Sob carga: 3692 mV @ -2488 mA
+  const idle = pm.ingest({
+    timestampMs: 1_700_000_000_000,
+    androidPercent: 32,
+    voltageMv: 4047,
+    currentNowMa: -571,
+    currentAvgMa: -571,
+    chargeCounterMah: 1511,
+    batteryTempC: -20.0,
+    charging: false,
+    plugged: "none",
+    isAiInferenceActive: false,
+  });
+  const load = pm.ingest({
+    timestampMs: 1_700_000_030_000,
+    androidPercent: 32,
+    voltageMv: 3692,
+    currentNowMa: -2488,
+    currentAvgMa: -2488,
+    chargeCounterMah: 1509,
+    batteryTempC: -20.0,
+    charging: false,
+    plugged: "none",
+    isAiInferenceActive: true,
+  });
+  // Mesmo com queda de 355 mV sob carga pesada de 2,49 A, a estimativa OCV compensada não despenca falsamente
+  assert.ok(idle.nixEstimatedPercent !== null && load.nixEstimatedPercent !== null);
+  assert.ok(Math.abs(idle.nixEstimatedPercent! - load.nixEstimatedPercent!) < 5);
+  assert.ok(load.compensatedOcvMv !== null && load.compensatedOcvMv > 4100);
+  assert.ok(load.inferenceDeltaWatts !== null && load.inferenceDeltaWatts > 6.0);
+});
+
 test("NIX Actions e Initiative aplicam barreiras de confirmação e horário de silêncio", () => {
   const sensitiveAction = {
     id: "delete_file",

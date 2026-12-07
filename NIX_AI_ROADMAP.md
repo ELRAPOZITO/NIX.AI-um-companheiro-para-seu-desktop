@@ -45,11 +45,11 @@ Todos os checkouts anteriores em `/home/nixdev/src/*` e `C:\Users\foxne\Document
 | 2 | Conexão ADB 100% sem fio com SM-S918B (`192.168.18.98`, mDNS TLS) + scripts portáteis | Concluída (`scrcpy` opcional) | `scripts/s23/adb-wifi.ps1`, `scripts/s23/adb-wifi.sh` |
 | 3 | Diagnóstico completo do S23 Ultra (Android 17/One UI 9, `S918BXXUAGZIF`, CPU/GPU/NPU, bateria `-20 °C`, cold-throttling) | Concluída | `NIX_HARDWARE_REPORT.md` |
 | 4 | Pesquisa de root sem USB (SM-S918B), verificação do `Root My Galaxy` (`v0.6.0` incompatível com `GZI8`/`GZIF`), Shizuku | Concluída | `NIX_ROOT_RESEARCH.md` |
-| 5 | Sonda nativa real no Snapdragon 8 Gen 2 (CPU `i8mm`, Adreno 740 OpenCL 3.0 + Vulkan 1.3, Hexagon FastRPC/DMA) | Sonda validada; benchmarks sustentados aguardam liberação elétrica | `scripts/s23/hw_probe/nix_hw_probe.cpp`, `NIX_HARDWARE_REPORT.md` |
-| 6 | Comparação de motores e catálogo verificado de modelos (Qwen3, Gemma 4, Llama 3.2, Phi-4, DeepSeek, GPT-OSS, Muse Glimmer) | Catálogo pronto; benchmarks aguardam liberação elétrica/térmica | `NIX_MODEL_BENCHMARKS.md`, `NIX_TEST_RESULTS.md` |
-| 7 | Arquitetura modular do cérebro do NIX (Core, Intelligence Engine, Hardware Manager, Memory, Actions, Initiative) | Módulos TypeScript + testes validados | `NIX_AI_ARCHITECTURE.md`, `apps/nsh/nix-ai-engine.ts` |
-| 8 | NIX Power Manager (10.000 mAh / BMS 5.000 mAh) + NIX Thermal Manager + Telemetria Nativa Android | Código Java + TS compilado e testado | `NIX_POWER_MANAGER.md`, `NixHardwareTelemetry.java`, `nix-power-manager.ts`, `nix-thermal-manager.ts` |
-| 9 | Integração visual do Painel de Diagnóstico, APK experimental no SM-S918B, benchmarks GPU/NPU e handoff ao Codex | Em preparação (próxima etapa após confirmação elétrica) | `NIX_TEST_RESULTS.md` |
+| 5 | Exploração real do Snapdragon 8 Gen 2 (CPU Kryo `i8mm`, GPU Adreno 740 OpenCL 3.0, **NPU Qualcomm Hexagon HTP v73** via `llama.cpp b13045`) | **Concluída** (`HTP0` provado até `2.687 tok/s` em 0.6B e `888 tok/s` prefill / `16,0 tok/s` decode em `Qwen3-4B Q4_0`!) | `scripts/s23/run-bench.sh`, `NIX_MODEL_BENCHMARKS.md` |
+| 6 | Comparação de motores e testes reais PT-BR + JSON Tool-Calling no SM-S918B (`Qwen3-0.6B-Q8_0` e `Qwen3-4B-Instruct-2507-Q4_0`) | **Concluída** (próximo passo: `Gemma 4 E4B` / `Qwen3-8B` após reparo do NTC) | `NIX_MODEL_BENCHMARKS.md`, `NIX_TEST_RESULTS.md` |
+| 7 | Arquitetura modular do cérebro do NIX (Core, Intelligence Engine, Hardware Manager, Memory, Actions, Initiative) | Módulos TypeScript + 7 testes validados (`--strict`) | `NIX_AI_ARCHITECTURE.md`, `apps/nsh/nix-ai-engine.ts` |
+| 8 | NIX Power Manager (calibrado `4,20 V` + `R_int = 0,18 Ω` real) + NIX Thermal Manager + Painel de Diagnóstico na UI | Código Java + TS + TSX (`SettingsSpaceView` → Avançado) compilado e testado | `NIX_POWER_MANAGER.md`, `NixHardwareTelemetry.java`, `NixDiagnosticsView.tsx` |
+| 9 | Evoluir `NixNora.java` para `llama.cpp b13045` com `HTP0` residente (`llama-server` local ou JNI) e compilar APK experimental no SM-S918B | Próxima etapa pronta para execução / continuidade pelo Codex | `NIX_TEST_RESULTS.md` |
 
 ---
 

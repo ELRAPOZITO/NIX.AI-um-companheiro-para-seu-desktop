@@ -30,18 +30,35 @@
   - **Alerta crítico detectado:** `temperature=-200` (`-20,0 °C` em `BAT`, `MAINBATRAW`, `USB`) + `batteryCurrentEvent=0x40040000` causando **cold-throttling** (`cpu7` limitado a `2,227 GHz / 3,360 GHz` = `-34%`; `GPU Adreno 740` limitada a `348 MHz / 719 MHz` = `-52%`, `thermal_pwrlevel=6`).
   - Sensores SoC legíveis sem root: `cpuss` `39,2–44,4 °C`, `gpuss` `38,1–39,6 °C`, `nspss` (NPU) `37,1–38,6 °C`, `ddr` `40,2 °C`, `SKIN` `21,1 °C`.
 
+### 1.4 Benchmarks Reais de Inferência Local no SM-S918B (`2026-12-07 11:21–11:33`)
+- **Runtime:** `llama.cpp b13045` oficial Android ARM64 Snapdragon (`/data/local/tmp/nix-ai/b13045`), modelos armazenados no S23 Ultra (`/data/local/tmp/nix-ai/models/`, cópia temporária do 4B removida do notebook).
+- **`llama-bench --list-devices`:** Detectou **`GPUOpenCL` (`QUALCOMM Adreno(TM) 740`, `5522 MiB`)** e **`HTP0` (`Hexagon Arch v73`, `domain=cdsp:3`)** sem root!
+- **`Qwen3-0.6B-Q8_0.gguf` (604 MiB):**
+  - CPU (`t=4`): `pp128 = 366,51 t/s`, `tg64 = 60,07 t/s`.
+  - CPU (`t=6`): `pp128 = 297,92 t/s`, `tg64 = 45,16 t/s`.
+  - GPU Adreno OpenCL (`GPUOpenCL`): `pp128 = 41,48 t/s` (`tg64` timeout > 75 s sob GPU capada em `348 MHz`).
+  - **NPU Hexagon `HTP0`:** **`pp128 = 2.687,75 t/s`** (`7,3×` vs CPU), `tg64 = 53,61 t/s`, `nspss` subiu de `44,9 °C` → `59,6 °C`, `gpu_busy = 0%`.
+- **`Qwen3-4B-Instruct-2507-Q4_0.gguf` (2,21 GiB, 4,02B):**
+  - CPU (`t=4`): `pp128 = 5,12 t/s`, `tg64 = 12,51 t/s` (`cpu` pico `72,3 °C`).
+  - GPU Adreno OpenCL (`GPUOpenCL`): `pp128 = 15,30 t/s` (`gpu_clk = 348 MHz`, `gpu_busy = 96%`, `tg64` timeout > 75 s).
+  - **NPU Hexagon `HTP0`:** **`pp128 = 888,47 t/s`** (**`173×` vs CPU, `58×` vs OpenCL**), **`tg64 = 16,03 t/s`**, `npu` (`nspss`) `52,4 °C` → `71,4 °C`, `gpu_busy = 0%`!
+  - **Chat PT-BR no `HTP0`:** TTFT `182,8 ms` (`700,2 t/s`), decode `15,83 t/s`, resposta natural em PT-BR sem alucinação.
+  - **Tool-Calling JSON no `HTP0`:** TTFT `178,8 ms` (`704,5 t/s`), decode `15,41 t/s`, saída exata `{"tool": "set_reminder", "args": {"title": "Verificar temperatura da bateria", "minutes": 20}}` em `2,07 s`!
+- **Descoberta elétrica medida sob carga real:** queda de `4.047 mV @ -571 mA` para `3.692 mV @ -2.488 mA` confirmou $R_{\text{int}} \approx 0{,}185\;\Omega$ (já calibrado em `nix-power-manager.ts`).
+
 ---
 
 ## 2. Validações de Compilação e Testes Automatizados (Host `ESTRELINHA` WSL2)
 
-- **Testes unitários Node (`apps/nsh/tests/nix-s23-power-thermal-ai.node.ts`):** **6 / 6 PASS** (`115 ms`) — cobrindo telemetria real do SM-S918B (`33% / 4057 mV / -20 °C`), curva OCV 4,20 V, detecção de `cold_sensor_fault` e `critical`, troca de modelo/backend sem perda de identidade/memória no `NixBrainOrchestrator`, barreira de confirmação de ações e horários de silêncio da iniciativa.
-- **Compilação Java Android SDK 35 (`javac`):** **PASS** — `NixHardwareTelemetry.java`, `NixBatteryMonitor.java` e `NixNora.java` compilados sem erros contra `/home/nixdev/Android/Sdk/platforms/android-35/android.jar`.
+- **Testes unitários Node (`apps/nsh/tests/nix-s23-power-thermal-ai.node.ts`):** **7 / 7 PASS** (`152 ms`) — incluindo validação de compensação OCV com $R_{\text{int}} = 0{,}18\;\Omega$ medido sob carga real de `2,49 A`.
+- **Verificação estrita TypeScript (`tsc --noEmit --strict`):** **PASS** em `nix-power-manager.ts`, `nix-thermal-manager.ts`, `nix-ai-engine.ts` e testes.
+- **Verificação sintática TSX (`esbuild`):** **PASS** em `NixDiagnosticsView.tsx` e `SettingsSpaceView.tsx`.
+- **Compilação Java Android SDK 35 (`javac`) e `test_plugin.py`:** **PASS** (`NixHardwareTelemetry.java`, `NixBatteryMonitor.java`, `NixNora.java`, overlay `native-plugins.mjs`).
 
 ---
 
-## 3. Itens Pendentes (Aguardando Ação / Liberação)
+## 3. Próximos Passos (Prontos para Execução / Continuidade do Codex)
 
-- [ ] Confirmação física do Maicon sobre célula 10.000 mAh (tensão máxima 4,20 V vs HV), capacidade de corrente do switch/fiação, termistor NTC (`-20 °C`) e refrigeração antes de iniciar benchmarks sustentados de inferência.
-- [ ] Teste real de inferência leve (`Qwen3-0.6B-Q8_0.gguf`) + comparação CPU vs Adreno OpenCL vs Adreno Vulkan vs Hexagon QNN HTP v73.
-- [ ] Instalação de `scrcpy` portátil no Windows para espelhamento Wi-Fi (opcional, sob demanda).
-- [ ] Empacotamento e instalação de APK experimental isolado (ex.: `com.nixdesk.app.teste`) com `NixHardwareTelemetry` + Painel de Diagnóstico integrado à UI.
+- [ ] **Reparo físico recomendado:** acoplar o termistor NTC (10 kΩ) da BMS na célula de 10.000 mAh para eliminar o alerta `-20,0 °C` e destravar os clocks completos da CPU (`3,36 GHz`) e GPU (`719 MHz`).
+- [ ] **Integrar `llama.cpp b13045` (`libggml-hexagon.so` + `libggml-htp-v73.so`) ao `NixNora.java` / `NixLocalEngine`** em modo residente (`llama-server` loopback ou JNI) eliminando cold-start por turno e habilitando streaming de tokens na conversa do NIX.
+- [ ] **Testar `Gemma 4 E4B` (multimodal) e `Qwen3-8B Q4_0`** na NPU Hexagon `HTP0` e empacotar/instalar APK experimental (`com.nixdesk.app.teste`) com o Painel de Diagnóstico (`Configurações → Avançado`) no SM-S918B.

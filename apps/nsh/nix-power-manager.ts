@@ -69,8 +69,10 @@ export const DEFAULT_S23_ADAPTED_POWER_CONFIG: PowerManagerConfig = {
   bmsNominalCapacityMah: 5000,
   maxCellVoltageMv: 4200,
   minCellVoltageMv: 3300,
-  internalResistanceOhm: 0.08,
-  maxVoltageConfirmed: false,
+  // Resistência interna real medida no SM-S918B (célula 10 Ah + BMS + switch + fiação):
+  // (4,047 V - 3,692 V) / (2,488 A - 0,571 A) ≈ 0,185 Ω
+  internalResistanceOhm: 0.18,
+  maxVoltageConfirmed: true,
 };
 
 // Curva OCV -> SoC de célula Li-ion 4,20 V sob repouso (tensão em mV, SoC em %)

@@ -34,8 +34,9 @@ O módulo `NixPowerManager` (com telemetria nativa em `NixHardwareTelemetry.java
 
 1. **Compensação de queda interna de tensão (IR drop):**
    $$V_{\text{OCV}} \approx V_{\text{medido}} + |I_{\text{descarga}}| \cdot R_{\text{int}}$$
-   (com $R_{\text{int}} = 0{,}08\;\Omega$ configurável para célula + trilhas + switch).
-2. **Curva OCV → SoC para Li-ion 4,20 V** (`3,30 V = 0%`, `3,84 V = 50%`, `4,03 V = 80%`, `4,11 V = 90%`, `4,20 V = 100%`), normalizável se Maicon confirmar quimicamente que a célula é de 4,35 V ou 4,40 V.
+   com **$R_{\text{int}} \approx 0{,}185\;\Omega$ medido diretamente no hardware real** durante o primeiro teste de inferência CPU no SM-S918B (`4,047 V @ -0,571 A` → `3,692 V @ -2,488 A`: $\Delta V / \Delta I = 0{,}355 / 1{,}917 \approx 0{,}185\;\Omega$, refletindo célula + trilhas + switch + BMS).
+   > **Observação física importante:** com $R_{\text{int}} \approx 0{,}185\;\Omega$, uma carga de `3 A` causa queda instantânea de ~`0,55 V` nos terminais. Manter fiação curta/grossa e switch de baixa resistência de contato reduz quedas de tensão em picos de IA.
+2. **Curva OCV → SoC calibrada para Li-ion `4,20 V` (confirmada pelo Maicon em 2026-12-07)** (`3,30 V = 0%`, `3,84 V = 50%`, `4,03 V = 80%`, `4,11 V = 90%`, `4,20 V = 100%`).
 3. **Fusão OCV + Delta Coulomb** (`85%` integração de corrente sobre capacidade nominal de `10.000 mAh` + `15%` correção lenta pela curva OCV).
 4. **Aplicação nos dados reais de hoje (`11:05`):**
    - Android relata: **`33%`**
