@@ -49,7 +49,9 @@ Todos os checkouts anteriores em `/home/nixdev/src/*` e `C:\Users\foxne\Document
 | 6 | Comparação de motores e testes reais PT-BR + JSON Tool-Calling no SM-S918B (`Qwen3-0.6B-Q8_0` e `Qwen3-4B-Instruct-2507-Q4_0`) | **Concluída** (próximo passo: `Gemma 4 E4B` / `Qwen3-8B` após reparo do NTC) | `NIX_MODEL_BENCHMARKS.md`, `NIX_TEST_RESULTS.md` |
 | 7 | Arquitetura modular do cérebro do NIX (Core, Intelligence Engine, Hardware Manager, Memory, Actions, Initiative) | Módulos TypeScript + 7 testes validados (`--strict`) | `NIX_AI_ARCHITECTURE.md`, `apps/nsh/nix-ai-engine.ts` |
 | 8 | NIX Power Manager (calibrado `4,20 V` + `R_int = 0,18 Ω` real) + NIX Thermal Manager + Painel de Diagnóstico na UI | Código Java + TS + TSX (`SettingsSpaceView` → Avançado) compilado e testado | `NIX_POWER_MANAGER.md`, `NixHardwareTelemetry.java`, `NixDiagnosticsView.tsx` |
-| 9 | Evoluir `NixNora.java` para `llama.cpp b13045` com `HTP0` residente (`llama-server` local ou JNI) e compilar APK experimental no SM-S918B | Próxima etapa pronta para execução / continuidade pelo Codex | `NIX_TEST_RESULTS.md` |
+| 9 | APK experimental ARM64 (`com.nixdesk.app.nora`, `NIX.AI S23 NPU.apk`, 665 MB) com `llama.cpp b13045` residente (`libnix_server.so` + `libggml-htp-v73.so` + `libmtmd.so`) e Painel de Diagnóstico | **Compilado, assinado e verificado** (`apksigner` + `zipalign 16KB`); pronto para deploy via `scripts/s23/deploy-s23-npu-apk.sh` | `scripts/s23/build-s23-npu-apk.sh`, `scripts/s23/deploy-s23-npu-apk.sh` |
+
+> **Nota sobre espelhamento `scrcpy` Wi-Fi:** `winget` está disponível no Windows (`ESTRELINHA`); caso deseje espelhamento sem fio sob demanda, basta executar `winget install Genymobile.scrcpy` (não instalado automaticamente para economizar espaço).
 
 ---
 

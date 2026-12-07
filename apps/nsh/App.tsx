@@ -7,6 +7,17 @@ import type { NixBatterySample } from "./nix-battery-sound";
 import type { NixIncomingNotification } from "./nix-notifications";
 import type { NixGoogleHomeRequest, NixGoogleHomeResult } from "./nix-google-home";
 import { nixOpeningDuration, sampleNixOpening } from "./nix-eye-style";
+import { nixProfileContext } from "./nix-profile";
+import {
+  buildNixLocalSystemPrompt,
+  formatLocalModelBadge,
+  localAiStatus,
+  registerLocalAiControlSender,
+  updateLocalAiMetrics,
+  updateLocalAiStatus,
+  type LocalAiEngineStatus,
+} from "./nix-local-ai-state";
+import type { ComputeBackendId } from "./nix-ai-engine";
 import { ActionButton, Panel, TextField } from "./ui/Controls";
 import { ManagementShell } from "./ui/ManagementShell";
 import { settingsAvailableWidth, settingsWorkspaceWidth } from "./ui/SettingsSpaceView";
@@ -45,8 +56,32 @@ const WelcomeSpeech = nativeComponent<{ caption: string }, { installation: { fre
 );
 const Nora = nativeComponent<
   { request: string },
-  { available: { enabled: boolean }; result: { id: number; answer?: string; error?: string } }
->("nix.Nora", { props: ["request"], events: ["available", "result"] });
+  {
+    available: {
+      enabled: boolean;
+      residentSupported?: boolean;
+      activeModel?: string | null;
+      preferredBackend?: string;
+      availableModels?: string[];
+    };
+    status: Partial<LocalAiEngineStatus>;
+    result: {
+      id: number;
+      answer?: string;
+      error?: string;
+      model?: string;
+      backend?: ComputeBackendId;
+      backendLabel?: string;
+      resident?: boolean;
+      tokensPerSecond?: number;
+      ttftMs?: number;
+      latencyMs?: number;
+      contextUsed?: number;
+      contextLimit?: number;
+      fallbackReason?: string | null;
+    };
+  }
+>("nix.Nora", { props: ["request"], events: ["available", "status", "result"] });
 
 function App() {
   const missingCutout = signal({ left: 0, right: 0 });
@@ -121,19 +156,60 @@ function App() {
   const noraRequest = signal("");
   let pendingNora: { id: number; resolve: (answer: string) => void; reject: (error: Error) => void } | undefined;
   let noraCancelSequence = 0;
-  const completeNora = ({ id, answer, error }: { id: number; answer?: string; error?: string }) => {
+  const completeNora = (res: {
+    id: number;
+    answer?: string;
+    error?: string;
+    model?: string;
+    backend?: ComputeBackendId;
+    backendLabel?: string;
+    resident?: boolean;
+    tokensPerSecond?: number;
+    ttftMs?: number;
+    latencyMs?: number;
+    contextUsed?: number;
+    contextLimit?: number;
+    fallbackReason?: string | null;
+  }) => {
+    if (res.model || res.backend) {
+      updateLocalAiStatus({
+        resident: res.resident ?? localAiStatus().resident,
+        activeModel: res.model ?? localAiStatus().activeModel,
+        activeBackend: res.backend ?? localAiStatus().activeBackend,
+        activeBackendLabel: res.backendLabel ?? localAiStatus().activeBackendLabel,
+        fallbackReason: res.fallbackReason ?? null,
+      });
+      updateLocalAiMetrics({
+        activeModelId: res.model ?? localAiStatus().activeModel,
+        activeBackend: res.backend ?? localAiStatus().activeBackend,
+        tokensPerSecond: typeof res.tokensPerSecond === "number" ? res.tokensPerSecond : null,
+        ttftMs: typeof res.ttftMs === "number" ? res.ttftMs : null,
+        lastLatencyMs: typeof res.latencyMs === "number" ? res.latencyMs : null,
+        contextUsed: typeof res.contextUsed === "number" ? res.contextUsed : null,
+        contextLimit: typeof res.contextLimit === "number" ? res.contextLimit : null,
+      });
+    }
     const pending = pendingNora;
-    if (!pending || pending.id !== id) return;
+    if (!pending || pending.id !== res.id) return;
     pendingNora = undefined;
-    if (answer) pending.resolve(answer);
-    else pending.reject(new Error(error || "A Nora não retornou uma resposta."));
+    if (res.answer) pending.resolve(res.answer);
+    else pending.reject(new Error(res.error || "O motor local do NIX não retornou uma resposta."));
   };
+  registerLocalAiControlSender((payload) => {
+    noraRequest.set(JSON.stringify(payload));
+  });
   const askNora = (id: number, text: string) => new Promise<string>((resolve, reject) => {
     pendingNora = { id, resolve, reject };
-    const history = turns().filter(turn => turn.result?.ok).slice(-2).map(turn => ({
-      user: turn.prompt.slice(0, 160), assistant: turn.result!.text.slice(0, 160),
+    const history = turns().filter(turn => turn.result?.ok).slice(-4).map(turn => ({
+      user: turn.prompt.slice(0, 360), assistant: turn.result!.text.slice(0, 360),
     }));
-    noraRequest.set(JSON.stringify({ id, text, history }));
+    const systemPrompt = buildNixLocalSystemPrompt({
+      nixName: store.nixLook().name,
+      personality: store.nixPersonality(),
+      profileContext: nixProfileContext(store.nixProfile()),
+      memoryNote: store.nixJournal.memory().note,
+    });
+    noraRequest.set(JSON.stringify({ id, text, history, systemPrompt }));
   });
   const cancelNora = (background: boolean) => {
     if (pendingNora) noraRequest.set(JSON.stringify({ cancel: pendingNora.id, background, sequence: ++noraCancelSequence }));
@@ -309,7 +385,19 @@ function App() {
       }
     >
       <If when={platform.os === "android"}>
-        <Nora request={noraRequest()} onAvailable={event => noraAvailable.set(event.enabled)} onResult={completeNora}
+        <Nora
+          request={noraRequest()}
+          onAvailable={(event) => {
+            noraAvailable.set(event.enabled);
+            updateLocalAiStatus({
+              enabled: event.enabled,
+              activeModel: event.activeModel ?? null,
+              preferredBackend: event.preferredBackend ?? "auto",
+              availableModels: event.availableModels ?? [],
+            });
+          }}
+          onStatus={(event) => updateLocalAiStatus(event)}
+          onResult={completeNora}
           style={{ position: "absolute", top: 0, left: 0, width: 1, height: 1, opacity: 0, pointerEvents: "none" }} />
         <WelcomeSpeech caption={store.welcomeVisible() ? JSON.stringify({ text: welcomeCaption(), locale: store.effectiveLocale() }) : ""}
           style={{ position: "absolute", top: 0, left: 0, width: 1, height: 1, opacity: 0, pointerEvents: "none" }}
@@ -367,8 +455,8 @@ function App() {
           responseText={responseText()}
           composer={{
             draft: draft(),
-            placeholder: noraAvailable() ? "Mensagem para a Nora" : undefined,
-            maxLength: noraAvailable() ? 800 : undefined,
+            placeholder: noraAvailable() ? "Mensagem para o NIX (local)" : undefined,
+            maxLength: noraAvailable() ? 1500 : undefined,
             onChange: value => draft.set(value),
             onSend: sendFromFace,
             onStop: () => void store.stop(),
@@ -460,7 +548,7 @@ function App() {
           turns={turns()}
           draft={draft()}
           model={activeModel()}
-          localModel={noraAvailable() ? "Nora · no aparelho" : undefined}
+          localModel={noraAvailable() ? formatLocalModelBadge(localAiStatus()) : undefined}
           busy={store.busy()}
           ready={store.ready()}
           status={store.status()}

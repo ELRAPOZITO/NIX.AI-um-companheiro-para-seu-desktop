@@ -46,6 +46,21 @@
   - **Tool-Calling JSON no `HTP0`:** TTFT `178,8 ms` (`704,5 t/s`), decode `15,41 t/s`, saída exata `{"tool": "set_reminder", "args": {"title": "Verificar temperatura da bateria", "minutes": 20}}` em `2,07 s`!
 - **Descoberta elétrica medida sob carga real:** queda de `4.047 mV @ -571 mA` para `3.692 mV @ -2.488 mA` confirmou $R_{\text{int}} \approx 0{,}185\;\Omega$ (já calibrado em `nix-power-manager.ts`).
 
+### 1.5 Revalidação Pós-Reinstalação da Bobina NFC / Indução (`2026-12-07 11:59–12:06`)
+- **NTC & Segurança Elétrica:** `BAT` / `MAINBATRAW` restaurado de `-20,0 °C` → **`+26,0 °C`** em repouso (`+26,5 °C` a `+28,5 °C` sob carga real de IA). `SKIN`: `30,1 °C`. `USB` permanece em `-20,0 °C` (apenas placa SUB).
+- **Clocks destravados:** `cpu7` `2.227 → 2.842 MHz` (**+27,6%**), `cpu3..6` `1.786 → 2.458 MHz` (**+37,6%**), GPU Adreno 740 `348 MHz (lvl=6)` → **`615–719 MHz (lvl=2→0)` (+76,7% a +106,6%)**. Observado `restricted_device_performance=1, 1` (*Perfil de desempenho Leve* da One UI; `low_power=0`).
+- **Benchmarks comparativos pós-NTC (mesmos modelos/parâmetros `p=128, n=64`):**
+  - `Qwen3-0.6B Q8_0`: CPU `t=4` `407,69 / 63,61 t/s` (**+11,2% / +5,9%**); CPU `t=6` `329,29 / 53,43 t/s` (**+10,5% / +18,3%**); GPU OpenCL `69,85 / 2,38 t/s` (**+68,4%** prefill, concluiu decode em `615 MHz` / `98%` busy); **NPU `HTP0`** `2.704,80 / 59,75 t/s` (**+0,6% / +11,5%**, `gpu_busy=0%`).
+  - `Qwen3-4B-Instruct-2507 Q4_0`: CPU `t=4` `pp128` `50,74 t/s` frio / `45,28 t/s` quente (**+891% / +784%** vs `5,12 t/s`), `tg64` `10,48 t/s` (run quente); GPU OpenCL `pp128` `20,93 t/s` (**+36,8%** vs `15,30 t/s`, timeout em `tg64` com proteção térmica Samsung atuando normalmente `719→348 MHz`); **NPU `HTP0`** **`908,05 / 16,14 t/s`** (**+2,2% / +0,7%**), Chat PT-BR TTFT **`168,41 ms`** (`760,1 t/s`, **-7,9% TTFT**), Tool JSON TTFT **`164,75 ms`** (`764,8 t/s`, **-7,9% TTFT**), `gpu_busy=0%`, `MemAvailable = 7,54–7,60 GB`.
+
+### 1.6 Compilação e Validação do APK Experimental (`NIX.AI S23 NPU.apk` · `com.nixdesk.app.nora`)
+- **Artefato:** `/home/nixdev/nix-build/s23-npu-exp/NIX.AI S23 NPU.apk` (`665 MB`, `versionName=1.18.7-s23npu`, `versionCode=32`, `arm64-v8a`).
+- **Verificações de integridade:** `apksigner verify --print-certs` **PASS** (SHA-256 `a23e4537727504f0ef1475fdd06da0e8b9e965da16747c5727e131f10532e991`), `zipalign -c -P 16 4` **PASS**, binários residentes confirmados dentro do APK (`libnix_server.so`, `libggml-hexagon.so`, `libggml-htp-v73.so`, `libmtmd.so`).
+- **Deploy e abertura real no SM-S918B via ADB Wi-Fi (`2026-12-07 12:09`):**
+  - `adb install -r "NIX.AI S23 NPU.apk"` → **`Success`** (coexistindo com `com.nixdesk.app` e `com.nixdesk.app.teste`).
+  - Modelos pré-posicionados no UFS 4.0 do app (`/sdcard/Android/data/com.nixdesk.app.nora/files/models/`): `Qwen3-4B-Instruct-2507-Q4_0.gguf` (`2,2 GB`) e `Qwen3-0.6B-Q8_0.gguf` (`610 MB`).
+  - Abertura inicial validada no aparelho (`PID=27258`, sem crash na inicialização).
+
 ---
 
 ## 2. Validações de Compilação e Testes Automatizados (Host `ESTRELINHA` WSL2)

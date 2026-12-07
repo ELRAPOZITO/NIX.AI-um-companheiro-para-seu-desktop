@@ -1,6 +1,11 @@
 import { nativeComponent, platform, signal, Text, View } from "nsh";
 import { localized } from "../i18n";
 import { NixBrainOrchestrator, type NixDeveloperDiagnostics } from "../nix-ai-engine";
+import {
+  dispatchLocalAiControl,
+  localAiMetrics,
+  localAiStatus,
+} from "../nix-local-ai-state";
 import { NixPowerManager, type BatteryTelemetryInput } from "../nix-power-manager";
 import { evaluateThermalPolicy } from "../nix-thermal-manager";
 import { ActionButton, SwitchRow } from "./Controls";
@@ -209,13 +214,42 @@ export function NixDeveloperDiagnosticsSection() {
   const rawSnapshot = signal<NativeHardwareTelemetrySnapshot | null>(null);
   const powerManager = new NixPowerManager();
   const brain = new NixBrainOrchestrator();
-  const diagnostics = signal<NixDeveloperDiagnostics>(
-    brain.buildDiagnostics(null, null, null, null, null)
-  );
+  const lastPower = signal<ReturnType<NixPowerManager["ingest"]> | null>(null);
+  const lastThermal = signal<ReturnType<typeof evaluateThermalPolicy> | null>(null);
+
+  const diagnostics = (): NixDeveloperDiagnostics => {
+    const snap = rawSnapshot();
+    const st = localAiStatus();
+    const met = localAiMetrics();
+    const base = brain.buildDiagnostics(
+      lastPower(),
+      lastThermal(),
+      snap?.ramTotalMb ?? null,
+      snap?.ramAvailMb ?? null,
+      snap?.storageAvailGb ?? null,
+      {
+        activeModelId: met.activeModelId ?? st.activeModel,
+        activeBackend: met.activeBackend ?? st.activeBackend,
+        tokensPerSecond: met.tokensPerSecond,
+        ttftMs: met.ttftMs,
+        lastLatencyMs: met.lastLatencyMs,
+        contextUsed: met.contextUsed,
+        contextLimit: met.contextLimit,
+      }
+    );
+    return {
+      ...base,
+      recentErrors: st.fallbackReason ? [...base.recentErrors, st.fallbackReason] : base.recentErrors,
+      services: {
+        ...base.services,
+        intelligenceEngine: st.resident ? "ready" : st.enabled ? "degraded" : "unavailable",
+      },
+    };
+  };
 
   const handleSnapshot = (snap: NativeHardwareTelemetrySnapshot) => {
     rawSnapshot.set(snap);
-    const power = powerManager.ingest({
+    lastPower.set(powerManager.ingest({
       timestampMs: snap.timestampMs ?? Date.now(),
       androidPercent: snap.androidBatteryPercent ?? null,
       voltageMv: snap.batteryVoltageMv ?? null,
@@ -228,8 +262,8 @@ export function NixDeveloperDiagnosticsSection() {
       batteryTempC: snap.batteryTempC ?? null,
       charging: Boolean(snap.batteryCharging),
       plugged: normalizePlugged(snap.batteryPlugged),
-    });
-    const thermal = evaluateThermalPolicy({
+    }));
+    lastThermal.set(evaluateThermalPolicy({
       cpuTempC: snap.cpuTempC ?? null,
       gpuTempC: snap.gpuTempC ?? null,
       npuTempC: snap.npuTempC ?? null,
@@ -239,16 +273,21 @@ export function NixDeveloperDiagnosticsSection() {
       androidThermalStatus: snap.thermalStatus ?? null,
       cpuThrottleRatio: snap.cpuThrottleRatio ?? null,
       gpuMaxClockMhz: snap.gpuMaxClockMhz ?? null,
-    });
-    diagnostics.set(
-      brain.buildDiagnostics(
-        power,
-        thermal,
-        snap.ramTotalMb ?? null,
-        snap.ramAvailMb ?? null,
-        snap.storageAvailGb ?? null
-      )
-    );
+    }));
+  };
+
+  const cycleModel = () => {
+    const st = localAiStatus();
+    if (st.availableModels.length < 2) return;
+    const idx = st.activeModel ? st.availableModels.indexOf(st.activeModel) : -1;
+    const next = st.availableModels[(idx + 1) % st.availableModels.length];
+    dispatchLocalAiControl({ action: "switchModel", model: next });
+  };
+
+  const toggleBackend = () => {
+    const st = localAiStatus();
+    const next = st.preferredBackend === "CPU" ? "auto" : "CPU";
+    dispatchLocalAiControl({ action: "switchModel", backend: next });
   };
 
   return (
@@ -263,7 +302,10 @@ export function NixDeveloperDiagnosticsSection() {
           "Mostra telemetria real de energia (10.000 mAh), temperatura, RAM e motor de IA."
         )}
         checked={enabled()}
-        onChange={(value) => enabled.set(value)}
+        onChange={(value) => {
+          enabled.set(value);
+          if (value) dispatchLocalAiControl({ action: "status" });
+        }}
       />
       <If when={enabled()}>
         <View class="gap-2">
@@ -275,10 +317,53 @@ export function NixDeveloperDiagnosticsSection() {
               class="w-0 h-0"
             />
           </If>
+          <SettingsCard icon="sparkle" title="Motor Local Residente (Hexagon HTP0 / CPU)">
+            <Text class="text-xs text-muted-foreground">
+              {`Status: ${localAiStatus().resident ? "Residente na memória/NPU" : "Sob demanda"} · Preferência: ${localAiStatus().preferredBackend}`}
+            </Text>
+            <Text class="text-xs text-muted-foreground">
+              {`Modelos GGUF (${localAiStatus().availableModels.length}): ${localAiStatus().availableModels.join(", ") || "nenhum"}`}
+            </Text>
+            <View class="flex-row flex-wrap gap-2 pt-1">
+              <ActionButton
+                testID="nix-local-warmup"
+                compact={true}
+                kind="primary"
+                label="Pré-aquecer NPU"
+                onPress={() => dispatchLocalAiControl({ action: "warmup" })}
+              />
+              <ActionButton
+                testID="nix-local-switch-backend"
+                compact={true}
+                kind="secondary"
+                label={localAiStatus().preferredBackend === "CPU" ? "Usar NPU (auto)" : "Forçar CPU"}
+                onPress={toggleBackend}
+              />
+              <If when={localAiStatus().availableModels.length > 1}>
+                <ActionButton
+                  testID="nix-local-switch-model"
+                  compact={true}
+                  kind="secondary"
+                  label="Alternar modelo"
+                  onPress={cycleModel}
+                />
+              </If>
+              <ActionButton
+                testID="nix-local-import-model"
+                compact={true}
+                kind="secondary"
+                label="Importar GGUF"
+                onPress={() => dispatchLocalAiControl({ action: "importModel" })}
+              />
+            </View>
+          </SettingsCard>
           <NixDiagnosticsView
             diagnostics={diagnostics()}
             rawSnapshot={rawSnapshot()}
-            onRefresh={() => refreshTick.set(refreshTick() + 1)}
+            onRefresh={() => {
+              refreshTick.set(refreshTick() + 1);
+              dispatchLocalAiControl({ action: "status" });
+            }}
           />
         </View>
       </If>

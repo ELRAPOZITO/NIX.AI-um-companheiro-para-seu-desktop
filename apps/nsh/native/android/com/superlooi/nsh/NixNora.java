@@ -2,22 +2,40 @@ package com.superlooi.nsh;
 
 import android.app.Activity;
 import android.app.Fragment;
+import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
+import android.database.Cursor;
 import android.net.Uri;
+import android.os.SystemClock;
+import android.provider.OpenableColumns;
+import android.util.Log;
 import android.view.View;
 import android.widget.FrameLayout;
+import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
+import java.net.HttpURLConnection;
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
-import java.security.MessageDigest;
+import java.security.SecureRandom;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
@@ -26,20 +44,53 @@ import java.util.concurrent.TimeUnit;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-/** Executa o modelo da prévia offline em um processo local. */
+/**
+ * Motor local residente e modular do NIX.AI para Android ARM64 (Snapdragon 8 Gen 2 / SM-S918B).
+ *
+ * Recursos:
+ * - Executa `libnix_server.so` (`llama-server` do llama.cpp b13045) em loopback 127.0.0.1
+ *   autenticado com token aleatório por sessão, mantendo o modelo residente na memória/NPU.
+ * - Prioriza a NPU Qualcomm Hexagon (`HTP0` v73) mantendo a GPU Adreno 740 livre para animações,
+ *   com fallback automático e transparente para CPU ARM64 (`i8mm`) caso `HTP0` não esteja disponível.
+ * - Suporta múltiplos modelos `.gguf` intercambiáveis sem perder identidade, personalidade ou memórias,
+ *   pois o `systemPrompt` e o histórico vêm do NIX Core (camada JS/TS).
+ */
 public final class NixNora extends View {
-    private static final String ENGINE = "libnix_completion.so";
-    private static final String WEIGHTS = "Qwen3-0.6B-Q8_0.gguf";
-    private static final long WEIGHTS_BYTES = 639446688L;
-    private static final String WEIGHTS_SHA256 = "9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031";
+    private static final String TAG = "NixLocalEngine";
+    private static final String SERVER_BIN = "libnix_server.so";
+    private static final String PREFERRED_MODEL = "Qwen3-4B-Instruct-2507-Q4_0.gguf";
+    private static final String LEGACY_MODEL = "Qwen3-0.6B-Q8_0.gguf";
+    private static final String PREFS_NAME = "nix_local_ai_engine";
+    private static final String KEY_MODEL = "selected_model";
+    private static final String KEY_BACKEND = "selected_backend";
+    private static final int DEFAULT_CTX = 2048;
+    private static final int DEFAULT_THREADS = 4;
+    private static final int HEALTH_TIMEOUT_MS = 45_000;
+
     private final Activity activity;
     private final Object bridge;
     private final Method emit;
-    private final File engine;
-    private final File model;
+    private final File nativeLibDir;
+    private final File serverBin;
+    private final File internalModelsDir;
+    private final File externalModelsDir;
+    private final SharedPreferences prefs;
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
-    private Request active;
-    private boolean closed;
+    private final Object serverLock = new Object();
+
+    private volatile boolean closed;
+    private Request activeRequest;
+
+    // Estado do processo residente llama-server
+    private Process serverProcess;
+    private int serverPort = -1;
+    private String serverToken;
+    private String loadedModelName;
+    private String loadedModelPath;
+    private String activeBackendId;     // "npu-hexagon-qnn" | "cpu-arm64" | "gpu-opencl-adreno"
+    private String activeBackendLabel;  // "HTP0" | "CPU" | "GPUOpenCL"
+    private String fallbackReason;
+    private final StringBuilder lastStderr = new StringBuilder();
 
     static void registerComponent(Activity activity) {
         FrameLayout root = activity.findViewById(android.R.id.content);
@@ -58,7 +109,7 @@ public final class NixNora extends View {
                             switch (m.getName()) {
                                 case "view": return nora;
                                 case "setProp":
-                                    if ("request".equals(a[0]) && a[1] instanceof String) nora.request((String)a[1]);
+                                    if ("request".equals(a[0]) && a[1] instanceof String) nora.handleRequest((String) a[1]);
                                     return null;
                                 case "destroy": nora.close(); return null;
                                 case "hashCode": return System.identityHashCode(c);
@@ -82,16 +133,31 @@ public final class NixNora extends View {
         super(activity);
         this.activity = activity;
         this.bridge = bridge;
-        emit = bridge.getClass().getMethod("emit", String.class, Object.class);
-        engine = new File(activity.getApplicationInfo().nativeLibraryDir, ENGINE);
-        model = new File(activity.getFilesDir(), WEIGHTS);
+        this.emit = bridge.getClass().getMethod("emit", String.class, Object.class);
+        this.nativeLibDir = new File(activity.getApplicationInfo().nativeLibraryDir);
+        this.serverBin = new File(nativeLibDir, SERVER_BIN);
+        this.internalModelsDir = new File(activity.getFilesDir(), "models");
+        this.externalModelsDir = activity.getExternalFilesDir("models");
+        this.prefs = activity.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        if (!internalModelsDir.exists()) internalModelsDir.mkdirs();
+        if (externalModelsDir != null && !externalModelsDir.exists()) externalModelsDir.mkdirs();
         setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
     }
 
     @Override protected void onAttachedToWindow() {
         super.onAttachedToWindow();
         post(() -> {
-            if (!closed && isAttachedToWindow()) send("available", Collections.singletonMap("enabled", engine.canExecute()));
+            if (closed || !isAttachedToWindow()) return;
+            boolean enabled = serverBin.canExecute();
+            Map<String, Object> avail = new HashMap<>();
+            avail.put("enabled", enabled);
+            avail.put("residentSupported", true);
+            File selected = resolveTargetModel(null);
+            avail.put("activeModel", selected != null ? selected.getName() : null);
+            avail.put("preferredBackend", prefs.getString(KEY_BACKEND, "auto"));
+            avail.put("availableModels", listModelNames());
+            send("available", avail);
+            emitStatus();
         });
     }
 
@@ -99,170 +165,625 @@ public final class NixNora extends View {
         try {
             emit.invoke(bridge, event, value);
         } catch (ReflectiveOperationException error) {
-            throw new IllegalStateException("nix_nora_" + event, error);
+            Log.e(TAG, "nix_nora_emit_" + event, error);
         }
     }
 
-    private void request(String data) {
+    private void emitStatus() {
+        Map<String, Object> st = new HashMap<>();
+        boolean alive;
+        String mName;
+        String bId;
+        String bLabel;
+        String fb;
+        synchronized (serverLock) {
+            alive = serverProcess != null && serverProcess.isAlive();
+            mName = loadedModelName;
+            bId = activeBackendId;
+            bLabel = activeBackendLabel;
+            fb = fallbackReason;
+        }
+        if (mName == null) {
+            File target = resolveTargetModel(null);
+            if (target != null) mName = target.getName();
+        }
+        st.put("resident", alive);
+        st.put("activeModel", mName);
+        st.put("activeBackend", bId);
+        st.put("activeBackendLabel", bLabel);
+        st.put("preferredBackend", prefs.getString(KEY_BACKEND, "auto"));
+        st.put("availableModels", listModelNames());
+        st.put("fallbackReason", fb);
+        st.put("modelsDir", externalModelsDir != null ? externalModelsDir.getAbsolutePath() : internalModelsDir.getAbsolutePath());
+        activity.runOnUiThread(() -> {
+            if (!closed) send("status", st);
+        });
+    }
+
+    private void handleRequest(String data) {
         if (closed || data.isEmpty()) return;
         try {
             JSONObject packet = new JSONObject(data);
-            if (active != null) {
-                if (packet.optLong("cancel") == active.id && !(active.selectingModel && packet.optBoolean("background"))) {
-                    Request request = active;
-                    request.cancel();
-                    finish(request, null, "Resposta da Nora cancelada.");
+
+            // Cancelamento de inferência em andamento sem derrubar o servidor residente
+            if (activeRequest != null && packet.has("cancel")) {
+                if (packet.optLong("cancel") == activeRequest.id
+                    && !(activeRequest.selectingModel && packet.optBoolean("background"))) {
+                    Request req = activeRequest;
+                    req.cancel();
+                    finish(req, null, "Resposta local do NIX cancelada.", null);
                 }
                 return;
             }
-            long id = packet.optLong("id");
-            if (id <= 0 || !engine.canExecute()) return;
-            Request request = new Request(id, chatPrompt(packet));
-            active = request;
-            if (model.length() == WEIGHTS_BYTES) {
-                run(request, null);
+
+            // Ações de controle (trocar modelo, trocar backend, importar GGUF, warmup, status)
+            String action = packet.optString("action", "");
+            if (!action.isEmpty()) {
+                handleControlAction(action, packet);
                 return;
             }
-            request.selectingModel = true;
-            ModelPicker picker = new ModelPicker();
-            picker.onPick = uri -> {
-                if (active != request) return;
-                request.selectingModel = false;
-                if (uri == null) finish(request, null, "Selecione " + WEIGHTS + " para usar a Nora.");
-                else run(request, uri);
-            };
-            try {
-                activity.getFragmentManager().beginTransaction().add(picker, "nix-nora-model").commitNow();
-                picker.open();
-            } catch (RuntimeException failure) {
-                picker.dismiss();
-                finish(request, null, "Não foi possível abrir o seletor do modelo da Nora.");
+
+            if (activeRequest != null) return;
+            long id = packet.optLong("id");
+            if (id <= 0 || !serverBin.canExecute()) return;
+
+            Request req = new Request(id, packet);
+            activeRequest = req;
+
+            File targetModel = resolveTargetModel(packet.optString("model", null));
+            if (targetModel != null && targetModel.isFile() && targetModel.length() > 1024 * 1024) {
+                runInference(req, targetModel, null);
+                return;
             }
+
+            // Nenhum arquivo GGUF encontrado: abre o seletor Android para importar um modelo
+            req.selectingModel = true;
+            openModelPicker(uri -> {
+                if (activeRequest != req) return;
+                req.selectingModel = false;
+                if (uri == null) {
+                    finish(req, null, "Selecione um modelo .gguf (ex.: " + PREFERRED_MODEL + ") para usar a IA local.", null);
+                } else {
+                    runInference(req, null, uri);
+                }
+            }, () -> finish(req, null, "Não foi possível abrir o seletor de modelos GGUF.", null));
         } catch (org.json.JSONException ignored) { }
     }
 
-    private void run(Request request, Uri source) {
+    private void handleControlAction(String action, JSONObject packet) {
+        switch (action) {
+            case "status":
+                emitStatus();
+                break;
+            case "switchModel": {
+                String modelName = packet.optString("model", "").trim();
+                String backend = packet.optString("backend", "").trim();
+                SharedPreferences.Editor ed = prefs.edit();
+                if (!modelName.isEmpty()) ed.putString(KEY_MODEL, modelName);
+                if (!backend.isEmpty()) ed.putString(KEY_BACKEND, backend);
+                ed.apply();
+                worker.execute(() -> {
+                    stopServer();
+                    File target = resolveTargetModel(modelName.isEmpty() ? null : modelName);
+                    if (target != null) {
+                        try {
+                            ensureServerReady(target, prefs.getString(KEY_BACKEND, "auto"));
+                        } catch (Exception err) {
+                            Log.e(TAG, "switchModel_boot_fail", err);
+                        }
+                    }
+                    emitStatus();
+                });
+                break;
+            }
+            case "warmup": {
+                worker.execute(() -> {
+                    File target = resolveTargetModel(packet.optString("model", null));
+                    if (target != null) {
+                        try {
+                            ensureServerReady(target, prefs.getString(KEY_BACKEND, "auto"));
+                        } catch (Exception err) {
+                            Log.e(TAG, "warmup_fail", err);
+                        }
+                    }
+                    emitStatus();
+                });
+                break;
+            }
+            case "importModel": {
+                openModelPicker(uri -> {
+                    if (uri == null) return;
+                    worker.execute(() -> {
+                        try {
+                            File imported = importModelFromUri(null, uri);
+                            prefs.edit().putString(KEY_MODEL, imported.getName()).apply();
+                            stopServer();
+                            ensureServerReady(imported, prefs.getString(KEY_BACKEND, "auto"));
+                        } catch (Exception err) {
+                            Log.e(TAG, "import_model_fail", err);
+                        }
+                        emitStatus();
+                    });
+                }, () -> { });
+                break;
+            }
+            default:
+                break;
+        }
+    }
+
+    private void openModelPicker(java.util.function.Consumer<Uri> onPick, Runnable onError) {
+        ModelPicker picker = new ModelPicker();
+        picker.onPick = onPick;
+        try {
+            activity.getFragmentManager().beginTransaction().add(picker, "nix-local-model-picker").commitNow();
+            picker.open();
+        } catch (RuntimeException failure) {
+            picker.dismiss();
+            onError.run();
+        }
+    }
+
+    private void runInference(Request req, File existingModel, Uri importUri) {
         worker.execute(() -> {
-            String stage = source == null ? "inferência" : "importação";
+            String stage = importUri != null ? "importação" : "inicialização";
+            long startWallMs = SystemClock.elapsedRealtime();
             try {
-                if (source != null) installModel(request, source);
+                File modelFile = existingModel;
+                if (importUri != null) {
+                    modelFile = importModelFromUri(req, importUri);
+                    prefs.edit().putString(KEY_MODEL, modelFile.getName()).apply();
+                }
+                if (req.cancelled) throw new InterruptedException();
+
+                String preferredBackend = req.packet.optString("backend", prefs.getString(KEY_BACKEND, "auto"));
+                ensureServerReady(modelFile, preferredBackend);
+                emitStatus();
+
                 stage = "inferência";
-                String answer = infer(request);
-                activity.runOnUiThread(() -> finish(request, answer, null));
+                InferenceResult res = callChatCompletion(req);
+                res.latencyMs = SystemClock.elapsedRealtime() - startWallMs;
+                activity.runOnUiThread(() -> finish(req, res.answer, null, res));
+            } catch (InterruptedException ignored) {
+                activity.runOnUiThread(() -> finish(req, null, "Resposta local do NIX cancelada.", null));
             } catch (Exception failure) {
-                String message = "Nora · " + stage + " · " + (failure instanceof IOException
-                    ? failure.getMessage() : "Não foi possível concluir a operação local.");
-                activity.runOnUiThread(() -> finish(request, null, message));
+                Log.e(TAG, "nix_local_" + stage, failure);
+                String detail = failure.getMessage() != null ? failure.getMessage() : "Falha na operação local.";
+                String message = "NIX Local · " + stage + " · " + detail;
+                activity.runOnUiThread(() -> finish(req, null, message, null));
             }
         });
     }
 
-    private void installModel(Request request, Uri source) throws Exception {
-        File pending = File.createTempFile("nora-model-", ".part", activity.getFilesDir());
-        MessageDigest digest = MessageDigest.getInstance("SHA-256");
+    private Map<String, File> discoverModels() {
+        Map<String, File> found = new LinkedHashMap<>();
+        List<File> candidates = new ArrayList<>();
+        File[] dirs = new File[]{externalModelsDir, internalModelsDir};
+        for (File dir : dirs) {
+            if (dir == null || !dir.isDirectory()) continue;
+            File[] files = dir.listFiles();
+            if (files == null) continue;
+            for (File f : files) {
+                if (f.isFile() && f.getName().toLowerCase(Locale.ROOT).endsWith(".gguf") && f.length() > 1024 * 1024) {
+                    candidates.add(f);
+                }
+            }
+        }
+        File legacy = new File(activity.getFilesDir(), LEGACY_MODEL);
+        if (legacy.isFile() && legacy.length() > 1024 * 1024) {
+            candidates.add(legacy);
+        }
+        candidates.sort(Comparator.comparing(File::getName));
+        for (File f : candidates) {
+            if (!found.containsKey(f.getName())) {
+                found.put(f.getName(), f);
+            }
+        }
+        return found;
+    }
+
+    private List<String> listModelNames() {
+        return new ArrayList<>(discoverModels().keySet());
+    }
+
+    private File resolveTargetModel(String explicitName) {
+        Map<String, File> models = discoverModels();
+        if (models.isEmpty()) return null;
+        if (explicitName != null && !explicitName.isEmpty() && models.containsKey(explicitName)) {
+            return models.get(explicitName);
+        }
+        String saved = prefs.getString(KEY_MODEL, null);
+        if (saved != null && models.containsKey(saved)) {
+            return models.get(saved);
+        }
+        if (models.containsKey(PREFERRED_MODEL)) {
+            return models.get(PREFERRED_MODEL);
+        }
+        return models.values().iterator().next();
+    }
+
+    private File importModelFromUri(Request req, Uri source) throws Exception {
+        String name = queryDisplayName(source);
+        if (name == null || !name.toLowerCase(Locale.ROOT).endsWith(".gguf")) {
+            name = "nix-imported-" + System.currentTimeMillis() + ".gguf";
+        }
+        name = name.replaceAll("[^a-zA-Z0-9._-]", "_");
+        if (!internalModelsDir.exists()) internalModelsDir.mkdirs();
+        File target = new File(internalModelsDir, name);
+        File pending = File.createTempFile("nix-gguf-", ".part", internalModelsDir);
         try (InputStream input = activity.getContentResolver().openInputStream(source);
              FileOutputStream output = new FileOutputStream(pending)) {
-            if (input == null) throw new IOException("Não consegui abrir o arquivo selecionado.");
+            if (input == null) throw new IOException("Não consegui abrir o arquivo GGUF selecionado.");
             byte[] buffer = new byte[256 * 1024];
-            long length = 0;
+            long total = 0;
             for (int count; (count = input.read(buffer)) != -1;) {
-                if (request.cancelled) throw new InterruptedException();
-                length += count;
-                if (length > WEIGHTS_BYTES) throw new IOException("Selecione " + WEIGHTS + ".");
+                if (req != null && req.cancelled) throw new InterruptedException();
                 output.write(buffer, 0, count);
-                digest.update(buffer, 0, count);
+                total += count;
             }
-            StringBuilder sha = new StringBuilder(64);
-            for (byte part : digest.digest()) sha.append(String.format(Locale.ROOT, "%02x", part & 255));
-            if (length != WEIGHTS_BYTES || !WEIGHTS_SHA256.equals(sha.toString())) {
-                throw new IOException("O arquivo não corresponde a " + WEIGHTS + ".");
-            }
-            if (request.cancelled) throw new InterruptedException();
-            Files.move(pending.toPath(), model.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            if (total < 1024 * 1024) throw new IOException("Arquivo GGUF muito pequeno ou inválido.");
+            Files.move(pending.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            return target;
         } finally {
             pending.delete();
         }
     }
 
-    private String infer(Request request) throws Exception {
-        if (request.cancelled) throw new InterruptedException();
-        File output = File.createTempFile("nora-reply-", ".txt", activity.getCacheDir());
-        try {
-            ProcessBuilder call = new ProcessBuilder(engine.getPath(), "-m", model.getPath(),
-                "--offline", "-ngl", "0", "-t", "4", "-c", "1024", "-n", "48", "--no-display-prompt",
-                "--no-warmup", "--no-conversation", "--temp", "0", "-p", request.prompt);
-            call.environment().put("LD_LIBRARY_PATH", engine.getParent());
-            call.environment().put("GGML_BACKEND_PATH", engine.getParent());
-            call.redirectOutput(output);
-            call.redirectError(new File("/dev/null"));
-            Process process = call.start();
-            request.process = process;
-            if (request.cancelled) throw new InterruptedException();
-            if (!process.waitFor(90, TimeUnit.SECONDS)) throw new IOException("O modelo levou mais de 90 segundos para responder.");
-            if (process.exitValue() != 0) throw new IOException("O motor terminou com código " + process.exitValue() + ".");
-            String answer = new String(Files.readAllBytes(output.toPath()), StandardCharsets.UTF_8)
-                .replaceFirst("\\s*\\[end of text\\]\\s*$", "").trim();
-            if (answer.isEmpty()) throw new IOException("O motor não retornou texto.");
-            return answer;
-        } finally {
-            Process process = request.process;
-            if (process != null && process.isAlive()) process.destroyForcibly();
-            output.delete();
+    private String queryDisplayName(Uri uri) {
+        try (Cursor cursor = activity.getContentResolver().query(uri, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (cursor != null && cursor.moveToFirst()) {
+                return cursor.getString(0);
+            }
+        } catch (RuntimeException ignored) { }
+        return null;
+    }
+
+    private boolean canTryHexagon() {
+        return new File("/dev/adsprpc-smd").exists()
+            && new File(nativeLibDir, "libggml-hexagon.so").isFile()
+            && new File(nativeLibDir, "libggml-htp-v73.so").isFile();
+    }
+
+    private void ensureServerReady(File modelFile, String preferredBackend) throws Exception {
+        synchronized (serverLock) {
+            if (serverProcess != null && serverProcess.isAlive()
+                && modelFile.getAbsolutePath().equals(loadedModelPath)) {
+                if ("auto".equalsIgnoreCase(preferredBackend)
+                    || preferredBackend.equalsIgnoreCase(activeBackendLabel)) {
+                    return;
+                }
+            }
+            stopServerLocked();
+
+            boolean wantHexagon = ("auto".equalsIgnoreCase(preferredBackend) || "HTP0".equalsIgnoreCase(preferredBackend))
+                && canTryHexagon();
+            boolean wantOpenCl = "GPUOpenCL".equalsIgnoreCase(preferredBackend)
+                && new File(nativeLibDir, "libggml-opencl.so").isFile();
+
+            if (wantHexagon) {
+                try {
+                    startServerLocked(modelFile, "HTP0", 99, "npu-hexagon-qnn", "HTP0");
+                    fallbackReason = null;
+                    return;
+                } catch (Exception htpFailure) {
+                    fallbackReason = "HTP0 indisponível no contexto do app (" + htpFailure.getMessage() + "); usando CPU Kryo.";
+                    Log.w(TAG, fallbackReason);
+                    stopServerLocked();
+                }
+            } else if (wantOpenCl) {
+                try {
+                    startServerLocked(modelFile, "GPUOpenCL", 99, "gpu-opencl-adreno", "GPUOpenCL");
+                    fallbackReason = null;
+                    return;
+                } catch (Exception oclFailure) {
+                    fallbackReason = "GPUOpenCL falhou (" + oclFailure.getMessage() + "); usando CPU Kryo.";
+                    Log.w(TAG, fallbackReason);
+                    stopServerLocked();
+                }
+            }
+
+            // Fallback garantido: CPU ARM64 Kryo (i8mm + dotprod)
+            startServerLocked(modelFile, "none", 0, "cpu-arm64", "CPU");
         }
     }
 
-    private static String chatPrompt(JSONObject packet) {
-        StringBuilder prompt = new StringBuilder("<|im_start|>system\nVocê é Nora, a IA local do NIX. Responda em português do Brasil, em até duas frases curtas.\n<|im_end|>\n");
-        JSONArray history = packet.optJSONArray("history");
+    private void startServerLocked(File modelFile, String devArg, int ngl, String backendId, String backendLabel) throws Exception {
+        int port = allocateFreeLoopbackPort();
+        String token = randomHexToken(16);
+        lastStderr.setLength(0);
+
+        List<String> cmd = new ArrayList<>();
+        cmd.add(serverBin.getAbsolutePath());
+        cmd.add("-m"); cmd.add(modelFile.getAbsolutePath());
+        cmd.add("--host"); cmd.add("127.0.0.1");
+        cmd.add("--port"); cmd.add(String.valueOf(port));
+        cmd.add("--api-key"); cmd.add(token);
+        cmd.add("-dev"); cmd.add(devArg);
+        cmd.add("-ngl"); cmd.add(String.valueOf(ngl));
+        cmd.add("-t"); cmd.add(String.valueOf(DEFAULT_THREADS));
+        cmd.add("-c"); cmd.add(String.valueOf(DEFAULT_CTX));
+        cmd.add("--no-webui");
+        cmd.add("--metrics");
+
+        ProcessBuilder pb = new ProcessBuilder(cmd);
+        Map<String, String> env = pb.environment();
+        env.put("LD_LIBRARY_PATH", nativeLibDir.getAbsolutePath() + ":/vendor/lib64");
+        env.put("ADSP_LIBRARY_PATH", nativeLibDir.getAbsolutePath() + ";/vendor/dsp/cdsp;/system/lib/rfsa/adsp");
+        env.put("GGML_HEXAGON_VERBOSE", "0");
+        pb.redirectErrorStream(true);
+
+        Process proc = pb.start();
+        serverProcess = proc;
+        serverPort = port;
+        serverToken = token;
+        loadedModelName = modelFile.getName();
+        loadedModelPath = modelFile.getAbsolutePath();
+        activeBackendId = backendId;
+        activeBackendLabel = backendLabel;
+
+        // Drena stdout/stderr em background para evitar bloqueio de pipe e capturar diagnóstico real
+        Thread drainer = new Thread(() -> {
+            try (BufferedReader br = new BufferedReader(new InputStreamReader(proc.getInputStream(), StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = br.readLine()) != null) {
+                    synchronized (lastStderr) {
+                        if (lastStderr.length() > 4096) lastStderr.delete(0, 2048);
+                        lastStderr.append(line).append('\n');
+                    }
+                    if (line.contains("error") || line.contains("HTP") || line.contains("ggml-hex") || line.contains("listening")) {
+                        Log.i(TAG, "[" + backendLabel + "] " + line);
+                    }
+                }
+            } catch (IOException ignored) { }
+        }, "nix-llama-log");
+        drainer.setDaemon(true);
+        drainer.start();
+
+        // Aguarda /health retornar 200 OK
+        long deadline = SystemClock.elapsedRealtime() + HEALTH_TIMEOUT_MS;
+        while (SystemClock.elapsedRealtime() < deadline) {
+            if (!proc.isAlive()) {
+                throw new IOException("servidor encerrou com código " + proc.exitValue() + " (" + tailLog() + ")");
+            }
+            if (isServerHealthy(port, token)) {
+                Log.i(TAG, "Servidor residente pronto: " + loadedModelName + " em " + backendLabel + " (127.0.0.1:" + port + ")");
+                return;
+            }
+            Thread.sleep(250);
+        }
+        throw new IOException("tempo esgotado ao carregar " + modelFile.getName() + " em " + backendLabel);
+    }
+
+    private String tailLog() {
+        synchronized (lastStderr) {
+            String s = lastStderr.toString().trim();
+            if (s.length() > 240) s = s.substring(s.length() - 240);
+            return s.replace('\n', ' ');
+        }
+    }
+
+    private boolean isServerHealthy(int port, String token) {
+        HttpURLConnection conn = null;
+        try {
+            conn = (HttpURLConnection) new URL("http://127.0.0.1:" + port + "/health").openConnection();
+            conn.setConnectTimeout(500);
+            conn.setReadTimeout(500);
+            conn.setRequestProperty("Authorization", "Bearer " + token);
+            return conn.getResponseCode() == 200;
+        } catch (IOException ignored) {
+            return false;
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+    }
+
+    private InferenceResult callChatCompletion(Request req) throws Exception {
+        int port;
+        String token;
+        String modelName;
+        String backendId;
+        String backendLabel;
+        String fbReason;
+        synchronized (serverLock) {
+            if (serverProcess == null || !serverProcess.isAlive()) {
+                throw new IOException("O motor local não está ativo.");
+            }
+            port = serverPort;
+            token = serverToken;
+            modelName = loadedModelName;
+            backendId = activeBackendId;
+            backendLabel = activeBackendLabel;
+            fbReason = fallbackReason;
+        }
+
+        JSONObject body = new JSONObject();
+        JSONArray messages = new JSONArray();
+
+        String sysPrompt = req.packet.optString("systemPrompt", "").trim();
+        if (sysPrompt.isEmpty()) {
+            sysPrompt = "Você é o NIX, companheiro de IA pessoal local rodando totalmente offline no aparelho. "
+                + "Responda em português do Brasil de forma natural, útil e concisa.";
+        }
+        messages.put(new JSONObject().put("role", "system").put("content", sysPrompt));
+
+        JSONArray history = req.packet.optJSONArray("history");
         if (history != null) {
-            for (int i = Math.max(0, history.length() - 2); i < history.length(); i++) {
+            for (int i = Math.max(0, history.length() - 4); i < history.length(); i++) {
                 JSONObject turn = history.optJSONObject(i);
                 if (turn == null) continue;
-                prompt.append("<|im_start|>user\n").append(safe(turn.optString("user"), 160))
-                    .append("<|im_end|>\n<|im_start|>assistant\n").append(safe(turn.optString("assistant"), 160))
-                    .append("<|im_end|>\n");
+                String u = safe(turn.optString("user"), 400);
+                String a = safe(turn.optString("assistant"), 400);
+                if (!u.isEmpty()) messages.put(new JSONObject().put("role", "user").put("content", u));
+                if (!a.isEmpty()) messages.put(new JSONObject().put("role", "assistant").put("content", a));
             }
         }
-        return prompt.append("<|im_start|>user\n").append(safe(packet.optString("text"), 800))
-            .append("<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n").toString();
+        messages.put(new JSONObject().put("role", "user").put("content", safe(req.packet.optString("text"), 1500)));
+
+        body.put("messages", messages);
+        body.put("max_tokens", req.packet.optInt("maxTokens", 192));
+        body.put("temperature", req.packet.optDouble("temperature", 0.35));
+        body.put("stream", false);
+
+        HttpURLConnection conn = (HttpURLConnection) new URL("http://127.0.0.1:" + port + "/v1/chat/completions").openConnection();
+        req.connection = conn;
+        conn.setRequestMethod("POST");
+        conn.setConnectTimeout(5000);
+        conn.setReadTimeout(90_000);
+        conn.setDoOutput(true);
+        conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+        conn.setRequestProperty("Authorization", "Bearer " + token);
+
+        byte[] payload = body.toString().getBytes(StandardCharsets.UTF_8);
+        try (OutputStream os = conn.getOutputStream()) {
+            os.write(payload);
+        }
+
+        if (req.cancelled) throw new InterruptedException();
+        int code = conn.getResponseCode();
+        InputStream stream = (code >= 200 && code < 300) ? conn.getInputStream() : conn.getErrorStream();
+        String responseText = readAll(stream);
+        conn.disconnect();
+
+        if (code < 200 || code >= 300) {
+            throw new IOException("HTTP " + code + " do motor local: " + responseText);
+        }
+
+        JSONObject json = new JSONObject(responseText);
+        JSONArray choices = json.optJSONArray("choices");
+        if (choices == null || choices.length() == 0) {
+            throw new IOException("O motor local não retornou resposta.");
+        }
+        String content = choices.getJSONObject(0).getJSONObject("message").optString("content", "");
+        // Remove eventual bloco <think>...</think> de modelos híbridos mantendo apenas a resposta final
+        content = content.replaceAll("(?s)<think>.*?</think>\\s*", "").trim();
+        if (content.isEmpty()) throw new IOException("O motor retornou texto vazio.");
+
+        InferenceResult res = new InferenceResult();
+        res.answer = content;
+        res.model = modelName;
+        res.backendId = backendId;
+        res.backendLabel = backendLabel;
+        res.fallbackReason = fbReason;
+        JSONObject timings = json.optJSONObject("timings");
+        if (timings != null) {
+            if (timings.has("predicted_per_second")) res.tokensPerSecond = timings.optDouble("predicted_per_second");
+            if (timings.has("prompt_ms")) res.ttftMs = timings.optDouble("prompt_ms");
+            int pn = timings.optInt("prompt_n", 0);
+            int gn = timings.optInt("predicted_n", 0);
+            if (pn + gn > 0) res.contextUsed = pn + gn;
+        }
+        return res;
+    }
+
+    private static String readAll(InputStream in) throws IOException {
+        if (in == null) return "";
+        ByteArrayOutputStream baos = new ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        int n;
+        while ((n = in.read(buf)) != -1) baos.write(buf, 0, n);
+        return baos.toString("UTF-8");
+    }
+
+    private static int allocateFreeLoopbackPort() throws IOException {
+        try (ServerSocket socket = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))) {
+            return socket.getLocalPort();
+        }
+    }
+
+    private static String randomHexToken(int bytes) {
+        byte[] raw = new byte[bytes];
+        new SecureRandom().nextBytes(raw);
+        StringBuilder sb = new StringBuilder(bytes * 2);
+        for (byte b : raw) sb.append(String.format(Locale.ROOT, "%02x", b & 0xff));
+        return sb.toString();
     }
 
     private static String safe(String text, int max) {
-        return text.substring(0, Math.min(text.length(), max)).replace("<|", "").replace("\0", "");
+        if (text == null) return "";
+        return text.substring(0, Math.min(text.length(), max)).replace("\0", "");
     }
 
-    private void finish(Request request, String answer, String error) {
-        if (closed || active != request) return;
-        active = null;
-        Map<String,Object> result = new HashMap<>();
-        result.put("id", request.id);
+    private void stopServer() {
+        synchronized (serverLock) {
+            stopServerLocked();
+        }
+    }
+
+    private void stopServerLocked() {
+        if (serverProcess != null) {
+            try {
+                serverProcess.destroy();
+                if (!serverProcess.waitFor(1500, TimeUnit.MILLISECONDS)) {
+                    serverProcess.destroyForcibly();
+                }
+            } catch (InterruptedException ignored) {
+                serverProcess.destroyForcibly();
+            }
+            serverProcess = null;
+        }
+        serverPort = -1;
+        loadedModelPath = null;
+    }
+
+    private void finish(Request req, String answer, String error, InferenceResult metrics) {
+        if (closed || activeRequest != req) return;
+        activeRequest = null;
+        Map<String, Object> result = new HashMap<>();
+        result.put("id", req.id);
         if (answer != null) result.put("answer", answer);
         if (error != null) result.put("error", error);
+        if (metrics != null) {
+            result.put("model", metrics.model);
+            result.put("backend", metrics.backendId);
+            result.put("backendLabel", metrics.backendLabel);
+            result.put("resident", true);
+            if (metrics.tokensPerSecond != null) result.put("tokensPerSecond", metrics.tokensPerSecond);
+            if (metrics.ttftMs != null) result.put("ttftMs", metrics.ttftMs);
+            result.put("latencyMs", (double) metrics.latencyMs);
+            if (metrics.contextUsed != null) result.put("contextUsed", metrics.contextUsed);
+            result.put("contextLimit", DEFAULT_CTX);
+            if (metrics.fallbackReason != null) result.put("fallbackReason", metrics.fallbackReason);
+        }
         send("result", result);
     }
 
     private void close() {
         closed = true;
-        if (active != null) active.cancel();
+        if (activeRequest != null) activeRequest.cancel();
+        stopServer();
         worker.shutdownNow();
+    }
+
+    private static final class InferenceResult {
+        String answer;
+        String model;
+        String backendId;
+        String backendLabel;
+        String fallbackReason;
+        Double tokensPerSecond;
+        Double ttftMs;
+        long latencyMs;
+        Integer contextUsed;
     }
 
     private static final class Request {
         final long id;
-        final String prompt;
+        final JSONObject packet;
         boolean selectingModel;
         volatile boolean cancelled;
-        volatile Process process;
+        volatile HttpURLConnection connection;
 
-        Request(long id, String prompt) {
+        Request(long id, JSONObject packet) {
             this.id = id;
-            this.prompt = prompt;
+            this.packet = packet;
         }
 
         void cancel() {
             cancelled = true;
-            Process current = process;
-            if (current != null) current.destroyForcibly();
+            HttpURLConnection conn = connection;
+            if (conn != null) {
+                try { conn.disconnect(); } catch (RuntimeException ignored) { }
+            }
         }
     }
 

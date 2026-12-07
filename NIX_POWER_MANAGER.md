@@ -51,7 +51,10 @@ O módulo `NixPowerManager` (com telemetria nativa em `NixHardwareTelemetry.java
 
 Antes de liberar testes sustentados de inferência (CPU/GPU/NPU):
 
-- [ ] Confirmar a **tensão máxima real** da célula de 10.000 mAh (4,20 V nominal padrão Li-ion/LiPo vs 4,35 V / 4,40 V HV) e verificar se o TP4056 (corte em 4,20 V) é compatível.
-- [ ] Verificar capacidade de **corrente contínua** do switch físico, fiação e BMS (inferência pesada no S23 Ultra pode puxar `2,5 A` a `4,5 A` de pico!).
-- [ ] **Altamente recomendado:** reconectar/instalar o **termistor NTC** (10 kΩ) acoplado à superfície da célula de 10.000 mAh na BMS para restaurar a proteção térmica real da bateria E eliminar o cold-throttling (`-20 °C`).
-- [ ] Confirmar solução de dissipação/refrigeração na estrutura física personalizada.
+- [x] Confirmada a **tensão máxima real** da célula de 10.000 mAh: **`4,20 V`** (compatível com o corte de `4,20 V` do TP4056; calibrado em `nix-power-manager.ts`).
+- [x] Medida a resistência interna real do conjunto (célula + BMS + switch + fiação): **$R_{\text{int}} \approx 0{,}185\;\Omega$** (`4,047 V @ -0,571 A` → `3,692 V @ -2,488 A`).
+- [x] **Investigação forense do sensor NTC (`-20,0 °C`) concluída via `SDHMS/SIOP`:**
+  - Placa-mãe saudável: `AP=40,1 °C`, `CHG=38,0 °C`, `DC=37,5 °C`, `PA=36,9 °C`, `SKIN=23,2 °C`, `voltage=4,041 V`, `current=-641 mA`.
+  - `USB`, `DNSPK` e `CP` em `-20,0 °C` decorrem da placa SUB defeituosa.
+  - `BAT` (`MAINBATRAW = -20,0 °C`) ocorre no `SM-S918B` quando o **flex da bobina de carregamento sem fio / NFC** (onde fica o termistor NTC de temperatura da bateria) está desconectado, ausente ou com trilha rompida.
+- [x] **Resolvido fisicamente em 2026-12-07 11:59:** Maicon reinstalou a bobina original NFC/indução. O sensor `BAT` / `MAINBATRAW` saiu de `-20,0 °C` para **`+26,0 °C` em repouso** (`+28,5 °C` sob carga sustentada de IA), restaurando integralmente a proteção térmica nativa da célula e eliminando o cold-throttling (`Cortex-X3` `2,22→2,84 GHz`, `Adreno 740` `348→719 MHz`). Apenas `USB` permanece em `-20,0 °C` devido à placa SUB defeituosa.

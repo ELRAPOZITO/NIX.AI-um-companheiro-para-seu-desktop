@@ -86,7 +86,8 @@ def merge(original, dex, out, application, backup, orientation, permissions=()):
         nora = os.environ.get("NIX_NORA_RUNTIME_DIR")
         if nora and "lib/arm64-v8a/libnsh.so" in names:
             runtime = Path(nora)
-            if not (runtime / "libnix_completion.so").is_file() or not (runtime / "llama.cpp-LICENSE").is_file():
+            has_engine = (runtime / "libnix_server.so").is_file() or (runtime / "libnix_completion.so").is_file()
+            if not has_engine or not (runtime / "llama.cpp-LICENSE").is_file():
                 raise ValueError("Incomplete Nora runtime")
             for source in runtime.glob("lib*.so"):
                 name = f"lib/arm64-v8a/{source.name}"

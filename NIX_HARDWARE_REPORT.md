@@ -88,9 +88,22 @@ Validado via `/vendor/etc/public.libraries.txt`, `/dev/adsprpc-smd`, `/vendor/li
 
 Durante o diagnóstico somente leitura de `dumpsys battery` e `dumpsys thermalservice`, identificamos um achado **crítico de segurança e desempenho**:
 
-1. **Leitura de temperatura da bateria:** `temperature: -200` (**`-20,0 °C`** em `BAT`, `MAINBATRAW` e `USB`), enquanto o SoC está em temperatura ambiente normal (`AP=35,2 °C`, `SKIN=21,1 °C`, `cpuss=39–44 °C`, `gpuss=38–39,6 °C`, `nspss=37–38,6 °C`).
-2. **Causa técnica:** O termistor NTC (tipicamente 10 kΩ @ 25 °C) da bateria/BMS ou da placa SUB desconectada está em circuito aberto, levando o Android/Samsung a interpretar temperatura extrema negativa (`-20 °C`).
+1. **Leitura de temperatura da bateria e mapa completo `SDHMS/SIOP` (coletado às 11:42):**
+   - Sensores da placa-mãe **funcionando normalmente:** `AP=40,1 °C`, `CHG=38,0 °C`, `DC=37,5 °C`, `PA=36,9 °C`, `WIFI=35,5 °C`, `UPSPK=34,0 °C`, `SKIN=23,2 °C`, `cpuss=39–44 °C`, `gpuss=38–39,6 °C`, `nspss` (NPU) `37–38,6 °C`.
+   - Sensores em **circuito aberto (`-200` = `-20,0 °C`):** `BAT=-20,0 °C`, `MAINBATRAW=-20,0 °C`, `USB=-20,0 °C`, `DNSPK=-20,0 °C`, `CP=-20,0 °C`, `FCAM=-20,0 °C` (`SUBBAT=0,0 °C`).
+2. **Causa técnica forense confirmada no SM-S918B:**
+   - `USB`, `DNSPK` (alto-falante inferior) e `CP` reportam `-20,0 °C` por dependerem da **placa SUB / flex inferior com defeito**.
+   - `BAT` (`MAINBATRAW = -20,0 °C`) ocorre especificamente porque, no Galaxy S23 Ultra (`SM-S918B`), o **termistor NTC da bateria/bobina fica integrado ao flex da bobina de carregamento sem fio / NFC** (que conecta à placa-mãe sobre a bateria). Quando esse flex está desconectado, ausente na carcaça customizada ou danificado, o PMIC mede circuito aberto (`∞ Ω`) e aplica o fallback fixo de `-20,0 °C`.
 3. **Dois impactos diretos observados:**
-   - **Segurança elétrica:** O Android está cego para a temperatura real da célula adaptada de 10.000 mAh.
+   - **Segurança elétrica:** O Android está cego para a temperatura real da célula adaptada de 10.000 mAh (embora os sensores da placa-mãe `CHG=38 °C`, `DC=37,5 °C`, `AP=40,1 °C` estejam saudáveis).
    - **Cold-Throttling severo:** A flag `batteryCurrentEvent: 0x40040000` (proteção de bateria fria) está limitando os clocks máximos da CPU em **-34% a -36%** (`Cortex-X3` limitado a `2,22 GHz` em vez de `3,36 GHz`) e da GPU Adreno 740 em **-52%** (`348 MHz` em vez de `719 MHz`, `thermal_pwrlevel=6`).
-4. **Ação recomendada ao hardware (não por software):** Jamais desativar ou burlar proteções térmicas no software. Para restaurar tanto a segurança térmica real da célula quanto os 100% de clock do Snapdragon 8 Gen 2, verificar/acoplar fisicamente o termistor NTC compatível na BMS original encostado à célula de 10.000 mAh.
+4. **RESOLVIDO FISICAMENTE (2026-12-07 11:59) — Reinstalação da bobina NFC/indução original pelo Maicon:**
+   - **`BAT` / `MAINBATRAW`:** `-20,0 °C` → **`+26,0 °C` em repouso** (`+26,5 °C` a `+28,5 °C` sob carga real de IA). Sensor NTC 100% restaurado!
+   - **`SKIN`:** `21,1–23,2 °C` → **`30,1 °C`**.
+   - **`USB`:** permanece em `-20,0 °C` apenas pela placa SUB defeituosa (não impede mais a leitura real da célula nem o destravamento da GPU/CPU).
+   - **Cold-throttling anormal eliminado (comparativo real de clocks):**
+     - `cpu0..2` (A510): `1.555 MHz` → **`1.901 MHz` (+22,2%)**
+     - `cpu3..6` (A715/A710): `1.786 MHz` → **`2.458 MHz` (+37,6%)**
+     - `cpu7` (Cortex-X3): `2.227 MHz` → **`2.842 MHz` (+27,6%)**
+     - **GPU Adreno 740 (`max_clock_mhz`):** `348 MHz` (`thermal_pwrlevel=6`) → **`615–719 MHz` (`thermal_pwrlevel=0–2`, +76,7% a +106,6%!)**
+   - **Observação sobre os ~15% finais na CPU:** `settings get global restricted_device_performance` retornou `1, 1` (**Perfil de desempenho: Leve** da One UI; `low_power=0`). Não se trata mais de falha de sensor nem cold-throttling; quando o Maicon desejar os `3,36 GHz` completos, basta alternar o perfil de desempenho da One UI para *Padrão* (nenhuma proteção original foi desativada).

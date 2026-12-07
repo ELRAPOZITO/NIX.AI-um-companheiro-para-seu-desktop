@@ -34,6 +34,31 @@
 - Repouso: `4.047 mV` @ `-571 mA` (`~2,31 W`).
 - Pico sob inferência (`CPU` / `NPU HTP0`): `3.692–3.760 mV` @ `-2.410 a -2.488 mA` (**`~9,06–9,18 W`** de pico instantâneo, queda de `~355 mV` revelando **$R_{\text{int}} \approx 0{,}185\;\Omega$** no conjunto célula + switch + fiação + BMS).
 
+### 0.4 Comparativo Antes × Depois da Reinstalação da Bobina NFC / Indução (`2026-12-07 11:59–12:06`)
+
+Mesmos modelos, mesmas quantizações, mesmo binário `llama.cpp b13045` e mesmos parâmetros (`-p 128 -n 64`), com o **NTC real restaurado (`BAT = 26,0–28,5 °C`)** e **cold-throttling eliminado** (GPU destravada até `719 MHz`, `lvl=0`; CPU até `2,84 GHz` no perfil *Leve* da One UI):
+
+| Modelo & Backend | Métrica | Antes (`BAT -20 °C`) | Depois (`BAT 26–28,5 °C`) | Ganho Absoluto | Ganho % |
+| --- | --- | ---: | ---: | ---: | ---: |
+| **Clocks — CPU `Cortex-X3`** | `scaling_max` | `2.227 MHz` | **`2.842 MHz`** | `+615 MHz` | **+27,6%** |
+| **Clocks — CPU `A715/A710`** | `scaling_max` | `1.786 MHz` | **`2.458 MHz`** | `+672 MHz` | **+37,6%** |
+| **Clocks — GPU Adreno 740** | `max_clock` (`lvl`) | `348 MHz` (`lvl=6`) | **`615–719 MHz`** (`lvl=2→0`) | `+267 a +371 MHz` | **+76,7% a +106,6%** |
+| `Qwen3-0.6B Q8_0` · CPU (`t=4`) | `pp128` / `tg64` | `366,51` / `60,07 t/s` | **`407,69` / `63,61 t/s`** | `+41,18` / `+3,54 t/s` | **+11,2% / +5,9%** |
+| `Qwen3-0.6B Q8_0` · CPU (`t=6`) | `pp128` / `tg64` | `297,92` / `45,16 t/s` | **`329,29` / `53,43 t/s`** | `+31,37` / `+8,27 t/s` | **+10,5% / +18,3%** |
+| `Qwen3-0.6B Q8_0` · GPU OpenCL | `pp128` / `tg64` | `41,48` / *timeout* | **`69,85` / `2,38 t/s`** (`615 MHz`, `98%`) | `+28,37 t/s` / *concluiu* | **+68,4%** |
+| `Qwen3-0.6B Q8_0` · **NPU `HTP0`** | `pp128` / `tg64` | `2.687,75` / `53,61 t/s` | **`2.704,80` / `59,75 t/s`** | `+17,05` / `+6,14 t/s` | **+0,6% / +11,5%** |
+| `Qwen3-4B Q4_0` · CPU (`t=4`) | `pp128` (frio / quente) | `5,12 t/s` | **`50,74` / `45,28 t/s`** | `+45,62` / `+40,16 t/s` | **+891% / +784%** |
+| `Qwen3-4B Q4_0` · CPU (`t=4`) | `tg64` | `12,51 t/s` (frio) | `10,48 t/s` *(quente após HTP0)* | `-2,03 t/s` *(térmico normal)* | `-16,2%` *(run quente)* |
+| `Qwen3-4B Q4_0` · GPU OpenCL | `pp128` | `15,30 t/s` (`348 MHz`) | **`20,93 t/s`** (`719→348 MHz`) | `+5,63 t/s` | **+36,8%** |
+| **`Qwen3-4B Q4_0` · NPU `HTP0`** | **`pp128` / `tg64`** | `888,47` / `16,03 t/s` | **`908,05` / `16,14 t/s`** | `+19,58` / `+0,11 t/s` | **+2,2% / +0,7%** |
+| **`Qwen3-4B Q4_0` · NPU `HTP0`** | **Chat PT-BR TTFT** | `182,82 ms` (`700,2 t/s`) | **`168,41 ms`** (`760,1 t/s`) | `-14,41 ms` (`+59,9 t/s`) | **-7,9% TTFT (+8,6%)** |
+| **`Qwen3-4B Q4_0` · NPU `HTP0`** | **Tool JSON TTFT** | `178,84 ms` (`704,5 t/s`) | **`164,75 ms`** (`764,8 t/s`) | `-14,09 ms` (`+60,3 t/s`) | **-7,9% TTFT (+8,6%)** |
+
+**Principais conclusões de engenharia pós-reinstalação da bobina:**
+1. **Proteção térmica legítima validada:** a bateria permaneceu entre **`26,0 °C` e `28,5 °C`** durante todos os testes; após 45 s de carga contínua na GPU OpenCL, a proteção térmica nativa da Samsung reduziu gradualmente a GPU de `719 MHz` → `348 MHz` (`lvl=0→6`) sem travamentos.
+2. **RAM e convivência com animações:** `MemAvailable` permaneceu entre `6,34 GB` e `7,60 GB` durante toda a bateria de testes, e a NPU **`HTP0`** manteve **`gpu_busy = 0%`** (`220/719 MHz`), garantindo 100% da GPU Adreno 740 livre para o rosto animado do NIX.
+3. **Veredito definitivo do backend:** mesmo com a Adreno 740 destravada a `719 MHz`, a **NPU Qualcomm Hexagon `HTP0` (`908 t/s` prefill, `16,14 t/s` decode, `165–168 ms` TTFT, `0%` GPU)** é **43× mais rápida no prefill que a GPU OpenCL (`20,93 t/s`)** e **18× a 20× mais rápida que a CPU (`45–51 t/s`)** no `Qwen3-4B Q4_0`!
+
 ---
 
 ## 1. Comparação Técnica dos Motores de Inferência Local (Android ARM64 / SM8550)
