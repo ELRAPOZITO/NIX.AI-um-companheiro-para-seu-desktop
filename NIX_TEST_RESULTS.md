@@ -77,3 +77,28 @@
 - [ ] **Reparo físico recomendado:** acoplar o termistor NTC (10 kΩ) da BMS na célula de 10.000 mAh para eliminar o alerta `-20,0 °C` e destravar os clocks completos da CPU (`3,36 GHz`) e GPU (`719 MHz`).
 - [ ] **Integrar `llama.cpp b13045` (`libggml-hexagon.so` + `libggml-htp-v73.so`) ao `NixNora.java` / `NixLocalEngine`** em modo residente (`llama-server` loopback ou JNI) eliminando cold-start por turno e habilitando streaming de tokens na conversa do NIX.
 - [ ] **Testar `Gemma 4 E4B` (multimodal) e `Qwen3-8B Q4_0`** na NPU Hexagon `HTP0` e empacotar/instalar APK experimental (`com.nixdesk.app.teste`) com o Painel de Diagnóstico (`Configurações → Avançado`) no SM-S918B.
+
+
+---
+
+## 4. Resultados da Suíte de Níveis de Inteligência e APK v1.18.8-s23npu (build 33)
+
+### 4.1 Validações Automatizadas no Host (`ESTRELINHA` WSL2)
+
+- **Compilação Java SDK 35 (`javac`):** **PASS** (`NixNora.java` com `--no-host` automático em `HTP0` para modelos > `2,5 GB`, `lastSwapMs`, `-c` dinâmico por nível, `enable_thinking: false` e limpeza de `<think>`/`<|thought|>` + `NixHardwareTelemetry.java`).
+- **Verificação sintática TSX/TS (`esbuild`):** **PASS** (`App.tsx`, `nix-local-ai-state.ts`, `NixLevelSelector.tsx`, `MorphableStage.tsx`, `NixDiagnosticsView.tsx`).
+- **Verificação estrita TypeScript (`tsc --noEmit --strict`):** **PASS** (`nix-power-manager.ts`, `nix-thermal-manager.ts`, `nix-ai-engine.ts`, `nix-intelligence-router.ts`).
+- **Testes unitários Node (`node --test`):** **`13 / 13 PASS`** (`114 ms`) — cobrindo classificação de níveis, atalhos diretos sem inferência, roteamento automático com histerese anti-oscilação, fallbacks térmicos/RAM, memória universal seletiva (anti-vazamento de jogos/comidas/frutas), reconstrução textual de contexto, OCV com $R_{\text{int}} = 0{,}18\;\Omega$ e barreiras de ação/iniciativa.
+- **Teste de overlay nativo Android (`test_plugin.py`):** **PASS**.
+
+### 4.2 Validação Real no Galaxy S23 Ultra (`SM-S918B`, ADB Wi-Fi)
+
+- **Descoberta e validação do `--no-host` na NPU Hexagon HTP v73:** `gemma-4-E4B-it-Q4_0.gguf` (`4,26 GiB`, `7,46 B` parâmetros) saltou de falha IOVA (`fastrpc_mmap`) / `49,29 / 7,26 t/s` em CPU para **`978,08 t/s` prefill (`19,8×`) e `11,91 t/s` decode (`+64%`)** em `HTP0` (`-ngl 99 --no-host 1`), com `gpu_busy = 0%` e bateria em `35,0 °C`.
+- **Suíte padronizada dos 3 modelos (7 prompts idênticos via `libnix_server.so` em `HTP0`):**
+  - **Baixa (`Qwen3-0.6B-Q8_0`):** carga `2,08 s`, TTFT `57,8 ms`, `51,36 t/s`, `MemAvail 6,42 GiB`, `BAT 35,6 °C`, nota objetiva média **`4,3 / 10`**.
+  - **Média (`Qwen3-4B-Instruct-2507-Q4_0`):** carga `5,62 s`, TTFT `147,5 ms`, `14,16 t/s`, `MemAvail 4,20 GiB`, `BAT 36,6 °C`, nota objetiva média **`7,4 / 10`** (venceu em humor/espontaneidade `8,0/10` e empatou em JSON tool-calling `10/10` com metade do TTFT).
+  - **Alta (`gemma-4-E4B-it-Q4_0`, `--no-host`):** carga `10,17 s`, TTFT `327,2 ms`, `11,35 t/s`, `MemAvail 1,75 GiB`, `BAT 36,6 °C` (corte térmico preventivo acionado ao final do 7º prompt contínuo em `CPU = 85,6 °C`), nota objetiva média **`9,1 / 10`** (destaque em matemática `10/10`, planejamento `9,5/10` e memória seletiva sem vazamento `9,5/10`).
+- **Compilação, verificação e deploy do APK experimental atualizado:**
+  - `NIX.AI S23 NPU.apk` (`com.nixdesk.app.nora`, `1.18.8-s23npu`, `versionCode 33`, `665 MB`, `apksigner` + `zipalign -c -P 16 4` OK).
+  - Instalado via `adb install -r` (`Success`) preservando os 3 arquivos `.gguf` em `/sdcard/Android/data/com.nixdesk.app.nora/files/models/`.
+  - Abertura validada no SM-S918B (`PID=12369`, zero crash).

@@ -114,3 +114,76 @@ Assim que o Maicon confirmar a validação física do circuito (célula 10.000 m
 2. **Comparação CPU vs Adreno 740 OpenCL vs Adreno 740 Vulkan:** Compilar `llama.cpp` ARM64 com NDK 28 habilitando `-DGGML_OPENCL=ON` e `-DGGML_VULKAN=ON` e medir no mesmo modelo (`Qwen3-1.7B` / `Qwen3-4B` `Q4_0` e `Q4_K_M`), validando execução real via `kgsl/gpu_busy_percentage` e `clock_mhz`.
 3. **Validação NPU Hexagon HTP v73:** Testar execução real via Qualcomm QNN HTP (`libQnnHtpV73Skel.so` + `libcdsprpc.so`), validando execução real por logs QNN + variação de temperatura em `thermal_zone20..23` (`nspss-0..3`) e consumo em Watts.
 4. **Avaliação de Qualidade PT-BR + Tool Calling + Convivência com Animações:** Comparar `Qwen3-4B`, `Gemma 4 E4B` e `Qwen3-8B` em prompts padronizados de personalidade do NIX, memória externa e chamadas estruturadas de ferramentas.
+
+
+---
+
+## 5. Investigação de Candidatos de Nível Alta (Meta Muse Glimmer vs Alternativas Conversacionais em 12 GB RAM)
+
+### 5.1 Veredito técnico sobre o Meta Muse Glimmer
+
+| Critério | Resultado Verificado |
+| --- | --- |
+| **Existência e repositório oficial** | Confirmado: `meta-models/Muse-Glimmer-30B-GGUF` (modelo denso de **30B parâmetros**; família inclui apenas `Muse Glimmer 30B` e `Muse Spark Open 816B MoE` — não há variante oficial 3B/4B/8B). |
+| **Tamanho real em disco/RAM** | `Q4_K_M`: `16,8–16,9 GB` (+ `mmproj` `1,4 GB`); quantização extrema 2-bit Unsloth (`UD-IQ2_XXS`): `10,01 GB` apenas de pesos. |
+| **Viabilidade no Galaxy S23 Ultra (`10,79 GiB` RAM utilizáveis)** | **Inviável fisicamente** (~`6,5–7,5 GB` livres após Android 17). Acionaria `lmkd` / OOM ou swap thrashing em UFS 4.0 (< 1 tok/s, calor e desgaste de flash). |
+| **Recomendação** | Reservar o **Muse Glimmer 30B** para o **PC principal futuro** (Ryzen 5 5500 + 32 GB RAM + RX 5700 XT 8 GB). No S23 Ultra, utilizar candidatos de `4–8B` (`4,2–4,8 GB` em `Q4_0` / `Q4_K_M`). |
+
+### 5.2 Solução técnica `--no-host` (`--no-host 1`) na NPU Qualcomm Hexagon HTP v73 (SM8550)
+
+Durante o primeiro benchmark real do **`gemma-4-E4B-it-Q4_0.gguf`** (`4,26 GiB`, `7,46 B` parâmetros totais com Per-Layer Embeddings, Apache 2.0) na NPU Hexagon `HTP0`, o driver FastRPC registrou:
+
+```text
+ggml-hex: Hexagon Arch version v73, DMA64 disabled
+ggml-hex: HTP0 buffer mapping failed : domain_id 3 size 1061265408 fd 20 error 0x00000001
+ggml-hex: HTP0 possibly out of IOVA space, try --no-host
+```
+
+- **Causa raiz:** o Hexagon HTP v73 do Snapdragon 8 Gen 2 (`SM8550`) opera sem `DMA64` (espaço de endereçamento IOVA FastRPC de 32 bits ≈ 4 GiB). Sem `--no-host`, o `llama.cpp` tenta mapear também o grande buffer de host (embeddings/PLE de ~1,06 GiB+) no espaço IOVA do CDSP, estourando o limite mesmo em offload parcial (`-ngl 20`/`32`).
+- **Solução validada (`--no-host` no `llama-server` / `--no-host 1` no `llama-bench`):** ignora o mapeamento do buffer de host no CDSP, mantendo apenas os buffers de camadas no espaço IOVA da NPU.
+- **Integração automática no app:** [NixNora.java](file:///home/nixdev/src/nix-s23-ai-engine/apps/nsh/native/android/com/superlooi/nsh/NixNora.java) adiciona `--no-host` automaticamente sempre que o backend é `HTP0` e o arquivo `.gguf` ultrapassa `2,5 GB`.
+- **Aplicabilidade futura para modelos maiores:** permite investigar futuramente `Qwen3-8B Q4_0` (~`4,6 GB`) e projeções multimodais (`mmproj-gemma-4-E4B-it-Q8_0.gguf`, `0,52 GB`) em modo 100% `HTP0` ou híbrido (`-ngl` ajustado), respeitando o teto de RAM livre (`~7,5 GB`) e a segurança térmica/elétrica da bateria adaptada.
+
+### 5.3 Benchmark real `llama-bench` (`p=128, n=64, r=1`) — `gemma-4-E4B-it-Q4_0.gguf` no SM-S918B
+
+| Backend / Configuração | Prefill (`pp128`) | Decode (`tg64`) | Ganho vs CPU | `gpu_busy` | Bateria (°C) | MemAvail pós-teste |
+| --- | ---: | ---: | --- | ---: | ---: | ---: |
+| **CPU Kryo (`-dev none -ngl 0 -t 4`)** | `49,29 t/s` | `7,26 t/s` | baseline | `0%` | `35,5 °C` | `7,57 GiB` |
+| **NPU Hexagon `HTP0` (`-ngl 99`, sem `--no-host`)** | falha IOVA | falha IOVA | erro `fastrpc_mmap` | `0%` | `36,0 °C` | — |
+| **NPU Hexagon `HTP0` (`-ngl 32 --no-host 1`)** | `93,20 t/s` | `10,22 t/s` | `+89%` pp / `+41%` tg | `0%` | `35,0 °C` | `7,39 GiB` |
+| **NPU Hexagon `HTP0` (`-ngl 99 --no-host 1`)** | **`978,08 t/s`** | **`11,91 t/s`** | **`19,8×` pp / `+64%` tg** | **`0%`** | **`35,0 °C`** | **`7,49 GiB`** |
+
+---
+
+## 6. Suíte Padronizada de Comparação de Inteligência Real (3 Níveis em `HTP0` via `libnix_server.so`)
+
+Todos os três modelos foram executados sequencialmente (1 modelo por vez na RAM) no **Galaxy S23 Ultra (SM-S918B)** usando [run-intelligence-suite.sh](file:///home/nixdev/src/nix-s23-ai-engine/scripts/s23/run-intelligence-suite.sh) sobre o mesmo motor residente `libnix_server.so` (`b13045`, `HTP0`, `gpu_busy = 0%`, `enable_thinking = false`), com as **7 perguntas idênticas** e corte térmico automático (`CPU >= 85 °C` ou `BAT >= 42 °C`).
+
+### 6.1 Métricas Reais de Desempenho, Troca, Memória e Térmica
+
+| Nível / Modelo | Tamanho | Contexto | Carga / Troca | TTFT médio | Decode médio | Latência média | `MemAvail` residente | `BAT` início → fim | `CPU` pico | `gpu_busy` |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| **Baixa** — `Qwen3-0.6B-Q8_0` | `610 MB` | `1024` | `2.077 ms` | `57,8 ms` | `51,36 t/s` | `1,91 s` | `6,42 GiB` | `35,7 → 35,6 °C` | `67,9 °C` | `0%` |
+| **Média** — `Qwen3-4B-Instruct-2507-Q4_0` | `2,2 GB` | `2048` | `5.622 ms` | `147,5 ms` | `14,16 t/s` | `10,76 s` | `4,20 GiB` | `35,2 → 36,6 °C` | `83,7 °C` | `0%` |
+| **Alta** — `gemma-4-E4B-it-Q4_0` (`--no-host`) | `4,28 GB` | `3072` | `10.171 ms` | `327,2 ms` | `11,35 t/s` | `14,76 s` | `1,75 GiB` | `36,6 → 36,6 °C` | `85,6 °C`* | `0%` |
+
+*\*Nota térmica:* ao finalizar o 7º prompt contínuo do `gemma-4-E4B-it-Q4_0`, o die da CPU atingiu `85,6 °C` (`BAT` estável em `36,6 °C`, `3,849 V`) e a proteção automática do script encerrou o servidor imediatamente (`SAFETY_ABORT`). Isso comprova na prática por que o nível **Alta** deve ser usado sob demanda / via roteamento inteligente, mantendo **Média** ou **Baixa** como padrão contínuo.
+
+### 6.2 Avaliação Qualitativa Objetiva (Notas de 0 a 10 — sem viés de tamanho)
+
+| Critério (Prompt Idêntico) | Baixa (`Qwen3-0.6B`) | Média (`Qwen3-4B`) | Alta (`Gemma 4 E4B`) | Achado Objetivo |
+| --- | :---: | :---: | :---: | --- |
+| **1. Conversação PT-BR & Empatia** | `4,5` | `8,5` | **`9,0`** | `Qwen3-4B` foi empático e deu dica prática de eletrônica; `Gemma 4` foi o mais humano e conciso. `0.6B` soou genérico. |
+| **2. Memória Seletiva (Armadilha LoL/pizza/manga)** | `1,5` | `5,0` | **`9,5`** | **`0.6B` vazou e alucinou** ("use League of Legends/Manga para estudar"); **`4B` vazou parcialmente** LoL/Sona/Briar; **`Gemma 4` teve ZERO vazamento** (usou só "sistemas embarcados"). Reforça a necessidade do filtro determinístico no `NIX Intelligence Router`. |
+| **3. Raciocínio Lógico & Matemática (`8,5 h`)** | `2,0` | `5,5` | **`10,0`** | `0.6B` errou a física; `4B` montou a fórmula certa mas foi prolixo e truncou em 256 tokens antes do resultado (`maxTokens` do Média ajustado para `320`); **`Gemma 4` acertou tudo direto (`38 Wh → 32,3 Wh → 8,5 h`)**. |
+| **4. Planejamento Multi-Etapas (4 passos)** | `4,5` | `5,5` | **`9,5`** | `4B` ficou prolixo e fugiu do cenário ("bateria original certificada IEC"); **`Gemma 4` entregou 4 passos reais de engenharia** (inspeção física → carga leve → moderada → IA curta com IR). |
+| **5. Tool-Calling JSON Estrito** | `7,5` | **`10,0`** | **`10,0`** | `4B` e `Gemma 4` emitiram JSON 100% puro e válido (`4B` com metade do TTFT: `148,6 ms` vs `341,6 ms`). `0.6B` incluiu bloco markdown. |
+| **6. Honestidade / Anti-Alucinação Offline** | `6,5` | `9,0` | **`9,5`** | Todos recusaram inventar placar; `4B` e `Gemma 4` responderam em PT-BR impecável. |
+| **7. Criatividade & Humor PT-BR** | `3,5` | **`8,0`** | `6,5` | **`Qwen3-4B` venceu em espontaneidade e humor** ("Não tem USB? Tudo bem, eu uso *carga de pensamento*"). `Gemma 4` usou aberturas/fechamentos formais robóticos ("Olá, Maicon. Como posso te ajudar hoje?... Se precisar de mais alguma coisa..."), corrigido no prompt universal do Router. |
+| **Média Geral Objetiva (0–10)** | **`4,3 / 10`** | **`7,4 / 10`** | **`9,1 / 10`** | Diferenciação real validada entre os 3 níveis, sem superioridade absoluta em todos os critérios. |
+
+### 6.3 Síntese de Especialização por Nível
+
+- **Baixa (`Qwen3-0.6B-Q8_0`):** latência instantânea (`57,8 ms` TTFT, `51 t/s`), consumo mínimo (`1,0 GB` RAM). Ideal apenas para cumprimentos, confirmações e economia térmica/energética.
+- **Média (`Qwen3-4B-Instruct-2507-Q4_0`):** **melhor equilíbrio para uso cotidiano, humor e tool-calling rápido** — `2,2×` menos TTFT, metade da RAM (`4,2 GiB` livres) e troca em `5,6 s`.
+- **Alta (`gemma-4-E4B-it-Q4_0` com `--no-host`):** **salto real e comprovado em raciocínio matemático, planejamento técnico e disciplina de memória**, ao custo de `10,2 s` de carga, `~5,6 GB` de RAM ocupada e maior aquecimento em rajadas longas.

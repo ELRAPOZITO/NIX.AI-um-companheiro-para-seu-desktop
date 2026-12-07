@@ -2,13 +2,30 @@ import { nativeComponent, platform, signal, Text, View } from "nsh";
 import { localized } from "../i18n";
 import { NixBrainOrchestrator, type NixDeveloperDiagnostics } from "../nix-ai-engine";
 import {
+  buildUniversalNixSystemPrompt,
+  classifyModelTier,
+  formatBackendShort,
+  resolveModelForTier,
+  STANDARD_INTELLIGENCE_BENCHMARK_PROMPTS,
+  TIER_BUDGETS,
+  type NixResolvedTier,
+} from "../nix-intelligence-router";
+import {
+  comparisonSession,
+  customTierOverrides,
   dispatchLocalAiControl,
+  getLocalAiDirectRunner,
   localAiMetrics,
   localAiStatus,
+  recordComparisonRating,
+  savedModelRatings,
+  setCustomTierOverride,
+  sharedTelemetrySummary,
+  type ComparisonResultEntry,
 } from "../nix-local-ai-state";
 import { NixPowerManager, type BatteryTelemetryInput } from "../nix-power-manager";
 import { evaluateThermalPolicy } from "../nix-thermal-manager";
-import { ActionButton, SwitchRow } from "./Controls";
+import { ActionButton, SwitchRow, TextField } from "./Controls";
 import { SettingsCard } from "./SettingsControls";
 
 export interface NativeHardwareTelemetrySnapshot {
@@ -249,7 +266,7 @@ export function NixDeveloperDiagnosticsSection() {
 
   const handleSnapshot = (snap: NativeHardwareTelemetrySnapshot) => {
     rawSnapshot.set(snap);
-    lastPower.set(powerManager.ingest({
+    const power = powerManager.ingest({
       timestampMs: snap.timestampMs ?? Date.now(),
       androidPercent: snap.androidBatteryPercent ?? null,
       voltageMv: snap.batteryVoltageMv ?? null,
@@ -262,8 +279,9 @@ export function NixDeveloperDiagnosticsSection() {
       batteryTempC: snap.batteryTempC ?? null,
       charging: Boolean(snap.batteryCharging),
       plugged: normalizePlugged(snap.batteryPlugged),
-    }));
-    lastThermal.set(evaluateThermalPolicy({
+    });
+    lastPower.set(power);
+    const thermal = evaluateThermalPolicy({
       cpuTempC: snap.cpuTempC ?? null,
       gpuTempC: snap.gpuTempC ?? null,
       npuTempC: snap.npuTempC ?? null,
@@ -273,7 +291,87 @@ export function NixDeveloperDiagnosticsSection() {
       androidThermalStatus: snap.thermalStatus ?? null,
       cpuThrottleRatio: snap.cpuThrottleRatio ?? null,
       gpuMaxClockMhz: snap.gpuMaxClockMhz ?? null,
-    }));
+    });
+    lastThermal.set(thermal);
+    sharedTelemetrySummary.set({
+      ramAvailMb: snap.ramAvailMb ?? null,
+      thermalState: thermal.state,
+      batteryPercent: power.nixEstimatedPercent ?? power.androidPercent,
+      direct: {
+        androidBatteryPercent: power.androidPercent,
+        nixBatteryPercent: power.nixEstimatedPercent,
+        batteryVoltageMv: power.voltageMv,
+        batteryTempC: power.batteryTempC,
+        cpuTempC: thermal.cpuTempC,
+        npuTempC: thermal.npuTempC,
+      },
+    });
+  };
+
+  const compareDraft = signal(STANDARD_INTELLIGENCE_BENCHMARK_PROMPTS[0].prompt);
+
+  const runSideBySideComparison = async () => {
+    const runner = getLocalAiDirectRunner();
+    const models = localAiStatus().availableModels;
+    const promptText = compareDraft().trim();
+    if (!runner || models.length === 0 || !promptText || comparisonSession().running) return;
+
+    comparisonSession.set({
+      running: true,
+      currentModel: models[0],
+      prompt: promptText,
+      results: [],
+    });
+
+    const collected: ComparisonResultEntry[] = [];
+    for (const model of models) {
+      comparisonSession.update((prev) => ({ ...prev, currentModel: model }));
+      const tier = classifyModelTier(model);
+      const budget = TIER_BUDGETS[tier];
+      const sysPrompt = buildUniversalNixSystemPrompt({
+        nixName: "NIX",
+        currentPrompt: promptText,
+        tier,
+      });
+      try {
+        const res = await runner({
+          prompt: promptText,
+          model,
+          systemPrompt: sysPrompt,
+          maxTokens: Math.min(220, budget.maxTokens),
+          contextLimit: budget.contextLimit,
+          temperature: 0.25,
+        });
+        collected.push({
+          model,
+          tier,
+          backendLabel: formatBackendShort(res.backendLabel ?? res.backend),
+          answer: res.answer,
+          error: null,
+          ttftMs: typeof res.ttftMs === "number" ? res.ttftMs : null,
+          tokensPerSecond: typeof res.tokensPerSecond === "number" ? res.tokensPerSecond : null,
+          latencyMs: typeof res.latencyMs === "number" ? res.latencyMs : null,
+          swapMs: typeof res.swapMs === "number" ? res.swapMs : null,
+          rating: null,
+        });
+      } catch (err) {
+        collected.push({
+          model,
+          tier,
+          backendLabel: "erro",
+          answer: null,
+          error: err instanceof Error ? err.message : String(err),
+          ttftMs: null,
+          tokensPerSecond: null,
+          latencyMs: null,
+          swapMs: null,
+          rating: null,
+        });
+      }
+      comparisonSession.update((prev) => ({ ...prev, results: [...collected] }));
+    }
+
+    comparisonSession.update((prev) => ({ ...prev, running: false, currentModel: null }));
   };
 
   const cycleModel = () => {
@@ -288,6 +386,30 @@ export function NixDeveloperDiagnosticsSection() {
     const st = localAiStatus();
     const next = st.preferredBackend === "CPU" ? "auto" : "CPU";
     dispatchLocalAiControl({ action: "switchModel", backend: next });
+  };
+
+  const cycleTierAssignment = (tier: NixResolvedTier) => {
+    const models = localAiStatus().availableModels;
+    if (models.length === 0) return;
+    const currentOverride = customTierOverrides()[tier] ?? null;
+    if (!currentOverride) {
+      setCustomTierOverride(tier, models[0]);
+      return;
+    }
+    const idx = models.indexOf(currentOverride);
+    if (idx < 0 || idx + 1 >= models.length) {
+      setCustomTierOverride(tier, null);
+    } else {
+      setCustomTierOverride(tier, models[idx + 1]);
+    }
+  };
+
+  const tierAssignmentLabel = (tier: NixResolvedTier) => {
+    const overrides = customTierOverrides();
+    const manual = overrides[tier];
+    if (manual) return `${TIER_BUDGETS[tier].labelPt}: ${manual.replace(/\.gguf$/i, "")} (manual)`;
+    const auto = resolveModelForTier(tier, localAiStatus().availableModels, overrides);
+    return `${TIER_BUDGETS[tier].labelPt}: ${(auto.model ?? "nenhum").replace(/\.gguf$/i, "")} (auto)`;
   };
 
   return (
@@ -356,6 +478,105 @@ export function NixDeveloperDiagnosticsSection() {
                 onPress={() => dispatchLocalAiControl({ action: "importModel" })}
               />
             </View>
+            <If when={localAiStatus().availableModels.length > 0}>
+              <View class="gap-1.5 pt-2">
+                <Text class="text-xs font-bold text-foreground">
+                  Atribuição de Modelos por Nível (toque para alternar ou voltar ao auto)
+                </Text>
+                <View class="flex-row flex-wrap gap-1.5">
+                  <Each of={["baixa", "media", "alta"] as NixResolvedTier[]} key={(t) => t}>{(tier) => (
+                    <ActionButton
+                      testID={`nix-assign-tier-${tier()}`}
+                      compact={true}
+                      kind={customTierOverrides()[tier()] ? "primary" : "secondary"}
+                      label={tierAssignmentLabel(tier())}
+                      onPress={() => cycleTierAssignment(tier())}
+                    />
+                  )}</Each>
+                </View>
+              </View>
+            </If>
+          </SettingsCard>
+          <SettingsCard icon="sparkle" title="Comparação de Modelos (Lado a Lado · Notas 0 a 10)">
+            <Text class="text-xs text-muted-foreground">
+              Envia a mesma pergunta sequencialmente para cada modelo GGUF instalado (1 modelo por vez na RAM), exibe as respostas lado a lado e permite atribuir notas de 0 a 10.
+            </Text>
+            <TextField
+              testID="nix-compare-prompt-input"
+              compact={true}
+              maxLength={400}
+              label="Pergunta de comparação"
+              placeholder="Digite a pergunta para testar todos os modelos..."
+              value={compareDraft()}
+              onChange={(value) => compareDraft.set(value)}
+            />
+            <View class="flex-row flex-wrap gap-1.5">
+              <Each of={STANDARD_INTELLIGENCE_BENCHMARK_PROMPTS} key={(p) => p.id}>{(preset) => (
+                <ActionButton
+                  compact={true}
+                  kind="secondary"
+                  label={preset().category.split(" ")[0]}
+                  disabled={comparisonSession().running}
+                  onPress={() => compareDraft.set(preset().prompt)}
+                />
+              )}</Each>
+            </View>
+            <View class="pt-1">
+              <ActionButton
+                testID="nix-compare-run"
+                compact={true}
+                kind="primary"
+                disabled={comparisonSession().running || localAiStatus().availableModels.length === 0}
+                label={
+                  comparisonSession().running
+                    ? `Executando: ${comparisonSession().currentModel ?? "..."}`
+                    : `Comparar ${localAiStatus().availableModels.length} modelo(s)`
+                }
+                onPress={() => void runSideBySideComparison()}
+              />
+            </View>
+            <If when={comparisonSession().results.length > 0}>
+              <View class="flex-row flex-wrap gap-2 pt-2">
+                <Each of={comparisonSession().results} key={(r) => r.model}>{(entry) => {
+                  const historyRatings = () => savedModelRatings()[entry().model] ?? [];
+                  const avg = () =>
+                    historyRatings().length > 0
+                      ? (historyRatings().reduce((a, b) => a + b, 0) / historyRatings().length).toFixed(1)
+                      : null;
+                  return (
+                    <View class="flex-1 min-w-[240px] rounded-xl border border-border p-2.5 gap-1.5">
+                      <Text class="text-xs font-bold text-foreground">
+                        {`${entry().model.replace(/\.gguf$/i, "")} (${TIER_BUDGETS[entry().tier].labelPt})`}
+                      </Text>
+                      <Text class="text-xs text-muted-foreground">
+                        {`${entry().backendLabel} · ${entry().tokensPerSecond !== null ? `${entry().tokensPerSecond!.toFixed(1)} t/s` : "n/d"} · TTFT ${entry().ttftMs !== null ? `${Math.round(entry().ttftMs!)} ms` : "n/d"}${entry().swapMs ? ` · troca ${Math.round(entry().swapMs!)} ms` : ""}`}
+                      </Text>
+                      <If when={Boolean(entry().answer)}>
+                        <Text class="text-xs text-foreground">{entry().answer}</Text>
+                      </If>
+                      <If when={Boolean(entry().error)}>
+                        <Text class="text-xs text-destructive">{entry().error}</Text>
+                      </If>
+                      <View class="gap-1 pt-1">
+                        <Text class="text-xs text-muted-foreground">
+                          {`Nota (0–10): ${entry().rating !== null ? `${entry().rating}/10` : "sem nota"}${avg() ? ` · média ${avg()}/10 (${historyRatings().length})` : ""}`}
+                        </Text>
+                        <View class="flex-row flex-wrap gap-1">
+                          <Each of={[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]} key={(n) => String(n)}>{(score) => (
+                            <ActionButton
+                              compact={true}
+                              kind={entry().rating === score() ? "primary" : "secondary"}
+                              label={String(score())}
+                              onPress={() => recordComparisonRating(entry().model, score())}
+                            />
+                          )}</Each>
+                        </View>
+                      </View>
+                    </View>
+                  );
+                }}</Each>
+              </View>
+            </If>
           </SettingsCard>
           <NixDiagnosticsView
             diagnostics={diagnostics()}

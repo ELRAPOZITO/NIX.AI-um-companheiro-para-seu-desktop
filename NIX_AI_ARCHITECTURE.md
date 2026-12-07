@@ -74,3 +74,20 @@ Preservando integralmente a interface, animações (`RobotFace.tsx`, `nix-eye-an
    - **Prioridade automática de backend:** inicializa em **`HTP0` (`libggml-hexagon.so` + `libggml-htp-v73.so`, `-ngl 99 -t 4 -c 2048`)** quando `/dev/adsprpc-smd` está disponível, com fallback automático e transparente para **CPU Kryo (`-dev none -ngl 0 -t 4`)** caso `HTP0` seja bloqueado/indisponível no contexto do app (reportando causa real em `fallbackReason`).
    - **Intercâmbio de modelos sem perda de identidade/memórias:** descobre todos os `.gguf` em `externalFilesDir("models")` e `filesDir("models")` (além de importação via SAF `ACTION_OPEN_DOCUMENT`), prefere `Qwen3-4B-Instruct-2507-Q4_0.gguf` por padrão, permite trocar de modelo/backend em tempo real via Painel de Diagnóstico e recebe o `systemPrompt` dinâmico do NIX Core (`buildNixLocalSystemPrompt` com nome, personalidade, perfil e memórias persistentes de `store.nixJournal`).
    - **Pronto para a Opção 2 (Multimodal/Visão):** o runtime empacotado já inclui `libmtmd.so` (`b13045`), preparando o terreno para modelos com visão (`Gemma 4 E4B` / `Qwen3-VL`) na próxima fase.
+
+
+---
+
+## 4. Sistema de Níveis de Inteligência Intercambiáveis (`NIX Intelligence Router`)
+
+Implementado na branch `experimental/s23-ultra-ai-engine` preservando integralmente o rosto, expressões, animações e linguagem visual do NIX:
+
+### 4.1 Componentes Criados / Atualizados
+
+| Módulo | Arquivo | Papel |
+| --- | --- | --- |
+| **Seletor `Nível do NIX`** | [NixLevelSelector.tsx](file:///home/nixdev/src/nix-s23-ai-engine/apps/nsh/ui/NixLevelSelector.tsx) + [MorphableStage.tsx](file:///home/nixdev/src/nix-s23-ai-engine/apps/nsh/ui/stage/MorphableStage.tsx) | Pílula discreta e recolhível no **lado esquerdo** da tela principal com opções **Baixa**, **Média**, **Alta** e **Automática**, exibindo nível ativo, modelo, backend (`NPU HTP0` / `CPU`) e avisos de troca/fallback sem interferir nas animações. |
+| **NIX Intelligence Router** | [nix-intelligence-router.ts](file:///home/nixdev/src/nix-s23-ai-engine/apps/nsh/nix-intelligence-router.ts) | Mapeamento dinâmico de `.gguf` para níveis (com suporte a atribuições manuais por nível), modo **Automático** baseado em complexidade com histerese anti-oscilação (`90 s`), atalhos locais sem inferência (horário, data, bateria e temperatura via telemetria real), guardrails de RAM/temperatura/bateria e reconstrução textual limpa do contexto na troca de arquitetura (sem reutilizar KV Cache incompatível). |
+| **Memória Universal Seletiva** | `selectContextualMemories` + `buildUniversalNixSystemPrompt` em [nix-intelligence-router.ts](file:///home/nixdev/src/nix-s23-ai-engine/apps/nsh/nix-intelligence-router.ts) | Memórias pertencem ao NIX (não ao modelo). Recuperação estritamente contextual por interseção de termos de conteúdo (com stopwords PT-BR), impedindo que jogos, comidas, frutas ou hobbies sejam injetados em conversas irrelevantes. Instrui também contra saudações formais repetitivas. |
+| **Motor Residente 1-Modelo-por-Vez + `--no-host`** | [NixNora.java](file:///home/nixdev/src/nix-s23-ai-engine/apps/nsh/native/android/com/superlooi/nsh/NixNora.java) | Encerra o processo residente anterior (`stopServerLocked()`) antes de carregar outro `.gguf` (garantindo 1 único modelo em RAM), adapta `-c` por nível (`1024 / 2048 / 3072`), mede `swapMs`, aplica **`--no-host` automaticamente em `HTP0` para modelos > 2,5 GB** (solução do limite IOVA 32 bits do Hexagon v73), passa `chat_template_kwargs: { enable_thinking: false }` e limpa `<think>`/`<|thought|>`. |
+| **Estado Persistente + Comparação 0–10 + Mapeamento Manual** | [nix-local-ai-state.ts](file:///home/nixdev/src/nix-s23-ai-engine/apps/nsh/nix-local-ai-state.ts) + [NixDiagnosticsView.tsx](file:///home/nixdev/src/nix-s23-ai-engine/apps/nsh/ui/NixDiagnosticsView.tsx) + [App.tsx](file:///home/nixdev/src/nix-s23-ai-engine/apps/nsh/App.tsx) | Persiste nível selecionado, atribuições manuais (`customTierOverrides` para Baixa/Média/Alta após importar qualquer `.gguf`) e notas **0 a 10** por modelo no novo painel **Comparação de Modelos (Lado a Lado · Sequencial)** dentro de `Configurações → Avançado`. |

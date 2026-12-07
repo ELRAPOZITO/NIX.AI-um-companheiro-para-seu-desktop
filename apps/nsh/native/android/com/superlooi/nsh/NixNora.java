@@ -87,6 +87,8 @@ public final class NixNora extends View {
     private String serverToken;
     private String loadedModelName;
     private String loadedModelPath;
+    private int loadedContextLimit = DEFAULT_CTX;
+    private long lastSwapMs = -1L;
     private String activeBackendId;     // "npu-hexagon-qnn" | "cpu-arm64" | "gpu-opencl-adreno"
     private String activeBackendLabel;  // "HTP0" | "CPU" | "GPUOpenCL"
     private String fallbackReason;
@@ -176,12 +178,14 @@ public final class NixNora extends View {
         String bId;
         String bLabel;
         String fb;
+        long swap;
         synchronized (serverLock) {
             alive = serverProcess != null && serverProcess.isAlive();
             mName = loadedModelName;
             bId = activeBackendId;
             bLabel = activeBackendLabel;
             fb = fallbackReason;
+            swap = lastSwapMs;
         }
         if (mName == null) {
             File target = resolveTargetModel(null);
@@ -194,6 +198,7 @@ public final class NixNora extends View {
         st.put("preferredBackend", prefs.getString(KEY_BACKEND, "auto"));
         st.put("availableModels", listModelNames());
         st.put("fallbackReason", fb);
+        if (swap >= 0) st.put("lastSwapMs", (double) swap);
         st.put("modelsDir", externalModelsDir != null ? externalModelsDir.getAbsolutePath() : internalModelsDir.getAbsolutePath());
         activity.runOnUiThread(() -> {
             if (!closed) send("status", st);
@@ -337,12 +342,14 @@ public final class NixNora extends View {
                 if (req.cancelled) throw new InterruptedException();
 
                 String preferredBackend = req.packet.optString("backend", prefs.getString(KEY_BACKEND, "auto"));
-                ensureServerReady(modelFile, preferredBackend);
+                int reqCtx = Math.max(1024, Math.min(4096, req.packet.optInt("contextLimit", DEFAULT_CTX)));
+                long swapMs = ensureServerReady(modelFile, preferredBackend, reqCtx);
                 emitStatus();
 
                 stage = "inferência";
                 InferenceResult res = callChatCompletion(req);
                 res.latencyMs = SystemClock.elapsedRealtime() - startWallMs;
+                if (swapMs >= 0) res.swapMs = swapMs;
                 activity.runOnUiThread(() -> finish(req, res.answer, null, res));
             } catch (InterruptedException ignored) {
                 activity.runOnUiThread(() -> finish(req, null, "Resposta local do NIX cancelada.", null));
@@ -444,15 +451,21 @@ public final class NixNora extends View {
             && new File(nativeLibDir, "libggml-htp-v73.so").isFile();
     }
 
-    private void ensureServerReady(File modelFile, String preferredBackend) throws Exception {
+    private long ensureServerReady(File modelFile, String preferredBackend) throws Exception {
+        return ensureServerReady(modelFile, preferredBackend, DEFAULT_CTX);
+    }
+
+    private long ensureServerReady(File modelFile, String preferredBackend, int contextLimit) throws Exception {
         synchronized (serverLock) {
             if (serverProcess != null && serverProcess.isAlive()
-                && modelFile.getAbsolutePath().equals(loadedModelPath)) {
+                && modelFile.getAbsolutePath().equals(loadedModelPath)
+                && loadedContextLimit == contextLimit) {
                 if ("auto".equalsIgnoreCase(preferredBackend)
                     || preferredBackend.equalsIgnoreCase(activeBackendLabel)) {
-                    return;
+                    return 0L;
                 }
             }
+            long swapStart = SystemClock.elapsedRealtime();
             stopServerLocked();
 
             boolean wantHexagon = ("auto".equalsIgnoreCase(preferredBackend) || "HTP0".equalsIgnoreCase(preferredBackend))
@@ -462,9 +475,10 @@ public final class NixNora extends View {
 
             if (wantHexagon) {
                 try {
-                    startServerLocked(modelFile, "HTP0", 99, "npu-hexagon-qnn", "HTP0");
+                    startServerLocked(modelFile, "HTP0", 99, "npu-hexagon-qnn", "HTP0", contextLimit);
                     fallbackReason = null;
-                    return;
+                    lastSwapMs = SystemClock.elapsedRealtime() - swapStart;
+                    return lastSwapMs;
                 } catch (Exception htpFailure) {
                     fallbackReason = "HTP0 indisponível no contexto do app (" + htpFailure.getMessage() + "); usando CPU Kryo.";
                     Log.w(TAG, fallbackReason);
@@ -472,9 +486,10 @@ public final class NixNora extends View {
                 }
             } else if (wantOpenCl) {
                 try {
-                    startServerLocked(modelFile, "GPUOpenCL", 99, "gpu-opencl-adreno", "GPUOpenCL");
+                    startServerLocked(modelFile, "GPUOpenCL", 99, "gpu-opencl-adreno", "GPUOpenCL", contextLimit);
                     fallbackReason = null;
-                    return;
+                    lastSwapMs = SystemClock.elapsedRealtime() - swapStart;
+                    return lastSwapMs;
                 } catch (Exception oclFailure) {
                     fallbackReason = "GPUOpenCL falhou (" + oclFailure.getMessage() + "); usando CPU Kryo.";
                     Log.w(TAG, fallbackReason);
@@ -483,11 +498,13 @@ public final class NixNora extends View {
             }
 
             // Fallback garantido: CPU ARM64 Kryo (i8mm + dotprod)
-            startServerLocked(modelFile, "none", 0, "cpu-arm64", "CPU");
+            startServerLocked(modelFile, "none", 0, "cpu-arm64", "CPU", contextLimit);
+            lastSwapMs = SystemClock.elapsedRealtime() - swapStart;
+            return lastSwapMs;
         }
     }
 
-    private void startServerLocked(File modelFile, String devArg, int ngl, String backendId, String backendLabel) throws Exception {
+    private void startServerLocked(File modelFile, String devArg, int ngl, String backendId, String backendLabel, int contextLimit) throws Exception {
         int port = allocateFreeLoopbackPort();
         String token = randomHexToken(16);
         lastStderr.setLength(0);
@@ -501,7 +518,12 @@ public final class NixNora extends View {
         cmd.add("-dev"); cmd.add(devArg);
         cmd.add("-ngl"); cmd.add(String.valueOf(ngl));
         cmd.add("-t"); cmd.add(String.valueOf(DEFAULT_THREADS));
-        cmd.add("-c"); cmd.add(String.valueOf(DEFAULT_CTX));
+        cmd.add("-c"); cmd.add(String.valueOf(contextLimit));
+        // Hexagon HTP v73 (SM8550) opera com IOVA FastRPC de 32 bits (DMA64 desabilitado):
+        // modelos > 2,5 GB (ex.: gemma-4-E4B-it-Q4_0 = 4,28 GB) exigem --no-host para evitar estouro de IOVA.
+        if ("HTP0".equals(devArg) && modelFile.length() > 2_500_000_000L) {
+            cmd.add("--no-host");
+        }
         cmd.add("--no-webui");
         cmd.add("--metrics");
 
@@ -518,6 +540,7 @@ public final class NixNora extends View {
         serverToken = token;
         loadedModelName = modelFile.getName();
         loadedModelPath = modelFile.getAbsolutePath();
+        loadedContextLimit = contextLimit;
         activeBackendId = backendId;
         activeBackendLabel = backendLabel;
 
@@ -620,9 +643,13 @@ public final class NixNora extends View {
         messages.put(new JSONObject().put("role", "user").put("content", safe(req.packet.optString("text"), 1500)));
 
         body.put("messages", messages);
-        body.put("max_tokens", req.packet.optInt("maxTokens", 192));
+        body.put("max_tokens", req.packet.optInt("maxTokens", 256));
         body.put("temperature", req.packet.optDouble("temperature", 0.35));
         body.put("stream", false);
+        // Evita blocos extensos de raciocínio oculto consumirem todo o orçamento de tokens em chat direto
+        JSONObject templateKwargs = new JSONObject();
+        templateKwargs.put("enable_thinking", false);
+        body.put("chat_template_kwargs", templateKwargs);
 
         HttpURLConnection conn = (HttpURLConnection) new URL("http://127.0.0.1:" + port + "/v1/chat/completions").openConnection();
         req.connection = conn;
@@ -653,9 +680,16 @@ public final class NixNora extends View {
         if (choices == null || choices.length() == 0) {
             throw new IOException("O motor local não retornou resposta.");
         }
-        String content = choices.getJSONObject(0).getJSONObject("message").optString("content", "");
-        // Remove eventual bloco <think>...</think> de modelos híbridos mantendo apenas a resposta final
-        content = content.replaceAll("(?s)<think>.*?</think>\\s*", "").trim();
+        JSONObject messageObj = choices.getJSONObject(0).getJSONObject("message");
+        String content = messageObj.optString("content", "");
+        // Remove eventuais blocos internos de raciocínio (<think> do Qwen3 ou <|thought|> do Gemma 4)
+        content = content
+            .replaceAll("(?s)<think>.*?</think>\\s*", "")
+            .replaceAll("(?s)<\\|thought\\|>.*?<thought\\|>\\s*", "")
+            .trim();
+        if (content.isEmpty()) {
+            content = messageObj.optString("reasoning_content", "").trim();
+        }
         if (content.isEmpty()) throw new IOException("O motor retornou texto vazio.");
 
         InferenceResult res = new InferenceResult();
@@ -740,8 +774,9 @@ public final class NixNora extends View {
             if (metrics.tokensPerSecond != null) result.put("tokensPerSecond", metrics.tokensPerSecond);
             if (metrics.ttftMs != null) result.put("ttftMs", metrics.ttftMs);
             result.put("latencyMs", (double) metrics.latencyMs);
+            if (metrics.swapMs != null) result.put("swapMs", (double) metrics.swapMs);
             if (metrics.contextUsed != null) result.put("contextUsed", metrics.contextUsed);
-            result.put("contextLimit", DEFAULT_CTX);
+            result.put("contextLimit", loadedContextLimit);
             if (metrics.fallbackReason != null) result.put("fallbackReason", metrics.fallbackReason);
         }
         send("result", result);
@@ -763,6 +798,7 @@ public final class NixNora extends View {
         Double tokensPerSecond;
         Double ttftMs;
         long latencyMs;
+        Long swapMs;
         Integer contextUsed;
     }
 

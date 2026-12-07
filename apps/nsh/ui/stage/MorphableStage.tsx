@@ -60,6 +60,7 @@ import { NixScene } from "../NixScene";
 import { NixAgendaView, type NixAgendaViewProps } from "../NixAgendaView";
 import { ActionIcon } from "../HomeIcons";
 import { drawNixStageBackdrop, NixBrandBadge, nixStageAccent, nixStageInk, nixStageMuted, nixStageOutline, nixStagePill } from "../NixStageChrome";
+import { NixLevelSelector, type NixLevelSelectorProps } from "../NixLevelSelector";
 
 interface FaceComposer {
   readonly draft: string;
@@ -96,6 +97,7 @@ export interface MorphableStageProps {
   readonly wakeGuideDismissed: boolean;
   readonly responseText: string;
   readonly composer?: FaceComposer;
+  readonly levelSelector?: NixLevelSelectorProps;
   readonly composeOpen?: boolean;
   readonly composeDraft?: string;
   readonly activeStage: ActiveStageLeaseView | null;
@@ -1461,6 +1463,12 @@ export function MorphableStage(props: MorphableStageProps) {
               </If>
             </View>
           </View>
+
+          <If when={props.levelSelector && floatingChrome() && !props.agenda && !openingActive()}>
+            <View class="self-start" style={{ pointerEvents: "box-none" }}>
+              <NixLevelSelector {...props.levelSelector!} />
+            </View>
+          </If>
 
           <If when={props.toastText}>
             <View class="items-center" style={{ pointerEvents: "none" }}>

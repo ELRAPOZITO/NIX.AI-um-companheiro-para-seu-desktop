@@ -62,3 +62,15 @@ Todos os checkouts anteriores em `/home/nixdev/src/*` e `C:\Users\foxne\Document
 - **Aguardar** confirmação física do circuito da bateria (célula 10.000 mAh, BMS, switch, TP4056, refrigeração) antes de benchmarks intensivos/sustentados.
 - **Nunca** expor ADB à internet (scripts restringem estritamente a RFC 1918).
 - **Não** alterar nem fazer merge na `main`.
+
+
+---
+
+## 5. Marco Concluído — Sistema de Níveis de Inteligência Intercambiáveis (v1.18.8-s23npu)
+
+- **Seletor recolhível `Nível do NIX`** integrado ao lado esquerdo da interface principal (**Baixa / Média / Alta / Automática**), preservando 100% do rosto e animações.
+- **`NIX Intelligence Router` + Memória Universal Seletiva + Atalhos diretos sem inferência** implementados e cobertos por `13 / 13` testes unitários.
+- **Solução `--no-host` na NPU Hexagon HTP v73** descoberta, validada em hardware real (`gemma-4-E4B-it-Q4_0.gguf` a `978,08 t/s` prefill e `11,91 t/s` decode com `gpu_busy = 0%`) e integrada automaticamente ao [NixNora.java](file:///home/nixdev/src/nix-s23-ai-engine/apps/nsh/native/android/com/superlooi/nsh/NixNora.java) para modelos > `2,5 GB`.
+- **Suíte padronizada dos 3 níveis executada no SM-S918B** (`Qwen3-0.6B-Q8_0`, `Qwen3-4B-Instruct-2507-Q4_0`, `gemma-4-E4B-it-Q4_0`) com avaliação objetiva de qualidade PT-BR, memória seletiva, matemática, planejamento, tool-calling e humor.
+- **Painel de Diagnóstico ampliado** com comparação lado a lado sequencial dos modelos instalados, notas **0 a 10** persistentes, importação de novos `.gguf` e atribuição manual de modelos aos níveis **Baixa**, **Média** e **Alta**.
+- **Próxima fase (somente após validação contínua de segurança elétrica da bateria adaptada):** investigar aplicabilidade de `--no-host` em modelos maiores (`Qwen3-8B Q4_0`) e visão multimodal (`mmproj-gemma-4-E4B-it-Q8_0.gguf` via `libmtmd.so`).

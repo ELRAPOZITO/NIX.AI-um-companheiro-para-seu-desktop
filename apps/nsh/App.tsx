@@ -7,16 +7,29 @@ import type { NixBatterySample } from "./nix-battery-sound";
 import type { NixIncomingNotification } from "./nix-notifications";
 import type { NixGoogleHomeRequest, NixGoogleHomeResult } from "./nix-google-home";
 import { nixOpeningDuration, sampleNixOpening } from "./nix-eye-style";
-import { nixProfileContext } from "./nix-profile";
 import {
-  buildNixLocalSystemPrompt,
   formatLocalModelBadge,
+  lastModelSwitchAtMs,
   localAiStatus,
   registerLocalAiControlSender,
+  registerLocalAiDirectRunner,
+  resolvedIntelligenceTier,
+  customTierOverrides,
+  routerNotice,
+  selectedIntelligenceLevel,
+  setSelectedIntelligenceLevel,
+  sharedTelemetrySummary,
   updateLocalAiMetrics,
   updateLocalAiStatus,
   type LocalAiEngineStatus,
 } from "./nix-local-ai-state";
+import {
+  buildUniversalNixSystemPrompt,
+  classifyModelTier,
+  reconstructConversationContext,
+  routeIntelligenceRequest,
+  type NixIntelligenceLevel,
+} from "./nix-intelligence-router";
 import type { ComputeBackendId } from "./nix-ai-engine";
 import { ActionButton, Panel, TextField } from "./ui/Controls";
 import { ManagementShell } from "./ui/ManagementShell";
@@ -76,6 +89,7 @@ const Nora = nativeComponent<
       tokensPerSecond?: number;
       ttftMs?: number;
       latencyMs?: number;
+      swapMs?: number;
       contextUsed?: number;
       contextLimit?: number;
       fallbackReason?: string | null;
@@ -154,8 +168,22 @@ function App() {
   let nextTurnId = 0;
   const noraAvailable = signal(false);
   const noraRequest = signal("");
-  let pendingNora: { id: number; resolve: (answer: string) => void; reject: (error: Error) => void } | undefined;
+  let pendingNora: {
+    id: number;
+    resolve: (res: {
+      answer: string;
+      model?: string;
+      backend?: ComputeBackendId;
+      backendLabel?: string;
+      tokensPerSecond?: number;
+      ttftMs?: number;
+      latencyMs?: number;
+      swapMs?: number;
+    }) => void;
+    reject: (error: Error) => void;
+  } | undefined;
   let noraCancelSequence = 0;
+  let nextCompareReqId = 100_000;
   const completeNora = (res: {
     id: number;
     answer?: string;
@@ -167,17 +195,25 @@ function App() {
     tokensPerSecond?: number;
     ttftMs?: number;
     latencyMs?: number;
+    swapMs?: number;
     contextUsed?: number;
     contextLimit?: number;
     fallbackReason?: string | null;
   }) => {
     if (res.model || res.backend) {
+      if (typeof res.swapMs === "number" && res.swapMs > 0) {
+        lastModelSwitchAtMs.set(Date.now());
+      }
+      if (res.model) {
+        resolvedIntelligenceTier.set(classifyModelTier(res.model));
+      }
       updateLocalAiStatus({
         resident: res.resident ?? localAiStatus().resident,
         activeModel: res.model ?? localAiStatus().activeModel,
         activeBackend: res.backend ?? localAiStatus().activeBackend,
         activeBackendLabel: res.backendLabel ?? localAiStatus().activeBackendLabel,
         fallbackReason: res.fallbackReason ?? null,
+        lastSwapMs: typeof res.swapMs === "number" ? res.swapMs : localAiStatus().lastSwapMs,
       });
       updateLocalAiMetrics({
         activeModelId: res.model ?? localAiStatus().activeModel,
@@ -192,24 +228,120 @@ function App() {
     const pending = pendingNora;
     if (!pending || pending.id !== res.id) return;
     pendingNora = undefined;
-    if (res.answer) pending.resolve(res.answer);
-    else pending.reject(new Error(res.error || "O motor local do NIX não retornou uma resposta."));
+    if (res.answer) {
+      pending.resolve({
+        answer: res.answer,
+        model: res.model,
+        backend: res.backend,
+        backendLabel: res.backendLabel,
+        tokensPerSecond: res.tokensPerSecond,
+        ttftMs: res.ttftMs,
+        latencyMs: res.latencyMs,
+        swapMs: res.swapMs,
+      });
+    } else {
+      pending.reject(new Error(res.error || "O motor local do NIX não retornou uma resposta."));
+    }
   };
   registerLocalAiControlSender((payload) => {
     noraRequest.set(JSON.stringify(payload));
   });
-  const askNora = (id: number, text: string) => new Promise<string>((resolve, reject) => {
+  registerLocalAiDirectRunner((params) => new Promise((resolve, reject) => {
+    const id = ++nextCompareReqId;
     pendingNora = { id, resolve, reject };
-    const history = turns().filter(turn => turn.result?.ok).slice(-4).map(turn => ({
-      user: turn.prompt.slice(0, 360), assistant: turn.result!.text.slice(0, 360),
+    noraRequest.set(JSON.stringify({
+      id,
+      text: params.prompt,
+      model: params.model,
+      history: [],
+      systemPrompt: params.systemPrompt,
+      maxTokens: params.maxTokens,
+      contextLimit: params.contextLimit,
+      temperature: params.temperature,
     }));
-    const systemPrompt = buildNixLocalSystemPrompt({
+  }));
+  const handleSelectIntelligenceLevel = (level: NixIntelligenceLevel) => {
+    setSelectedIntelligenceLevel(level);
+    const st = localAiStatus();
+    const telem = sharedTelemetrySummary();
+    if (level !== "automatica") {
+      const decision = routeIntelligenceRequest(level, "", {
+        availableModels: st.availableModels,
+        loadedModel: st.activeModel,
+        loadedTier: st.activeModel ? classifyModelTier(st.activeModel) : null,
+        lastSwitchAtMs: lastModelSwitchAtMs(),
+        nowMs: Date.now(),
+        ramAvailMb: telem.ramAvailMb,
+        thermalState: telem.thermalState,
+        batteryPercent: telem.batteryPercent,
+        preferredBackend: st.preferredBackend,
+        customTierOverrides: customTierOverrides(),
+      });
+      resolvedIntelligenceTier.set(decision.resolvedTier);
+      routerNotice.set(decision.notice ?? `Nível ${decision.budget.labelPt} selecionado.`);
+      if (decision.selectedModel && decision.selectedModel !== st.activeModel) {
+        noraRequest.set(JSON.stringify({ action: "switchModel", model: decision.selectedModel, sequence: ++noraCancelSequence }));
+      }
+    } else {
+      routerNotice.set("Modo Automático ativo: o NIX ajusta o nível conforme a tarefa.");
+    }
+  };
+  const askNora = (id: number, text: string) => new Promise<string>((resolve, reject) => {
+    const st = localAiStatus();
+    const telem = sharedTelemetrySummary();
+    const decision = routeIntelligenceRequest(
+      selectedIntelligenceLevel(),
+      text,
+      {
+        availableModels: st.availableModels,
+        loadedModel: st.activeModel,
+        loadedTier: st.activeModel ? classifyModelTier(st.activeModel) : null,
+        lastSwitchAtMs: lastModelSwitchAtMs(),
+        nowMs: Date.now(),
+        ramAvailMb: telem.ramAvailMb,
+        thermalState: telem.thermalState,
+        batteryPercent: telem.batteryPercent,
+        preferredBackend: st.preferredBackend,
+        customTierOverrides: customTierOverrides(),
+      },
+      telem.direct
+    );
+    resolvedIntelligenceTier.set(decision.resolvedTier);
+    routerNotice.set(decision.notice);
+
+    if (decision.directAnswer) {
+      resolve(decision.directAnswer);
+      return;
+    }
+
+    const rawTurns = turns()
+      .filter((turn) => turn.result?.ok)
+      .map((turn) => ({ user: turn.prompt, assistant: turn.result!.text }));
+    const history = reconstructConversationContext(rawTurns, decision.resolvedTier);
+    const systemPrompt = buildUniversalNixSystemPrompt({
       nixName: store.nixLook().name,
       personality: store.nixPersonality(),
-      profileContext: nixProfileContext(store.nixProfile()),
+      userName: store.nixProfile().name,
+      currentPrompt: text,
       memoryNote: store.nixJournal.memory().note,
+      tier: decision.resolvedTier,
     });
-    noraRequest.set(JSON.stringify({ id, text, history, systemPrompt }));
+
+    pendingNora = {
+      id,
+      resolve: (res) => resolve(res.answer),
+      reject,
+    };
+    noraRequest.set(JSON.stringify({
+      id,
+      text,
+      history,
+      systemPrompt,
+      model: decision.selectedModel ?? undefined,
+      maxTokens: decision.budget.maxTokens,
+      contextLimit: decision.budget.contextLimit,
+      temperature: decision.budget.temperature,
+    }));
   });
   const cancelNora = (background: boolean) => {
     if (pendingNora) noraRequest.set(JSON.stringify({ cancel: pendingNora.id, background, sequence: ++noraCancelSequence }));
@@ -453,6 +585,16 @@ function App() {
           voiceProviderLabel={store.voiceProviderLabel()}
           wakeGuideDismissed={store.wakeGuideDismissed()}
           responseText={responseText()}
+          levelSelector={noraAvailable() ? {
+            selectedLevel: selectedIntelligenceLevel(),
+            resolvedTier: resolvedIntelligenceTier(),
+            activeModel: localAiStatus().activeModel,
+            activeBackend: localAiStatus().activeBackendLabel ?? localAiStatus().activeBackend,
+            resident: localAiStatus().resident,
+            busy: store.busy(),
+            notice: routerNotice(),
+            onSelectLevel: handleSelectIntelligenceLevel,
+          } : undefined}
           composer={{
             draft: draft(),
             placeholder: noraAvailable() ? "Mensagem para o NIX (local)" : undefined,
