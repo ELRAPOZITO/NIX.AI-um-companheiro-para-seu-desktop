@@ -1,0 +1,62 @@
+# NIX_AI_ROADMAP.md — Plano Mestre S23 Ultra (SM-S918B)
+
+> **Branch experimental:** `experimental/s23-ultra-ai-engine`  
+> **Checkout isolado (WSL2 ext4):** `/home/nixdev/src/nix-s23-ai-engine`  
+> **Responsável:** Maicon · **Continuidade:** Antigravity ↔ Codex  
+> **Data de início:** 2026-12-07
+
+---
+
+## 1. Inventário do Ambiente de Desenvolvimento (`ESTRELINHA`)
+
+Verificado sem downloads duplicados:
+
+| Recurso | Local / Versão | Status |
+| --- | --- | --- |
+| SO Host | Windows 11 `10.0.26200` + WSL2 Ubuntu (`6.18.58.1-microsoft-standard-WSL2`) | Validado |
+| Armazenamento livre (`C:\`) | ~98 GB disponíveis (`378G / 476G`) | Monitorar antes de downloads |
+| ADB Windows (pareado com NIX) | `C:\Users\foxne\Downloads\platform-tools-latest-windows\platform-tools\adb.exe` (`37.0.3-16887417`) | Validado |
+| Chave ADB pareada | `C:\Users\foxne\.android\adb_known_hosts.pb` contém `adb-RQCW102F76D-8BCfZ7` (06:00) | Pareado; aguardando IP:PORTA ativo |
+| ADB WSL | `/home/nixdev/Android/Sdk/platform-tools/adb` (`37.0.3-16887417`) | Validado |
+| Android SDK | `/home/nixdev/Android/Sdk` (`platforms/android-35`, `build-tools/35.0.0`, `36.0.0`, `ndk/28.2.13676358`) | Validado |
+| Java / Gradle | OpenJDK `21.0.13.1`, Gradle `8.11.1` (`/home/nixdev/.local/opt/gradle-8.11.1`) | Validado |
+| Node / pnpm / Rust / Python / CMake | Node `v24.11.1`, `pnpm`, `rustc`/`cargo`, Python `3.12.3`, CMake `3.28.3`, Clang | Validado |
+| `scrcpy` / `ninja` | Ainda não instalados | Avaliar sob demanda |
+| Cache local prévio (`poc/nora-nix-preview`) | `/home/nixdev/.cache/nix-nora-preview/`: `llama.cpp b12992` Android ARM64 (CPU-only) + `Qwen3-0.6B-Q8_0.gguf` (639 MB) | Reaproveitável |
+
+---
+
+## 2. Linhagem do Repositório e Preservação de Trabalhos Anteriores
+
+Todos os checkouts anteriores em `/home/nixdev/src/*` e `C:\Users\foxne\Documents\Codex\...` foram preservados intactos. A branch `experimental/s23-ultra-ai-engine` foi criada em `/home/nixdev/src/nix-s23-ai-engine` a partir de `a1bc052`, preservando integralmente:
+
+1. `379b66f` — Base pública NIX.AI `1.18.5` (`origin/main` avança apenas 1 linha no `README.md` em `4eba0cb`).
+2. `419d075` (`nix/1.18.6-antigravity`) — Trabalho do Antigravity: `NixBatteryMonitor.java`, `NixSystemCompanion.java`, `NixNotificationListener.java`, `NixReminderReceiver.java`, `nix-vision.ts`, `nix-battery-sound.ts`, `nix-weather.ts`, `nix-google-calendar.ts`, `nix-google-home.ts`, correção de rodapé.
+3. `28947b4` (`nix/animacoes-google-cores`) — Trabalho do Codex: animações naturais (`NixMotion`, `planNixIdleStep`, `blendNixEyeMotion`), melhorias Google/Firebase e Google Home Matter, seletor HSV (`NixColorPickerDialog.tsx`).
+4. `21b75f4` e `a1bc052` (`poc/nora-nix-preview`) — Trabalho do Codex: PoC inicial de inferência offline no Android com `NixNora.java` + `llama.cpp b12992` (CPU) + `Qwen3-0.6B-Q8_0.gguf`.
+
+---
+
+## 3. Fases de Execução e Status
+
+| Etapa | Descrição | Status | Entregável |
+| --- | --- | --- | --- |
+| 1 | Inspeção do ambiente, linhagem Git e branch `experimental/s23-ultra-ai-engine` | Concluída | `NIX_AI_ROADMAP.md` |
+| 2 | Conexão ADB 100% sem fio com SM-S918B (`192.168.18.98`, mDNS TLS) + scripts portáteis | Concluída (`scrcpy` opcional) | `scripts/s23/adb-wifi.ps1`, `scripts/s23/adb-wifi.sh` |
+| 3 | Diagnóstico completo do S23 Ultra (Android 17/One UI 9, `S918BXXUAGZIF`, CPU/GPU/NPU, bateria `-20 °C`, cold-throttling) | Concluída | `NIX_HARDWARE_REPORT.md` |
+| 4 | Pesquisa de root sem USB (SM-S918B), verificação do `Root My Galaxy` (`v0.6.0` incompatível com `GZI8`/`GZIF`), Shizuku | Concluída | `NIX_ROOT_RESEARCH.md` |
+| 5 | Sonda nativa real no Snapdragon 8 Gen 2 (CPU `i8mm`, Adreno 740 OpenCL 3.0 + Vulkan 1.3, Hexagon FastRPC/DMA) | Sonda validada; benchmarks sustentados aguardam liberação elétrica | `scripts/s23/hw_probe/nix_hw_probe.cpp`, `NIX_HARDWARE_REPORT.md` |
+| 6 | Comparação de motores e catálogo verificado de modelos (Qwen3, Gemma 4, Llama 3.2, Phi-4, DeepSeek, GPT-OSS, Muse Glimmer) | Catálogo pronto; benchmarks aguardam liberação elétrica/térmica | `NIX_MODEL_BENCHMARKS.md`, `NIX_TEST_RESULTS.md` |
+| 7 | Arquitetura modular do cérebro do NIX (Core, Intelligence Engine, Hardware Manager, Memory, Actions, Initiative) | Módulos TypeScript + testes validados | `NIX_AI_ARCHITECTURE.md`, `apps/nsh/nix-ai-engine.ts` |
+| 8 | NIX Power Manager (10.000 mAh / BMS 5.000 mAh) + NIX Thermal Manager + Telemetria Nativa Android | Código Java + TS compilado e testado | `NIX_POWER_MANAGER.md`, `NixHardwareTelemetry.java`, `nix-power-manager.ts`, `nix-thermal-manager.ts` |
+| 9 | Integração visual do Painel de Diagnóstico, APK experimental no SM-S918B, benchmarks GPU/NPU e handoff ao Codex | Em preparação (próxima etapa após confirmação elétrica) | `NIX_TEST_RESULTS.md` |
+
+---
+
+## 4. Regras de Segurança Obrigatórias
+
+- **Não** desbloquear bootloader, flashear firmware, alterar partições ou executar ferramentas de root sem autorização expressa do Maicon (placa SUB com defeito = risco severo de brick sem USB).
+- **Não** alterar proteções elétricas/térmicas da bateria nem forçar descargas profundas.
+- **Aguardar** confirmação física do circuito da bateria (célula 10.000 mAh, BMS, switch, TP4056, refrigeração) antes de benchmarks intensivos/sustentados.
+- **Nunca** expor ADB à internet (scripts restringem estritamente a RFC 1918).
+- **Não** alterar nem fazer merge na `main`.
