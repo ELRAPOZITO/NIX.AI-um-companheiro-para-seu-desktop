@@ -90,7 +90,12 @@ public final class NixNora extends View {
     private String loadedModelName;
     private String loadedModelPath;
     private int loadedContextLimit = DEFAULT_CTX;
+    private int loadedNgl = -1;
     private boolean noHostActive;
+    private boolean flashAttentionActive;
+    private String loadedKvCacheType;
+    private String loadedLoadMode;
+    private String loadedStorageKind;
     private long lastSwapMs = -1L;
     private String activeBackendId;     // "npu-hexagon-qnn" | "cpu-arm64" | "gpu-opencl-adreno"
     private String activeBackendLabel;  // "HTP0" | "CPU" | "GPUOpenCL"
@@ -185,7 +190,12 @@ public final class NixNora extends View {
         String mName;
         int pid;
         int ctx;
+        int ngl;
         boolean noHost;
+        boolean fa;
+        String kvType;
+        String lMode;
+        String sKind;
         String bId;
         String bLabel;
         String fb;
@@ -199,7 +209,12 @@ public final class NixNora extends View {
             mName = alive ? loadedModelName : null;
             pid = alive ? serverPid : -1;
             ctx = alive ? loadedContextLimit : 0;
+            ngl = alive ? loadedNgl : -1;
             noHost = alive && noHostActive;
+            fa = alive && flashAttentionActive;
+            kvType = alive ? loadedKvCacheType : null;
+            lMode = alive ? loadedLoadMode : null;
+            sKind = alive ? loadedStorageKind : null;
             bId = alive ? activeBackendId : null;
             bLabel = alive ? activeBackendLabel : null;
             fb = fallbackReason;
@@ -223,6 +238,11 @@ public final class NixNora extends View {
         st.put("lastError", err);
         st.put("previousModel", prevModel);
         st.put("noHostActive", noHost);
+        st.put("flashAttention", fa);
+        st.put("kvCacheType", kvType);
+        st.put("loadMode", lMode);
+        st.put("storageKind", sKind);
+        if (ngl >= 0) st.put("offloadLayers", ngl); else st.put("offloadLayers", null);
         if (pid > 0) st.put("serverPid", pid); else st.put("serverPid", null);
         if (ctx > 0) st.put("contextLimit", ctx); else st.put("contextLimit", null);
         if (swap >= 0) st.put("lastSwapMs", (double) swap);
@@ -394,26 +414,28 @@ public final class NixNora extends View {
     private Map<String, File> discoverModels() {
         Map<String, File> found = new LinkedHashMap<>();
         List<File> candidates = new ArrayList<>();
-        File[] dirs = new File[]{externalModelsDir, internalModelsDir};
+        // Prioriza armazenamento interno F2FS (internalModelsDir, ~1,6 GiB/s) antes do externo FUSE (~1,3 GiB/s)
+        File[] dirs = new File[]{internalModelsDir, externalModelsDir};
         for (File dir : dirs) {
             if (dir == null || !dir.isDirectory()) continue;
             File[] files = dir.listFiles();
             if (files == null) continue;
+            List<File> dirFiles = new ArrayList<>();
             for (File f : files) {
                 if (f.isFile() && f.getName().toLowerCase(Locale.ROOT).endsWith(".gguf") && f.length() > 1024 * 1024) {
-                    candidates.add(f);
+                    dirFiles.add(f);
+                }
+            }
+            dirFiles.sort(Comparator.comparing(File::getName));
+            for (File f : dirFiles) {
+                if (!found.containsKey(f.getName())) {
+                    found.put(f.getName(), f);
                 }
             }
         }
         File legacy = new File(activity.getFilesDir(), LEGACY_MODEL);
-        if (legacy.isFile() && legacy.length() > 1024 * 1024) {
-            candidates.add(legacy);
-        }
-        candidates.sort(Comparator.comparing(File::getName));
-        for (File f : candidates) {
-            if (!found.containsKey(f.getName())) {
-                found.put(f.getName(), f);
-            }
+        if (legacy.isFile() && legacy.length() > 1024 * 1024 && !found.containsKey(legacy.getName())) {
+            found.put(legacy.getName(), legacy);
         }
         return found;
     }
@@ -486,6 +508,62 @@ public final class NixNora extends View {
         return ensureServerReady(modelFile, preferredBackend, DEFAULT_CTX);
     }
 
+    private static final class ModelProfile {
+        final String id;
+        final int[] htpNglLadder;
+        final boolean useNoHost;
+        final boolean flashAttention;
+        final String htpKvK;
+        final String htpKvV;
+        final String cpuKvK;
+        final String cpuKvV;
+
+        ModelProfile(String id, int[] htpNglLadder, boolean useNoHost, boolean flashAttention,
+                     String htpKvK, String htpKvV, String cpuKvK, String cpuKvV) {
+            this.id = id;
+            this.htpNglLadder = htpNglLadder;
+            this.useNoHost = useNoHost;
+            this.flashAttention = flashAttention;
+            this.htpKvK = htpKvK;
+            this.htpKvV = htpKvV;
+            this.cpuKvK = cpuKvK;
+            this.cpuKvV = cpuKvV;
+        }
+    }
+
+    /**
+     * Resolve perfil empírico por modelo respeitando o teto de ~3,3 GiB do IOVA 32 bits do Hexagon HTP v73.
+     * Nota validada em silício real: em HTP0, `-ctk q8_0` dispara `dspqueue_read 0x2e` em Qwen3;
+     * por isso HTP0 usa K em `f16` (com V `q8_0` no Gemma 4 E4B) e CPU usa `q8_0/q8_0` completo.
+     */
+    private static ModelProfile resolveModelProfile(File modelFile) {
+        String lower = modelFile.getName().toLowerCase(Locale.ROOT);
+        long bytes = modelFile.length();
+        if (lower.contains("0.6b") || lower.contains("0.5b") || lower.contains("1.5b") || lower.contains("1.7b")) {
+            return new ModelProfile("qwen3-tiny", new int[]{99}, false, true, "f16", "f16", "q8_0", "q8_0");
+        }
+        if (lower.contains("gemma-4-e4b") || lower.contains("gemma4")) {
+            return new ModelProfile("gemma4-e4b", new int[]{99, 32, 24}, true, true, "f16", "q8_0", "q8_0", "q8_0");
+        }
+        if (lower.contains("qwen3-8b") || lower.contains("qwen_qwen3-8b") || lower.contains("8b")) {
+            return new ModelProfile("qwen3-8b-hybrid", new int[]{28, 24, 18}, true, true, "f16", "f16", "q8_0", "q8_0");
+        }
+        if (lower.contains("qwen3-4b") || lower.contains("4b")) {
+            return new ModelProfile("qwen3-4b", new int[]{99, 28, 20}, false, true, "f16", "f16", "q8_0", "q8_0");
+        }
+        boolean large = bytes > NO_HOST_THRESHOLD_BYTES;
+        return new ModelProfile(
+            large ? "generic-large" : "generic-std",
+            large ? new int[]{99, 28, 24, 16} : new int[]{99, 24},
+            large,
+            true,
+            "f16",
+            "f16",
+            "q8_0",
+            "q8_0"
+        );
+    }
+
     private long ensureServerReady(File modelFile, String preferredBackend, int contextLimit) throws Exception {
         synchronized (serverLock) {
             if (serverProcess != null && serverProcess.isAlive()
@@ -499,26 +577,42 @@ public final class NixNora extends View {
             long swapStart = SystemClock.elapsedRealtime();
             stopServerLocked();
 
+            ModelProfile profile = resolveModelProfile(modelFile);
             boolean wantHexagon = ("auto".equalsIgnoreCase(preferredBackend) || "HTP0".equalsIgnoreCase(preferredBackend))
                 && canTryHexagon();
             boolean wantOpenCl = "GPUOpenCL".equalsIgnoreCase(preferredBackend)
                 && new File(nativeLibDir, "libggml-opencl.so").isFile();
-            Log.i(TAG, "ensureServerReady model=" + modelFile.getName() + " pref=" + preferredBackend + " wantHexagon=" + wantHexagon + " ctx=" + contextLimit);
+            Log.i(TAG, "ensureServerReady model=" + modelFile.getName() + " profile=" + profile.id
+                + " pref=" + preferredBackend + " wantHexagon=" + wantHexagon + " ctx=" + contextLimit);
 
+            // Fallback progressivo de offload na NPU Hexagon HTP0 (ex.: 99 -> 28 -> 24 -> 18) antes de cair para CPU
             if (wantHexagon) {
-                try {
-                    startServerLocked(modelFile, "HTP0", 99, "npu-hexagon-qnn", "HTP0", contextLimit);
-                    fallbackReason = null;
-                    lastSwapMs = SystemClock.elapsedRealtime() - swapStart;
-                    return lastSwapMs;
-                } catch (Exception htpFailure) {
-                    fallbackReason = "HTP0 indisponível no contexto do app (" + htpFailure.getMessage() + "); usando CPU Kryo.";
-                    Log.w(TAG, fallbackReason);
-                    stopServerLocked();
+                String lastErr = null;
+                for (int i = 0; i < profile.htpNglLadder.length; i++) {
+                    int ngl = profile.htpNglLadder[i];
+                    boolean useNoHost = profile.useNoHost || modelFile.length() > NO_HOST_THRESHOLD_BYTES;
+                    String bId = ngl >= 99 ? "npu-hexagon-qnn" : "hybrid-npu-cpu";
+                    String bLabel = ngl >= 99 ? "HTP0" : ("HTP0(" + ngl + "L)");
+                    try {
+                        startServerLocked(modelFile, "HTP0", ngl, bId, bLabel, contextLimit,
+                            useNoHost, profile.flashAttention, profile.htpKvK, profile.htpKvV, "mmap");
+                        fallbackReason = (i > 0)
+                            ? ("IOVA HTP0 ajustado automaticamente para offload parcial (ngl=" + ngl + ").")
+                            : null;
+                        lastSwapMs = SystemClock.elapsedRealtime() - swapStart;
+                        return lastSwapMs;
+                    } catch (Exception htpFailure) {
+                        lastErr = htpFailure.getMessage();
+                        Log.w(TAG, "HTP0 ngl=" + ngl + " falhou (" + lastErr + "); tentando próximo degrau de offload.");
+                        stopServerLocked();
+                    }
                 }
+                fallbackReason = "HTP0 indisponível após fallback progressivo (" + lastErr + "); usando CPU Kryo.";
+                Log.w(TAG, fallbackReason);
             } else if (wantOpenCl) {
                 try {
-                    startServerLocked(modelFile, "GPUOpenCL", 99, "gpu-opencl-adreno", "GPUOpenCL", contextLimit);
+                    startServerLocked(modelFile, "GPUOpenCL", 99, "gpu-opencl-adreno", "GPUOpenCL", contextLimit,
+                        false, false, "f16", "f16", "mmap");
                     fallbackReason = null;
                     lastSwapMs = SystemClock.elapsedRealtime() - swapStart;
                     return lastSwapMs;
@@ -529,14 +623,24 @@ public final class NixNora extends View {
                 }
             }
 
-            // Fallback garantido: CPU ARM64 Kryo (i8mm + dotprod)
-            startServerLocked(modelFile, "none", 0, "cpu-arm64", "CPU", contextLimit);
+            // Fallback garantido: CPU ARM64 Kryo (i8mm + dotprod + mmap + FA + KV q8_0)
+            try {
+                startServerLocked(modelFile, "none", 0, "cpu-arm64", "CPU", contextLimit,
+                    false, profile.flashAttention, profile.cpuKvK, profile.cpuKvV, "mmap");
+            } catch (Exception cpuQuantFailure) {
+                Log.w(TAG, "CPU com KV quantizado falhou (" + cpuQuantFailure.getMessage() + "); tentando f16 padrão.");
+                stopServerLocked();
+                startServerLocked(modelFile, "none", 0, "cpu-arm64", "CPU", contextLimit,
+                    false, false, "f16", "f16", "mmap");
+            }
             lastSwapMs = SystemClock.elapsedRealtime() - swapStart;
             return lastSwapMs;
         }
     }
 
-    private void startServerLocked(File modelFile, String devArg, int ngl, String backendId, String backendLabel, int contextLimit) throws Exception {
+    private void startServerLocked(File modelFile, String devArg, int ngl, String backendId, String backendLabel,
+                                   int contextLimit, boolean useNoHost, boolean flashAttention,
+                                   String kvK, String kvV, String loadMode) throws Exception {
         int port = allocateFreeLoopbackPort();
         String token = randomHexToken(16);
         lastStderr.setLength(0);
@@ -551,10 +655,17 @@ public final class NixNora extends View {
         cmd.add("-ngl"); cmd.add(String.valueOf(ngl));
         cmd.add("-t"); cmd.add(String.valueOf(DEFAULT_THREADS));
         cmd.add("-c"); cmd.add(String.valueOf(contextLimit));
-        // Hexagon HTP v73 (SM8550) opera com IOVA FastRPC de 32 bits (DMA64 desabilitado):
-        // modelos > 2,5 GB (ex.: gemma-4-E4B-it-Q4_0 = 4,28 GB) exigem --no-host para evitar estouro de IOVA.
-        boolean useNoHost = "HTP0".equals(devArg) && modelFile.length() > NO_HOST_THRESHOLD_BYTES;
-        if (useNoHost) {
+        cmd.add("-lm"); cmd.add(loadMode);
+        if (flashAttention) {
+            cmd.add("-fa"); cmd.add("on");
+        }
+        if (kvK != null && !"f16".equals(kvK)) {
+            cmd.add("-ctk"); cmd.add(kvK);
+        }
+        if (kvV != null && !"f16".equals(kvV)) {
+            cmd.add("-ctv"); cmd.add(kvV);
+        }
+        if ("HTP0".equals(devArg) && useNoHost) {
             cmd.add("--no-host");
         }
         cmd.add("--no-webui");
@@ -575,7 +686,14 @@ public final class NixNora extends View {
         loadedModelName = modelFile.getName();
         loadedModelPath = modelFile.getAbsolutePath();
         loadedContextLimit = contextLimit;
-        noHostActive = useNoHost;
+        loadedNgl = ngl;
+        noHostActive = "HTP0".equals(devArg) && useNoHost;
+        flashAttentionActive = flashAttention;
+        loadedKvCacheType = (kvK != null ? kvK : "f16") + "/" + (kvV != null ? kvV : "f16");
+        loadedLoadMode = loadMode;
+        loadedStorageKind = modelFile.getAbsolutePath().startsWith(internalModelsDir.getAbsolutePath())
+            ? "F2FS interno"
+            : "FUSE externo";
         activeBackendId = backendId;
         activeBackendLabel = backendLabel;
 
@@ -681,9 +799,10 @@ public final class NixNora extends View {
         body.put("max_tokens", req.packet.optInt("maxTokens", 256));
         body.put("temperature", req.packet.optDouble("temperature", 0.35));
         body.put("stream", false);
-        // Evita blocos extensos de raciocínio oculto consumirem todo o orçamento de tokens em chat direto
+        // Suporte opcional ao modo de raciocínio (padrão false para chat direto e ágil)
+        boolean enableThinking = req.packet.optBoolean("enableThinking", false);
         JSONObject templateKwargs = new JSONObject();
-        templateKwargs.put("enable_thinking", false);
+        templateKwargs.put("enable_thinking", enableThinking);
         body.put("chat_template_kwargs", templateKwargs);
 
         HttpURLConnection conn = (HttpURLConnection) new URL("http://127.0.0.1:" + port + "/v1/chat/completions").openConnection();
@@ -866,7 +985,12 @@ public final class NixNora extends View {
         loadedModelName = null;
         loadedModelPath = null;
         loadedContextLimit = 0;
+        loadedNgl = -1;
         noHostActive = false;
+        flashAttentionActive = false;
+        loadedKvCacheType = null;
+        loadedLoadMode = null;
+        loadedStorageKind = null;
         activeBackendId = null;
         activeBackendLabel = null;
     }

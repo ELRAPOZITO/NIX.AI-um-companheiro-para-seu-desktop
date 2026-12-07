@@ -27,6 +27,11 @@ export interface LocalAiEngineStatus {
   serverPid: number | null;
   contextLimit: number | null;
   noHostActive: boolean;
+  offloadLayers: number | null;
+  flashAttention: boolean;
+  kvCacheType: string | null;
+  loadMode: string | null;
+  storageKind: string | null;
 }
 
 export interface ComparisonResultEntry {
@@ -79,6 +84,11 @@ export const localAiStatus = signal<LocalAiEngineStatus>({
   serverPid: null,
   contextLimit: null,
   noHostActive: false,
+  offloadLayers: null,
+  flashAttention: false,
+  kvCacheType: null,
+  loadMode: null,
+  storageKind: null,
 });
 
 export const localAiMetrics = signal<InferenceMetrics>({

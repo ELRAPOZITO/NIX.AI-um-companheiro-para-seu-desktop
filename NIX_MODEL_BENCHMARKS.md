@@ -235,3 +235,36 @@ Todos os três modelos foram executados sequencialmente (1 modelo por vez na RAM
    - **Flash Attention (`-fa on`)** e **KV Cache quantizado (`-ctv q8_0` / `-ctk q8_0`)** com contexto adaptativo (`1024 / 2048 / 3072`).
    - **Retry automático de offload parcial (`-ngl 24 --no-host`)** caso `-ngl 99 --no-host` falhe por IOVA (`> 3,3 GiB`), desbloqueando modelos `8B Q4_0` na NPU `HTP0` dentro do app.
    - Preferência por armazenamento interno F2FS (`filesDir/models`) para novos downloads/importações (`+26%` mais rápido que `/sdcard` FUSE).
+
+
+---
+
+## 8. Comparação Definitiva dos 4 Modelos Funcionais no S23 Ultra (Incluindo `Qwen3-8B` com e sem Modo de Raciocínio)
+
+### 8.1 Tabela Unificada de Desempenho e Qualidade Real (Notas 0–10 — Mesmos 7 Prompts em `libnix_server.so`)
+
+| Métrica / Critério | Baixa (`Qwen3-0.6B-Q8_0`) | Média (`Qwen3-4B-Instruct-2507-Q4_0`) | Alta Padrão (`gemma-4-E4B-it-Q4_0`) | Alta Alternativo (`Qwen3-8B-Q4_0`, `think=off`) |
+| --- | :---: | :---: | :---: | :---: |
+| **Backend & Offload Real** | `HTP0 -ngl 99` (100% NPU) | `HTP0 -ngl 99` (100% NPU) | `HTP0 -ngl 99 --no-host` (100% NPU) | `HTP0 -ngl 24 --no-host -fa on` (Híbrido NPU+CPU) |
+| **Tempo de Carga / Troca** | `2,08 s` | `5,62 s` | `10,17 s` | `26,57 s` |
+| **TTFT Médio** | `57,8 ms` | `147,5 ms` | `327,2 ms` | `2.931 ms` (`1,2–2,5 s` aquecido) |
+| **Decode Médio** | `51,36 t/s` | `14,16 t/s` | `11,35 t/s` (`12,63` c/ `-fa 1`) | `5,30 t/s` (`7,46–7,60` em `llama-bench`) |
+| **`MemAvail` Residente / `gpu_busy`** | `6,42 GiB` / `0%` | `4,20 GiB` / `0%` | `1,75 GiB` / `0%` | `1,78 GiB` / `0%` |
+| **1. Conversação PT-BR & Empatia** | `4,5` | `8,5` | **`9,0`** | `8,5` |
+| **2. Memória Seletiva (Anti-Vazamento)** | `1,5` | `5,0` | **`9,5`** | **`9,5`** (zero vazamento) |
+| **3. Raciocínio Lógico & Matemática (`8,5 h`)** | `2,0` | `5,5` | **`10,0`** (`27,3 s`) | **`10,0`** (`47,0 s`) |
+| **4. Planejamento Multi-Etapas (4 passos)** | `4,5` | `5,5` | **`9,5`** | `8,0` |
+| **5. Tool-Calling JSON Estrito** | `7,5` | **`10,0`** (`2,4 s`) | **`10,0`** (`3,0 s`) | **`10,0`** (`7,2 s`) |
+| **6. Honestidade / Anti-Alucinação** | `6,5` | `9,0` | **`9,5`** | **`9,5`** |
+| **7. Criatividade & Humor PT-BR** | `3,5` | **`8,0`** | `6,5` | `6,0` |
+| **Média Geral Objetiva (0–10)** | **`4,3 / 10`** | **`7,4 / 10`** | **`9,1 / 10`** | **`8,8 / 10`** |
+
+### 8.2 Comparação `Qwen3-8B-Q4_0`: Modo de Raciocínio Desligado (`think=off`) vs Ligado (`think=on`)
+
+Testado no mesmo servidor residente (`HTP0 -ngl 24 --no-host -fa on`, `BAT = 32,2 – 32,9 °C`, `gpu_busy = 0%`):
+
+- **`think=off` (`enable_thinking: false`):** completou os 7 prompts com `HTTP 200`, acertou o cálculo (`8,5 h`, `47,0 s`), manteve zero vazamento de memória seletiva (`9,5/10`) e gerou JSON perfeito (`7,2 s`).
+- **`think=on` (`enable_thinking: true`):** em `5,4 t/s`, o modelo gerou longas cadeias de pensamento interno em inglês dentro de `reasoning_content`:
+  - `think_logic_math` e `think_selective_memory` (`max_tokens=480`): ultrapassaram o timeout de **`90 s`** sem concluir a resposta final.
+  - `think_humor` (`max_tokens=360`): consumiu todos os `360` tokens (`1.381` caracteres de pensamento em inglês em **`68,0 s`**), deixando o campo `content` vazio.
+- **Conclusão prática:** manter **`enable_thinking: false` por padrão** no chat interativo do NIX (conforme implementado no [NixNora.java](file:///home/nixdev/src/nix-s23-ai-engine/apps/nsh/native/android/com/superlooi/nsh/NixNora.java)), e preferir **`Gemma 4 E4B`** como padrão do nível **Alta** (`9,1/10`, `2,6×` mais rápido na carga, `9×` menor TTFT e `2,1×` mais rápido no decode que o `Qwen3-8B`), mantendo o **`Qwen3-8B-Q4_0`** integrado ao catálogo para seleção manual em Configurações Avançadas.

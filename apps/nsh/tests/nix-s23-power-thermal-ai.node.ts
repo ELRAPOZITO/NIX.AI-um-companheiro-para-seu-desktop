@@ -6,6 +6,8 @@ import {
   NixBrainOrchestrator,
   canExecuteActionAutomatically,
   isInitiativeAllowed,
+  resolveModelHardwareProfile,
+  S23_VALIDATED_MODEL_CATALOG,
   type HardwareCapabilities,
   type ModelDescriptor,
 } from "../nix-ai-engine.ts";
@@ -236,4 +238,23 @@ test("NIX Actions e Initiative aplicam barreiras de confirmação e horário de 
   assert.equal(isInitiativeAllowed(policy, 100_000_000, null, 2).allowed, false);
   assert.equal(isInitiativeAllowed(policy, 100_000_000, 99_500_000, 14).allowed, false);
   assert.equal(isInitiativeAllowed(policy, 100_000_000, 95_000_000, 14).allowed, true);
+});
+
+test("Catálogo S23 inclui os 4 modelos validados e perfis respeitam IOVA Hexagon HTP v73", () => {
+  const ids = S23_VALIDATED_MODEL_CATALOG.map((m) => m.id);
+  assert.ok(ids.includes("Qwen3-0.6B-Q8_0.gguf"));
+  assert.ok(ids.includes("Qwen3-4B-Instruct-2507-Q4_0.gguf"));
+  assert.ok(ids.includes("gemma-4-E4B-it-Q4_0.gguf"));
+  assert.ok(ids.includes("Qwen3-8B-Q4_0.gguf"));
+
+  const p8b = resolveModelHardwareProfile("Qwen3-8B-Q4_0.gguf", 4_787_332_640);
+  assert.deepEqual(p8b.htpNglLadder, [28, 24, 18]);
+  assert.equal(p8b.useNoHost, true);
+  assert.equal(p8b.htpKvTypeK, "f16");
+  assert.equal(p8b.cpuKvTypeK, "q8_0");
+
+  const pg4 = resolveModelHardwareProfile("gemma-4-E4B-it-Q4_0.gguf", 4_590_807_392);
+  assert.deepEqual(pg4.htpNglLadder, [99, 32, 24]);
+  assert.equal(pg4.htpKvTypeV, "q8_0");
+  assert.equal(pg4.loadMode, "mmap");
 });

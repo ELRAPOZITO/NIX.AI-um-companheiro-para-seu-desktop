@@ -128,3 +128,18 @@
 
 - **Continuidade de conversa comprovada:** Turno 1 enviado no nível **Baixa (`Qwen3-0.6B`)** informando `"código azul 42"`; após alternar no meio da conversa para **Média** e **Alta (`gemma-4-E4B`, `HTP0 --no-host`)**, o Gemma 4 recuperou `"código azul"` do histórico reconstruído e respondeu corretamente `"12 vezes 3 é 36"`.
 - **Verificações estáticas e unitárias:** `tsc --noEmit` (**zero erros** em todos os arquivos editados), `javac`, `esbuild`, `node --test` (**`13 / 13 PASS`**) e `test_plugin.py` (**PASS**).
+
+
+---
+
+## 6. Consolidação do Motor — APK `1.18.10-s23npu` (build `35`)
+
+- **Catálogo unificado dos 4 modelos funcionais:** `Qwen3-0.6B-Q8_0.gguf`, `Qwen3-4B-Instruct-2507-Q4_0.gguf`, `gemma-4-E4B-it-Q4_0.gguf` e `Qwen3-8B-Q4_0.gguf` (todos selecionáveis e atribuíveis manualmente aos níveis Baixa / Média / Alta em Configurações Avançadas).
+- **Otimizações integradas ao [NixNora.java](file:///home/nixdev/src/nix-s23-ai-engine/apps/nsh/native/android/com/superlooi/nsh/NixNora.java) e [nix-ai-engine.ts](file:///home/nixdev/src/nix-s23-ai-engine/apps/nsh/nix-ai-engine.ts):**
+  - Perfis específicos por modelo respeitando o limite empírico de `~3,3 GiB` de IOVA do Hexagon HTP v73 (`SM8550`).
+  - **Fallback progressivo de offload na NPU (`99 → 28 → 24 → 18` / `16`)** antes de recorrer à CPU Kryo.
+  - **Flash Attention (`-fa on`)**, **KV Cache quantizado seguro por backend** (`f16/q8_0` no Gemma 4 `HTP0`, `f16/f16` em Qwen3 `HTP0` evitando `dspqueue_read 0x2e`, e `q8_0/q8_0` na CPU Kryo), **`-lm mmap`** e prioridade de descoberta para **armazenamento interno F2FS (`internalModelsDir`)** antes de FUSE externo.
+  - Telemetria ampliada no painel de diagnóstico (`ngl`, `FA`, `KV`, `Load`, `F2FS/FUSE`).
+- **Validações automatizadas:** **`14 / 14 PASS`** (`node --test`), `tsc --noEmit` (**zero erros** em todos os arquivos editados), `tsc --strict`, `javac`, `esbuild` e `test_plugin.py` (**PASS**).
+- **APK verificado:** `NIX.AI S23 NPU.apk` (`com.nixdesk.app.nora`, `1.18.10-s23npu`, `versionCode 35`, `665 MB`, `apksigner` + `zipalign -c -P 16 4` OK).
+- **Documentação estratégica criada:** [NIX_MUSE_ANALYSIS.md](file:///home/nixdev/src/nix-s23-ai-engine/NIX_MUSE_ANALYSIS.md) e [NIX_VISION_RESEARCH.md](file:///home/nixdev/src/nix-s23-ai-engine/NIX_VISION_RESEARCH.md).

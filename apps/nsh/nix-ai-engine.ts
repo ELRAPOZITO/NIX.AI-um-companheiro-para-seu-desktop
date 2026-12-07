@@ -379,3 +379,156 @@ export class NixBrainOrchestrator {
     };
   }
 }
+
+/** Perfil empírico de execução por modelo respeitando o teto de ~3,3 GiB de IOVA do Hexagon HTP v73 (SM8550). */
+export interface ModelHardwareProfile {
+  readonly profileId: string;
+  readonly htpNglLadder: readonly number[];
+  readonly useNoHost: boolean;
+  readonly loadMode: "mmap" | "auto";
+  readonly flashAttention: boolean;
+  readonly htpKvTypeK: "f16" | "q8_0";
+  readonly htpKvTypeV: "f16" | "q8_0";
+  readonly cpuKvTypeK: "f16" | "q8_0";
+  readonly cpuKvTypeV: "f16" | "q8_0";
+  readonly supportsThinking: boolean;
+  readonly recommendedContext: number;
+}
+
+export const S23_VALIDATED_MODEL_CATALOG: ReadonlyArray<ModelDescriptor> = [
+  {
+    id: "Qwen3-0.6B-Q8_0.gguf",
+    displayName: "Qwen3 0.6B (Q8_0)",
+    family: "qwen3",
+    parametersB: 0.6,
+    quantization: "Q8_0",
+    estimatedRamMb: 950,
+    supportsPtBr: true,
+    supportsTools: true,
+    supportsVision: false,
+    engine: "llama.cpp",
+    supportedBackends: ["npu-hexagon-qnn", "cpu-arm64"],
+  },
+  {
+    id: "Qwen3-4B-Instruct-2507-Q4_0.gguf",
+    displayName: "Qwen3 4B Instruct (Q4_0)",
+    family: "qwen3",
+    parametersB: 4.0,
+    quantization: "Q4_0",
+    estimatedRamMb: 2900,
+    supportsPtBr: true,
+    supportsTools: true,
+    supportsVision: false,
+    engine: "llama.cpp",
+    supportedBackends: ["npu-hexagon-qnn", "cpu-arm64"],
+  },
+  {
+    id: "gemma-4-E4B-it-Q4_0.gguf",
+    displayName: "Gemma 4 E4B (Q4_0)",
+    family: "gemma4",
+    parametersB: 7.46,
+    quantization: "Q4_0",
+    estimatedRamMb: 5400,
+    supportsPtBr: true,
+    supportsTools: true,
+    supportsVision: true,
+    engine: "llama.cpp",
+    supportedBackends: ["npu-hexagon-qnn", "cpu-arm64"],
+  },
+  {
+    id: "Qwen3-8B-Q4_0.gguf",
+    displayName: "Qwen3 8B (Q4_0)",
+    family: "qwen3",
+    parametersB: 8.19,
+    quantization: "Q4_0",
+    estimatedRamMb: 5600,
+    supportsPtBr: true,
+    supportsTools: true,
+    supportsVision: false,
+    engine: "llama.cpp",
+    supportedBackends: ["hybrid-npu-cpu", "cpu-arm64"],
+  },
+];
+
+/**
+ * Seleciona perfil seguro por modelo para o SM-S918B (Hexagon HTP v73 com IOVA FastRPC 32 bits ≈ 3,3 GiB).
+ * Nota validada em silício real: em HTP0, `-ctk q8_0` causa falha `dspqueue_read 0x2e` em Qwen3;
+ * portanto `htpKvTypeK` permanece `f16`, enquanto CPU Kryo usa `q8_0/q8_0` completo com segurança.
+ */
+export function resolveModelHardwareProfile(filename: string, sizeBytes?: number): ModelHardwareProfile {
+  const lower = filename.toLowerCase();
+  if (/0\.5b|0\.6b|1b|1\.5b|1\.7b/.test(lower)) {
+    return {
+      profileId: "qwen3-tiny-htp",
+      htpNglLadder: [99],
+      useNoHost: false,
+      loadMode: "mmap",
+      flashAttention: true,
+      htpKvTypeK: "f16",
+      htpKvTypeV: "f16",
+      cpuKvTypeK: "q8_0",
+      cpuKvTypeV: "q8_0",
+      supportsThinking: /qwen3/i.test(lower),
+      recommendedContext: 1024,
+    };
+  }
+  if (/gemma[-_]?4[-_]?e4b|gemma4/.test(lower)) {
+    return {
+      profileId: "gemma4-e4b-htp-nohost",
+      htpNglLadder: [99, 32, 24],
+      useNoHost: true,
+      loadMode: "mmap",
+      flashAttention: true,
+      htpKvTypeK: "f16",
+      htpKvTypeV: "q8_0",
+      cpuKvTypeK: "q8_0",
+      cpuKvTypeV: "q8_0",
+      supportsThinking: true,
+      recommendedContext: 3072,
+    };
+  }
+  if (/qwen3[-_]?8b|8b/.test(lower)) {
+    return {
+      profileId: "qwen3-8b-hybrid-htp",
+      htpNglLadder: [28, 24, 18],
+      useNoHost: true,
+      loadMode: "mmap",
+      flashAttention: true,
+      htpKvTypeK: "f16",
+      htpKvTypeV: "f16",
+      cpuKvTypeK: "q8_0",
+      cpuKvTypeV: "q8_0",
+      supportsThinking: true,
+      recommendedContext: 2048,
+    };
+  }
+  if (/qwen3[-_]?4b|4b/.test(lower)) {
+    return {
+      profileId: "qwen3-4b-htp",
+      htpNglLadder: [99, 28, 20],
+      useNoHost: false,
+      loadMode: "mmap",
+      flashAttention: true,
+      htpKvTypeK: "f16",
+      htpKvTypeV: "f16",
+      cpuKvTypeK: "q8_0",
+      cpuKvTypeV: "q8_0",
+      supportsThinking: false,
+      recommendedContext: 2048,
+    };
+  }
+  const large = typeof sizeBytes === "number" && sizeBytes > 2_500_000_000;
+  return {
+    profileId: large ? "generic-large-progressive-htp" : "generic-standard-htp",
+    htpNglLadder: large ? [99, 28, 24, 16] : [99, 24],
+    useNoHost: large,
+    loadMode: "mmap",
+    flashAttention: true,
+    htpKvTypeK: "f16",
+    htpKvTypeV: "f16",
+    cpuKvTypeK: "q8_0",
+    cpuKvTypeV: "q8_0",
+    supportsThinking: /qwen3|gemma[-_]?4/i.test(lower),
+    recommendedContext: 2048,
+  };
+}

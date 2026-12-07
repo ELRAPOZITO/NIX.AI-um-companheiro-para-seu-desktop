@@ -457,7 +457,10 @@ export function NixDeveloperDiagnosticsSection() {
               {`Modelo em execução real: ${localAiStatus().resident && localAiStatus().activeModel ? localAiStatus().activeModel : "Nenhum (descarregado)"}`}
             </Text>
             <Text class="text-xs text-muted-foreground">
-              {`Nível ativo: ${selectedIntelligenceLevel().toUpperCase()} · Backend real: ${formatBackendShort(localAiStatus().activeBackendLabel ?? localAiStatus().activeBackend)}${localAiStatus().noHostActive ? " (--no-host)" : ""} · PID: ${localAiStatus().serverPid ?? "n/d"} · Ctx: ${localAiStatus().contextLimit ?? "n/d"}`}
+              {`Nível ativo: ${selectedIntelligenceLevel().toUpperCase()} · Backend real: ${formatBackendShort(localAiStatus().activeBackendLabel ?? localAiStatus().activeBackend)}${localAiStatus().noHostActive ? " (--no-host)" : ""}${localAiStatus().offloadLayers !== null ? ` · ngl=${localAiStatus().offloadLayers}` : ""} · PID: ${localAiStatus().serverPid ?? "n/d"} · Ctx: ${localAiStatus().contextLimit ?? "n/d"}`}
+            </Text>
+            <Text class="text-xs text-muted-foreground">
+              {`Otimizações: FA=${localAiStatus().flashAttention ? "on" : "off"} · KV=${localAiStatus().kvCacheType ?? "f16"} · Load=${localAiStatus().loadMode ?? "mmap"} · Armaz.: ${localAiStatus().storageKind ?? "n/d"}`}
             </Text>
             <Text class="text-xs text-muted-foreground">
               {`Status: ${localAiStatus().switching ? `Trocando para ${localAiStatus().switchingTarget ?? "..."}` : localAiStatus().resident ? "Residente na memória/NPU" : "Aguardando carga"}${localAiStatus().lastSwapMs !== null ? ` · Última troca: ${Math.round(localAiStatus().lastSwapMs!)} ms` : ""}`}
