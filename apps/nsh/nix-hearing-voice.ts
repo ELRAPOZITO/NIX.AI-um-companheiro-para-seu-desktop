@@ -1,16 +1,15 @@
 /**
- * NIX Hearing & Voice — Arquitetura Preparatória 100% Offline (Galaxy S23 Ultra / ARM64)
+ * NIX Hearing & Voice — Pipeline Conversacional 100% Offline (Galaxy S23 Ultra / ARM64)
  *
  * Princípios fundamentais:
  * - Zero envio de áudio ou imagem para servidores externos (100% on-device).
- * - Reaproveita o runtime nativo `libsherpa-onnx-c-api.so` (v1.12.26) + `libonnxruntime.so`
- *   já empacotados e alinhados em 16 KB no APK, evitando duplicar runtimes pesados (ex.: TFLite).
- * - Coexistência segura em RAM com `Gemma 4 E4B` (~5.5 GiB) no S23 Ultra (12 GB RAM física):
- *   execução sequencial, descarregamento sob demanda e escolha automática entre Piper VITS (~120 MB)
- *   e Kokoro-82M INT8 (~450 MB) conforme `MemAvailable` e nível de inteligência ativo.
- * - GPU Adreno 740 mantida em 0% para áudio/visão/LLM, 100% reservada às animações do NIX.
- * - Proteção anti-eco em 5 camadas (AEC de hardware + janela pós-fala + escalonamento de barge-in
- *   + filtro lexical de auto-eco + kill switches de privacidade desligados por padrão).
+ * - Wrapper JNI nativo (`libnix_sherpa_jni.so` -> `libsherpa-onnx-c-api.so` v1.12.26) conectando
+ *   Silero VAD, Sherpa KWS, Whisper INT8, Piper VITS PT-BR e Kokoro-82M INT8.
+ * - Identidade vocal 100% independente dos níveis de inteligência (Baixa / Média / Alta):
+ *   a troca de modelo de linguagem NUNCA altera a voz escolhida pelo usuário.
+ * - Gerenciamento de RAM por descarregamento sequencial de modelos auxiliares (STT/TTS sob demanda),
+ *   priorizando NPU Hexagon para LLM, CPU/DSP para áudio e GPU Adreno 740 (0% IA) para animações.
+ * - Proteção anti-eco em 5 camadas + interrupção natural (barge-in) preservando o contexto.
  */
 
 import type { NixResolvedTier } from "./nix-intelligence-router";
@@ -26,6 +25,15 @@ export type OfflineTtsEngineId =
   | "android-offline-tts";
 
 export type NixVoiceStyle = "natural" | "calmo" | "expressivo" | "direto";
+
+export type NixVoiceQuality = "economica" | "natural";
+
+export type NixConversationMode =
+  | "text"
+  | "push_to_talk"
+  | "wake_word"
+  | "continuous"
+  | "silent";
 
 export type NixAudioPhase =
   | "off"
@@ -55,7 +63,7 @@ export interface OfflineTtsEngineSpec {
   readonly bundledInApk: boolean;
   readonly diskMb: number;
   readonly peakRamMb: number;
-  readonly naturalnessScore: number; // 0-10 estimativa técnica de naturalidade PT-BR
+  readonly naturalnessScore: number;
   readonly typicalFirstAudioMs: number;
   readonly defaultVoiceId: string;
   readonly availableVoices: readonly { id: string; label: string; tone: string }[];
@@ -66,10 +74,11 @@ export interface OfflineTtsEngineSpec {
 export interface NixVoiceProfile {
   engine: OfflineTtsEngineId;
   voiceId: string;
-  speed: number; // 0.70 .. 1.40 (1.0 = padrão natural)
-  pitch: number; // 0.75 .. 1.30 (1.0 = neutro)
+  speed: number; // 0.70 .. 1.40
+  pitch: number; // 0.75 .. 1.30
   volume: number; // 0.0 .. 1.0
   style: NixVoiceStyle;
+  quality: NixVoiceQuality;
   speakResponsesAutomatically: boolean;
 }
 
@@ -77,10 +86,10 @@ export interface NixHearingConfig {
   sttEngine: OfflineSttEngineId;
   wakeWordEnabled: boolean;
   wakeWordPhrase: string;
-  vadSpeechThreshold: number; // 0.30 .. 0.90 (padrão 0.52)
-  vadSilenceEndMs: number; // 450 .. 1500 ms (padrão 750 ms)
+  vadSpeechThreshold: number; // 0.30 .. 0.90
+  vadSilenceEndMs: number; // 450 .. 1500 ms
   bargeInEnabled: boolean;
-  bargeInMinSpeechMs: number; // 180 .. 600 ms (padrão 280 ms)
+  bargeInMinSpeechMs: number; // 180 .. 600 ms
   hardwareAecPreferred: boolean;
 }
 
@@ -89,6 +98,8 @@ export interface NixPrivacyControls {
   micAllowed: boolean;
   /** Câmera bloqueada por padrão até autorização explícita do usuário. */
   cameraAllowed: boolean;
+  /** Conversação contínua só pode ser ativada após autorização explícita. */
+  continuousModeAuthorized: boolean;
   /** Nunca envia áudio, transcrições ou imagens para serviços externos. */
   offlineOnlyLocked: true;
 }
@@ -99,7 +110,7 @@ export interface NixAudioNativeStatus {
   listening: boolean;
   speaking: boolean;
   phase: NixAudioPhase;
-  audioLevel: number; // 0..1 para sincronização suave com olhos/rosto
+  audioLevel: number;
   aecAvailable: boolean;
   aecActive: boolean;
   nsAvailable: boolean;
@@ -107,14 +118,77 @@ export interface NixAudioNativeStatus {
   ttsReady: boolean;
   ttsEngineActive: OfflineTtsEngineId;
   ttsVoiceName: string | null;
+  ttsFallbackReason: string | null;
   sherpaBundled: boolean;
+  jniLoaded: boolean;
+  jniAbiVersion: string | null;
+  sileroVadActive: boolean;
+  sherpaKwsActive: boolean;
   installedHearingModels: string[];
   installedVoiceModels: string[];
   lastTranscript: string | null;
   lastError: string | null;
 }
 
-/** Catálogo técnico avaliado de motores STT offline para PT-BR em ARM64 Android. */
+export const CONVERSATION_MODE_CATALOG: readonly {
+  id: NixConversationMode;
+  label: string;
+  shortLabel: string;
+  description: string;
+  requiresMic: boolean;
+  requiresContinuousAuth: boolean;
+  allowsSpeechOutput: boolean;
+}[] = [
+  {
+    id: "text",
+    label: "Conversação por texto",
+    shortLabel: "Texto",
+    description: "Interação por digitação, microfone desligado. Pode ler respostas se você ativar.",
+    requiresMic: false,
+    requiresContinuousAuth: false,
+    allowsSpeechOutput: true,
+  },
+  {
+    id: "push_to_talk",
+    label: "Pressionar para falar",
+    shortLabel: "Falar",
+    description: "Captura voz apenas sob demanda ao acionar o botão, transcreve localmente e responde.",
+    requiresMic: true,
+    requiresContinuousAuth: false,
+    allowsSpeechOutput: true,
+  },
+  {
+    id: "wake_word",
+    label: 'Ativação pela palavra "NIX"',
+    shortLabel: 'Wake "NIX"',
+    description: "Escuta ultra-leve (Sherpa KWS) aguardando a palavra NIX antes de gravar sua pergunta.",
+    requiresMic: true,
+    requiresContinuousAuth: false,
+    allowsSpeechOutput: true,
+  },
+  {
+    id: "continuous",
+    label: "Conversação contínua",
+    shortLabel: "Contínuo",
+    description: "Fluxo mãos-livres (ouvir → responder → falar) com proteção anti-eco e barge-in, somente quando autorizado.",
+    requiresMic: true,
+    requiresContinuousAuth: true,
+    allowsSpeechOutput: true,
+  },
+  {
+    id: "silent",
+    label: "Modo silencioso",
+    shortLabel: "Silencioso",
+    description: "Microfone desligado e nenhuma resposta falada em voz alta; apenas texto e expressões visuais.",
+    requiresMic: false,
+    requiresContinuousAuth: false,
+    allowsSpeechOutput: false,
+  },
+];
+
+export const VOICE_PREVIEW_SAMPLE_PTBR =
+  "Oi! Aqui é o NIX. Minha voz roda totalmente offline no aparelho, com ritmo natural e sem depender da internet.";
+
 export const OFFLINE_STT_CATALOG: readonly OfflineSttEngineSpec[] = [
   {
     id: "sherpa-whisper-int8",
@@ -125,7 +199,7 @@ export const OFFLINE_STT_CATALOG: readonly OfflineSttEngineSpec[] = [
     peakRamMb: 280,
     ptBrQuality: "muito-alta",
     typicalLatencyMs: 650,
-    recommendedRole: "Padrão recomendado (reaproveita libsherpa-onnx-c-api.so v1.12.26 + Silero VAD + KWS)",
+    recommendedRole: "Padrão conectado via JNI (reaproveita libsherpa-onnx-c-api.so v1.12.26 + Silero VAD + KWS)",
     modelDirRelative: "models/hearing/whisper-int8",
   },
   {
@@ -137,7 +211,7 @@ export const OFFLINE_STT_CATALOG: readonly OfflineSttEngineSpec[] = [
     peakRamMb: 340,
     ptBrQuality: "muito-alta",
     typicalLatencyMs: 520,
-    recommendedRole: "Alternativa push-to-talk de altíssima precisão PT-BR em CPU Kryo NEON",
+    recommendedRole: "Alternativa push-to-talk de alta precisão PT-BR em CPU Kryo NEON",
     modelDirRelative: "models/hearing/whisper-cpp",
   },
   {
@@ -154,8 +228,25 @@ export const OFFLINE_STT_CATALOG: readonly OfflineSttEngineSpec[] = [
   },
 ];
 
-/** Catálogo técnico avaliado de motores TTS offline para PT-BR em ARM64 Android. */
 export const OFFLINE_TTS_CATALOG: readonly OfflineTtsEngineSpec[] = [
+  {
+    id: "piper-vits-ptbr",
+    label: "Piper VITS (PT-BR)",
+    runtime: "sherpa-onnx",
+    bundledInApk: true,
+    diskMb: 64,
+    peakRamMb: 125,
+    naturalnessScore: 8.1,
+    typicalFirstAudioMs: 140,
+    defaultVoiceId: "pt_BR-faber-medium",
+    availableVoices: [
+      { id: "pt_BR-faber-medium", label: "Faber (PT-BR Natural)", tone: "limpa, equilibrada e ágil" },
+      { id: "pt_BR-cadu-medium", label: "Cadu (PT-BR Conversacional)", tone: "descontraída e próxima" },
+      { id: "pt_BR-edresson-low", label: "Edresson (PT-BR Econômica)", tone: "ultra-leve e instantânea" },
+    ],
+    recommendedRole: "Voz neural PT-BR econômica e responsiva (<150 MB RAM) conectada via JNI",
+    modelDirRelative: "models/voice/vits-piper-pt_BR-faber-medium",
+  },
   {
     id: "kokoro-82m-ptbr",
     label: "Kokoro-82M Multi-Lang INT8 (PT-BR)",
@@ -167,30 +258,12 @@ export const OFFLINE_TTS_CATALOG: readonly OfflineTtsEngineSpec[] = [
     typicalFirstAudioMs: 420,
     defaultVoiceId: "pf_dora",
     availableVoices: [
-      { id: "pf_dora", label: "Dora (PT-BR Expressiva)", tone: "calorosa e natural" },
-      { id: "pm_alex", label: "Alex (PT-BR Masculina)", tone: "clara e equilibrada" },
+      { id: "pf_dora", label: "Dora (PT-BR Expressiva)", tone: "calorosa, natural e expressiva" },
+      { id: "pm_alex", label: "Alex (PT-BR Masculina)", tone: "clara, firme e natural" },
       { id: "pm_santa", label: "Santa (PT-BR Grave)", tone: "profunda e calma" },
     ],
-    recommendedRole: "Voz principal expressiva quando MemAvailable >= 3.2 GiB (Baixa/Média ou modo dedicado)",
+    recommendedRole: "Voz neural expressiva (StyleTTS2) conectada via JNI para máxima naturalidade",
     modelDirRelative: "models/voice/kokoro-int8-multi-lang",
-  },
-  {
-    id: "piper-vits-ptbr",
-    label: "Piper VITS (PT-BR)",
-    runtime: "sherpa-onnx",
-    bundledInApk: true,
-    diskMb: 64,
-    peakRamMb: 125,
-    naturalnessScore: 7.9,
-    typicalFirstAudioMs: 140,
-    defaultVoiceId: "pt_BR-faber-medium",
-    availableVoices: [
-      { id: "pt_BR-faber-medium", label: "Faber (PT-BR Medium)", tone: "limpa e natural" },
-      { id: "pt_BR-cadu-medium", label: "Cadu (PT-BR Medium)", tone: "ágil e conversacional" },
-      { id: "pt_BR-edresson-low", label: "Edresson (PT-BR Ultra-leve)", tone: "baixíssima latência" },
-    ],
-    recommendedRole: "Voz ultra-eficiente (<150 MB RAM) ideal para coexistir com Gemma 4 E4B residente",
-    modelDirRelative: "models/voice/vits-piper-pt_BR",
   },
   {
     id: "android-offline-tts",
@@ -203,9 +276,9 @@ export const OFFLINE_TTS_CATALOG: readonly OfflineTtsEngineSpec[] = [
     typicalFirstAudioMs: 110,
     defaultVoiceId: "pt-BR-offline",
     availableVoices: [
-      { id: "pt-BR-offline", label: "Voz Local PT-BR (Offline)", tone: "sem download adicional" },
+      { id: "pt-BR-offline", label: "Voz Local PT-BR (Sistema)", tone: "sem download adicional, 100% offline" },
     ],
-    recommendedRole: "Fallback local imediato sem download de pacotes neurais (filtra vozes de rede)",
+    recommendedRole: "Motor local imediato sem necessidade de pacotes neurais adicionais",
     modelDirRelative: "",
   },
 ];
@@ -217,6 +290,7 @@ export const DEFAULT_VOICE_PROFILE: NixVoiceProfile = {
   pitch: 1.0,
   volume: 0.92,
   style: "natural",
+  quality: "natural",
   speakResponsesAutomatically: false,
 };
 
@@ -234,18 +308,24 @@ export const DEFAULT_HEARING_CONFIG: NixHearingConfig = {
 export const DEFAULT_PRIVACY_CONTROLS: NixPrivacyControls = {
   micAllowed: false,
   cameraAllowed: false,
+  continuousModeAuthorized: false,
   offlineOnlyLocked: true,
 };
 
 export function clampVoiceProfile(patch: Partial<NixVoiceProfile>, base: NixVoiceProfile = DEFAULT_VOICE_PROFILE): NixVoiceProfile {
   const merged = { ...base, ...patch };
+  const engineSpec = OFFLINE_TTS_CATALOG.find((e) => e.id === merged.engine) ?? OFFLINE_TTS_CATALOG[0];
+  const validVoice = engineSpec.availableVoices.some((v) => v.id === merged.voiceId)
+    ? merged.voiceId
+    : engineSpec.defaultVoiceId;
   return {
-    engine: merged.engine,
-    voiceId: merged.voiceId.trim() || base.voiceId,
+    engine: engineSpec.id,
+    voiceId: validVoice,
     speed: Math.round(Math.max(0.7, Math.min(1.4, merged.speed)) * 100) / 100,
     pitch: Math.round(Math.max(0.75, Math.min(1.3, merged.pitch)) * 100) / 100,
     volume: Math.round(Math.max(0.0, Math.min(1.0, merged.volume)) * 100) / 100,
     style: merged.style,
+    quality: merged.quality === "economica" ? "economica" : "natural",
     speakResponsesAutomatically: Boolean(merged.speakResponsesAutomatically),
   };
 }
@@ -261,17 +341,99 @@ export function sanitizeWakeWordPhrase(phrase: string): string {
   return cleaned.length >= 2 ? cleaned.slice(0, 28) : "nix";
 }
 
+export function canActivateConversationMode(
+  mode: NixConversationMode,
+  privacy: NixPrivacyControls,
+): { allowed: boolean; reason: string | null } {
+  if (mode === "text" || mode === "silent") return { allowed: true, reason: null };
+  if (!privacy.micAllowed) {
+    return {
+      allowed: false,
+      reason: "Libere o microfone nos controles de privacidade antes de ativar este modo de voz.",
+    };
+  }
+  if (mode === "continuous" && !privacy.continuousModeAuthorized) {
+    return {
+      allowed: false,
+      reason: "A conversação contínua exige autorização explícita nas configurações de Voz do NIX.",
+    };
+  }
+  return { allowed: true, reason: null };
+}
+
+export function shouldSpeakResponseInMode(mode: NixConversationMode, voice: NixVoiceProfile): boolean {
+  if (mode === "silent") return false;
+  if (mode === "push_to_talk" || mode === "wake_word" || mode === "continuous") return true;
+  return voice.speakResponsesAutomatically;
+}
+
 // ---------------------------------------------------------------------------
-// 1. Streaming Sentence Chunker (LLM SSE -> frases naturais PT-BR para TTS)
+// 1. Naturalidade & Streaming Sentence Chunker (LLM SSE -> fala PT-BR natural)
 // ---------------------------------------------------------------------------
 
 const PT_BR_ABBREVIATIONS = /(?:^|\s)(?:dr|dra|sr|sra|prof|profa|etc|ex|obs|tel|av|r|n|pag|cap|vs|min|seg|hrs?)\.$/i;
 
+export interface PreparedSpeechSegment {
+  text: string;
+  pauseAfterMs: number;
+  prosody: "neutral" | "question" | "expressive" | "calm";
+}
+
 /**
- * Acumula deltas de tokens do LLM em streaming e emite cláusulas/frases prontas
- * para síntese de voz (TTS) com mínima latência (TTFA), evitando cortar abreviações
- * comuns do português brasileiro ou gerar fragmentos curtos artificiais.
+ * Remove código, símbolos Markdown, URLs, JSON de ferramentas e raciocínio interno,
+ * deixando apenas fala natural em português brasileiro pronta para síntese vocal.
  */
+export function cleanTextForSpeech(raw: string): string {
+  return raw
+    // Blocos de raciocínio interno (<think>, <|thought|>, [thought])
+    .replace(/<think>[\s\S]*?<\/think>/gi, " ")
+    .replace(/<\|thought\|>[\s\S]*?<thought\|>/gi, " ")
+    .replace(/\[thought\][\s\S]*?\[\/thought\]/gi, " ")
+    // Blocos de código cercados (```...```) — nunca ler código em voz alta
+    .replace(/```[\s\S]*?```/g, " ")
+    // Blocos JSON de tool-calling / objetos estruturados ({ "tool": ... }, { "action": ... })
+    .replace(/\{\s*"(?:tool|action|function|arguments|parameters|command|name|type)"[\s\S]*?\}/gi, " ")
+    .replace(/\[\s*\{\s*"[^"]+"\s*:[\s\S]*?\}\s*\]/g, " ")
+    // Links markdown [texto](url) -> mantém apenas o texto legível
+    .replace(/\[([^\]]+)\]\((?:https?:\/\/|file:\/\/)[^)]+\)/gi, "$1")
+    // URLs soltas
+    .replace(/\bhttps?:\/\/\S+/gi, " ")
+    // Código inline (`identificador`) -> remove crases e ignora caminhos técnicos longos
+    .replace(/`([^`]+)`/g, (_m, inner: string) =>
+      /[\\/{}=]/.test(inner) && inner.length > 18 ? " " : inner,
+    )
+    // Símbolos Markdown (negrito, itálico, títulos, citações, listas, tabelas)
+    .replace(/\*\*([^*]+)\*\*/g, "$1")
+    .replace(/__([^_]+)__/g, "$1")
+    .replace(/\*([^*]+)\*/g, "$1")
+    .replace(/~~([^~]+)~~/g, "$1")
+    .replace(/^\s*\|.*\|\s*$/gm, " ")
+    .replace(/^\s*[#>\-*•+]+\s+/gm, "")
+    .replace(/[*_`~#<>|]/g, " ")
+    .replace(/\s+([,.;:!?])/g, "$1")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** Prepara uma frase limpa com pausa natural e dica de prosódia conforme o sentido. */
+export function prepareSpeechSegment(raw: string): PreparedSpeechSegment | null {
+  const text = cleanTextForSpeech(raw);
+  if (!text) return null;
+  if (text.endsWith("?")) {
+    return { text, pauseAfterMs: 220, prosody: "question" };
+  }
+  if (text.endsWith("!")) {
+    return { text, pauseAfterMs: 210, prosody: "expressive" };
+  }
+  if (text.endsWith("…") || text.endsWith("...")) {
+    return { text, pauseAfterMs: 290, prosody: "calm" };
+  }
+  if (text.endsWith(".")) {
+    return { text, pauseAfterMs: 180, prosody: "neutral" };
+  }
+  return { text, pauseAfterMs: 105, prosody: "neutral" };
+}
+
 export class StreamingSentenceBuffer {
   private buffer = "";
   private readonly minClauseChars: number;
@@ -282,14 +444,12 @@ export class StreamingSentenceBuffer {
     this.maxClauseChars = options?.maxClauseChars ?? 160;
   }
 
-  /** Alimenta um novo fragmento de texto e retorna zero ou mais frases prontas para falar. */
   push(delta: string): string[] {
     if (!delta) return [];
     this.buffer += delta;
     return this.extractReady(false);
   }
 
-  /** Esvazia qualquer texto restante ao término do stream do LLM. */
   flush(): string[] {
     const ready = this.extractReady(true);
     const tail = cleanTextForSpeech(this.buffer);
@@ -304,9 +464,7 @@ export class StreamingSentenceBuffer {
 
   private extractReady(forceEnd: boolean): string[] {
     const out: string[] = [];
-
     while (this.buffer.length > 0) {
-      // 1. Quebra de parágrafo dupla
       const paraIdx = this.buffer.indexOf("\n\n");
       if (paraIdx >= 0) {
         const candidate = cleanTextForSpeech(this.buffer.slice(0, paraIdx));
@@ -315,7 +473,6 @@ export class StreamingSentenceBuffer {
         continue;
       }
 
-      // 2. Pontuação forte de fim de frase (. ! ? …) seguida de espaço/quebra ou fim forçado
       const strongMatch = this.findStrongBoundary(forceEnd);
       if (strongMatch > 0) {
         const candidate = cleanTextForSpeech(this.buffer.slice(0, strongMatch));
@@ -324,7 +481,6 @@ export class StreamingSentenceBuffer {
         continue;
       }
 
-      // 3. Frase muito longa sem ponto final: quebra em vírgula, ponto-e-vírgula ou dois-pontos
       if (this.buffer.length >= this.maxClauseChars) {
         const softIdx = this.findSoftBoundary();
         if (softIdx > 0) {
@@ -334,10 +490,8 @@ export class StreamingSentenceBuffer {
           continue;
         }
       }
-
       break;
     }
-
     return out;
   }
 
@@ -345,7 +499,6 @@ export class StreamingSentenceBuffer {
     for (let i = 0; i < this.buffer.length; i++) {
       const ch = this.buffer[i];
       if (ch !== "." && ch !== "!" && ch !== "?" && ch !== "…") continue;
-      // Números decimais (ex.: 3.14 ou 1.18) não encerram frase
       if (ch === "." && i > 0 && i + 1 < this.buffer.length && /\d/.test(this.buffer[i - 1]) && /\d/.test(this.buffer[i + 1])) {
         continue;
       }
@@ -374,36 +527,16 @@ export class StreamingSentenceBuffer {
   }
 }
 
-/** Remove marcações markdown/blocos internos para leitura natural em PT-BR. */
-export function cleanTextForSpeech(raw: string): string {
-  return raw
-    .replace(/<think>[\s\S]*?<\/think>/gi, " ")
-    .replace(/<\|thought\|>[\s\S]*?<thought\|>/gi, " ")
-    .replace(/```[\s\S]*?```/g, " código omitido ")
-    .replace(/`([^`]+)`/g, "$1")
-    .replace(/\*\*([^*]+)\*\*/g, "$1")
-    .replace(/\*([^*]+)\*/g, "$1")
-    .replace(/^[#>\-*•]+\s+/gm, "")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
 // ---------------------------------------------------------------------------
-// 2. Proteção Anti-Eco e Detecção de Interrupção Natural (Barge-In)
+// 2. Proteção Anti-Eco e Interrupção Natural (Barge-In)
 // ---------------------------------------------------------------------------
 
 export interface EchoGuardConfig {
-  /** Janela pós-TTS (ms) onde a reverberação do ambiente ainda pode retornar ao microfone. */
   postSpeechGuardMs: number;
-  /** Limiar VAD elevado durante fala do NIX para diferenciar voz humana real de eco. */
   bargeInVadThreshold: number;
-  /** RMS mínimo (0..1) acima do piso acústico para acionar interrupção durante fala do NIX. */
   bargeInMinRms: number;
-  /** Duração contínua mínima de fala humana (ms) para confirmar barge-in e não um ruído/eco curto. */
   bargeInMinDurationMs: number;
-  /** Similaridade lexical (Jaccard 0..1) acima da qual uma transcrição é descartada como auto-eco. */
   transcriptEchoSimilarityThreshold: number;
-  /** Janela de memória das últimas falas do NIX para comparação anti-eco (ms). */
   recentUtteranceWindowMs: number;
 }
 
@@ -427,11 +560,6 @@ export interface TranscriptEvaluation {
   echoSimilarity: number;
 }
 
-/**
- * Guardião determinístico anti-eco e anti-autoacionamento:
- * - Impede que o NIX escute a própria voz sintetizada como novo comando.
- * - Permite que o usuário interrompa o NIX naturalmente (barge-in) quando falar de forma sustentada.
- */
 export class NixAudioEchoGuard {
   private readonly cfg: EchoGuardConfig;
   private speaking = false;
@@ -465,7 +593,6 @@ export class NixAudioEchoGuard {
     return this.speaking;
   }
 
-  /** Avalia um frame de áudio/VAD vindo do microfone local. */
   evaluateAudioFrame(params: {
     nowMs: number;
     vadProbability: number;
@@ -476,7 +603,6 @@ export class NixAudioEchoGuard {
     const normalThreshold = params.normalVadThreshold ?? 0.52;
 
     if (this.speaking) {
-      // Se AEC de hardware está ativo, permite barge-in um pouco mais responsivo; sem AEC, exige margem maior
       const requiredVad = params.hardwareAecActive
         ? this.cfg.bargeInVadThreshold
         : Math.min(0.92, this.cfg.bargeInVadThreshold + 0.08);
@@ -503,11 +629,10 @@ export class NixAudioEchoGuard {
       this.bargeInStartedAtMs = null;
       return {
         action: "ignore_echo",
-        reason: "NIX falando: sinal abaixo do limiar de barge-in tratado como eco do alto-falante.",
+        reason: "NIX falando: sinal abaixo do limiar de barge-in tratado como eco.",
       };
     }
 
-    // Janela pós-fala (reverberação do ambiente)
     const sinceEnd = params.nowMs - this.lastSpeechEndedAtMs;
     if (sinceEnd >= 0 && sinceEnd < this.cfg.postSpeechGuardMs) {
       return {
@@ -522,7 +647,6 @@ export class NixAudioEchoGuard {
     return { action: "silence", reason: "Silêncio ou ruído de fundo." };
   }
 
-  /** Filtro lexical de segurança: rejeita transcrições que correspondam à própria fala recente do NIX. */
   evaluateTranscript(transcript: string, nowMs: number): TranscriptEvaluation {
     const cleaned = transcript.trim();
     if (!cleaned) {
@@ -542,7 +666,6 @@ export class NixAudioEchoGuard {
       for (const tok of candidateTokens) {
         if (utt.tokens.has(tok)) intersection++;
       }
-      // Cobertura do candidato (pega casos em que o microfone captou só um trecho do que o NIX disse)
       const containment = intersection / candidateTokens.size;
       const union = new Set([...candidateTokens, ...utt.tokens]).size;
       const jaccard = union > 0 ? intersection / union : 0;
@@ -590,7 +713,8 @@ function tokenizeNormalized(text: string): Set<string> {
 }
 
 // ---------------------------------------------------------------------------
-// 3. Orquestrador de Memória e Hardware (LLM + Visão + Audição + Voz no S23 Ultra)
+// 3. Orquestrador de Recursos (NPU=LLM, CPU/DSP=Áudio, GPU=Animações)
+//    PRESERVA SEMPRE A IDENTIDADE VOCAL DO USUÁRIO AO TROCAR DE NÍVEL!
 // ---------------------------------------------------------------------------
 
 export interface MultimodalBudgetInput {
@@ -606,25 +730,21 @@ export interface MultimodalBudgetInput {
 }
 
 export interface MultimodalMemoryPlan {
-  /** Execução sequencial estrita: nunca mantém STT + TTS pesado + Visão + Gemma 4 simultâneos. */
   executionMode: "sequential_strict" | "warm_audio_coexistent";
-  /** Motor TTS selecionado com segurança para a RAM disponível atual. */
+  /** Sempre preserva o motor TTS escolhido pelo usuário (nunca troca identidade vocal ao mudar de nível). */
   selectedTtsEngine: OfflineTtsEngineId;
-  /** Motor STT selecionado para captura sob demanda. */
+  /** Garante contratualmente que a identidade vocal escolhida não foi alterada pelo roteador de LLM. */
+  voiceIdentityPreserved: true;
   selectedSttEngine: OfflineSttEngineId;
-  /** Se o STT deve ser descarregado imediatamente após transcrever cada turno. */
   unloadSttImmediately: boolean;
-  /** Se o TTS deve ser descarregado após o período de inatividade da fala. */
   unloadTtsWhenIdle: boolean;
-  /** Se Silero VAD + KWS ultra-leves (~30 MB) podem ficar em standby na CPU efficiency (A510). */
+  shouldUnloadAuxiliaryUnderPressure: boolean;
   allowStandbyKws: boolean;
-  /** Orçamento estimado em MB (sem contar o LLM residente). */
   estimatedAudioOverheadMb: number;
-  /** Distribuição garantida de aceleradores. */
   hardwareSplit: {
     llm: "Hexagon HTP0 NPU (--no-host)";
     visionEncoder: "CPU Kryo (-mmdev none, sob demanda)" | "desligado";
-    hearingVadKws: "CPU Kryo A510 (~30 MB)" | "desligado";
+    hearingVadKws: "CPU Kryo A510 + DSP AEC (~30 MB)" | "desligado";
     hearingStt: "CPU Kryo (sob demanda)" | "desligado";
     voiceTts: "CPU Kryo (stream por frase)";
     animationsUi: "GPU Adreno 740 (0% carga de IA)";
@@ -632,10 +752,6 @@ export interface MultimodalMemoryPlan {
   notice: string;
 }
 
-/**
- * Calcula o plano seguro de alocação de RAM e hardware no S23 Ultra (12 GB físicos + RAM Plus),
- * garantindo coexistência estável com Gemma 4 E4B (~5.5 GiB) e preservando GPU Adreno 740 livre.
- */
 export function planMultimodalMemoryBudget(input: MultimodalBudgetInput): MultimodalMemoryPlan {
   const modelLower = (input.activeModel ?? "").toLowerCase();
   const isHeavyLlm =
@@ -646,47 +762,45 @@ export function planMultimodalMemoryBudget(input: MultimodalBudgetInput): Multim
 
   const ramAvail = input.ramAvailMb ?? (isHeavyLlm ? 1850 : 4800);
   const tightRam = isHeavyLlm || ramAvail < 3200;
+  const criticalPressure = ramAvail < 1200;
 
-  // Em RAM apertada (ex.: Gemma 4 E4B residente), nunca promove Kokoro-82M (~480 MB) em paralelo com visão+STT;
-  // prefere Piper VITS (~125 MB) ou Android Offline TTS (~45 MB), mantendo o LLM 100% residente sem swap!
-  let selectedTts: OfflineTtsEngineId = input.preferredTts;
-  if (tightRam && selectedTts === "kokoro-82m-ptbr") {
-    selectedTts = ramAvail < 1200 ? "android-offline-tts" : "piper-vits-ptbr";
-  }
-
-  // STT: em RAM apertada, prefere Sherpa Whisper INT8 ou Zipformer com descarregamento imediato após o turno
+  // Regra de ouro: NUNCA alterar a identidade vocal do usuário ao trocar de nível (Baixa/Média/Alta)!
+  // A pressão de RAM é gerenciada descarregando modelos auxiliares (STT imediatamente após transcrever
+  // e TTS após o fim da fala), sem substituir a voz do NIX.
+  const selectedTts: OfflineTtsEngineId = input.preferredTts;
   const selectedStt: OfflineSttEngineId =
-    ramAvail < 1100 ? "sherpa-zipformer-pt" : input.preferredStt;
+    criticalPressure ? "sherpa-zipformer-pt" : input.preferredStt;
 
   const allowStandbyKws = input.micAllowed && input.wakeWordEnabled && ramAvail >= 900;
   const unloadSttImmediately = tightRam || input.visionActive;
   const unloadTtsWhenIdle = tightRam || selectedTts === "kokoro-82m-ptbr";
 
   const standbyMb = allowStandbyKws ? 30 : 0;
-  const ttsSpec = OFFLINE_TTS_CATALOG.find((e) => e.id === selectedTts) ?? OFFLINE_TTS_CATALOG[1];
+  const ttsSpec = OFFLINE_TTS_CATALOG.find((e) => e.id === selectedTts) ?? OFFLINE_TTS_CATALOG[0];
   const sttSpec = OFFLINE_STT_CATALOG.find((e) => e.id === selectedStt) ?? OFFLINE_STT_CATALOG[0];
 
-  // Em modo sequencial estrito, STT e TTS nunca coexistem no pico: pico = standby + max(STT, TTS)
   const peakAudioMb = unloadSttImmediately
     ? standbyMb + Math.max(input.micAllowed ? sttSpec.peakRamMb : 0, ttsSpec.peakRamMb)
     : standbyMb + (input.micAllowed ? sttSpec.peakRamMb : 0) + ttsSpec.peakRamMb;
 
   const notice = tightRam
-    ? `Modo sequencial seguro (${isHeavyLlm ? "LLM pesado residente" : `RAM livre ~${ramAvail} MB`}): TTS em ${ttsSpec.label} (~${ttsSpec.peakRamMb} MB) e STT sob demanda com descarregamento imediato.`
-    : `RAM folgada (~${ramAvail} MB): ${ttsSpec.label} e ${sttSpec.label} liberados na CPU Kryo mantendo Adreno 740 livre.`;
+    ? `Voz preservada (${ttsSpec.label}). Modo sequencial sob demanda (${isHeavyLlm ? "LLM pesado na NPU" : `RAM livre ~${ramAvail} MB`}): STT e TTS auxiliares são descarregados quando ociosos.`
+    : `Voz preservada (${ttsSpec.label}). RAM folgada (~${ramAvail} MB): NPU=LLM, CPU/DSP=Áudio, GPU Adreno 740 100% livre para animações.`;
 
   return {
     executionMode: unloadSttImmediately ? "sequential_strict" : "warm_audio_coexistent",
     selectedTtsEngine: selectedTts,
+    voiceIdentityPreserved: true,
     selectedSttEngine: selectedStt,
     unloadSttImmediately,
     unloadTtsWhenIdle,
+    shouldUnloadAuxiliaryUnderPressure: criticalPressure,
     allowStandbyKws,
     estimatedAudioOverheadMb: peakAudioMb,
     hardwareSplit: {
       llm: "Hexagon HTP0 NPU (--no-host)",
       visionEncoder: input.cameraAllowed || input.visionActive ? "CPU Kryo (-mmdev none, sob demanda)" : "desligado",
-      hearingVadKws: allowStandbyKws ? "CPU Kryo A510 (~30 MB)" : "desligado",
+      hearingVadKws: allowStandbyKws ? "CPU Kryo A510 + DSP AEC (~30 MB)" : "desligado",
       hearingStt: input.micAllowed ? "CPU Kryo (sob demanda)" : "desligado",
       voiceTts: "CPU Kryo (stream por frase)",
       animationsUi: "GPU Adreno 740 (0% carga de IA)",

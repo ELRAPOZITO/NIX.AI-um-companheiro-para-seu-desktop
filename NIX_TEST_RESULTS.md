@@ -170,3 +170,22 @@
 | Testes nativos Android (`test_plugin.py`, SDK 35) | **PASS** (`1 / 1 OK`) | Valida compilação `javac` + `d8` + merge do plugin Android |
 | Build APK ARM64 (`scripts/s23/build-s23-npu-apk.sh`) | **PASS (`665 MB`)** | `com.nixdesk.app.nora`, `versionCode=37`, `versionName=1.18.12-s23npu`, `apksigner` + `zipalign -P 16` OK; `libsherpa-onnx-c-api.so`, `libonnxruntime.so`, `libmtmd.so`, `libnix_server.so` e `libggml-htp-v73.so` verificados no pacote |
 | Testes em hardware SM-S918B | **Pendente (em pausa segura)** | Aguardando confirmação da instalação e validação do novo módulo de alimentação |
+
+
+---
+
+## 10. Verificação Automatizada — Integração JNI Sherpa, Pacotes Locais e "Voz do NIX" (`1.18.13-s23npu`, build `38`)
+
+> **Segurança elétrica mantida:** Todas as compilações, downloads de pacotes neurais e verificações abaixo foram executados **exclusivamente no notebook (`ESTRELINHA`)**. Os APKs anteriores foram arquivados intactos em `/home/nixdev/nix-build/s23-npu-exp/archive/`:
+> - `NIX.AI-1.18.11-s23npu-build36.apk` (NIX Vision Offline)
+> - `NIX.AI-1.18.12-s23npu-build37.apk` (Audição & Voz Preparação)
+
+| Verificação | Resultado | Detalhes |
+| --- | --- | --- |
+| Build JNI ARM64 (`scripts/s23/build-sherpa-jni.sh`) | **PASS (`22 KB`)** | NDK 28 `-Wall -Wextra -Werror --no-undefined`, 3 segmentos `LOAD` alinhados em `0x4000` (16 KB), `34/34` símbolos `SherpaOnnx*` resolvidos em `libsherpa-onnx-c-api.so`, `20` símbolos JNI exportados |
+| Preparação e integridade dos pacotes neurais (`scripts/s23/prepare-audio-packs.sh`) | **PASS (`6` pacotes / `416 MB`)** | `silero_vad_v5` (MIT), `sherpa_kws` (Apache-2.0), `whisper_base_int8` (MIT), `piper faber/cadu` (CC0/MIT), `kokoro-int8-multi-lang-v1_0` (Apache-2.0; IDs PT-BR `42/43/44` verificados nos metadados ONNX) — manifesto em `/home/nixdev/.cache/nix-s23-audio-packs/PACKS_MANIFEST.json` |
+| Testes unitários (`node --import tsx --test`) | **26 / 26 PASS (`0` falhas)** | Inclui 7 testes de Hearing/Voice (independência da identidade vocal, 5 modos, anti-código/JSON/Markdown, streaming PT-BR, anti-eco/barge-in) + 4 visão + 7 roteador + 8 energia/térmica |
+| TypeScript (`tsc --noEmit -p apps/nsh/tsconfig.json`) | **PASS (0 erros nos arquivos alterados)** | `nix-hearing-voice.ts`, `nix-local-ai-state.ts`, `NixVoiceSettings.tsx`, `NixAudioPrivacyBar.tsx`, `SettingsSpaceView.tsx`, `NixDiagnosticsView.tsx`, `App.tsx` limpos |
+| Testes nativos Android (`test_plugin.py`, SDK 35) | **PASS (`1 / 1 OK`)** | Valida compilação `javac` (incluindo `NixSherpaJni.java` e `NixAudioPipeline.java`) + `d8` + merge |
+| Build APK ARM64 (`1.18.13-s23npu`, build `38`) | **PASS (`665 MB`)** | `versionCode=38`, `versionName=1.18.13-s23npu`, `apksigner` + `zipalign -P 16` OK; inclui `libnix_sherpa_jni.so` (`21,9 KB`), `libsherpa-onnx-c-api.so`, `libonnxruntime.so`, `libmtmd.so`, `libnix_server.so` e `libggml-htp-v73.so` |
+| Validação em hardware SM-S918B | **Pendente (pausa segura)** | Aguardando confirmação do Maicon após instalação e validação do novo módulo de alimentação |

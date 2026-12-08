@@ -126,3 +126,52 @@ O orquestrador **`planMultimodalMemoryBudget`** em [nix-hearing-voice.ts](file:/
    - `kokoro-int8-multi-lang-v1_0` (`~330 MB`, com `pf_dora` / `pm_alex` para uso expressivo em `Baixa`/`Média`)
 3. Adicionar o wrapper JNI fino sobre a `libsherpa-onnx-c-api.so` já embarcada para ligar `SherpaOnnxCreateOfflineRecognizer` e `SherpaOnnxCreateOfflineTts` diretamente ao `NixAudioPipeline.java`.
 4. Medir no S23 Ultra real: latência fim-a-fim (fala → STT → 1ª frase SSE → 1º áudio TTS), WER em PT-BR natural, eficácia do AEC em sala aberta, impacto térmico e consumo de RAM/mA com `Gemma 4 E4B` e `Qwen3-4B`.
+
+
+---
+
+## 9. Atualização `1.18.13-s23npu` (build `38`) — Wrapper JNI Nativo, Pacotes Neurais Verificados, "Voz do NIX" e 5 Modos de Conversação
+
+### 9.1 Wrapper JNI Nativo (`libnix_sherpa_jni.so` — ARM64, 16 KB aligned)
+
+- **Fonte C:** [apps/nsh/native/android/jni/nix_sherpa_jni.c](file:///home/nixdev/src/nix-s23-ai-engine/apps/nsh/native/android/jni/nix_sherpa_jni.c) compilado contra o header oficial exato da versão embarcada [sherpa-onnx-c-api.h](file:///home/nixdev/src/nix-s23-ai-engine/apps/nsh/native/android/jni/sherpa-onnx-c-api.h) (`v1.12.26`).
+- **Binding Java:** [apps/nsh/native/android/com/superlooi/nsh/NixSherpaJni.java](file:///home/nixdev/src/nix-s23-ai-engine/apps/nsh/native/android/com/superlooi/nsh/NixSherpaJni.java) acoplado diretamente a [NixAudioPipeline.java](file:///home/nixdev/src/nix-s23-ai-engine/apps/nsh/native/android/com/superlooi/nsh/NixAudioPipeline.java).
+- **Script de build e verificação ABI:** [scripts/s23/build-sherpa-jni.sh](file:///home/nixdev/src/nix-s23-ai-engine/scripts/s23/build-sherpa-jni.sh) — compilado com Android NDK `28.2.13676358` (`-Wall -Wextra -Werror -Wl,--no-undefined -Wl,-z,max-page-size=16384`), todos os `3` segmentos `LOAD` alinhados em `0x4000` (16 KB), `34 / 34` símbolos `SherpaOnnx*` resolvidos em `libsherpa-onnx-c-api.so` e `20` entry points JNI exportados.
+- **Conexão efetiva no pipeline:**
+  - **Silero VAD:** `nativeCreateVad` / `nativeVadAcceptWaveform` / `nativeVadIsSpeechDetected` / `nativeVadPopSegment` (janela exata de 512 amostras @ 16 kHz = 32 ms).
+  - **Sherpa KWS:** `nativeCreateKws` / `nativeKwsAcceptAndDetect` para detecção da palavra de ativação `"NIX"`.
+  - **Whisper INT8 STT:** `nativeCreateWhisperStt(..., "pt", "transcribe", 4)` / `nativeTranscribeOffline` com descarregamento imediato após o turno sob pressão de RAM (`nativeDestroyStt`).
+  - **Piper VITS PT-BR & Kokoro-82M INT8 TTS:** `nativeCreatePiperTts` / `nativeCreateKokoroTts` (IDs de falantes PT-BR verificados nos metadados ONNX de `model.int8.onnx`: `sid=42 pf_dora`, `sid=43 pm_alex`, `sid=44 pm_santa`) / `nativeTtsGeneratePcm16` reproduzido via Android `AudioTrack(USAGE_VOICE_COMMUNICATION)` com **medição real de RMS por chunk de 40 ms** sincronizando as animações dos olhos do NIX e abort imediato em barge-in.
+
+### 9.2 Pacotes Neurais Locais Preparados e Verificados no Notebook
+
+Preparados por [scripts/s23/prepare-audio-packs.sh](file:///home/nixdev/src/nix-s23-ai-engine/scripts/s23/prepare-audio-packs.sh) em `/home/nixdev/.cache/nix-s23-audio-packs/staged/` com manifesto SHA-256 em `/home/nixdev/.cache/nix-s23-audio-packs/PACKS_MANIFEST.json` (script de deploy [scripts/s23/deploy-audio-packs.sh](file:///home/nixdev/src/nix-s23-ai-engine/scripts/s23/deploy-audio-packs.sh) bloqueado por trava de segurança `NIX_POWER_MODULE_VALIDATED=1` até validação da alimentação):
+
+| Pacote | Função | Tamanho ONNX/Pesos | Integridade Verificada (Host) | Licença Verificada |
+| --- | --- | --- | --- | --- |
+| **`silero_vad_v5.onnx`** | VAD início/fim de fala | `2,2 MB` | SHA-256 + arquivo válido | **MIT** |
+| **`sherpa-onnx-kws-zipformer-zh-en-3M`** | Palavra de ativação (`"nix"`) | `5,2 MB` (INT8) | SHA-256 + `encoder/decoder/joiner/tokens/keywords.txt` | **Apache-2.0** |
+| **`sherpa-onnx-whisper-base` (INT8)** | STT PT-BR local | `152,4 MB` | SHA-256 + `base-encoder.int8.onnx`, `base-decoder.int8.onnx`, `base-tokens.txt` | **MIT** (OpenAI Whisper) |
+| **`vits-piper-pt_BR-faber-medium`** | TTS PT-BR natural/econômico | `60,3 MB` | SHA-256 + `.onnx`, `tokens.txt`, `espeak-ng-data`, `MODEL_CARD` (22.050 Hz, 1 falante) | **CC0** (OHF-Voice dataset) + **MIT** (Piper) |
+| **`vits-piper-pt_BR-cadu-medium`** | TTS PT-BR conversacional | `60,0 MB` | SHA-256 + `.onnx`, `tokens.txt`, `espeak-ng-data`, `MODEL_CARD` (22.050 Hz, 1 falante) | **CC0** (OHF-Voice dataset) + **MIT** (Piper) |
+| **`kokoro-int8-multi-lang-v1_0`** | TTS expressivo StyleTTS2 PT-BR (`pf_dora=42`, `pm_alex=43`, `pm_santa=44`) | `135,8 MB` | SHA-256 + `model.int8.onnx` (metadados 54 vozes verificados), `voices.bin`, `tokens.txt`, `espeak-ng-data`, `LICENSE` | **Apache-2.0** (Hexgrad Kokoro-82M) |
+
+### 9.3 Seção "Voz do NIX" (Configurações) e Independência dos Níveis de Inteligência
+
+- Nova seção dedicada **`Voz do NIX`** em [NixVoiceSettings.tsx](file:///home/nixdev/src/nix-s23-ai-engine/apps/nsh/ui/NixVoiceSettings.tsx), acessível diretamente na barra lateral, Acesso Rápido e busca de [SettingsSpaceView.tsx](file:///home/nixdev/src/nix-s23-ai-engine/apps/nsh/ui/SettingsSpaceView.tsx).
+- Permite escolher motor (**Piper VITS PT-BR**, **Kokoro-82M INT8**, **Android Offline TTS**), experimentar vozes com **"Ouvir amostra"** em rascunho antes de confirmar, ajustar **velocidade (`0,70–1,40×`)**, **tom (`0,75–1,30`)**, **volume (`0–100%`)**, qualidade (**Econômica** vs **Natural**) e salvar permanentemente.
+- **Independência garantida:** `planMultimodalMemoryBudget` (`voiceIdentityPreserved: true`) **nunca altera a identidade vocal escolhida** ao trocar entre **Baixa**, **Média** e **Alta**. Sob pressão de RAM, o gerenciamento ocorre descarregando modelos auxiliares (`unloadSttImmediately` / `unloadTtsWhenIdle` / `unloadAuxiliary`), mantendo NPU=LLM, CPU/DSP=Áudio e GPU Adreno 740=Animações (`0%` IA).
+
+### 9.4 Cinco Modos de Conversação e Naturalidade
+
+- **Modos implementados:** `Texto`, `Pressionar para falar`, `Ativação pela palavra "NIX"`, `Conversação contínua` (bloqueada até autorização explícita `continuousModeAuthorized`) e `Modo silencioso`.
+- **Naturalidade (`cleanTextForSpeech` + `prepareSpeechSegment`):** remove blocos de código cercados, crases longas, Markdown, URLs, JSON de ferramentas (`{"tool":...}`, `{"action":...}`) e raciocínio interno (`<think>`, `<|thought|>`), preservando ritmo e pausas naturais (`pauseAfterMs` diferenciado para perguntas, exclamações, reticências e pontos finais).
+
+### 9.5 Matriz Honesta de Status (Notebook vs. Hardware Real SM-S918B)
+
+| Componente | Implementado em Código | Conectado ao JNI / Pacotes no Host | Validado em Hardware Real (SM-S918B) |
+| --- | --- | --- | --- |
+| Wrapper JNI `libnix_sherpa_jni.so` (16 KB) | **Sim** | **Sim** (NDK 28 + 34/34 símbolos verificados + empacotado no APK) | **Pendente** (aguardando novo módulo de alimentação) |
+| Silero VAD / Sherpa KWS / Whisper INT8 / Piper / Kokoro | **Sim** | **Sim** (ligados via JNI + 5 pacotes baixados com SHA-256/licenças OK no host) | **Pendente** (medição real de WER, latência, qualidade vocal, AEC e RAM/mA no S23 Ultra) |
+| Seção "Voz do NIX" + 5 Modos + Filtro anti-código/JSON + Barge-in | **Sim** | **Sim** (`26/26` testes unitários PASS + `tsc` limpo + APK `1.18.13` verificado) | **Pendente** (teste interativo após deploy seguro) |
+| NIX Vision Offline (`1.18.11`) + 4 LLMs NPU (`1.18.10`) | **Sim (preservados)** | **Sim** (APKs `1.18.11` e `1.18.12` arquivados intactos) | **LLMs já validados; Vision & Áudio aguardando alimentação** |

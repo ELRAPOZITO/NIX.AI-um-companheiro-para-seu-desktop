@@ -19,6 +19,7 @@ import {
   localAiMetrics,
   localAiStatus,
   nixAudioStatus,
+  nixConversationMode,
   nixHearingConfig,
   nixPrivacyControls,
   nixVoiceProfile,
@@ -556,21 +557,21 @@ export function NixDeveloperDiagnosticsSection() {
               </View>
             </If>
           </SettingsCard>
-          <SettingsCard icon="sparkle" title="NIX Hearing & Voice (100% Offline · Preparação)">
+          <SettingsCard icon="sparkle" title="NIX Hearing & Voice (100% Offline · JNI Sherpa)">
             <Text class="text-xs font-semibold text-foreground">
-              {`Privacidade (kill switches): Mic ${nixPrivacyControls().micAllowed ? "LIBERADO" : "DESLIGADO"} · Câmera ${nixPrivacyControls().cameraAllowed ? "LIBERADA" : "DESLIGADA"} · 0 nuvem`}
+              {`Privacidade & Modo: ${nixConversationMode()} · Mic ${nixPrivacyControls().micAllowed ? "LIBERADO" : "DESLIGADO"} · Câmera ${nixPrivacyControls().cameraAllowed ? "LIBERADA" : "DESLIGADA"} · 0 nuvem`}
             </Text>
             <Text class="text-xs text-muted-foreground">
-              {`Runtime Sherpa-ONNX (APK): ${nixAudioStatus().sherpaBundled ? "libsherpa-onnx-c-api.so v1.12.26 (pronto)" : "pendente"} · Pacotes neurais: audição ${nixAudioStatus().installedHearingModels.length}, voz ${nixAudioStatus().installedVoiceModels.length}`}
+              {`JNI Sherpa: ${nixAudioStatus().jniLoaded ? (nixAudioStatus().jniAbiVersion ?? "carregado") : "pendente"} · Silero VAD: ${nixAudioStatus().sileroVadActive ? "ATIVO" : "standby"} · KWS: ${nixAudioStatus().sherpaKwsActive ? "ATIVO" : "standby"}`}
+            </Text>
+            <Text class="text-xs text-muted-foreground">
+              {`Pacotes locais detectados: audição ${nixAudioStatus().installedHearingModels.length} (${nixAudioStatus().installedHearingModels.join(", ") || "nenhum"}) · voz ${nixAudioStatus().installedVoiceModels.length} (${nixAudioStatus().installedVoiceModels.join(", ") || "nenhum"})`}
             </Text>
             <Text class="text-xs text-muted-foreground">
               {`AEC / Supressão de ruído (DSP): AEC ${nixAudioStatus().aecAvailable ? (nixAudioStatus().aecActive ? "ATIVO" : "disponível") : "indisponível"} · NS ${nixAudioStatus().nsAvailable ? (nixAudioStatus().nsActive ? "ATIVO" : "disponível") : "indisponível"}`}
             </Text>
             <Text class="text-xs text-muted-foreground">
-              {`Voz (TTS): ${nixVoiceProfile().engine} · ${nixVoiceProfile().speed.toFixed(2)}x · tom ${nixVoiceProfile().pitch.toFixed(2)} · vol ${Math.round(nixVoiceProfile().volume * 100)}%`}
-            </Text>
-            <Text class="text-xs text-muted-foreground">
-              {`Audição (STT / VAD / Wake): ${nixHearingConfig().sttEngine} · Wake "${nixHearingConfig().wakeWordPhrase}" (${nixHearingConfig().wakeWordEnabled ? "ON" : "OFF"}) · fim fala ${nixHearingConfig().vadSilenceEndMs} ms`}
+              {`Identidade Vocal (fixa p/ todos os níveis): ${nixVoiceProfile().engine} · ${nixVoiceProfile().voiceId} · ${nixVoiceProfile().quality} · ${nixVoiceProfile().speed.toFixed(2)}x · tom ${nixVoiceProfile().pitch.toFixed(2)} · vol ${Math.round(nixVoiceProfile().volume * 100)}%`}
             </Text>
             <Text testID="nix-diag-audio-ram-plan" class="text-xs font-semibold text-foreground">
               {(() => {
@@ -585,7 +586,7 @@ export function NixDeveloperDiagnosticsSection() {
                   wakeWordEnabled: nixHearingConfig().wakeWordEnabled,
                   cameraAllowed: nixPrivacyControls().cameraAllowed,
                 });
-                return `Orçamento Multimodal (RAM): ${plan.executionMode === "sequential_strict" ? "Sequencial estrito" : "Coexistente"} · TTS ${plan.selectedTtsEngine} · ~${plan.estimatedAudioOverheadMb} MB · Adreno 740 0% IA`;
+                return `Recursos (NPU=LLM · CPU/DSP=Áudio · GPU=0% IA): ${plan.executionMode === "sequential_strict" ? "Sequencial" : "Coexistente"} · Voz preservada (${plan.selectedTtsEngine}) · ~${plan.estimatedAudioOverheadMb} MB`;
               })()}
             </Text>
             <View class="flex-row flex-wrap gap-2 pt-2">

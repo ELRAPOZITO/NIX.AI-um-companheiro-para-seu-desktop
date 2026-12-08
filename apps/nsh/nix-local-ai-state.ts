@@ -9,12 +9,14 @@ import {
 import type { ThermalState } from "./nix-thermal-manager";
 import type { AttachedVisionImage, NixCameraFacing } from "./nix-local-vision";
 import {
+  canActivateConversationMode,
   clampVoiceProfile,
   DEFAULT_HEARING_CONFIG,
   DEFAULT_PRIVACY_CONTROLS,
   DEFAULT_VOICE_PROFILE,
   sanitizeWakeWordPhrase,
   type NixAudioNativeStatus,
+  type NixConversationMode,
   type NixHearingConfig,
   type NixPrivacyControls,
   type NixVoiceProfile,
@@ -87,6 +89,7 @@ const TIER_OVERRIDES_STORAGE_KEY = "nix-tier-overrides-v1";
 const VOICE_PROFILE_STORAGE_KEY = "nix-voice-profile-v1";
 const HEARING_CONFIG_STORAGE_KEY = "nix-hearing-config-v1";
 const PRIVACY_CONTROLS_STORAGE_KEY = "nix-privacy-controls-v1";
+const CONVERSATION_MODE_STORAGE_KEY = "nix-conversation-mode-v1";
 
 export const localAiStatus = signal<LocalAiEngineStatus>({
   enabled: false,
@@ -162,6 +165,7 @@ export const customTierOverrides = signal<Partial<Record<NixResolvedTier, string
 export const nixVoiceProfile = signal<NixVoiceProfile>({ ...DEFAULT_VOICE_PROFILE });
 export const nixHearingConfig = signal<NixHearingConfig>({ ...DEFAULT_HEARING_CONFIG });
 export const nixPrivacyControls = signal<NixPrivacyControls>({ ...DEFAULT_PRIVACY_CONTROLS });
+export const nixConversationMode = signal<NixConversationMode>("text");
 export const nixAudioNotice = signal<string | null>(null);
 export const nixAudioStatus = signal<NixAudioNativeStatus>({
   micPermission: "undetermined",
@@ -177,7 +181,12 @@ export const nixAudioStatus = signal<NixAudioNativeStatus>({
   ttsReady: false,
   ttsEngineActive: "android-offline-tts",
   ttsVoiceName: null,
+  ttsFallbackReason: null,
   sherpaBundled: false,
+  jniLoaded: false,
+  jniAbiVersion: null,
+  sileroVadActive: false,
+  sherpaKwsActive: false,
   installedHearingModels: [],
   installedVoiceModels: [],
   lastTranscript: null,
@@ -237,10 +246,16 @@ void Promise.all([
         nixPrivacyControls.set({
           micAllowed: Boolean(parsed.micAllowed),
           cameraAllowed: Boolean(parsed.cameraAllowed),
+          continuousModeAuthorized: Boolean(parsed.continuousModeAuthorized),
           offlineOnlyLocked: true,
         });
       }
     } catch { }
+  }).catch(() => {}),
+  Storage.getItem(CONVERSATION_MODE_STORAGE_KEY).then((raw) => {
+    if (raw === "text" || raw === "push_to_talk" || raw === "wake_word" || raw === "continuous" || raw === "silent") {
+      nixConversationMode.set(raw);
+    }
   }).catch(() => {}),
 ]).finally(() => {
   intelligenceStorageReady.set(true);
@@ -347,12 +362,34 @@ export function setNixPrivacyControls(patch: Partial<Omit<NixPrivacyControls, "o
     const next: NixPrivacyControls = {
       micAllowed: patch.micAllowed !== undefined ? Boolean(patch.micAllowed) : prev.micAllowed,
       cameraAllowed: patch.cameraAllowed !== undefined ? Boolean(patch.cameraAllowed) : prev.cameraAllowed,
+      continuousModeAuthorized: patch.continuousModeAuthorized !== undefined
+        ? Boolean(patch.continuousModeAuthorized)
+        : prev.continuousModeAuthorized,
       offlineOnlyLocked: true,
     };
     void Storage.setItem(PRIVACY_CONTROLS_STORAGE_KEY, JSON.stringify(next)).catch(() => {});
     dispatchLocalAudioCommand({ action: "setPrivacy", micAllowed: next.micAllowed });
+    // Se o microfone ou a autorização contínua foram revogados, volta para modo texto seguro
+    const activeMode = nixConversationMode();
+    if (!canActivateConversationMode(activeMode, next).allowed) {
+      nixConversationMode.set("text");
+      void Storage.setItem(CONVERSATION_MODE_STORAGE_KEY, "text").catch(() => {});
+      dispatchLocalAudioCommand({ action: "setMode", mode: "text" });
+    }
     return next;
   });
+}
+
+export function setNixConversationMode(mode: NixConversationMode): { ok: boolean; reason: string | null } {
+  const check = canActivateConversationMode(mode, nixPrivacyControls());
+  if (!check.allowed) {
+    nixAudioNotice.set(check.reason);
+    return { ok: false, reason: check.reason };
+  }
+  nixConversationMode.set(mode);
+  void Storage.setItem(CONVERSATION_MODE_STORAGE_KEY, mode).catch(() => {});
+  dispatchLocalAudioCommand({ action: "setMode", mode });
+  return { ok: true, reason: null };
 }
 
 export function updateNixVoiceProfile(patch: Partial<NixVoiceProfile>): void {
@@ -366,6 +403,7 @@ export function updateNixVoiceProfile(patch: Partial<NixVoiceProfile>): void {
       speed: next.speed,
       pitch: next.pitch,
       volume: next.volume,
+      quality: next.quality,
     });
     return next;
   });

@@ -1,23 +1,24 @@
 import { signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import {
-  OFFLINE_TTS_CATALOG,
+  CONVERSATION_MODE_CATALOG,
   planMultimodalMemoryBudget,
-  type OfflineTtsEngineId,
+  VOICE_PREVIEW_SAMPLE_PTBR,
+  type NixConversationMode,
 } from "../nix-hearing-voice";
 import {
   dispatchLocalAudioCommand,
   localAiStatus,
   nixAudioNotice,
   nixAudioStatus,
+  nixConversationMode,
   nixHearingConfig,
   nixPrivacyControls,
   nixVoiceProfile,
   resolvedIntelligenceTier,
+  setNixConversationMode,
   setNixPrivacyControls,
   sharedTelemetrySummary,
-  updateNixHearingConfig,
-  updateNixVoiceProfile,
   visionCameraBusy,
 } from "../nix-local-ai-state";
 import { nixStageAccent, nixStageInk, nixStageMuted, nixStageOutline, nixStagePill } from "./NixStageChrome";
@@ -29,17 +30,19 @@ export interface NixAudioPrivacyBarProps {
 
 /**
  * Controle discreto e recolhível "Voz & Privacidade" (100% offline) no lado esquerdo do rosto do NIX.
+ * - Mostra os 5 modos de conversação: Texto, Pressionar para falar, Wake "NIX", Contínuo e Silencioso.
  * - Microfone e câmera começam DESLIGADOS por padrão (kill switches persistidos).
- * - Mostra indicador visual imediato quando o NIX está ouvindo, observando ou falando.
- * - Permite interromper a fala do NIX instantaneamente (barge-in manual ou por voz).
+ * - Preserva integralmente a identidade vocal escolhida em Configurações -> Voz do NIX.
  */
 export function NixAudioPrivacyBar(props: NixAudioPrivacyBarProps) {
   const expanded = signal(false);
+  const pttHolding = signal(false);
 
   const privacy = () => nixPrivacyControls();
   const audio = () => nixAudioStatus();
   const voice = () => nixVoiceProfile();
   const hearing = () => nixHearingConfig();
+  const mode = () => nixConversationMode();
   const ai = () => localAiStatus();
   const telem = () => sharedTelemetrySummary();
 
@@ -52,68 +55,68 @@ export function NixAudioPrivacyBar(props: NixAudioPrivacyBarProps) {
       preferredTts: voice().engine,
       preferredStt: hearing().sttEngine,
       micAllowed: privacy().micAllowed,
-      wakeWordEnabled: hearing().wakeWordEnabled,
+      wakeWordEnabled: mode() === "wake_word" || hearing().wakeWordEnabled,
       cameraAllowed: privacy().cameraAllowed,
     });
 
   const pillLabel = () => {
     if (audio().speaking) return "Falando · Parar";
-    if (audio().micActive || audio().listening) return "Ouvindo (offline)";
+    if (audio().phase === "transcribing") return "Transcrevendo…";
+    if (pttHolding()) return "Gravando · Enviar";
+    if (audio().micActive || audio().listening) {
+      return mode() === "wake_word" ? 'Aguardando "NIX"' : "Ouvindo (offline)";
+    }
     if (visionCameraBusy()) return "Observando (offline)";
-    if (privacy().micAllowed && hearing().wakeWordEnabled) return `Voz · "${hearing().wakeWordPhrase}"`;
-    return "Voz & Privacidade";
+    if (mode() === "silent") return "Modo silencioso";
+    const modeShort = CONVERSATION_MODE_CATALOG.find((m) => m.id === mode())?.shortLabel ?? "Texto";
+    return `Voz · ${modeShort}`;
   };
 
   const dotColor = () => {
-    if (audio().micActive || audio().listening) return "#ff6b6b";
+    if (audio().micActive || audio().listening || pttHolding()) return "#ff6b6b";
     if (visionCameraBusy()) return "#ffa94d";
     if (audio().speaking) return "#63e6be";
+    if (mode() === "silent") return nixStageMuted;
     if (privacy().micAllowed || privacy().cameraAllowed) return nixStageAccent;
     return nixStageMuted;
   };
 
-  const cycleTtsEngine = () => {
-    const order: OfflineTtsEngineId[] = ["piper-vits-ptbr", "kokoro-82m-ptbr", "android-offline-tts"];
-    const idx = order.indexOf(voice().engine);
-    const nextEngine = order[(idx + 1) % order.length];
-    const spec = OFFLINE_TTS_CATALOG.find((item) => item.id === nextEngine);
-    updateNixVoiceProfile({
-      engine: nextEngine,
-      voiceId: spec?.defaultVoiceId ?? voice().voiceId,
-    });
-  };
-
-  const toggleMicListening = () => {
+  const togglePushToTalk = () => {
     if (!privacy().micAllowed) {
-      nixAudioNotice.set("Ative o Microfone abaixo para permitir audição 100% offline.");
+      nixAudioNotice.set("Libere o Microfone abaixo para usar Pressionar para falar.");
       return;
     }
-    if (audio().listening || audio().micActive) {
-      dispatchLocalAudioCommand({ action: "stopListening" });
-      nixAudioNotice.set("Microfone desligado.");
+    if (pttHolding()) {
+      pttHolding.set(false);
+      dispatchLocalAudioCommand({ action: "finishPushToTalk" });
+      nixAudioNotice.set("Transcrevendo fala localmente (Whisper INT8)…");
     } else {
-      dispatchLocalAudioCommand({ action: "startListening" });
-      nixAudioNotice.set("Ouvindo localmente com AEC de hardware (zero nuvem).");
+      if (audio().speaking) props.onInterruptSpeaking();
+      pttHolding.set(true);
+      dispatchLocalAudioCommand({ action: "startPushToTalk" });
+      nixAudioNotice.set("Fale agora e toque novamente para enviar ao NIX.");
     }
   };
 
-  const testOfflineVoice = () => {
-    nixAudioNotice.set("Testando voz offline do NIX…");
-    dispatchLocalAudioCommand({
-      action: "speak",
-      queue: false,
-      text: "Oi! Aqui é o NIX falando totalmente offline no seu Galaxy S23 Ultra.",
-    });
+  const selectMode = (next: NixConversationMode) => {
+    const res = setNixConversationMode(next);
+    if (res.ok) {
+      nixAudioNotice.set(`Modo ativo: ${CONVERSATION_MODE_CATALOG.find((m) => m.id === next)?.label ?? next}.`);
+    }
   };
 
   return (
     <View testID="nix-audio-privacy-selector" class="items-start gap-1.5" style={{ pointerEvents: "box-none" }}>
       <Button
         testID="nix-audio-privacy-toggle"
-        accessibilityLabel="Controles offline de voz e privacidade do NIX"
+        accessibilityLabel="Controles offline de voz, modos de conversa e privacidade do NIX"
         onPress={() => {
           if (audio().speaking && !expanded()) {
             props.onInterruptSpeaking();
+            return;
+          }
+          if (pttHolding() && !expanded()) {
+            togglePushToTalk();
             return;
           }
           expanded.set(!expanded());
@@ -140,17 +143,36 @@ export function NixAudioPrivacyBar(props: NixAudioPrivacyBarProps) {
           style={{
             backgroundColor: "rgba(38, 22, 60, 0.94)",
             borderColor: nixStageOutline,
-            width: 256,
+            width: 264,
             pointerEvents: "auto",
           }}
         >
           <View class="flex-row items-center justify-between">
             <Text class="text-xs font-bold" style={{ color: nixStageInk }}>
-              Audição, Voz & Privacidade
+              Voz, Modos & Privacidade
             </Text>
             <Text class="text-xs" style={{ color: "#96f2d7" }}>
               100% offline
             </Text>
+          </View>
+
+          {/* Modos de conversação (5 modos) */}
+          <View class="flex-row flex-wrap gap-1">
+            <Each of={CONVERSATION_MODE_CATALOG} key={(m) => m.id}>{(item) => (
+              <Button
+                testID={`nix-stage-mode-${item().id}`}
+                onPress={() => selectMode(item().id)}
+                class="min-h-7 px-2 rounded-lg border items-center justify-center active:opacity-75"
+                style={{
+                  backgroundColor: mode() === item().id ? "rgba(214, 180, 255, 0.24)" : "rgba(255, 255, 255, 0.05)",
+                  borderColor: mode() === item().id ? nixStageAccent : nixStageOutline,
+                }}
+              >
+                <Text class="text-xs font-semibold" style={{ color: mode() === item().id ? nixStageAccent : nixStageInk }}>
+                  {item().shortLabel}
+                </Text>
+              </Button>
+            )}</Each>
           </View>
 
           {/* Kill switches de privacidade (padrão OFF) */}
@@ -191,104 +213,50 @@ export function NixAudioPrivacyBar(props: NixAudioPrivacyBarProps) {
             </Button>
           </View>
 
-          {/* Ações de audição sob demanda e fala */}
+          {/* Ações rápidas: Pressionar para falar + Amostra/Interromper */}
           <View class="flex-row gap-1.5">
             <Button
-              testID="nix-hearing-listen-toggle"
-              disabled={!privacy().micAllowed}
-              onPress={toggleMicListening}
+              testID="nix-hearing-ptt-toggle"
+              disabled={!privacy().micAllowed || mode() === "silent"}
+              onPress={togglePushToTalk}
               class="flex-1 min-h-8 px-2 rounded-xl border items-center justify-center active:opacity-75 disabled:opacity-45"
               style={{
-                backgroundColor: audio().listening ? "rgba(255, 107, 107, 0.25)" : "rgba(214, 180, 255, 0.16)",
-                borderColor: audio().listening ? "#ff6b6b" : nixStageOutline,
+                backgroundColor: pttHolding() ? "rgba(255, 107, 107, 0.28)" : "rgba(214, 180, 255, 0.16)",
+                borderColor: pttHolding() ? "#ff6b6b" : nixStageOutline,
               }}
             >
               <Text class="text-xs font-semibold" style={{ color: nixStageInk }}>
-                {audio().listening ? "Parar escuta" : "Ouvir agora"}
+                {pttHolding() ? "Enviar fala" : "Pressionar p/ falar"}
               </Text>
             </Button>
             <Button
               testID="nix-voice-speak-toggle"
+              disabled={mode() === "silent" && !audio().speaking}
               onPress={() => {
                 if (audio().speaking) {
                   props.onInterruptSpeaking();
                 } else {
-                  testOfflineVoice();
+                  dispatchLocalAudioCommand({
+                    action: "previewVoice",
+                    text: VOICE_PREVIEW_SAMPLE_PTBR,
+                    engine: voice().engine,
+                    voiceId: voice().voiceId,
+                    speed: voice().speed,
+                    pitch: voice().pitch,
+                    volume: voice().volume,
+                    quality: voice().quality,
+                  });
                 }
               }}
-              class="flex-1 min-h-8 px-2 rounded-xl border items-center justify-center active:opacity-75"
+              class="flex-1 min-h-8 px-2 rounded-xl border items-center justify-center active:opacity-75 disabled:opacity-45"
               style={{
                 backgroundColor: audio().speaking ? "rgba(99, 230, 190, 0.22)" : "rgba(255, 255, 255, 0.06)",
                 borderColor: audio().speaking ? "#63e6be" : nixStageOutline,
               }}
             >
               <Text class="text-xs font-semibold" style={{ color: nixStageInk }}>
-                {audio().speaking ? "Parar fala" : "Testar voz"}
+                {audio().speaking ? "Parar fala" : "Ouvir voz"}
               </Text>
-            </Button>
-          </View>
-
-          {/* Resposta falada em streaming + Palavra de ativação */}
-          <View class="flex-row gap-1.5">
-            <Button
-              testID="nix-voice-autoread-toggle"
-              onPress={() => updateNixVoiceProfile({ speakResponsesAutomatically: !voice().speakResponsesAutomatically })}
-              class="flex-1 min-h-8 px-2 rounded-xl border items-center justify-center active:opacity-75"
-              style={{
-                backgroundColor: voice().speakResponsesAutomatically ? "rgba(99, 230, 190, 0.16)" : "rgba(255, 255, 255, 0.05)",
-                borderColor: voice().speakResponsesAutomatically ? "#63e6be" : nixStageOutline,
-              }}
-            >
-              <Text class="text-xs font-semibold" style={{ color: voice().speakResponsesAutomatically ? "#96f2d7" : nixStageInk }}>
-                {voice().speakResponsesAutomatically ? "Falar respostas: ON" : "Falar respostas: OFF"}
-              </Text>
-            </Button>
-            <Button
-              testID="nix-hearing-wake-toggle"
-              disabled={!privacy().micAllowed}
-              onPress={() => updateNixHearingConfig({ wakeWordEnabled: !hearing().wakeWordEnabled })}
-              class="flex-1 min-h-8 px-2 rounded-xl border items-center justify-center active:opacity-75 disabled:opacity-45"
-              style={{
-                backgroundColor: hearing().wakeWordEnabled && privacy().micAllowed ? "rgba(214, 180, 255, 0.22)" : "rgba(255, 255, 255, 0.05)",
-                borderColor: hearing().wakeWordEnabled && privacy().micAllowed ? nixStageAccent : nixStageOutline,
-              }}
-            >
-              <Text class="text-xs font-semibold" style={{ color: nixStageInk }}>
-                {`Wake "${hearing().wakeWordPhrase}": ${hearing().wakeWordEnabled ? "ON" : "OFF"}`}
-              </Text>
-            </Button>
-          </View>
-
-          {/* Personalização rápida da voz (motor + velocidade) */}
-          <View class="flex-row items-center gap-1.5 pt-1 border-t" style={{ borderColor: nixStageOutline }}>
-            <Button
-              testID="nix-voice-engine-cycle"
-              onPress={cycleTtsEngine}
-              class="flex-1 min-h-8 px-2 rounded-lg border items-center justify-center active:opacity-75"
-              style={{ backgroundColor: "rgba(255, 255, 255, 0.05)", borderColor: nixStageOutline }}
-            >
-              <Text class="text-xs" style={{ color: nixStageInk, numberOfLines: 1 }}>
-                {`TTS: ${plan().selectedTtsEngine === "kokoro-82m-ptbr" ? "Kokoro" : plan().selectedTtsEngine === "piper-vits-ptbr" ? "Piper" : "Local"}`}
-              </Text>
-            </Button>
-            <Button
-              testID="nix-voice-speed-down"
-              onPress={() => updateNixVoiceProfile({ speed: voice().speed - 0.08 })}
-              class="min-h-8 px-2 rounded-lg border items-center justify-center active:opacity-75"
-              style={{ backgroundColor: "rgba(255, 255, 255, 0.05)", borderColor: nixStageOutline }}
-            >
-              <Text class="text-xs font-bold" style={{ color: nixStageInk }}>−</Text>
-            </Button>
-            <Text class="text-xs font-semibold" style={{ color: nixStageAccent }}>
-              {`${voice().speed.toFixed(2)}x`}
-            </Text>
-            <Button
-              testID="nix-voice-speed-up"
-              onPress={() => updateNixVoiceProfile({ speed: voice().speed + 0.08 })}
-              class="min-h-8 px-2 rounded-lg border items-center justify-center active:opacity-75"
-              style={{ backgroundColor: "rgba(255, 255, 255, 0.05)", borderColor: nixStageOutline }}
-            >
-              <Text class="text-xs font-bold" style={{ color: nixStageInk }}>+</Text>
             </Button>
           </View>
 
@@ -300,10 +268,10 @@ export function NixAudioPrivacyBar(props: NixAudioPrivacyBarProps) {
 
           <View class="pt-1 border-t gap-0.5" style={{ borderColor: nixStageOutline }}>
             <Text class="text-xs" style={{ color: nixStageMuted, numberOfLines: 1 }}>
-              {`AEC hw: ${audio().aecAvailable ? (audio().aecActive ? "ativo" : "pronto") : "fallback sw"} · Sherpa: ${audio().sherpaBundled ? "pronto" : "pendente"}`}
+              {`Voz fixa: ${voice().voiceId} (${voice().quality}) · ${voice().speed.toFixed(2)}x`}
             </Text>
             <Text class="text-xs" style={{ color: nixStageMuted, numberOfLines: 1 }}>
-              {`RAM áudio: ~${plan().estimatedAudioOverheadMb} MB · GPU: 0% IA`}
+              {`JNI: ${audio().jniLoaded ? "ON" : "OFF"} · AEC: ${audio().aecAvailable ? "HW" : "SW"} · RAM ~${plan().estimatedAudioOverheadMb} MB · GPU 0% IA`}
             </Text>
           </View>
         </View>

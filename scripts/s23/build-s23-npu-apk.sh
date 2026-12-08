@@ -35,8 +35,8 @@ const path = process.argv[2];
 const manifest = JSON.parse(readFileSync(path, "utf8"));
 manifest.name = "NIX.AI S23 NPU";
 manifest.id = "com.nixdesk.app.nora";
-manifest.version = "1.18.12-s23npu";
-manifest.build = 37;
+manifest.version = "1.18.13-s23npu";
+manifest.build = 38;
 writeFileSync(path, JSON.stringify(manifest, null, 2) + "\n");
 NODE
 
@@ -55,5 +55,5 @@ ls -lh "$APK"
 "$TOOLS/apksigner" verify --print-certs "$APK"
 "$TOOLS/zipalign" -c -P 16 4 "$APK"
 "$TOOLS/aapt2" dump badging "$APK" | grep -E '^(package:|native-code:|application-label:)'
-unzip -l "$APK" | grep -E 'libnix_server\.so|libggml-hexagon\.so|libggml-htp-v73\.so|libmtmd\.so|libsherpa-onnx-c-api\.so|libonnxruntime\.so'
+unzip -l "$APK" | grep -E 'libnix_server\.so|libggml-hexagon\.so|libggml-htp-v73\.so|libmtmd\.so|libsherpa-onnx-c-api\.so|libonnxruntime\.so|libnix_sherpa_jni\.so'
 echo "BUILD_APK_OK=$APK"

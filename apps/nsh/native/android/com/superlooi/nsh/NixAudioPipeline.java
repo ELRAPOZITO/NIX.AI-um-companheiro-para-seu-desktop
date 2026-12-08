@@ -3,9 +3,12 @@ package com.superlooi.nsh;
 import android.Manifest;
 import android.app.Activity;
 import android.content.pm.PackageManager;
+import android.media.AudioAttributes;
 import android.media.AudioFormat;
 import android.media.AudioRecord;
+import android.media.AudioTrack;
 import android.media.MediaRecorder;
+import android.media.PlaybackParams;
 import android.media.audiofx.AcousticEchoCanceler;
 import android.media.audiofx.AutomaticGainControl;
 import android.media.audiofx.NoiseSuppressor;
@@ -30,27 +33,35 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.json.JSONObject;
 
 /**
- * Pipeline preparatório 100% offline de Audição e Voz do NIX.AI para Android ARM64.
+ * Pipeline 100% offline de Audição e Voz do NIX.AI para Android ARM64 (Galaxy S23 Ultra).
  *
- * Recursos:
- * - Privacidade por padrão: microfone começa fisicamente DESLIGADO (`micAllowed = false`)
- *   e libera `AudioRecord`, AEC e NS imediatamente ao pausar ou desativar.
- * - Cancelamento de eco de hardware via `VOICE_COMMUNICATION` + `AcousticEchoCanceler` +
- *   `NoiseSuppressor` + `AutomaticGainControl` (DSP nativo do Snapdragon 8 Gen 2).
- * - Medição contínua de nível RMS (0..1) para sincronizar olhos e expressões do NIX sem usar GPU para IA.
- * - Síntese de voz local 100% offline filtrando estritamente vozes sem rede (`!isNetworkConnectionRequired`),
- *   com suporte a fila por frase (streaming do LLM), velocidade, entonação, volume e interrupção instantânea (barge-in).
- * - Descoberta de modelos neurais locais (Whisper ONNX / Silero VAD / KWS / Kokoro-82M / Piper VITS)
- *   prontos para uso sobre a `libsherpa-onnx-c-api.so` (v1.12.26) já empacotada no APK.
+ * Conecta diretamente via JNI (`NixSherpaJni` -> `libnix_sherpa_jni.so` -> `libsherpa-onnx-c-api.so`):
+ * - Silero VAD (`silero_vad.onnx`) para detecção precisa de início e fim de fala
+ * - Sherpa KWS (`kws/`) para palavra de ativação configurável (ex.: "nix")
+ * - Whisper INT8 (`whisper-int8/`) para transcrição PT-BR local com descarregamento sob demanda
+ * - Piper VITS PT-BR (`vits-piper-pt_BR-*`) e Kokoro-82M INT8 (`kokoro-int8-multi-lang*`) via `AudioTrack`
+ *   com medição real de RMS por frame PCM para sincronização fiel das animações do rosto do NIX
+ * - Fallback transparente para `android.speech.tts.TextToSpeech` estritamente offline quando um pacote
+ *   neural ainda não estiver instalado no armazenamento local.
+ *
+ * Privacidade e recursos:
+ * - Microfone começa fisicamente desligado (`micAllowed = false`).
+ * - Captura usa `VOICE_COMMUNICATION` + hardware `AcousticEchoCanceler` + `NoiseSuppressor` + `AGC`.
+ * - A identidade vocal escolhida pelo usuário é preservada independentemente do nível de inteligência do LLM.
  */
 public final class NixAudioPipeline extends View {
     private static final String TAG = "NixAudioPipeline";
     private static final int SAMPLE_RATE = 16000;
+    private static final int MAX_PTT_SAMPLES = SAMPLE_RATE * 25;
     private static final Locale PT_BR = Locale.forLanguageTag("pt-BR");
 
     private final Activity activity;
@@ -61,48 +72,105 @@ public final class NixAudioPipeline extends View {
     private final File internalModelsDir;
     private final File externalModelsDir;
 
+    private final ExecutorService sttExecutor = Executors.newSingleThreadExecutor();
+    private final ExecutorService ttsExecutor = Executors.newSingleThreadExecutor();
+    private final BlockingQueue<SpeechJob> ttsQueue = new LinkedBlockingQueue<>();
+
+    private final Object nativeLock = new Object();
+    private long vadHandle = 0L;
+    private long kwsHandle = 0L;
+    private long sttHandle = 0L;
+    private long neuralTtsHandle = 0L;
+    private String loadedNeuralTtsKey = null;
+    private int neuralTtsSampleRate = 22050;
+    private int neuralTtsNumSpeakers = 1;
+
     private volatile boolean disposed;
     private volatile boolean micAllowed;
     private volatile boolean speaking;
     private volatile boolean listening;
+    private volatile boolean pttActive;
+    private volatile String conversationMode = "text"; // text | push_to_talk | wake_word | continuous | silent
     private volatile String phase = "off";
     private volatile double lastAudioLevel;
+
+    // Identidade vocal salva (independente do nível de inteligência)
+    private volatile String voiceEngine = "piper-vits-ptbr";
+    private volatile String voiceId = "pt_BR-faber-medium";
     private volatile float voiceSpeed = 1.02f;
     private volatile float voicePitch = 1.0f;
     private volatile float voiceVolume = 0.92f;
-    private volatile String preferredVoiceEngine = "piper-vits-ptbr";
+    private volatile String voiceQuality = "natural"; // economica | natural
+
+    // Configuração de audição e memória
+    private volatile String wakeWordPhrase = "nix";
     private volatile double vadSpeechThreshold = 0.52;
     private volatile long vadSilenceEndMs = 750L;
+    private volatile boolean unloadSttImmediately = true;
+    private volatile boolean unloadTtsWhenIdle = false;
 
     // Captura de microfone + AEC/NS de hardware
     private final AtomicBoolean captureRunning = new AtomicBoolean(false);
+    private final AtomicBoolean ttsAbortFlag = new AtomicBoolean(false);
+    private volatile AudioTrack activeAudioTrack;
     private Thread captureThread;
     private volatile boolean aecActive;
     private volatile boolean nsActive;
     private final boolean aecAvailable = AcousticEchoCanceler.isAvailable();
     private final boolean nsAvailable = NoiseSuppressor.isAvailable();
 
-    // TTS local offline
-    private TextToSpeech tts;
-    private volatile boolean ttsReady;
+    // Buffer de push-to-talk (somente enquanto usuário segura/ativa PTT)
+    private final Object pttLock = new Object();
+    private float[] pttBuffer = new float[0];
+    private int pttLength = 0;
+
+    // Android Offline TTS (fallback local)
+    private TextToSpeech androidTts;
+    private volatile boolean androidTtsReady;
     private volatile String activeTtsVoiceName;
+    private volatile String activeTtsEngineLabel = "android-offline-tts";
+    private volatile String ttsFallbackReason;
+    private volatile boolean sileroVadActive;
+    private volatile boolean sherpaKwsActive;
     private final AtomicInteger utteranceSeq = new AtomicInteger(0);
     private String lastCommandJson = "";
     private volatile String lastError;
 
-    // Pulso suave de amplitude durante fala local para sincronizar olhos/rosto
-    private final Runnable speechLevelPulse = new Runnable() {
+    private static final class SpeechJob {
+        final String text;
+        final String engine;
+        final String voiceId;
+        final float speed;
+        final float pitch;
+        final float volume;
+        final String quality;
+        final int pauseAfterMs;
+        final boolean isPreview;
+
+        SpeechJob(String text, String engine, String voiceId, float speed, float pitch, float volume, String quality, int pauseAfterMs, boolean isPreview) {
+            this.text = text;
+            this.engine = engine;
+            this.voiceId = voiceId;
+            this.speed = speed;
+            this.pitch = pitch;
+            this.volume = volume;
+            this.quality = quality;
+            this.pauseAfterMs = pauseAfterMs;
+            this.isPreview = isPreview;
+        }
+    }
+
+    private final Runnable fallbackSpeechPulse = new Runnable() {
         private int tick = 0;
 
         @Override public void run() {
-            if (disposed || !speaking) {
-                lastAudioLevel = 0.0;
+            if (disposed || !speaking || activeAudioTrack != null) {
+                if (!speaking) lastAudioLevel = 0.0;
                 return;
             }
             tick++;
-            // Cadência orgânica simulada (0.28 .. 0.78) quando o TTS do sistema não expõe PCM direto
-            double level = 0.38 + 0.24 * Math.sin(tick * 0.75) + 0.14 * Math.cos(tick * 1.45);
-            level = Math.max(0.12, Math.min(0.88, level));
+            double level = 0.36 + 0.24 * Math.sin(tick * 0.78) + 0.14 * Math.cos(tick * 1.48);
+            level = Math.max(0.12, Math.min(0.86, level));
             lastAudioLevel = level;
             emitLevel(level, "speaking");
             mainHandler.postDelayed(this, 85L);
@@ -158,6 +226,8 @@ public final class NixAudioPipeline extends View {
         File ext = activity.getExternalFilesDir(null);
         this.externalModelsDir = ext != null ? new File(ext, "models") : null;
         setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        NixSherpaJni.ensureLoaded();
+        startTtsWorkerLoop();
     }
 
     @Override protected void onAttachedToWindow() {
@@ -181,7 +251,7 @@ public final class NixAudioPipeline extends View {
                 case "status":
                     emitStatus();
                     break;
-                case "setPrivacy":
+                case "setPrivacy": {
                     boolean nextMicAllowed = cmd.optBoolean("micAllowed", false);
                     this.micAllowed = nextMicAllowed;
                     if (!nextMicAllowed) {
@@ -190,36 +260,85 @@ public final class NixAudioPipeline extends View {
                     }
                     emitStatus();
                     break;
+                }
+                case "setMode": {
+                    String nextMode = cmd.optString("mode", "text");
+                    this.conversationMode = nextMode;
+                    if ("silent".equals(nextMode)) {
+                        stopCaptureInternal();
+                        stopSpeakingInternal(false);
+                    } else if ("text".equals(nextMode)) {
+                        stopCaptureInternal();
+                    } else if ("wake_word".equals(nextMode) || "continuous".equals(nextMode)) {
+                        if (micAllowed) startCaptureInternal(false);
+                    }
+                    emitStatus();
+                    break;
+                }
                 case "configureVoice":
+                    voiceEngine = cmd.optString("engine", voiceEngine);
+                    voiceId = cmd.optString("voiceId", voiceId);
                     voiceSpeed = clamp((float) cmd.optDouble("speed", voiceSpeed), 0.70f, 1.40f);
                     voicePitch = clamp((float) cmd.optDouble("pitch", voicePitch), 0.75f, 1.30f);
                     voiceVolume = clamp((float) cmd.optDouble("volume", voiceVolume), 0.0f, 1.0f);
-                    preferredVoiceEngine = cmd.optString("engine", preferredVoiceEngine);
-                    applyTtsParams();
+                    voiceQuality = cmd.optString("quality", voiceQuality);
+                    applyAndroidTtsParams(voiceSpeed, voicePitch);
                     emitStatus();
                     break;
                 case "configureHearing":
                     vadSpeechThreshold = Math.max(0.25, Math.min(0.92, cmd.optDouble("vadSpeechThreshold", vadSpeechThreshold)));
                     vadSilenceEndMs = Math.max(400L, Math.min(2000L, cmd.optLong("vadSilenceEndMs", vadSilenceEndMs)));
+                    wakeWordPhrase = cmd.optString("wakeWordPhrase", wakeWordPhrase);
+                    unloadSttImmediately = cmd.optBoolean("unloadSttImmediately", unloadSttImmediately);
+                    unloadTtsWhenIdle = cmd.optBoolean("unloadTtsWhenIdle", unloadTtsWhenIdle);
                     emitStatus();
                     break;
                 case "startListening":
-                    startCaptureInternal();
+                    startCaptureInternal(false);
+                    break;
+                case "startPushToTalk":
+                    startCaptureInternal(true);
+                    break;
+                case "finishPushToTalk":
+                    finishPushToTalkInternal();
                     break;
                 case "stopListening":
                     stopCaptureInternal();
                     emitStatus();
                     break;
                 case "speak": {
+                    if ("silent".equals(conversationMode)) break;
                     String text = cmd.optString("text", "").trim();
                     boolean queue = cmd.optBoolean("queue", false);
+                    int pauseAfterMs = Math.max(0, Math.min(1200, cmd.optInt("pauseAfterMs", 140)));
                     if (!text.isEmpty()) {
-                        speakOffline(text, queue);
+                        if (!queue) stopSpeakingInternal(false);
+                        ttsAbortFlag.set(false);
+                        ttsQueue.offer(new SpeechJob(
+                            text, voiceEngine, voiceId, voiceSpeed, voicePitch, voiceVolume, voiceQuality, pauseAfterMs, false
+                        ));
                     }
+                    break;
+                }
+                case "previewVoice": {
+                    String text = cmd.optString("text", "Oi! Esta é a minha voz offline no Galaxy S23 Ultra.").trim();
+                    String eng = cmd.optString("engine", voiceEngine);
+                    String vid = cmd.optString("voiceId", voiceId);
+                    float spd = clamp((float) cmd.optDouble("speed", voiceSpeed), 0.70f, 1.40f);
+                    float pit = clamp((float) cmd.optDouble("pitch", voicePitch), 0.75f, 1.30f);
+                    float vol = clamp((float) cmd.optDouble("volume", voiceVolume), 0.0f, 1.0f);
+                    String qual = cmd.optString("quality", voiceQuality);
+                    stopSpeakingInternal(false);
+                    ttsAbortFlag.set(false);
+                    ttsQueue.offer(new SpeechJob(text, eng, vid, spd, pit, vol, qual, 120, true));
                     break;
                 }
                 case "stopSpeaking":
                     stopSpeakingInternal(true);
+                    emitStatus();
+                    break;
+                case "unloadAuxiliary":
+                    releaseAuxiliaryNativeModels();
                     emitStatus();
                     break;
                 default:
@@ -233,82 +352,291 @@ public final class NixAudioPipeline extends View {
         }
     }
 
-    private void ensureTtsReady(Runnable onReady) {
+    // =========================================================================
+    // TTS Worker (Neural Piper / Kokoro via JNI + AudioTrack, fallback Android)
+    // =========================================================================
+
+    private void startTtsWorkerLoop() {
+        ttsExecutor.submit(() -> {
+            while (!disposed) {
+                try {
+                    SpeechJob job = ttsQueue.take();
+                    if (disposed || ttsAbortFlag.get()) continue;
+                    executeSpeechJob(job);
+                    if (job.pauseAfterMs > 0 && !ttsAbortFlag.get() && !disposed) {
+                        try { Thread.sleep(job.pauseAfterMs); } catch (InterruptedException ignored) { }
+                    }
+                    if (unloadTtsWhenIdle && ttsQueue.isEmpty() && !disposed) {
+                        releaseNeuralTtsLocked();
+                    }
+                } catch (InterruptedException ignored) {
+                    if (disposed) break;
+                } catch (Throwable err) {
+                    lastError = "Erro no sintetizador de voz: " + err.getMessage();
+                    Log.e(TAG, lastError, err);
+                    emitStatus();
+                }
+            }
+        });
+    }
+
+    private void executeSpeechJob(SpeechJob job) {
+        if (ttsAbortFlag.get() || disposed) return;
+        boolean wantsNeural = "piper-vits-ptbr".equals(job.engine) || "kokoro-82m-ptbr".equals(job.engine);
+        if (wantsNeural && NixSherpaJni.ensureLoaded()) {
+            long handle = ensureNeuralTtsHandle(job.engine, job.voiceId, job.quality);
+            if (handle != 0L) {
+                ttsFallbackReason = null;
+                activeTtsEngineLabel = job.engine;
+                activeTtsVoiceName = job.voiceId;
+                int sid = resolveSpeakerId(job.engine, job.voiceId);
+                short[] pcm = NixSherpaJni.nativeTtsGeneratePcm16(handle, job.text, sid, job.speed);
+                if (pcm != null && pcm.length > 0 && !ttsAbortFlag.get()) {
+                    playPcm16WithRealRms(pcm, neuralTtsSampleRate, job.volume, job.pitch, job.isPreview);
+                    return;
+                }
+                ttsFallbackReason = "Síntese neural retornou áudio vazio; usando fallback local.";
+            } else {
+                ttsFallbackReason = "Pacote neural (" + job.engine + ") não encontrado em models/voice/; usando TTS local offline.";
+            }
+        } else if (wantsNeural) {
+            ttsFallbackReason = "JNI Sherpa indisponível; usando TTS local offline.";
+        } else {
+            ttsFallbackReason = null;
+        }
+        // Fallback determinístico 100% offline via Android TextToSpeech
+        activeTtsEngineLabel = "android-offline-tts";
+        speakViaAndroidOfflineTts(job.text, job.speed, job.pitch, job.volume);
+    }
+
+    private long ensureNeuralTtsHandle(String engine, String vid, String quality) {
+        String key = engine + ":" + vid + ":" + quality;
+        synchronized (nativeLock) {
+            if (neuralTtsHandle != 0L && key.equals(loadedNeuralTtsKey)) {
+                return neuralTtsHandle;
+            }
+            releaseNeuralTtsLocked();
+            int threads = "economica".equals(quality) ? 2 : 4;
+            if ("piper-vits-ptbr".equals(engine)) {
+                File dir = findVoicePackDir(vid, "vits-piper-pt_BR");
+                if (dir == null) return 0L;
+                File model = findFileByExtension(dir, ".onnx");
+                File tokens = new File(dir, "tokens.txt");
+                File espeakDir = new File(dir, "espeak-ng-data");
+                if (model == null || !tokens.isFile()) return 0L;
+                long h = NixSherpaJni.nativeCreatePiperTts(
+                    model.getAbsolutePath(),
+                    tokens.getAbsolutePath(),
+                    espeakDir.isDirectory() ? espeakDir.getAbsolutePath() : "",
+                    "",
+                    0.667f,
+                    0.8f,
+                    1.0f,
+                    threads
+                );
+                if (h != 0L) {
+                    neuralTtsHandle = h;
+                    loadedNeuralTtsKey = key;
+                    neuralTtsSampleRate = Math.max(8000, NixSherpaJni.nativeTtsSampleRate(h));
+                    neuralTtsNumSpeakers = Math.max(1, NixSherpaJni.nativeTtsNumSpeakers(h));
+                }
+                return neuralTtsHandle;
+            }
+            if ("kokoro-82m-ptbr".equals(engine)) {
+                File dir = findVoicePackDir("kokoro", "kokoro-int8-multi-lang");
+                if (dir == null) return 0L;
+                File model = findFileMatching(dir, "model.int8.onnx", ".onnx");
+                File voices = new File(dir, "voices.bin");
+                File tokens = new File(dir, "tokens.txt");
+                File espeakDir = new File(dir, "espeak-ng-data");
+                if (model == null || !voices.isFile() || !tokens.isFile()) return 0L;
+                long h = NixSherpaJni.nativeCreateKokoroTts(
+                    model.getAbsolutePath(),
+                    voices.getAbsolutePath(),
+                    tokens.getAbsolutePath(),
+                    espeakDir.isDirectory() ? espeakDir.getAbsolutePath() : "",
+                    "",
+                    "pt-br",
+                    1.0f,
+                    threads
+                );
+                if (h != 0L) {
+                    neuralTtsHandle = h;
+                    loadedNeuralTtsKey = key;
+                    neuralTtsSampleRate = Math.max(8000, NixSherpaJni.nativeTtsSampleRate(h));
+                    neuralTtsNumSpeakers = Math.max(1, NixSherpaJni.nativeTtsNumSpeakers(h));
+                }
+                return neuralTtsHandle;
+            }
+            return 0L;
+        }
+    }
+
+    private int resolveSpeakerId(String engine, String vid) {
+        if (!"kokoro-82m-ptbr".equals(engine)) return 0;
+        // IDs exatos verificados nos metadados ONNX de kokoro-int8-multi-lang-v1_0 (54 vozes):
+        // sid=42 pf_dora, sid=43 pm_alex, sid=44 pm_santa
+        int sid = 42;
+        if ("pf_dora".equals(vid)) sid = 42;
+        else if ("pm_alex".equals(vid)) sid = 43;
+        else if ("pm_santa".equals(vid)) sid = 44;
+        return sid < neuralTtsNumSpeakers ? sid : 0;
+    }
+
+    private void playPcm16WithRealRms(short[] pcm, int sampleRate, float volume, float pitch, boolean isPreview) {
+        String uttId = (isPreview ? "nix-preview-" : "nix-neural-") + utteranceSeq.incrementAndGet();
+        AudioTrack track = null;
+        try {
+            int minBuf = AudioTrack.getMinBufferSize(
+                sampleRate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT);
+            int bufBytes = Math.max(minBuf, sampleRate / 10 * 2);
+            AudioAttributes attrs = new AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                .build();
+            AudioFormat fmt = new AudioFormat.Builder()
+                .setSampleRate(sampleRate)
+                .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                .build();
+            track = new AudioTrack.Builder()
+                .setAudioAttributes(attrs)
+                .setAudioFormat(fmt)
+                .setBufferSizeInBytes(bufBytes)
+                .setTransferMode(AudioTrack.MODE_STREAM)
+                .build();
+            track.setVolume(clamp(volume, 0.0f, 1.0f));
+            if (Build.VERSION.SDK_INT >= 23 && Math.abs(pitch - 1.0f) > 0.02f) {
+                try {
+                    PlaybackParams pp = track.getPlaybackParams();
+                    pp.setPitch(clamp(pitch, 0.75f, 1.30f));
+                    track.setPlaybackParams(pp);
+                } catch (RuntimeException ignored) { }
+            }
+            activeAudioTrack = track;
+            speaking = true;
+            phase = "speaking";
+            emitTtsEvent("start", uttId);
+            emitStatus();
+
+            track.play();
+            int chunkSize = Math.max(320, sampleRate / 25); // ~40 ms por frame para RMS fluido nos olhos
+            int offset = 0;
+            while (offset < pcm.length && !ttsAbortFlag.get() && !disposed) {
+                int len = Math.min(chunkSize, pcm.length - offset);
+                double sumSq = 0.0;
+                for (int i = 0; i < len; i++) {
+                    double s = pcm[offset + i] / 32768.0;
+                    sumSq += s * s;
+                }
+                double rms = Math.sqrt(sumSq / len);
+                double animLevel = Math.min(1.0, rms * 3.8);
+                lastAudioLevel = animLevel;
+                emitLevel(animLevel, "speaking");
+
+                int written = track.write(pcm, offset, len);
+                if (written <= 0) break;
+                offset += written;
+            }
+            if (!ttsAbortFlag.get()) {
+                try { track.stop(); } catch (RuntimeException ignored) { }
+            }
+            emitTtsEvent(ttsAbortFlag.get() ? "interrupted" : "done", uttId);
+        } catch (Throwable err) {
+            lastError = "Falha na reprodução neural AudioTrack: " + err.getMessage();
+            Log.e(TAG, lastError, err);
+            emitTtsEvent("error", uttId);
+        } finally {
+            activeAudioTrack = null;
+            if (track != null) {
+                try { track.release(); } catch (RuntimeException ignored) { }
+            }
+            speaking = false;
+            lastAudioLevel = 0.0;
+            phase = listening ? "listening" : "off";
+            emitLevel(0.0, phase);
+            emitStatus();
+        }
+    }
+
+    private void ensureAndroidTtsReady(Runnable onReady) {
         if (disposed) return;
-        if (tts != null && ttsReady) {
+        if (androidTts != null && androidTtsReady) {
             if (onReady != null) onReady.run();
             return;
         }
-        if (tts == null) {
-            tts = new TextToSpeech(activity, status -> mainHandler.post(() -> {
-                if (disposed || tts == null) return;
-                if (status != TextToSpeech.SUCCESS) {
-                    lastError = "TTS offline do sistema indisponível (código " + status + ").";
-                    ttsReady = false;
+        if (androidTts == null) {
+            mainHandler.post(() -> {
+                if (disposed || androidTts != null) return;
+                androidTts = new TextToSpeech(activity, status -> mainHandler.post(() -> {
+                    if (disposed || androidTts == null) return;
+                    if (status != TextToSpeech.SUCCESS) {
+                        lastError = "TTS offline do sistema indisponível (código " + status + ").";
+                        androidTtsReady = false;
+                        emitStatus();
+                        return;
+                    }
+                    selectBestOfflinePtBrVoice();
+                    applyAndroidTtsParams(voiceSpeed, voicePitch);
+                    androidTts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                        @Override public void onStart(String utteranceId) {
+                            mainHandler.post(() -> {
+                                speaking = true;
+                                phase = "speaking";
+                                emitTtsEvent("start", utteranceId);
+                                mainHandler.removeCallbacks(fallbackSpeechPulse);
+                                mainHandler.post(fallbackSpeechPulse);
+                                emitStatus();
+                            });
+                        }
+
+                        @Override public void onDone(String utteranceId) {
+                            mainHandler.post(() -> {
+                                speaking = false;
+                                mainHandler.removeCallbacks(fallbackSpeechPulse);
+                                lastAudioLevel = 0.0;
+                                phase = listening ? "listening" : "off";
+                                emitLevel(0.0, phase);
+                                emitTtsEvent("done", utteranceId);
+                                emitStatus();
+                            });
+                        }
+
+                        @Override public void onError(String utteranceId) {
+                            mainHandler.post(() -> {
+                                speaking = false;
+                                mainHandler.removeCallbacks(fallbackSpeechPulse);
+                                lastAudioLevel = 0.0;
+                                phase = listening ? "listening" : "off";
+                                emitTtsEvent("error", utteranceId);
+                                emitStatus();
+                            });
+                        }
+
+                        @Override public void onStop(String utteranceId, boolean interrupted) {
+                            mainHandler.post(() -> {
+                                speaking = false;
+                                mainHandler.removeCallbacks(fallbackSpeechPulse);
+                                lastAudioLevel = 0.0;
+                                phase = listening ? "listening" : "off";
+                                emitLevel(0.0, phase);
+                                emitTtsEvent(interrupted ? "interrupted" : "done", utteranceId);
+                                emitStatus();
+                            });
+                        }
+                    });
+                    androidTtsReady = true;
                     emitStatus();
-                    return;
-                }
-                selectBestOfflinePtBrVoice();
-                applyTtsParams();
-                tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
-                    @Override public void onStart(String utteranceId) {
-                        mainHandler.post(() -> {
-                            speaking = true;
-                            phase = "speaking";
-                            emitTtsEvent("start", utteranceId);
-                            mainHandler.removeCallbacks(speechLevelPulse);
-                            mainHandler.post(speechLevelPulse);
-                            emitStatus();
-                        });
-                    }
-
-                    @Override public void onDone(String utteranceId) {
-                        mainHandler.post(() -> {
-                            speaking = false;
-                            mainHandler.removeCallbacks(speechLevelPulse);
-                            lastAudioLevel = 0.0;
-                            phase = listening ? "listening" : "off";
-                            emitLevel(0.0, phase);
-                            emitTtsEvent("done", utteranceId);
-                            emitStatus();
-                        });
-                    }
-
-                    @Override public void onError(String utteranceId) {
-                        mainHandler.post(() -> {
-                            speaking = false;
-                            mainHandler.removeCallbacks(speechLevelPulse);
-                            lastAudioLevel = 0.0;
-                            phase = listening ? "listening" : "off";
-                            emitTtsEvent("error", utteranceId);
-                            emitStatus();
-                        });
-                    }
-
-                    @Override public void onStop(String utteranceId, boolean interrupted) {
-                        mainHandler.post(() -> {
-                            speaking = false;
-                            mainHandler.removeCallbacks(speechLevelPulse);
-                            lastAudioLevel = 0.0;
-                            phase = listening ? "listening" : "off";
-                            emitLevel(0.0, phase);
-                            emitTtsEvent(interrupted ? "interrupted" : "done", utteranceId);
-                            emitStatus();
-                        });
-                    }
-                });
-                ttsReady = true;
-                lastError = null;
-                emitStatus();
-                if (onReady != null) onReady.run();
-            }));
+                    if (onReady != null) onReady.run();
+                }));
+            });
         }
     }
 
     private void selectBestOfflinePtBrVoice() {
-        if (tts == null) return;
+        if (androidTts == null) return;
         try {
-            Set<Voice> voices = tts.getVoices();
+            Set<Voice> voices = androidTts.getVoices();
             Voice best = null;
             int bestScore = -1;
             if (voices != null) {
@@ -327,50 +655,50 @@ public final class NixAudioPipeline extends View {
                     }
                 }
             }
-            if (best != null && tts.setVoice(best) == TextToSpeech.SUCCESS) {
+            if (best != null && androidTts.setVoice(best) == TextToSpeech.SUCCESS) {
                 activeTtsVoiceName = best.getName();
             } else {
-                tts.setLanguage(PT_BR);
-                activeTtsVoiceName = "pt-BR-local";
+                androidTts.setLanguage(PT_BR);
+                activeTtsVoiceName = "pt-BR-offline";
             }
         } catch (RuntimeException error) {
-            Log.w(TAG, "Falha ao selecionar voz offline PT-BR", error);
-            tts.setLanguage(PT_BR);
-            activeTtsVoiceName = "pt-BR-local";
+            androidTts.setLanguage(PT_BR);
+            activeTtsVoiceName = "pt-BR-offline";
         }
     }
 
-    private void applyTtsParams() {
-        if (tts == null) return;
+    private void applyAndroidTtsParams(float speed, float pitch) {
+        if (androidTts == null) return;
         try {
-            tts.setSpeechRate(voiceSpeed);
-            tts.setPitch(voicePitch);
+            androidTts.setSpeechRate(speed);
+            androidTts.setPitch(pitch);
         } catch (RuntimeException ignored) { }
     }
 
-    private void speakOffline(String text, boolean queue) {
-        ensureTtsReady(() -> {
-            if (disposed || tts == null || !ttsReady) return;
-            applyTtsParams();
+    private void speakViaAndroidOfflineTts(String text, float speed, float pitch, float volume) {
+        ensureAndroidTtsReady(() -> {
+            if (disposed || androidTts == null || !androidTtsReady || ttsAbortFlag.get()) return;
+            applyAndroidTtsParams(speed, pitch);
             Bundle params = new Bundle();
-            params.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, voiceVolume);
+            params.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, clamp(volume, 0.0f, 1.0f));
             String id = "nix-utt-" + utteranceSeq.incrementAndGet();
-            int mode = queue ? TextToSpeech.QUEUE_ADD : TextToSpeech.QUEUE_FLUSH;
-            int res = tts.speak(text, mode, params, id);
-            if (res != TextToSpeech.SUCCESS) {
-                lastError = "Falha ao sintetizar voz local (código " + res + ").";
-                emitStatus();
-            }
+            androidTts.speak(text, TextToSpeech.QUEUE_ADD, params, id);
         });
     }
 
     private void stopSpeakingInternal(boolean interrupted) {
-        mainHandler.removeCallbacks(speechLevelPulse);
+        ttsAbortFlag.set(true);
+        ttsQueue.clear();
+        mainHandler.removeCallbacks(fallbackSpeechPulse);
         boolean wasSpeaking = speaking;
         speaking = false;
         lastAudioLevel = 0.0;
-        if (tts != null) {
-            try { tts.stop(); } catch (RuntimeException ignored) { }
+        AudioTrack tr = activeAudioTrack;
+        if (tr != null) {
+            try { tr.pause(); tr.flush(); tr.stop(); } catch (RuntimeException ignored) { }
+        }
+        if (androidTts != null) {
+            try { androidTts.stop(); } catch (RuntimeException ignored) { }
         }
         phase = listening ? "listening" : "off";
         emitLevel(0.0, phase);
@@ -379,7 +707,11 @@ public final class NixAudioPipeline extends View {
         }
     }
 
-    private void startCaptureInternal() {
+    // =========================================================================
+    // Hearing Capture (Silero VAD + Sherpa KWS + Whisper INT8 STT + Hardware AEC)
+    // =========================================================================
+
+    private void startCaptureInternal(boolean pushToTalk) {
         if (!micAllowed) {
             lastError = "Microfone bloqueado pelo controle de privacidade do NIX.";
             emitStatus();
@@ -392,13 +724,20 @@ public final class NixAudioPipeline extends View {
             emitStatus();
             return;
         }
+        if (pushToTalk) {
+            synchronized (pttLock) {
+                pttBuffer = new float[SAMPLE_RATE * 4];
+                pttLength = 0;
+            }
+            pttActive = true;
+        }
         if (captureRunning.get()) {
             emitStatus();
             return;
         }
         captureRunning.set(true);
         listening = true;
-        phase = speaking ? "speaking" : "listening";
+        phase = speaking ? "speaking" : ("wake_word".equals(conversationMode) ? "standby_kws" : "listening");
         lastError = null;
         emitStatus();
 
@@ -407,8 +746,24 @@ public final class NixAudioPipeline extends View {
         captureThread.start();
     }
 
+    private void finishPushToTalkInternal() {
+        pttActive = false;
+        float[] captured;
+        synchronized (pttLock) {
+            captured = Arrays.copyOf(pttBuffer, pttLength);
+            pttLength = 0;
+        }
+        stopCaptureInternal();
+        if (captured.length >= SAMPLE_RATE / 4) {
+            submitSegmentForTranscription(captured);
+        } else {
+            emitStatus();
+        }
+    }
+
     private void stopCaptureInternal() {
         captureRunning.set(false);
+        pttActive = false;
         Thread t = captureThread;
         captureThread = null;
         if (t != null) {
@@ -418,10 +773,60 @@ public final class NixAudioPipeline extends View {
         listening = false;
         aecActive = false;
         nsActive = false;
+        sileroVadActive = false;
+        sherpaKwsActive = false;
         if (!speaking) {
             phase = "off";
             lastAudioLevel = 0.0;
             emitLevel(0.0, "off");
+        }
+    }
+
+    private void ensureHearingNativeHandles() {
+        if (!NixSherpaJni.ensureLoaded()) return;
+        synchronized (nativeLock) {
+            if (vadHandle == 0L) {
+                File vadFile = findHearingFile("silero_vad.onnx");
+                if (vadFile != null && vadFile.isFile()) {
+                    vadHandle = NixSherpaJni.nativeCreateVad(
+                        vadFile.getAbsolutePath(),
+                        (float) vadSpeechThreshold,
+                        (float) (vadSilenceEndMs / 1000.0),
+                        0.20f,
+                        20.0f,
+                        SAMPLE_RATE,
+                        1
+                    );
+                }
+            }
+            sileroVadActive = vadHandle != 0L;
+
+            if ("wake_word".equals(conversationMode) && kwsHandle == 0L) {
+                File kwsDir = findHearingDir("kws", "sherpa-onnx-kws");
+                if (kwsDir != null) {
+                    File enc = findFileMatching(kwsDir, "encoder", ".int8.onnx");
+                    if (enc == null) enc = findFileMatching(kwsDir, "encoder", ".onnx");
+                    File dec = findFileMatching(kwsDir, "decoder", ".onnx");
+                    File join = findFileMatching(kwsDir, "joiner", ".int8.onnx");
+                    if (join == null) join = findFileMatching(kwsDir, "joiner", ".onnx");
+                    File tok = new File(kwsDir, "tokens.txt");
+                    File kwFile = new File(kwsDir, "keywords.txt");
+                    if (enc != null && dec != null && join != null && tok.isFile()) {
+                        kwsHandle = NixSherpaJni.nativeCreateKws(
+                            enc.getAbsolutePath(),
+                            dec.getAbsolutePath(),
+                            join.getAbsolutePath(),
+                            tok.getAbsolutePath(),
+                            kwFile.isFile() ? kwFile.getAbsolutePath() : "",
+                            "",
+                            0.25f,
+                            1.5f,
+                            1
+                        );
+                    }
+                }
+            }
+            sherpaKwsActive = kwsHandle != 0L;
         }
     }
 
@@ -430,11 +835,11 @@ public final class NixAudioPipeline extends View {
         AcousticEchoCanceler aec = null;
         NoiseSuppressor ns = null;
         AutomaticGainControl agc = null;
+        ensureHearingNativeHandles();
         try {
             int minBuf = AudioRecord.getMinBufferSize(
                 SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
             int bufSize = Math.max(minBuf, SAMPLE_RATE / 5 * 2);
-            // VOICE_COMMUNICATION ativa o caminho de DSP/AEC de hardware no Snapdragon 8 Gen 2
             record = new AudioRecord(
                 MediaRecorder.AudioSource.VOICE_COMMUNICATION,
                 SAMPLE_RATE,
@@ -448,17 +853,11 @@ public final class NixAudioPipeline extends View {
             int sessionId = record.getAudioSessionId();
             if (AcousticEchoCanceler.isAvailable()) {
                 aec = AcousticEchoCanceler.create(sessionId);
-                if (aec != null) {
-                    aec.setEnabled(true);
-                    aecActive = aec.getEnabled();
-                }
+                if (aec != null) { aec.setEnabled(true); aecActive = aec.getEnabled(); }
             }
             if (NoiseSuppressor.isAvailable()) {
                 ns = NoiseSuppressor.create(sessionId);
-                if (ns != null) {
-                    ns.setEnabled(true);
-                    nsActive = ns.getEnabled();
-                }
+                if (ns != null) { ns.setEnabled(true); nsActive = ns.getEnabled(); }
             }
             if (AutomaticGainControl.isAvailable()) {
                 agc = AutomaticGainControl.create(sessionId);
@@ -468,8 +867,10 @@ public final class NixAudioPipeline extends View {
             record.startRecording();
             emitStatus();
 
-            short[] frame = new short[640]; // 40 ms @ 16 kHz
+            short[] frame = new short[512]; // 32 ms @ 16 kHz (janela exata do Silero VAD v5!)
+            float[] floatFrame = new float[512];
             boolean inSpeech = false;
+            boolean wakeArmedForSpeech = !"wake_word".equals(conversationMode);
             long lastVoiceMs = 0L;
             long lastEmitLevelMs = 0L;
 
@@ -479,19 +880,64 @@ public final class NixAudioPipeline extends View {
 
                 double sumSq = 0.0;
                 for (int i = 0; i < read; i++) {
-                    double s = frame[i] / 32768.0;
-                    sumSq += s * s;
+                    float f = frame[i] / 32768.0f;
+                    floatFrame[i] = f;
+                    sumSq += (double) f * f;
                 }
                 double rms = Math.sqrt(sumSq / read);
                 double normalizedLevel = Math.min(1.0, rms * 4.5);
-                // Estimativa local de probabilidade de voz (preparada para Silero VAD ONNX)
-                double vadProb = Math.min(1.0, rms * 6.0);
                 long now = SystemClock.elapsedRealtime();
 
                 if (!speaking && now - lastEmitLevelMs >= 80L) {
                     lastEmitLevelMs = now;
                     lastAudioLevel = normalizedLevel;
-                    emitLevel(normalizedLevel, "listening");
+                    emitLevel(normalizedLevel, phase);
+                }
+
+                if (pttActive) {
+                    synchronized (pttLock) {
+                        if (pttLength + read <= MAX_PTT_SAMPLES) {
+                            if (pttLength + read > pttBuffer.length) {
+                                pttBuffer = Arrays.copyOf(pttBuffer, Math.min(MAX_PTT_SAMPLES, Math.max(pttBuffer.length * 2, pttLength + read)));
+                            }
+                            System.arraycopy(floatFrame, 0, pttBuffer, pttLength, read);
+                            pttLength += read;
+                        }
+                    }
+                    continue;
+                }
+
+                // Modo palavra de ativação: executa Sherpa KWS leve até detectar "nix"
+                if ("wake_word".equals(conversationMode) && !wakeArmedForSpeech && kwsHandle != 0L && !speaking) {
+                    String hit = NixSherpaJni.nativeKwsAcceptAndDetect(kwsHandle, SAMPLE_RATE, floatFrame);
+                    if (hit != null && !hit.isEmpty()) {
+                        wakeArmedForSpeech = true;
+                        phase = "listening";
+                        emitWakeWord(hit);
+                        emitStatus();
+                    }
+                    continue;
+                }
+
+                // Silero VAD neural quando carregado; fallback energético leve caso silero_vad.onnx ausente
+                double vadProb;
+                if (vadHandle != 0L) {
+                    NixSherpaJni.nativeVadAcceptWaveform(vadHandle, floatFrame);
+                    boolean neuralVoice = NixSherpaJni.nativeVadIsSpeechDetected(vadHandle);
+                    vadProb = neuralVoice ? Math.max(0.84, Math.min(0.99, rms * 6.5)) : Math.min(0.25, rms * 2.0);
+                    if (!speaking && wakeArmedForSpeech) {
+                        float[] segment = NixSherpaJni.nativeVadPopSegment(vadHandle);
+                        if (segment != null && segment.length >= SAMPLE_RATE / 4) {
+                            emitVadEvent("speech_end", vadProb, rms);
+                            submitSegmentForTranscription(segment);
+                            if ("wake_word".equals(conversationMode)) {
+                                wakeArmedForSpeech = false;
+                                phase = "standby_kws";
+                            }
+                        }
+                    }
+                } else {
+                    vadProb = Math.min(1.0, rms * 6.0);
                 }
 
                 if (vadProb >= vadSpeechThreshold) {
@@ -530,12 +976,170 @@ public final class NixAudioPipeline extends View {
         }
     }
 
+    private void submitSegmentForTranscription(float[] samples) {
+        sttExecutor.submit(() -> {
+            if (disposed || !NixSherpaJni.ensureLoaded()) return;
+            long t0 = SystemClock.elapsedRealtime();
+            phase = "transcribing";
+            emitStatus();
+            try {
+                long handle = ensureWhisperSttHandle();
+                if (handle == 0L) {
+                    lastError = "Pacote Whisper INT8 não encontrado em models/hearing/whisper-int8/.";
+                    emitStatus();
+                    return;
+                }
+                String text = NixSherpaJni.nativeTranscribeOffline(handle, SAMPLE_RATE, samples);
+                long elapsed = SystemClock.elapsedRealtime() - t0;
+                if (unloadSttImmediately) {
+                    releaseWhisperSttLocked();
+                }
+                if (text != null && !text.trim().isEmpty()) {
+                    emitTranscript(text.trim(), "sherpa-whisper-int8", elapsed);
+                }
+            } catch (Throwable err) {
+                lastError = "Falha na transcrição Whisper offline: " + err.getMessage();
+                Log.e(TAG, lastError, err);
+            } finally {
+                phase = speaking ? "speaking" : (listening ? "listening" : "off");
+                emitStatus();
+            }
+        });
+    }
+
+    private long ensureWhisperSttHandle() {
+        synchronized (nativeLock) {
+            if (sttHandle != 0L) return sttHandle;
+            File dir = findHearingDir("whisper-int8", "sherpa-onnx-whisper");
+            if (dir == null) return 0L;
+            File enc = findFileMatching(dir, "encoder", ".int8.onnx");
+            if (enc == null) enc = findFileMatching(dir, "encoder", ".onnx");
+            File dec = findFileMatching(dir, "decoder", ".int8.onnx");
+            if (dec == null) dec = findFileMatching(dir, "decoder", ".onnx");
+            File tok = findFileMatching(dir, "tokens", ".txt");
+            if (enc == null || dec == null || tok == null) return 0L;
+            sttHandle = NixSherpaJni.nativeCreateWhisperStt(
+                enc.getAbsolutePath(),
+                dec.getAbsolutePath(),
+                tok.getAbsolutePath(),
+                "pt",
+                "transcribe",
+                4
+            );
+            return sttHandle;
+        }
+    }
+
+    private void releaseWhisperSttLocked() {
+        synchronized (nativeLock) {
+            if (sttHandle != 0L) {
+                NixSherpaJni.nativeDestroyStt(sttHandle);
+                sttHandle = 0L;
+            }
+        }
+    }
+
+    private void releaseNeuralTtsLocked() {
+        synchronized (nativeLock) {
+            if (neuralTtsHandle != 0L) {
+                NixSherpaJni.nativeDestroyTts(neuralTtsHandle);
+                neuralTtsHandle = 0L;
+                loadedNeuralTtsKey = null;
+            }
+        }
+    }
+
+    private void releaseAuxiliaryNativeModels() {
+        synchronized (nativeLock) {
+            if (sttHandle != 0L) { NixSherpaJni.nativeDestroyStt(sttHandle); sttHandle = 0L; }
+            if (neuralTtsHandle != 0L) { NixSherpaJni.nativeDestroyTts(neuralTtsHandle); neuralTtsHandle = 0L; loadedNeuralTtsKey = null; }
+            if (vadHandle != 0L && !captureRunning.get()) { NixSherpaJni.nativeDestroyVad(vadHandle); vadHandle = 0L; sileroVadActive = false; }
+            if (kwsHandle != 0L && !captureRunning.get()) { NixSherpaJni.nativeDestroyKws(kwsHandle); kwsHandle = 0L; sherpaKwsActive = false; }
+        }
+    }
+
+    // =========================================================================
+    // Descoberta local de pacotes (prioriza F2FS interno -> fallback externo)
+    // =========================================================================
+
+    private File[] modelRoots(String sub) {
+        if (externalModelsDir != null) {
+            return new File[]{ new File(internalModelsDir, sub), new File(externalModelsDir, sub) };
+        }
+        return new File[]{ new File(internalModelsDir, sub) };
+    }
+
+    private File findHearingFile(String exactName) {
+        for (File root : modelRoots("hearing")) {
+            File direct = new File(root, exactName);
+            if (direct.isFile()) return direct;
+            File nested = new File(new File(root, "silero-vad"), exactName);
+            if (nested.isFile()) return nested;
+        }
+        return null;
+    }
+
+    private File findHearingDir(String primary, String prefix) {
+        for (File root : modelRoots("hearing")) {
+            File exact = new File(root, primary);
+            if (exact.isDirectory()) return exact;
+            File[] entries = root.listFiles();
+            if (entries == null) continue;
+            Arrays.sort(entries);
+            for (File f : entries) {
+                if (f.isDirectory() && f.getName().toLowerCase(Locale.ROOT).contains(prefix.toLowerCase(Locale.ROOT))) {
+                    return f;
+                }
+            }
+        }
+        return null;
+    }
+
+    private File findVoicePackDir(String voiceIdHint, String prefix) {
+        for (File root : modelRoots("voice")) {
+            if (!root.isDirectory()) continue;
+            File[] entries = root.listFiles();
+            if (entries == null) continue;
+            Arrays.sort(entries);
+            if (voiceIdHint != null && !voiceIdHint.isEmpty()) {
+                for (File f : entries) {
+                    if (f.isDirectory() && f.getName().toLowerCase(Locale.ROOT).contains(voiceIdHint.toLowerCase(Locale.ROOT))) {
+                        return f;
+                    }
+                }
+            }
+            for (File f : entries) {
+                if (f.isDirectory() && f.getName().toLowerCase(Locale.ROOT).contains(prefix.toLowerCase(Locale.ROOT))) {
+                    return f;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static File findFileByExtension(File dir, String ext) {
+        File[] files = dir.listFiles();
+        if (files == null) return null;
+        Arrays.sort(files);
+        for (File f : files) {
+            if (f.isFile() && f.getName().endsWith(ext)) return f;
+        }
+        return null;
+    }
+
+    private static File findFileMatching(File dir, String contains, String endsWith) {
+        File[] files = dir.listFiles();
+        if (files == null) return null;
+        Arrays.sort(files);
+        for (File f : files) {
+            if (f.isFile() && f.getName().contains(contains) && f.getName().endsWith(endsWith)) return f;
+        }
+        return null;
+    }
+
     private List<String> discoverModelsInSubdir(String sub) {
         List<String> found = new ArrayList<>();
-        File[] roots = externalModelsDir != null
-            ? new File[]{ new File(internalModelsDir, sub), new File(externalModelsDir, sub) }
-            : new File[]{ new File(internalModelsDir, sub) };
-        for (File dir : roots) {
+        for (File dir : modelRoots(sub)) {
             if (!dir.isDirectory()) continue;
             File[] entries = dir.listFiles();
             if (entries == null) continue;
@@ -551,6 +1155,10 @@ public final class NixAudioPipeline extends View {
         return found;
     }
 
+    // =========================================================================
+    // Eventos nativos -> JS
+    // =========================================================================
+
     private void emitStatus() {
         if (disposed) return;
         Map<String, Object> payload = new HashMap<>();
@@ -564,10 +1172,15 @@ public final class NixAudioPipeline extends View {
         payload.put("aecActive", aecActive);
         payload.put("nsAvailable", nsAvailable);
         payload.put("nsActive", nsActive);
-        payload.put("ttsReady", ttsReady);
-        payload.put("ttsEngineActive", "android-offline-tts");
-        payload.put("ttsVoiceName", activeTtsVoiceName);
+        payload.put("ttsReady", androidTtsReady || neuralTtsHandle != 0L);
+        payload.put("ttsEngineActive", activeTtsEngineLabel);
+        payload.put("ttsVoiceName", activeTtsVoiceName != null ? activeTtsVoiceName : voiceId);
+        payload.put("ttsFallbackReason", ttsFallbackReason);
         payload.put("sherpaBundled", new File(nativeLibDir, "libsherpa-onnx-c-api.so").isFile());
+        payload.put("jniLoaded", NixSherpaJni.isLoaded());
+        payload.put("jniAbiVersion", NixSherpaJni.getAbiVersion());
+        payload.put("sileroVadActive", sileroVadActive);
+        payload.put("sherpaKwsActive", sherpaKwsActive);
         payload.put("installedHearingModels", discoverModelsInSubdir("hearing"));
         payload.put("installedVoiceModels", discoverModelsInSubdir("voice"));
         payload.put("lastError", lastError);
@@ -591,6 +1204,24 @@ public final class NixAudioPipeline extends View {
         payload.put("aecActive", aecActive);
         payload.put("timestampMs", (double) System.currentTimeMillis());
         send("vad", payload);
+    }
+
+    private void emitWakeWord(String keyword) {
+        if (disposed) return;
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("keyword", keyword);
+        payload.put("timestampMs", (double) System.currentTimeMillis());
+        send("wakeWord", payload);
+    }
+
+    private void emitTranscript(String text, String engine, long latencyMs) {
+        if (disposed) return;
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("text", text);
+        payload.put("engine", engine);
+        payload.put("latencyMs", (double) latencyMs);
+        payload.put("timestampMs", (double) System.currentTimeMillis());
+        send("transcript", payload);
     }
 
     private void emitTtsEvent(String kind, String utteranceId) {
@@ -622,9 +1253,12 @@ public final class NixAudioPipeline extends View {
         disposed = true;
         stopCaptureInternal();
         stopSpeakingInternal(false);
-        if (tts != null) {
-            try { tts.shutdown(); } catch (RuntimeException ignored) { }
-            tts = null;
+        releaseAuxiliaryNativeModels();
+        sttExecutor.shutdownNow();
+        ttsExecutor.shutdownNow();
+        if (androidTts != null) {
+            try { androidTts.shutdown(); } catch (RuntimeException ignored) { }
+            androidTts = null;
         }
     }
 }

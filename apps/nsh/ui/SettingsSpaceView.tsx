@@ -20,6 +20,7 @@ import { RetainedPage } from "./RetainedPage";
 import { NixSettingsEyes, SettingsBlock, SettingsCompanionCard, SettingsRow, settingsPanelTint } from "./SettingsControls";
 import { createUpdateCheck, NixUpdateSettings } from "./NixUpdateSettings";
 import { NixDeveloperDiagnosticsSection } from "./NixDiagnosticsView";
+import { NixVoiceSettings } from "./NixVoiceSettings";
 import { nixEyeSwatches } from "../nix-eye-style";
 
 const approvalOptions = [
@@ -68,6 +69,9 @@ const categories: ReadonlyArray<{
   { id: "appearance", icon: "palette", label: () => t("appearance"),
     description: () => localized("主题、眼睛颜色和语言", "Theme, eye color and language", "Tema, cor dos olhos e idioma"),
     searchTerms: () => `${colorsAndTextLabel()} ${appearanceSearchTerms()}` },
+  { id: "nix_voice", icon: "sparkle", label: () => localized("NIX 语音", "NIX Voice", "Voz do NIX"),
+    description: () => localized("离线语音身份、语速、音调和对话模式", "Offline voice identity, speed, pitch and conversation modes", "Identidade vocal offline, motores, amostra, velocidade, tom e modos"),
+    searchTerms: () => "Voz do NIX Piper Kokoro offline velocidade tom volume amostra push to talk wake word continuo silencioso microfone" },
   { id: "interactions", icon: "sparkle", label: () => localized("互动", "Interactions", "Interações"),
     description: () => localized("性格、天气、提醒、通知、动作和相机", "Personality, weather, reminders, notifications, movement and camera", "Personalidade, clima, lembretes, notificações, movimento e câmera"),
     searchTerms: () => [
@@ -388,6 +392,10 @@ export function SettingsSpaceView(props: {
                     title: colorsAndTextLabel(),
                     description: localized("自定义界面和 NIX 的眼睛", "Customize the interface and NIX’s eyes", "Personalize a interface e os olhos do NIX"),
                     onPress: () => open("appearance") })}
+                  {quickRow({ id: "nix-settings-quick-voice", icon: "sparkle",
+                    title: localized("NIX 语音", "NIX Voice", "Voz do NIX"),
+                    description: localized("离线语音身份与对话模式", "Offline voice identity and conversation modes", "Identidade vocal offline, amostra e modos de conversa"),
+                    onPress: () => open("nix_voice") })}
                   {quickRow({ id: "nix-settings-quick-backup", icon: "cloud",
                     title: preferencesBackupLabel(),
                     description: localized("保存或恢复您的设置", "Save or restore your settings", "Salve ou restaure seus ajustes"),
@@ -407,6 +415,12 @@ export function SettingsSpaceView(props: {
           <RetainedPage active={category() === "appearance" && !hasQuery()}>
             <Scroll testID="nix-settings-scroll" class="flex-1" contentClass="gap-2.5 pb-2">
               <NixLookSettings store={store} sideBySide={cardsSideBySide()} />
+            </Scroll>
+          </RetainedPage>
+
+          <RetainedPage active={category() === "nix_voice" && !hasQuery()}>
+            <Scroll testID="nix-settings-nix-voice-scroll" class="flex-1" contentClass="gap-2.5 pb-2">
+              <NixVoiceSettings />
             </Scroll>
           </RetainedPage>
 

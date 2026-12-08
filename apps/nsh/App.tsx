@@ -17,6 +17,7 @@ import {
   localAiStatus,
   nixAudioNotice,
   nixAudioStatus,
+  nixConversationMode,
   nixHearingConfig,
   nixPrivacyControls,
   nixVoiceProfile,
@@ -38,6 +39,9 @@ import {
 } from "./nix-local-ai-state";
 import {
   NixAudioEchoGuard,
+  planMultimodalMemoryBudget,
+  prepareSpeechSegment,
+  shouldSpeakResponseInMode,
   StreamingSentenceBuffer,
   type NixAudioNativeStatus,
 } from "./nix-hearing-voice";
@@ -136,9 +140,11 @@ const AudioPipeline = nativeComponent<
     status: Partial<NixAudioNativeStatus>;
     audioLevel: { level: number; phase: string };
     vad: { kind: string; vadProbability: number; rms: number; aecActive: boolean; timestampMs: number };
+    wakeWord: { keyword: string; timestampMs: number };
+    transcript: { text: string; engine: string; latencyMs: number; timestampMs: number };
     tts: { kind: string; utteranceId: string; timestampMs: number };
   }
->("nix.AudioPipeline", { props: ["command"], events: ["status", "audioLevel", "vad", "tts"] });
+>("nix.AudioPipeline", { props: ["command"], events: ["status", "audioLevel", "vad", "wakeWord", "transcript", "tts"] });
 
 function App() {
   const missingCutout = signal({ left: 0, right: 0 });
@@ -444,6 +450,8 @@ function App() {
     audioPrefsSynced = true;
     const priv = nixPrivacyControls();
     const vp = nixVoiceProfile();
+    const hc = nixHearingConfig();
+    const mode = nixConversationMode();
     dispatchLocalAudioCommand({ action: "setPrivacy", micAllowed: priv.micAllowed });
     dispatchLocalAudioCommand({
       action: "configureVoice",
@@ -452,7 +460,17 @@ function App() {
       speed: vp.speed,
       pitch: vp.pitch,
       volume: vp.volume,
+      quality: vp.quality,
     });
+    dispatchLocalAudioCommand({
+      action: "configureHearing",
+      vadSpeechThreshold: hc.vadSpeechThreshold,
+      vadSilenceEndMs: hc.vadSilenceEndMs,
+      wakeWordPhrase: hc.wakeWordPhrase,
+      unloadSttImmediately: true,
+      unloadTtsWhenIdle: false,
+    });
+    dispatchLocalAudioCommand({ action: "setMode", mode });
   });
 
   // Ao reiniciar o app, restaura o nível salvo e carrega efetivamente o modelo correspondente na NPU
@@ -539,10 +557,26 @@ function App() {
       visionNotice.set(null);
     }
 
-    const streamForVoice = nixVoiceProfile().speakResponsesAutomatically;
+    const streamForVoice = shouldSpeakResponseInMode(nixConversationMode(), nixVoiceProfile());
     if (streamForVoice) {
       streamingSentenceBuffer.reset();
       dispatchLocalAudioCommand({ action: "stopSpeaking" });
+      const memPlan = planMultimodalMemoryBudget({
+        activeTier: effectiveTier,
+        activeModel: targetModelForReq ?? st.activeModel,
+        ramAvailMb: telem.ramAvailMb,
+        visionActive: st.visionActive,
+        preferredTts: nixVoiceProfile().engine,
+        preferredStt: nixHearingConfig().sttEngine,
+        micAllowed: nixPrivacyControls().micAllowed,
+        wakeWordEnabled: nixConversationMode() === "wake_word",
+        cameraAllowed: nixPrivacyControls().cameraAllowed,
+      });
+      dispatchLocalAudioCommand({
+        action: "configureHearing",
+        unloadSttImmediately: memPlan.unloadSttImmediately,
+        unloadTtsWhenIdle: memPlan.unloadTtsWhenIdle,
+      });
     }
     pendingNora = {
       id,
@@ -550,8 +584,15 @@ function App() {
         if (streamForVoice) {
           const tail = streamingSentenceBuffer.flush();
           for (const sentence of tail) {
-            audioEchoGuard.onTtsStarted(sentence, Date.now());
-            dispatchLocalAudioCommand({ action: "speak", text: sentence, queue: true });
+            const prepared = prepareSpeechSegment(sentence);
+            if (!prepared) continue;
+            audioEchoGuard.onTtsStarted(prepared.text, Date.now());
+            dispatchLocalAudioCommand({
+              action: "speak",
+              text: prepared.text,
+              pauseAfterMs: prepared.pauseAfterMs,
+              queue: true,
+            });
           }
         }
         resolve(res.answer);
@@ -768,11 +809,18 @@ function App() {
           onResult={completeNora}
           onToken={(event) => {
             if (!pendingNora || pendingNora.id !== event.id) return;
-            if (!nixVoiceProfile().speakResponsesAutomatically) return;
+            if (!shouldSpeakResponseInMode(nixConversationMode(), nixVoiceProfile())) return;
             const readySentences = streamingSentenceBuffer.push(event.delta);
             for (const sentence of readySentences) {
-              audioEchoGuard.onTtsStarted(sentence, Date.now());
-              dispatchLocalAudioCommand({ action: "speak", text: sentence, queue: true });
+              const prepared = prepareSpeechSegment(sentence);
+              if (!prepared) continue;
+              audioEchoGuard.onTtsStarted(prepared.text, Date.now());
+              dispatchLocalAudioCommand({
+                action: "speak",
+                text: prepared.text,
+                pauseAfterMs: prepared.pauseAfterMs,
+                queue: true,
+              });
             }
           }}
           onVisionImage={(event) => {
@@ -810,6 +858,24 @@ function App() {
             });
             if (evalRes.action === "trigger_barge_in" && nixHearingConfig().bargeInEnabled) {
               handleInterruptOfflineSpeech();
+            }
+          }}
+          onWakeWord={(event) => {
+            nixAudioNotice.set(`Palavra "${event.keyword}" detectada — pode falar.`);
+          }}
+          onTranscript={(event) => {
+            const tx = (event.text ?? "").trim();
+            if (!tx) return;
+            const check = audioEchoGuard.evaluateTranscript(tx, event.timestampMs || Date.now());
+            if (!check.accepted) {
+              nixAudioNotice.set(check.reason);
+              return;
+            }
+            updateNixAudioStatus({ lastTranscript: tx });
+            nixAudioNotice.set(`Você disse (${Math.round(event.latencyMs ?? 0)} ms): "${tx}"`);
+            if (!store.busy() && store.ready()) {
+              draft.set(tx);
+              void send();
             }
           }}
           onTts={(event) => {
