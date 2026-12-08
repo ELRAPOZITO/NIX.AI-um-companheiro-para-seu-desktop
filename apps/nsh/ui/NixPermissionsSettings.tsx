@@ -1,0 +1,138 @@
+/**
+ * Configurações -> Inteligência Artificial -> Permissões de acesso.
+ *
+ * Permite configurar independentemente:
+ * - Acesso à internet (Não acessar / Perguntar sempre / Acesso a tudo)
+ * - Acesso ao dispositivo (Não acessar / Perguntar sempre / Acesso a tudo) + 13 subcategorias
+ * - Acesso aos arquivos (Não acessar / Perguntar sempre / Acesso a tudo)
+ * - Compartilhamento externo (Não acessar / Perguntar sempre / Acesso a tudo)
+ * Além de revogar todas as autorizações ou interromper tarefas em execução.
+ */
+import { Each, If, Text, View } from "nsh";
+import {
+  ALL_DEVICE_DATA_CATEGORIES,
+  permissionCategoryLabel,
+  permissionLevelLabel,
+  type NixPermissionPolicy,
+  type PermissionAccessLevel,
+} from "../nix-permission-manager";
+import type { DeviceDataCategory, PermissionCategory } from "../nix-tool-registry";
+import { ActionButton, SwitchRow } from "./Controls";
+import { SettingsCard } from "./SettingsControls";
+
+const LEVELS: readonly PermissionAccessLevel[] = ["deny", "ask", "allow_all"];
+
+const CATEGORY_DESCRIPTIONS: Readonly<Record<PermissionCategory, string>> = {
+  internet:
+    "Controla pesquisas e leitura de páginas públicas pelo NIX Internet Engine. Nunca autoriza envio automático de arquivos privados, credenciais ou memórias pessoais.",
+  device:
+    "Controla leitura de dados locais do Galaxy S23 Ultra (bateria, temperatura, CPU, GPU, RAM, armazenamento, NPU e modelos) via APIs oficiais do Android sem root.",
+  files:
+    "Controla leitura de arquivos, PDFs, documentos e mídias explicitamente autorizados via Storage Access Framework (SAF).",
+  external_sharing:
+    "Controla envio ou compartilhamento externo. Operações sensíveis continuam exigindo confirmação específica mesmo em Acesso a tudo.",
+};
+
+export function NixPermissionsSettings(props: {
+  policy: NixPermissionPolicy;
+  onlineModelActive?: boolean;
+  onSelectLocalModel?: () => void;
+  onChangeLevel: (category: PermissionCategory, level: PermissionAccessLevel) => void;
+  onToggleDeviceSubcategory: (subcat: DeviceDataCategory, enabled: boolean) => void;
+  onRevokeAll: () => void;
+  onCancelActiveTasks?: () => void;
+  hasActiveTasks?: boolean;
+}) {
+  const categories: readonly PermissionCategory[] = [
+    "internet",
+    "device",
+    "files",
+    "external_sharing",
+  ];
+
+  return (
+    <View class="gap-3">
+      <If when={props.policy.internet === "deny" && Boolean(props.onlineModelActive)}>
+        <SettingsCard
+          title="Incompatibilidade com modelo online ativo"
+          description="O acesso à internet está definido como 'Não acessar', mas há um modelo em nuvem selecionado. Selecione um modelo local para operar 100% offline."
+        >
+          <If when={Boolean(props.onSelectLocalModel)}>
+            <ActionButton
+              compact={true}
+              kind="primary"
+              label="Usar modelo local offline"
+              onPress={() => props.onSelectLocalModel?.()}
+            />
+          </If>
+        </SettingsCard>
+      </If>
+
+      <SettingsCard
+        title="Permissões de acesso do NIX"
+        description="Defina o nível de autonomia para cada categoria. O padrão seguro é 'Perguntar sempre'. O modelo de IA não pode alterar essas permissões."
+      >
+        <View class="gap-3">
+          <Each of={categories} key={(c) => c}>{(cat) => {
+            const current = () => props.policy[cat()];
+            return (
+              <View class="rounded-xl border border-border p-3 gap-2">
+                <View class="gap-0.5">
+                  <Text class="text-sm font-semibold text-foreground">
+                    {permissionCategoryLabel(cat())}
+                  </Text>
+                  <Text class="text-xs text-muted-foreground">
+                    {CATEGORY_DESCRIPTIONS[cat()]}
+                  </Text>
+                </View>
+                <View class="flex-row flex-wrap gap-1.5">
+                  <Each of={LEVELS} key={(lvl) => lvl}>{(lvl) => (
+                    <ActionButton
+                      compact={true}
+                      kind={current() === lvl() ? "primary" : "quiet"}
+                      label={permissionLevelLabel(lvl())}
+                      onPress={() => props.onChangeLevel(cat(), lvl())}
+                    />
+                  )}</Each>
+                </View>
+              </View>
+            );
+          }}</Each>
+
+          <View class="flex-row flex-wrap gap-2 pt-1">
+            <ActionButton
+              compact={true}
+              kind="quiet"
+              label="Revogar todas as permissões"
+              onPress={props.onRevokeAll}
+            />
+            <If when={Boolean(props.hasActiveTasks && props.onCancelActiveTasks)}>
+              <ActionButton
+                compact={true}
+                kind="primary"
+                label="Interromper tarefa em execução"
+                onPress={() => props.onCancelActiveTasks?.()}
+              />
+            </If>
+          </View>
+        </View>
+      </SettingsCard>
+
+      <SettingsCard
+        title="Categorias de dados do dispositivo"
+        description="Escolha individualmente quais dados do aparelho o NIX Device Agent pode consultar quando autorizado."
+      >
+        <View class="gap-2">
+          <Each of={ALL_DEVICE_DATA_CATEGORIES} key={(item) => item.id}>{(item) => (
+            <SwitchRow
+              label={item().label}
+              description={item().description}
+              checked={Boolean(props.policy.deviceCategories[item().id])}
+              onChange={(checked) => props.onToggleDeviceSubcategory(item().id, checked)}
+            />
+          )}</Each>
+        </View>
+      </SettingsCard>
+    </View>
+  );
+}
