@@ -215,7 +215,7 @@ export function useSoftGlowTransition(visible: () => boolean, durationMs = 210) 
   };
 }
 
-export type SoftGlowIconKind = "grid" | "chat" | "sliders" | "level" | "vision" | "voice" | "live" | "chevron" | "back";
+export type SoftGlowIconKind = "grid" | "chat" | "send" | "sliders" | "level" | "vision" | "voice" | "live" | "chevron" | "back";
 
 export function NixSoftGlowIcon(props: {
   kind: SoftGlowIconKind;
@@ -286,6 +286,27 @@ export function NixSoftGlowIcon(props: {
             cx.arc(dx, 10.7, 0.9, 0, Math.PI * 2);
             cx.fill();
           }
+        } else if (props.kind === "send") {
+          // Aviãozinho de papel minimalista no estilo Lucide Send (centralizado opticamente no círculo)
+          cx.save();
+          cx.translate(-0.55, 0.55);
+          cx.lineWidth = 1.65;
+          cx.beginPath();
+          cx.moveTo(21.0, 3.0);
+          cx.lineTo(14.5, 21.0);
+          cx.lineTo(11.1, 12.9);
+          cx.lineTo(3.0, 9.5);
+          cx.closePath();
+          cx.save();
+          cx.globalAlpha = 0.14;
+          cx.fill();
+          cx.restore();
+          cx.stroke();
+          cx.beginPath();
+          cx.moveTo(21.0, 3.0);
+          cx.lineTo(11.1, 12.9);
+          cx.stroke();
+          cx.restore();
         } else if (props.kind === "sliders") {
           cx.beginPath();
           cx.moveTo(4, 7); cx.lineTo(9, 7);

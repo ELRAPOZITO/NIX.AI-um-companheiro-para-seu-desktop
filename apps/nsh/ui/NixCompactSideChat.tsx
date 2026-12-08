@@ -4,7 +4,7 @@ import type { CompactChatLayout } from "../nix-compact-chat";
 import { resolveSoftGlowPalette } from "../nix-soft-glow-theme";
 import { ActionIcon } from "./HomeIcons";
 import type { NixChatTurn } from "./NixChatView";
-import { useSoftGlowTransition } from "./NixSoftGlow";
+import { NixSoftGlowIcon, useSoftGlowTransition } from "./NixSoftGlow";
 
 export interface NixCompactSideChatProps {
   readonly open: boolean;
@@ -31,7 +31,7 @@ export interface NixCompactSideChatProps {
 export function NixCompactSideChat(props: NixCompactSideChatProps) {
   const anim = useSoftGlowTransition(() => props.open, 220);
   const pinnedToBottom = signal(true);
-  const inputHeight = signal(36);
+  const inputHeight = signal(22);
   let transcript!: ScrollRef;
 
   const palette = () => resolveSoftGlowPalette(props.accentColor);
@@ -49,10 +49,10 @@ export function NixCompactSideChat(props: NixCompactSideChatProps) {
     return () => clearTimeout(timer);
   });
 
-  // Ao limpar o rascunho após envio, restaura a altura compacta do campo de entrada
+  // Ao limpar o rascunho após envio, restaura a altura compacta de 1 linha (centralizada verticalmente)
   effect(() => {
     if (!props.draft) {
-      inputHeight.set(36);
+      inputHeight.set(22);
     }
   });
 
@@ -191,64 +191,90 @@ export function NixCompactSideChat(props: NixCompactSideChatProps) {
 
             {/* Barra compacta de digitação na base do próprio painel lateral (sem NIX Live) */}
             <View
-              class="shrink-0 p-2"
+              class="shrink-0 p-2.5"
               style={{ borderTopWidth: 1, borderTopColor: "rgba(242, 237, 255, 0.07)" }}
             >
-              <View
-                testID="nix-conversation-bar"
-                class="flex-row items-end gap-1.5 rounded-2xl border px-2 py-1"
-                style={{
-                  backgroundColor: "rgba(15, 13, 24, 0.78)",
-                  borderColor: "rgba(242, 237, 255, 0.12)",
-                }}
-              >
-                <Input
-                  testID="message-input"
-                  accessibilityLabel="Mensagem para o NIX"
-                  value={props.draft}
-                  multiline={true}
-                  submitBehavior="submit"
-                  returnKeyType="send"
-                  maxLength={props.maxLength ?? 1500}
-                  placeholder="Mensagem..."
-                  onChange={(event) => props.onChangeDraft(event.value)}
-                  onSubmit={handleSend}
-                  onContentSizeChange={(e) => {
-                    const nextH = Math.max(36, Math.min(84, Math.ceil(e.size.height + 10)));
-                    if (Math.abs(nextH - inputHeight()) >= 2) inputHeight.set(nextH);
-                  }}
-                  class="min-w-0 flex-1 bg-transparent px-1.5 py-1.5 text-xs placeholder:text-stage-pill-muted"
-                  style={{
-                    color: "#F2EDFF",
-                    height: inputHeight(),
-                  }}
-                />
-                <If
-                  when={props.busy}
-                  else={
-                    <Button
-                      testID="send-message"
-                      accessibilityLabel="Enviar mensagem"
-                      disabled={!props.ready || !props.draft.trim()}
-                      onPress={handleSend}
-                      class="w-9 h-9 shrink-0 items-center justify-center rounded-full active:opacity-75 disabled:opacity-40"
-                      style={{ backgroundColor: palette().highlightHex }}
-                    >
-                      <ActionIcon name="move_up" color="#1f1433" size={16} />
-                    </Button>
-                  }
-                >
-                  <Button
-                    testID="nix-stop-message"
-                    accessibilityLabel="Interromper resposta"
-                    onPress={props.onStop}
-                    class="w-9 h-9 shrink-0 items-center justify-center rounded-full active:opacity-75"
-                    style={{ backgroundColor: palette().highlightHex }}
+              {(() => {
+                const canSend = () => props.ready && Boolean(props.draft.trim());
+                const isMultiLine = () => inputHeight() > 30;
+                return (
+                  <View
+                    testID="nix-conversation-bar"
+                    class={isMultiLine()
+                      ? "flex-row items-end gap-2 rounded-2xl border px-3 py-1.5"
+                      : "flex-row items-center gap-2 rounded-2xl border px-3 py-1.5"}
+                    style={{
+                      backgroundColor: "rgba(15, 13, 24, 0.80)",
+                      borderColor: "rgba(242, 237, 255, 0.12)",
+                    }}
                   >
-                    <ActionIcon name="stop" color="#2c1a44" size={14} />
-                  </Button>
-                </If>
-              </View>
+                    <View
+                      class="min-w-0 flex-1 justify-center"
+                      style={{ minHeight: 36 }}
+                    >
+                      <Input
+                        testID="message-input"
+                        accessibilityLabel="Mensagem para o NIX"
+                        value={props.draft}
+                        multiline={true}
+                        submitBehavior="submit"
+                        returnKeyType="send"
+                        maxLength={props.maxLength ?? 1500}
+                        placeholder="Mensagem..."
+                        onChange={(event) => props.onChangeDraft(event.value)}
+                        onSubmit={handleSend}
+                        onContentSizeChange={(e) => {
+                          const measured = Math.ceil(e.size.height);
+                          const nextH = Math.max(22, Math.min(82, measured + 2));
+                          if (Math.abs(nextH - inputHeight()) >= 2) inputHeight.set(nextH);
+                        }}
+                        class="min-w-0 w-full bg-transparent px-0.5 text-sm placeholder:text-stage-pill-muted"
+                        style={{
+                          color: "#F2EDFF",
+                          height: inputHeight(),
+                          lineHeight: 20,
+                          paddingTop: 0,
+                          paddingBottom: 0,
+                          textAlign: "left",
+                        }}
+                      />
+                    </View>
+                    <If
+                      when={props.busy}
+                      else={
+                        <Button
+                          testID="send-message"
+                          accessibilityLabel="Enviar mensagem"
+                          disabled={!canSend()}
+                          onPress={handleSend}
+                          class="w-9 h-9 shrink-0 items-center justify-center rounded-full border active:opacity-75"
+                          style={{
+                            backgroundColor: canSend() ? palette().highlightHex : "rgba(242, 237, 255, 0.08)",
+                            borderColor: canSend() ? palette().highlightHex : "rgba(242, 237, 255, 0.10)",
+                            opacity: canSend() ? 1 : 0.65,
+                          }}
+                        >
+                          <NixSoftGlowIcon
+                            kind="send"
+                            color={canSend() ? "#1B152B" : "#A79DBB"}
+                            size={16}
+                          />
+                        </Button>
+                      }
+                    >
+                      <Button
+                        testID="nix-stop-message"
+                        accessibilityLabel="Interromper resposta"
+                        onPress={props.onStop}
+                        class="w-9 h-9 shrink-0 items-center justify-center rounded-full active:opacity-75"
+                        style={{ backgroundColor: palette().highlightHex }}
+                      >
+                        <ActionIcon name="stop" color="#1B152B" size={14} />
+                      </Button>
+                    </If>
+                  </View>
+                );
+              })()}
             </View>
           </View>
         );

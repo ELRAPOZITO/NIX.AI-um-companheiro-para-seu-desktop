@@ -25,7 +25,7 @@ describe("NIX Compact Side Chat — Layout Responsivo, Física Adaptativa e Stre
     assert.ok(!acc.startsWith("null"));
   });
 
-  it("dimensiona o painel lateral esquerdo entre 25% e 30% em paisagem e centraliza o NIX no espaço restante", () => {
+  it("dimensiona o painel lateral esquerdo em aproximadamente 35% em paisagem e centraliza o NIX no espaço restante", () => {
     const closed = computeCompactChatLayout({
       width: 824,
       height: 384,
@@ -53,9 +53,9 @@ describe("NIX Compact Side Chat — Layout Responsivo, Física Adaptativa e Stre
     });
     assert.equal(opened.mode, "side");
     const widthRatio = opened.panelWidth / 824;
-    assert.ok(widthRatio >= 0.25 && widthRatio <= 0.30, `Largura fora de 25%–30%: ${(widthRatio * 100).toFixed(1)}%`);
+    assert.ok(widthRatio >= 0.33 && widthRatio <= 0.37, `Largura esperada ~35% (33%–37%), obtido ${(widthRatio * 100).toFixed(1)}%`);
     assert.ok(opened.panelTop >= 62, "Painel deve ficar abaixo do botão circular superior esquerdo");
-    assert.ok(opened.faceOffsetX > 80, `Rosto deve deslocar para a direita, obtido ${opened.faceOffsetX}`);
+    assert.ok(opened.faceOffsetX >= 130, `Rosto deve deslocar para o centro do espaço livre à direita, obtido ${opened.faceOffsetX}`);
     assert.equal(opened.faceScale, 1.0, "Tamanho original dos olhos deve ser preservado no S23 Ultra");
   });
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Instala a versão 1.18.17-s23npu (build 46 — NIX Compact Side Chat, deslocamento elástico do rosto e fix de streaming null) no Galaxy S23 Ultra (SM-S918B) via ADB Wi-Fi
+# Instala a versão 1.18.17-s23npu (build 47 — Compact Side Chat ~35%, placeholder centralizado e ícone Lucide Send) no Galaxy S23 Ultra (SM-S918B) via ADB Wi-Fi
 # utilizando `adb install -r` (preservando 100% dos dados, modelos GGUF, memórias e histórico).
 #
 # NÃO envia pacotes neurais nem inicia testes intensivos sem NIX_POWER_MODULE_VALIDATED=1.

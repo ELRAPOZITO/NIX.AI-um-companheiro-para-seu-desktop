@@ -80,10 +80,10 @@ export function computeCompactChatLayout(input: CompactChatLayoutInput): Compact
   const isSide = w > h && w >= 540;
 
   if (isSide) {
-    // Alvo ~27% da largura da tela, sempre contido em 25%..30%
-    const minW = Math.round(w * 0.25);
-    const maxW = Math.round(w * 0.30);
-    const desiredW = Math.round(w * 0.272);
+    // Alvo ~35% da largura da tela em paisagem (faixa 33%..37%), aproveitando melhor o espaço interno
+    const minW = Math.round(w * 0.33);
+    const maxW = Math.round(w * 0.37);
+    const desiredW = Math.round(w * 0.35);
     const panelWidth = clamp(desiredW, minW, maxW);
 
     // Ancorado logo abaixo do botão circular superior esquerdo (top + 10 + 44 + 8)
@@ -105,12 +105,12 @@ export function computeCompactChatLayout(input: CompactChatLayoutInput): Compact
       };
     }
 
-    const occupiedLeft = panelLeft + panelWidth + 12;
+    const occupiedLeft = panelLeft + panelWidth + 14;
     const remainingWidth = Math.max(180, w - occupiedLeft - right);
     const targetCenterX = occupiedLeft + remainingWidth * 0.5;
     const faceOffsetX = Math.round(targetCenterX - w * 0.5);
-    // Mantém tamanho original (1.0) sempre que houver largura suficiente; reduz suavemente só em telas estreitas
-    const faceScale = remainingWidth >= 330 ? 1.0 : clamp(remainingWidth / 330, 0.78, 1.0);
+    // Preserva o tamanho original dos olhos (1.0) sempre que houver largura suficiente; reduz só se necessário
+    const faceScale = remainingWidth >= 320 ? 1.0 : clamp(remainingWidth / 320, 0.76, 1.0);
     // Se teclado virtual ocupar parte inferior em paisagem, eleva discretamente o rosto se necessário
     const faceOffsetY = kb > 80 ? -Math.min(28, Math.round(kb * 0.14)) : 0;
 
