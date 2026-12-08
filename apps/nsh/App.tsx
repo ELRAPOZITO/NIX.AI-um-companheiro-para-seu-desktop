@@ -117,6 +117,10 @@ const LiveHardwareTelemetry = nativeComponent<
   { intervalMs: number; refresh: number },
   { snapshot: NativeHardwareTelemetrySnapshot }
 >("nix.HardwareTelemetry", { props: ["intervalMs", "refresh"], events: ["snapshot"] });
+const DisplayMode = nativeComponent<{ immersive: boolean }, Record<never, never>>(
+  "nix.DisplayMode",
+  { props: ["immersive"], events: [] },
+);
 const SystemCompanion = nativeComponent<
   { config: string; command: string },
   {
@@ -1510,6 +1514,10 @@ function App() {
         />
       </RetainedPage>
       <If when={platform.os === "android"}>
+        <DisplayMode
+          immersive={faceVisible() && store.nixLook().immersiveFullscreen}
+          style={{ position: "absolute", top: 0, left: 0, width: 1, height: 1, opacity: 0, pointerEvents: "none" }}
+        />
         <SketchPad style={{ position: "absolute", top: 0, left: 0, width: 1, height: 1, opacity: 0, pointerEvents: "none" }}
           onSupport={event => sketchAvailable.set(event.available)} />
       </If>

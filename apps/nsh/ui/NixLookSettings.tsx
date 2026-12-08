@@ -513,6 +513,40 @@ export function NixLookSettings(props: { store: ReturnType<typeof createAppStore
                     applyLook(next);
                   }}
                 />
+                <SwitchRow
+                  testID="nix-look-immersive-fullscreen"
+                  variant="flat"
+                  label={localized("沉浸式全屏", "Immersive fullscreen", "Tela cheia imersiva")}
+                  description={localized(
+                    "隐藏主屏幕系统栏，通过系统手势随时呼出。",
+                    "Hide system bars on the main screen (swipe from edge anytime to reveal).",
+                    "Ocupa toda a tela sem molduras artificiais e oculta as barras do sistema (deslize da borda para recuperar).",
+                  )}
+                  checked={draft().immersiveFullscreen}
+                  disabled={busy()}
+                  onChange={(checked) => {
+                    const next = { ...draft(), immersiveFullscreen: checked };
+                    draft.set(next);
+                    applyLook(next);
+                  }}
+                />
+                <SwitchRow
+                  testID="nix-look-show-system-bars"
+                  variant="flat"
+                  label={localized("显示系统栏", "Show system bars", "Exibir barras do sistema")}
+                  description={localized(
+                    "保持状态栏和导航栏可见，保留无边框背景。",
+                    "Keep status and navigation bars visible while preserving edge-to-edge background.",
+                    "Mantém barra de status e navegação visíveis preservando o fundo edge-to-edge.",
+                  )}
+                  checked={!draft().immersiveFullscreen}
+                  disabled={busy()}
+                  onChange={(checked) => {
+                    const next = { ...draft(), immersiveFullscreen: !checked };
+                    draft.set(next);
+                    applyLook(next);
+                  }}
+                />
               </View>
             </If>
           </SettingsBlock>

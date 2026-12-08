@@ -873,9 +873,9 @@ export function MorphableStage(props: MorphableStageProps) {
     <View
       testID="morphable-stage"
       accessibilityDescription={`posture:${effectivePosture().kind};detent:${effectiveDrawerDetent()}`}
-      class="flex-1 relative overflow-hidden rounded-3xl"
+      class="flex-1 relative overflow-hidden"
     >
-      {/* Layer 0: Shared NIX backdrop */}
+      {/* Layer 0: Shared NIX backdrop edge-to-edge (sem moldura externa artificial) */}
       <Canvas
         testID="stage-backdrop"
         class="absolute inset-0"
@@ -886,7 +886,6 @@ export function MorphableStage(props: MorphableStageProps) {
           drawNixStageBackdrop(cx, size, props.background);
         }}
       />
-      <View class="absolute inset-0 rounded-3xl border" style={{ borderColor: nixStageOutline, pointerEvents: "none" }} />
 
       {/* Layer 10: Plugin StageCanvas (isolated per active pluginId) */}
       <Each of={activePluginIds()} key={(id) => id}>

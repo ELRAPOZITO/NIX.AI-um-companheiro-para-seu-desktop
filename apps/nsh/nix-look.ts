@@ -10,6 +10,8 @@ export type NixLook = {
   bold: boolean;
   name: string;
   showConversationBar: boolean;
+  /** Tela cheia imersiva (edge-to-edge com barras do sistema ocultas por padrão na tela principal). */
+  immersiveFullscreen: boolean;
   face: NixFaceConfig;
 };
 
@@ -27,6 +29,7 @@ export function nixLookFrom(value?: unknown): NixLook {
     bold: source.bold === true,
     name: typeof source.name === "string" ? source.name.trim().slice(0, 28) : "",
     showConversationBar: source.showConversationBar === true,
+    immersiveFullscreen: source.immersiveFullscreen !== false,
     face: sanitizeNixFaceConfig(source.face),
   };
 }
