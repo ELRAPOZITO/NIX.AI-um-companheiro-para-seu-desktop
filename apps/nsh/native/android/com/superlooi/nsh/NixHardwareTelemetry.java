@@ -5,6 +5,9 @@ import android.app.ActivityManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.os.BatteryManager;
 import android.os.Build;
 import android.os.Environment;
@@ -174,15 +177,63 @@ public final class NixHardwareTelemetry extends View {
         out.put("timestampMs", (double) System.currentTimeMillis());
         out.put("uptimeMs", (double) SystemClock.elapsedRealtime());
         out.put("deviceModel", Build.MODEL);
+        out.put("deviceManufacturer", Build.MANUFACTURER);
         out.put("deviceBoard", Build.BOARD);
+        out.put("deviceHardware", Build.HARDWARE);
+        if (Build.VERSION.SDK_INT >= 31) {
+            out.put("socModel", Build.SOC_MODEL);
+        }
         out.put("androidSdk", Build.VERSION.SDK_INT);
+        out.put("androidRelease", Build.VERSION.RELEASE);
+        out.put("oneUiVersion", resolveOneUiVersion());
 
         collectPower(out);
         collectThermal(out);
         collectCpuGpu(out);
         collectMemoryStorage(out);
+        collectNetwork(out);
         collectBackends(out);
         return out;
+    }
+
+    private static String resolveOneUiVersion() {
+        try {
+            int sem = Build.VERSION.class.getField("SEM_PLATFORM_INT").getInt(null);
+            if (sem >= 90000) {
+                int major = (sem - 90000) / 10000;
+                int minor = ((sem - 90000) % 10000) / 100;
+                return major + "." + minor;
+            }
+        } catch (Throwable ignored) { }
+        return null;
+    }
+
+    private void collectNetwork(Map<String, Object> out) {
+        try {
+            ConnectivityManager cm = (ConnectivityManager) appContext.getSystemService(Context.CONNECTIVITY_SERVICE);
+            if (cm == null) {
+                out.put("networkConnected", null);
+                out.put("networkTransport", null);
+                return;
+            }
+            Network active = cm.getActiveNetwork();
+            NetworkCapabilities caps = active != null ? cm.getNetworkCapabilities(active) : null;
+            if (caps == null) {
+                out.put("networkConnected", false);
+                out.put("networkTransport", "none");
+                return;
+            }
+            boolean hasInternet = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
+            String transport = "other";
+            if (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) transport = "wifi";
+            else if (caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) transport = "cellular";
+            else if (caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) transport = "ethernet";
+            out.put("networkConnected", hasInternet);
+            out.put("networkTransport", transport);
+        } catch (SecurityException | RuntimeException ignored) {
+            out.put("networkConnected", null);
+            out.put("networkTransport", null);
+        }
     }
 
     private void collectPower(Map<String, Object> out) {
@@ -338,9 +389,50 @@ public final class NixHardwareTelemetry extends View {
         }
         try {
             StatFs stat = new StatFs(Environment.getDataDirectory().getPath());
-            out.put("storageTotalGb", (double) stat.getTotalBytes() / (1024.0 * 1024.0 * 1024.0));
-            out.put("storageAvailGb", (double) stat.getAvailableBytes() / (1024.0 * 1024.0 * 1024.0));
+            double totalGb = (double) stat.getTotalBytes() / (1024.0 * 1024.0 * 1024.0);
+            double availGb = (double) stat.getAvailableBytes() / (1024.0 * 1024.0 * 1024.0);
+            out.put("storageTotalGb", totalGb);
+            out.put("storageAvailGb", availGb);
+            out.put("storageUsedGb", Math.max(0.0, totalGb - availGb));
         } catch (RuntimeException ignored) { }
+        try {
+            long modelsBytes = 0L;
+            int nixFiles = 0;
+            File extFiles = appContext.getExternalFilesDir(null);
+            if (extFiles != null && extFiles.isDirectory()) {
+                File modelsDir = new File(extFiles, "models");
+                modelsBytes += sumDirBytes(modelsDir, 3);
+                nixFiles += countFiles(extFiles, 3);
+            }
+            File intModels = new File(appContext.getFilesDir(), "models");
+            modelsBytes += sumDirBytes(intModels, 3);
+            out.put("modelsStorageMb", (double) modelsBytes / (1024.0 * 1024.0));
+            out.put("nixFilesCount", nixFiles);
+        } catch (RuntimeException ignored) { }
+    }
+
+    private static long sumDirBytes(File dir, int depth) {
+        if (dir == null || !dir.isDirectory() || depth < 0) return 0L;
+        File[] children = dir.listFiles();
+        if (children == null) return 0L;
+        long total = 0L;
+        for (File f : children) {
+            if (f.isFile()) total += f.length();
+            else if (f.isDirectory()) total += sumDirBytes(f, depth - 1);
+        }
+        return total;
+    }
+
+    private static int countFiles(File dir, int depth) {
+        if (dir == null || !dir.isDirectory() || depth < 0) return 0;
+        File[] children = dir.listFiles();
+        if (children == null) return 0;
+        int count = 0;
+        for (File f : children) {
+            if (f.isFile()) count++;
+            else if (f.isDirectory()) count += countFiles(f, depth - 1);
+        }
+        return count;
     }
 
     private void collectBackends(Map<String, Object> out) {
