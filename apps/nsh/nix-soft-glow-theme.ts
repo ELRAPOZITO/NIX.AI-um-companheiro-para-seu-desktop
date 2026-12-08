@@ -76,10 +76,47 @@ export function resolveSoftGlowPalette(accentHex?: string | null): SoftGlowPalet
     glowHex: custom ? rgbToHex(glowRgb) : DEFAULT_SOFT_GLOW_PRIMARY,
     textHex: DEFAULT_SOFT_GLOW_TEXT,
     mutedHex: DEFAULT_SOFT_GLOW_MUTED,
-    dividerRgba: "rgba(242, 237, 255, 0.075)",
-    activeFillRgba: rgba(glowRgb, 0.16),
-    activeBorderRgba: rgba(highlightRgb, 0.42),
+    dividerRgba: "rgba(242, 237, 255, 0.042)",
+    activeFillRgba: rgba(glowRgb, 0.125),
+    activeBorderRgba: rgba(highlightRgb, 0.36),
     highlightRgb,
     glowRgb,
   };
+}
+
+export interface SoftGlowOuterRing {
+  readonly expand: number;
+  readonly lineWidth: number;
+  readonly alpha: number;
+  readonly outerEdgeDistance: number;
+}
+
+/**
+ * Calcula os anéis concêntricos arredondados do brilho externo difuso.
+ * Garante matematicamente que `outerEdgeDistance < inset` para TODOS os anéis visíveis,
+ * eliminando qualquer recorte quadrado/retangular nas bordas do `<Canvas>`.
+ */
+export function computeSoftGlowOuterRings(
+  inset: number,
+  intensity = 1.0,
+  ringCount = 12,
+): SoftGlowOuterRing[] {
+  const safeInset = Math.max(10, inset);
+  const maxSpread = Math.max(4, safeInset - 3);
+  const step = maxSpread / Math.max(1, ringCount);
+  const lineWidth = Math.max(1.3, step * 1.65);
+  const rings: SoftGlowOuterRing[] = [];
+  for (let i = ringCount; i >= 1; i--) {
+    const t = i / ringCount;
+    const expand = t * maxSpread;
+    const alpha = 0.115 * intensity * Math.pow(1 - t, 2.4);
+    if (alpha < 0.002) continue;
+    rings.push({
+      expand,
+      lineWidth,
+      alpha,
+      outerEdgeDistance: expand + lineWidth / 2,
+    });
+  }
+  return rings;
 }

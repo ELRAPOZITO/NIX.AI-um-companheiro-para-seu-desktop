@@ -66,6 +66,10 @@ const TIER_ITEMS: readonly { id: NixResolvedTier; label: string; hint: string }[
 export interface NixQuickMenuProps {
   readonly busy: boolean;
   readonly accentColor?: string;
+  readonly safeTop?: number;
+  readonly safeLeft?: number;
+  readonly safeRight?: number;
+  readonly safeBottom?: number;
   readonly voiceState: VoiceState;
   readonly voiceProviderLabel: string;
   readonly onlineLiveKeyConfigured?: boolean;
@@ -250,14 +254,18 @@ export function NixQuickMenu(props: NixQuickMenuProps) {
 
   const maxPanelHeight = () => {
     const h = windowSize().height;
-    return Math.max(210, Math.min(430, h - 118));
+    const top = props.safeTop ?? 64;
+    const bottom = props.safeBottom ?? 76;
+    // Deixa folga para o botão sliders (46px) e para a barra de mensagens inferior (64px)
+    const available = h - top - bottom - 118;
+    return Math.max(156, Math.min(350, available));
   };
 
   const panelWidth = () => {
-    const w = windowSize().width;
+    const w = windowSize().width - (props.safeLeft ?? 16) - (props.safeRight ?? 16);
     const isSub = submenu() !== null;
-    const desired = isSub ? 286 : 228;
-    return Math.min(desired, Math.max(204, w - 32));
+    const desired = isSub ? 276 : 220;
+    return Math.min(desired, Math.max(196, w - 16));
   };
 
   const shortModel = (name: string | null) => {
@@ -266,9 +274,23 @@ export function NixQuickMenu(props: NixQuickMenuProps) {
     return clean.length > 22 ? `${clean.slice(0, 20)}…` : clean;
   };
 
+  const triggerInset = 14;
+  const panelInset = 16;
+  const anchorTop = () => props.safeTop ?? 62;
+  const anchorLeft = () => props.safeLeft ?? 16;
+
   return (
-    <View style={{ position: "relative", pointerEvents: "box-none" }}>
-      {/* Capturador transparente de toque fora do menu para fechamento automático sem tocar nos olhos */}
+    <View
+      style={{
+        position: "absolute",
+        top: 0,
+        left: 0,
+        right: 0,
+        bottom: 0,
+        pointerEvents: "box-none",
+      }}
+    >
+      {/* Capturador transparente de toque fora do menu em tela cheia (sem deslocar olhos nem barra inferior) */}
       <If when={open()}>
         <Button
           testID="nix-quick-menu-backdrop"
@@ -276,10 +298,10 @@ export function NixQuickMenu(props: NixQuickMenuProps) {
           onPress={closeAll}
           style={{
             position: "absolute",
-            top: -160,
-            left: -160,
-            width: Math.max(1200, windowSize().width + 320),
-            height: Math.max(1200, windowSize().height + 320),
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
             backgroundColor: "transparent",
             pointerEvents: "auto",
           }}
@@ -288,14 +310,22 @@ export function NixQuickMenu(props: NixQuickMenuProps) {
         </Button>
       </If>
 
-      {/* Botão compacto único com ícone de ajustes deslizantes (sliders) */}
-      <View class="flex-row items-center gap-2" style={{ pointerEvents: "box-none" }}>
+      {/* Botão compacto único com ícone de ajustes deslizantes (sliders) ancorado sem margin negativa */}
+      <View
+        class="flex-row items-center gap-1"
+        style={{
+          position: "absolute",
+          top: Math.max(2, anchorTop() - triggerInset),
+          left: Math.max(0, anchorLeft() - triggerInset),
+          pointerEvents: "box-none",
+        }}
+      >
         <NixSoftGlowSurface
           palette={palette()}
-          width={56}
-          radius={15}
-          inset={5}
-          intensity={open() || anyLiveActive() ? 1.15 : 0.92}
+          width={44}
+          radius={14}
+          inset={triggerInset}
+          intensity={open() || anyLiveActive() ? 1.05 : 0.88}
         >
           <Button
             testID="nix-quick-menu-trigger"
@@ -306,7 +336,7 @@ export function NixQuickMenu(props: NixQuickMenuProps) {
             <NixSoftGlowIcon
               kind="sliders"
               color={open() ? palette().highlightHex : palette().textHex}
-              size={20}
+              size={19}
             />
             <View
               style={{
@@ -324,7 +354,7 @@ export function NixQuickMenu(props: NixQuickMenuProps) {
 
         {/* Pílula discreta de status Live / atividade quando menu está recolhido (rosto permanece protagonista) */}
         <If when={!open() && (audio().speaking || audio().micActive || nixLiveSessionActive() || camBusy() || st().switching || onlineLiveActive())}>
-          <NixSoftGlowSurface palette={palette()} radius={14} inset={4} intensity={0.95}>
+          <NixSoftGlowSurface palette={palette()} radius={14} inset={triggerInset} intensity={0.90}>
             <View class="flex-row items-center gap-1.5 px-2.5 py-1">
               <Button
                 testID="nix-quick-status-pill"
@@ -383,11 +413,13 @@ export function NixQuickMenu(props: NixQuickMenuProps) {
         </If>
       </View>
 
-      {/* Menu flutuante NIX Soft Glow com abertura suave (fade + expansão 210 ms) */}
+      {/* Menu flutuante NIX Soft Glow com abertura suave (fade + expansão 210 ms), irmão absoluto direto para zero recorte */}
       <If when={anim.mounted()}>
         <View
           style={{
-            marginTop: 4,
+            position: "absolute",
+            top: anchorTop() + 44 + 8 - panelInset,
+            left: Math.max(0, anchorLeft() - panelInset),
             opacity: anim.progress(),
             transform: [
               { translateY: (1 - anim.progress()) * -6 },
@@ -402,8 +434,8 @@ export function NixQuickMenu(props: NixQuickMenuProps) {
             width={panelWidth()}
             maxHeight={maxPanelHeight()}
             radius={18}
-            inset={6}
-            intensity={1.08}
+            inset={panelInset}
+            intensity={0.96}
           >
             {/* MENU PRINCIPAL: 4 opções limpas (Nível, Visão, Voz, Live) */}
             <If when={submenu() === null}>
@@ -901,7 +933,7 @@ export function NixQuickMenu(props: NixQuickMenuProps) {
                 </If>
               </Scroll>
             </If>
-          </NixSoftGlowSurface>
+            </NixSoftGlowSurface>
         </View>
       </If>
     </View>

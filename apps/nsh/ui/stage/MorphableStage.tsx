@@ -1285,7 +1285,7 @@ export function MorphableStage(props: MorphableStageProps) {
           display: props.opening || props.agenda ? "none" : "flex",
           pointerEvents: "box-none",
           paddingTop: effectiveInsets().top + 10,
-          paddingBottom: Math.max(effectiveInsets().bottom, keyboardFrame().height) + 10,
+          paddingBottom: Math.max(effectiveInsets().bottom, keyboardFrame().height, 14) + 12,
           paddingLeft: effectiveInsets().left + 16,
           paddingRight: effectiveInsets().right + 16,
         }}
@@ -1480,30 +1480,6 @@ export function MorphableStage(props: MorphableStageProps) {
             </View>
           </View>
 
-          <If when={Boolean(props.showLevelSelector && props.onSelectIntelligenceLevel) && floatingChrome() && !props.agenda && !props.opening}>
-            <View class="self-start" style={{ pointerEvents: "box-none" }}>
-              <NixQuickMenu
-                busy={props.busy}
-                accentColor={props.themeAccent ?? props.eyeTint}
-                voiceState={props.voiceState}
-                voiceProviderLabel={props.voiceProviderLabel}
-                onSelectLevel={props.onSelectIntelligenceLevel!}
-                onRollbackPrevious={props.onRollbackIntelligenceModel}
-                onCapturePhoto={props.onCaptureVisionPhoto ?? (() => {})}
-                onPickGalleryImage={props.onPickGalleryImage ?? (() => {})}
-                onAskVision={props.onAskVision ?? (() => {})}
-                onClearImage={props.onClearVisionImage ?? (() => {})}
-                onSwitchToMultimodalTemp={props.onSwitchToMultimodalTemp ?? (() => {})}
-                onRestorePreviousTier={props.onRestoreVisionPreviousTier ?? (() => {})}
-                onInterruptOfflineSpeech={props.onInterruptOfflineSpeech ?? (() => {})}
-                onStartOnlineLive={props.onStartOnlineLive ?? props.onToggleVoice}
-                onlineLiveKeyConfigured={props.onlineLiveKeyConfigured}
-                onToggleOnlineLive={props.onToggleVoice}
-                onOpenVoiceSettings={props.onOpenVoiceSettings}
-              />
-            </View>
-          </If>
-
           <If when={props.toastText}>
             <View class="items-center" style={{ pointerEvents: "none" }}>
               <LightToast text={props.toastText} stage={true} />
@@ -1549,8 +1525,8 @@ export function MorphableStage(props: MorphableStageProps) {
                 testID="nix-face-dock"
                 palette={resolveSoftGlowPalette(props.themeAccent ?? props.eyeTint)}
                 radius={24}
-                inset={5}
-                intensity={0.95}
+                inset={10}
+                intensity={0.90}
               >
                 <View class="flex-row flex-wrap items-center justify-center gap-2 p-1.5" style={{ pointerEvents: "box-none" }}>
                   {faceControls(true)}
@@ -1627,6 +1603,38 @@ export function MorphableStage(props: MorphableStageProps) {
           </If>
         </View>
       </View>
+
+      {/* Layer 55: Overlay independente do Menu NIX Soft Glow (desacoplado do fluxo de Layer 40 para nunca empurrar a barra inferior nem deslocar os olhos) */}
+      <If when={Boolean(props.showLevelSelector && props.onSelectIntelligenceLevel) && floatingChrome() && !props.agenda && !props.opening}>
+        <View
+          class="absolute inset-0"
+          style={{ zIndex: 55, pointerEvents: "box-none" }}
+        >
+          <NixQuickMenu
+            busy={props.busy}
+            accentColor={props.themeAccent ?? props.eyeTint}
+            safeTop={effectiveInsets().top + 62}
+            safeLeft={effectiveInsets().left + 16}
+            safeRight={effectiveInsets().right + 16}
+            safeBottom={Math.max(effectiveInsets().bottom, keyboardFrame().height, 14) + 12}
+            voiceState={props.voiceState}
+            voiceProviderLabel={props.voiceProviderLabel}
+            onSelectLevel={props.onSelectIntelligenceLevel!}
+            onRollbackPrevious={props.onRollbackIntelligenceModel}
+            onCapturePhoto={props.onCaptureVisionPhoto ?? (() => {})}
+            onPickGalleryImage={props.onPickGalleryImage ?? (() => {})}
+            onAskVision={props.onAskVision ?? (() => {})}
+            onClearImage={props.onClearVisionImage ?? (() => {})}
+            onSwitchToMultimodalTemp={props.onSwitchToMultimodalTemp ?? (() => {})}
+            onRestorePreviousTier={props.onRestoreVisionPreviousTier ?? (() => {})}
+            onInterruptOfflineSpeech={props.onInterruptOfflineSpeech ?? (() => {})}
+            onStartOnlineLive={props.onStartOnlineLive ?? props.onToggleVoice}
+            onlineLiveKeyConfigured={props.onlineLiveKeyConfigured}
+            onToggleOnlineLive={props.onToggleVoice}
+            onOpenVoiceSettings={props.onOpenVoiceSettings}
+          />
+        </View>
+      </If>
     </View>
   );
 }

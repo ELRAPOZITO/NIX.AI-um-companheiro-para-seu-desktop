@@ -1,6 +1,7 @@
 import { Canvas, effect, reduceMotion, signal, Text, View, type CanvasRenderingContext2D, type JSX } from "nsh";
 import { Button } from "nsh/base";
 import {
+  computeSoftGlowOuterRings,
   DEFAULT_SOFT_GLOW_HIGHLIGHT,
   DEFAULT_SOFT_GLOW_MUTED,
   DEFAULT_SOFT_GLOW_PRIMARY,
@@ -45,11 +46,21 @@ function traceRoundedRect(
 }
 
 /**
- * Desenha a superfície NIX Soft Glow em múltiplas camadas via Skia/Canvas (baixo custo de GPU):
- * - Halo externo difuso concentrado no canto inferior esquerdo (fonte de luz sutil)
- * - Corpo escuro translúcido de vidro fosco (#151321)
- * - Reflexo luminoso suave na superfície interna vindo do canto inferior esquerdo
- * - Contorno fino e delicado com brilho assimétrico que se dissipa até o canto superior direito
+ * Desenha a superfície NIX Soft Glow com separação estrita entre brilho externo e interno:
+ *
+ * 1. BRILHO EXTERNO & SOMBRA DIFUSA (zero recorte quadrado!):
+ *    - NUNCA preenche `fillRect(0, 0, width, height)` com gradiente grande.
+ *    - Desenha anéis concêntricos seguindo EXATAMENTE o contorno arredondado (`radius + d`)
+ *      com atenuação suave até alpha = 0 ANTES de atingir a borda do `<Canvas>` (`d <= inset - 2`).
+ *    - Cada anel usa gradiente radial ancorado no canto inferior esquerdo, concentrando a luz
+ *      ali e dissipando suavemente pelas bordas inferior e esquerda até zerar no topo direito.
+ *
+ * 2. VIDRO ESCURO TRANSLÚCIDO & ILUMINAÇÃO INTERNA (100% recortada pelos cantos arredondados):
+ *    - Clipped via `traceRoundedRect` + `cx.clip()`.
+ *    - Fundo escuro elegante `#151321` + reflexo interno sutil e delicado (sem lavar o menu).
+ *
+ * 3. CONTORNO FINO ASSIMÉTRICO (`1.15 px`):
+ *    - Destaque lilás `#B89CFF` -> `#9D6CFF` no canto inferior esquerdo dissipando suavemente.
  */
 export function drawSoftGlowSurface(
   cx: CanvasRenderingContext2D,
@@ -58,93 +69,107 @@ export function drawSoftGlowSurface(
   options?: { radius?: number; inset?: number; intensity?: number },
 ): void {
   const { width, height } = size;
-  if (width <= 4 || height <= 4) return;
-  const inset = options?.inset ?? 6;
+  if (width <= 8 || height <= 8) return;
+  const inset = Math.max(10, options?.inset ?? 14);
   const radius = options?.radius ?? 18;
-  const intensity = options?.intensity ?? 1.0;
+  const intensity = Math.max(0.4, Math.min(1.2, options?.intensity ?? 1.0));
 
   const x = inset;
   const y = inset;
   const w = Math.max(4, width - inset * 2);
   const h = Math.max(4, height - inset * 2);
   const maxDim = Math.max(w, h);
-  const lightX = x + 3;
-  const lightY = y + h - 3;
+  const lightX = x + Math.min(8, radius * 0.45);
+  const lightY = y + h - Math.min(8, radius * 0.45);
 
   cx.clearRect(0, 0, width, height);
 
-  // 1. Sombra externa escura difusa (profundidade flutuante)
-  cx.save();
-  const shadowGrad = cx.createRadialGradient(
-    x + w * 0.5, y + h * 0.58, Math.min(w, h) * 0.2,
-    x + w * 0.5, y + h * 0.58, maxDim * 0.72,
-  );
-  shadowGrad.addColorStop(0, "rgba(6, 4, 14, 0.56)");
-  shadowGrad.addColorStop(0.7, "rgba(6, 4, 14, 0.22)");
-  shadowGrad.addColorStop(1, "rgba(6, 4, 14, 0)");
-  cx.fillStyle = shadowGrad;
-  cx.fillRect(0, 0, width, height);
-  cx.restore();
+  // 1A. Sombra externa escura difusa seguindo estritamente os cantos arredondados (d <= inset - 3)
+  const maxSpread = Math.max(4, inset - 3);
+  const shadowRings = 6;
+  for (let i = shadowRings; i >= 1; i--) {
+    const t = i / shadowRings; // 1 (mais externo) -> 0 (mais interno)
+    const expand = t * maxSpread;
+    const alpha = 0.072 * Math.pow(1 - t, 1.9);
+    if (alpha < 0.002) continue;
+    cx.save();
+    traceRoundedRect(cx, x - expand * 0.7, y - expand * 0.4 + 2.2, w + expand * 1.4, h + expand * 1.15, radius + expand * 0.7);
+    cx.fillStyle = `rgba(5, 3, 12, ${alpha.toFixed(4)})`;
+    cx.fill();
+    cx.restore();
+  }
 
-  // 2. Halo luminoso externo assimétrico (concentrado no canto inferior esquerdo)
-  cx.save();
-  const outerGlow = cx.createRadialGradient(
-    lightX, lightY, 1,
-    lightX, lightY, maxDim * 0.68,
-  );
-  outerGlow.addColorStop(0, rgba(palette.glowRgb, 0.36 * intensity));
-  outerGlow.addColorStop(0.28, rgba(palette.glowRgb, 0.16 * intensity));
-  outerGlow.addColorStop(0.62, rgba(palette.glowRgb, 0.04 * intensity));
-  outerGlow.addColorStop(1, rgba(palette.glowRgb, 0));
-  cx.fillStyle = outerGlow;
-  cx.fillRect(0, 0, width, height);
-  cx.restore();
+  // 1B. Brilho externo difuso assimétrico (anéis arredondados que zeram estritamente antes da borda do Canvas)
+  const outerRings = computeSoftGlowOuterRings(inset, intensity, 12);
+  for (const ring of outerRings) {
+    cx.save();
+    traceRoundedRect(
+      cx,
+      x - ring.expand,
+      y - ring.expand,
+      w + ring.expand * 2,
+      h + ring.expand * 2,
+      radius + ring.expand,
+    );
+    const outerGrad = cx.createRadialGradient(
+      lightX, lightY, 1,
+      lightX, lightY, maxDim * 0.86 + ring.expand,
+    );
+    outerGrad.addColorStop(0, rgba(palette.highlightRgb, ring.alpha));
+    outerGrad.addColorStop(0.26, rgba(palette.glowRgb, ring.alpha * 0.66));
+    outerGrad.addColorStop(0.58, rgba(palette.glowRgb, ring.alpha * 0.16));
+    outerGrad.addColorStop(1, rgba(palette.glowRgb, 0));
+    cx.strokeStyle = outerGrad;
+    cx.lineWidth = ring.lineWidth;
+    cx.stroke();
+    cx.restore();
+  }
 
-  // 3. Corpo de vidro fosco escuro translúcido (#151321) + reflexo luminoso interno
+  // 2. Corpo de vidro fosco escuro translúcido (#151321) + iluminação interna delicada (100% clipped!)
   cx.save();
   traceRoundedRect(cx, x, y, w, h, radius);
   cx.clip();
 
-  const glassGrad = cx.createLinearGradient(x, y, x + w * 0.35, y + h);
-  glassGrad.addColorStop(0, "rgba(28, 24, 44, 0.88)");
-  glassGrad.addColorStop(0.55, "rgba(21, 19, 33, 0.91)");
-  glassGrad.addColorStop(1, "rgba(18, 15, 30, 0.94)");
+  const glassGrad = cx.createLinearGradient(x, y, x + w * 0.28, y + h);
+  glassGrad.addColorStop(0, "rgba(25, 22, 39, 0.89)");
+  glassGrad.addColorStop(0.52, "rgba(21, 19, 33, 0.92)");
+  glassGrad.addColorStop(1, "rgba(17, 15, 27, 0.95)");
   cx.fillStyle = glassGrad;
   cx.fillRect(x, y, w, h);
 
-  // Reflexo luminoso suave sobre a superfície interna emanando do canto inferior esquerdo
+  // Reflexo luminoso suave e contido na superfície interna (respeita integralmente os cantos arredondados)
   const innerBloom = cx.createRadialGradient(
-    lightX, lightY, 2,
-    lightX, lightY, maxDim * 0.86,
+    lightX - 2, lightY + 2, 1,
+    lightX - 2, lightY + 2, maxDim * 0.72,
   );
-  innerBloom.addColorStop(0, rgba(palette.highlightRgb, 0.28 * intensity));
-  innerBloom.addColorStop(0.24, rgba(palette.glowRgb, 0.14 * intensity));
-  innerBloom.addColorStop(0.56, rgba(palette.glowRgb, 0.04 * intensity));
+  innerBloom.addColorStop(0, rgba(palette.highlightRgb, 0.145 * intensity));
+  innerBloom.addColorStop(0.24, rgba(palette.glowRgb, 0.072 * intensity));
+  innerBloom.addColorStop(0.54, rgba(palette.glowRgb, 0.018 * intensity));
   innerBloom.addColorStop(1, rgba(palette.glowRgb, 0));
   cx.fillStyle = innerBloom;
   cx.fillRect(x, y, w, h);
 
-  // Micro reflexo especular superior (efeito vidro fosco)
-  const frostHighlight = cx.createLinearGradient(x, y, x, y + Math.min(28, h * 0.35));
-  frostHighlight.addColorStop(0, "rgba(242, 237, 255, 0.065)");
+  // Micro brilho especular superior de vidro fosco
+  const frostHighlight = cx.createLinearGradient(x, y, x, y + Math.min(22, h * 0.30));
+  frostHighlight.addColorStop(0, "rgba(242, 237, 255, 0.042)");
   frostHighlight.addColorStop(1, "rgba(242, 237, 255, 0)");
   cx.fillStyle = frostHighlight;
-  cx.fillRect(x, y, w, Math.min(28, h * 0.35));
+  cx.fillRect(x, y, w, Math.min(22, h * 0.30));
   cx.restore();
 
-  // 4. Borda fina assimétrica (brilho máximo no canto inferior esquerdo, dissipando até o topo direito)
+  // 3. Contorno fino e delicado com distribuição assimétrica da luz
   cx.save();
-  traceRoundedRect(cx, x + 0.6, y + 0.6, w - 1.2, h - 1.2, radius - 0.5);
+  traceRoundedRect(cx, x + 0.55, y + 0.55, w - 1.1, h - 1.1, Math.max(2, radius - 0.5));
   const borderGrad = cx.createRadialGradient(
     lightX, lightY, 1,
-    lightX, lightY, maxDim * 0.98,
+    lightX, lightY, maxDim * 0.96,
   );
-  borderGrad.addColorStop(0, rgba(palette.highlightRgb, 0.96 * intensity));
-  borderGrad.addColorStop(0.22, rgba(palette.glowRgb, 0.72 * intensity));
-  borderGrad.addColorStop(0.54, rgba(palette.glowRgb, 0.24 * intensity));
-  borderGrad.addColorStop(1, "rgba(242, 237, 255, 0.08)");
+  borderGrad.addColorStop(0, rgba(palette.highlightRgb, 0.94 * intensity));
+  borderGrad.addColorStop(0.20, rgba(palette.glowRgb, 0.64 * intensity));
+  borderGrad.addColorStop(0.50, rgba(palette.glowRgb, 0.19 * intensity));
+  borderGrad.addColorStop(1, "rgba(242, 237, 255, 0.075)");
   cx.strokeStyle = borderGrad;
-  cx.lineWidth = 1.25;
+  cx.lineWidth = 1.15;
   cx.stroke();
   cx.restore();
 }
@@ -179,7 +204,6 @@ export function useSoftGlowTransition(visible: () => boolean, durationMs = 210) 
     const began = Date.now();
     timer = setInterval(() => {
       const raw = Math.min(1, (Date.now() - began) / durationMs);
-      // easeOutCubic
       const eased = 1 - Math.pow(1 - raw, 3);
       progress.set(startVal + (target - startVal) * eased);
       if (raw >= 1) {
@@ -215,12 +239,11 @@ export function NixSoftGlowIcon(props: {
         cx.scale(width / 24, height / 24);
         cx.strokeStyle = props.color;
         cx.fillStyle = props.color;
-        cx.lineWidth = 1.75;
+        cx.lineWidth = 1.65;
         cx.lineCap = "round";
         cx.lineJoin = "round";
 
         if (props.kind === "sliders") {
-          // 3 linhas minimalistas de ajustes deslizantes
           cx.beginPath();
           cx.moveTo(4, 7); cx.lineTo(9, 7);
           cx.moveTo(13, 7); cx.lineTo(20, 7);
@@ -229,11 +252,10 @@ export function NixSoftGlowIcon(props: {
           cx.moveTo(4, 17); cx.lineTo(7, 17);
           cx.moveTo(11, 17); cx.lineTo(20, 17);
           cx.stroke();
-          cx.beginPath(); cx.arc(11, 7, 2.1, 0, Math.PI * 2); cx.stroke();
-          cx.beginPath(); cx.arc(16, 12, 2.1, 0, Math.PI * 2); cx.stroke();
-          cx.beginPath(); cx.arc(9, 17, 2.1, 0, Math.PI * 2); cx.stroke();
+          cx.beginPath(); cx.arc(11, 7, 2.0, 0, Math.PI * 2); cx.stroke();
+          cx.beginPath(); cx.arc(16, 12, 2.0, 0, Math.PI * 2); cx.stroke();
+          cx.beginPath(); cx.arc(9, 17, 2.0, 0, Math.PI * 2); cx.stroke();
         } else if (props.kind === "level") {
-          // Camadas minimalistas de inteligência
           cx.beginPath();
           cx.moveTo(12, 4.5); cx.lineTo(19.5, 8.8); cx.lineTo(12, 13.1); cx.lineTo(4.5, 8.8); cx.closePath();
           cx.stroke();
@@ -242,7 +264,6 @@ export function NixSoftGlowIcon(props: {
           cx.moveTo(5, 16.8); cx.lineTo(12, 20.5); cx.lineTo(19, 16.8);
           cx.stroke();
         } else if (props.kind === "vision") {
-          // Olho minimalista elegante
           cx.beginPath();
           cx.moveTo(2.8, 12);
           cx.quadraticCurveTo(12, 4.5, 21.2, 12);
@@ -250,10 +271,9 @@ export function NixSoftGlowIcon(props: {
           cx.closePath();
           cx.stroke();
           cx.beginPath();
-          cx.arc(12, 12, 2.9, 0, Math.PI * 2);
+          cx.arc(12, 12, 2.8, 0, Math.PI * 2);
           cx.stroke();
         } else if (props.kind === "voice") {
-          // Microfone cápsula minimalista
           cx.beginPath();
           cx.moveTo(9.2, 7.2);
           cx.arc(12, 7.2, 2.8, Math.PI, 0, false);
@@ -267,7 +287,6 @@ export function NixSoftGlowIcon(props: {
           cx.moveTo(9.2, 20.5); cx.lineTo(14.8, 20.5);
           cx.stroke();
         } else if (props.kind === "live") {
-          // Onda sonora minimalista (NIX Live)
           cx.beginPath();
           cx.moveTo(4.5, 10); cx.lineTo(4.5, 14);
           cx.moveTo(8.2, 7); cx.lineTo(8.2, 17);
@@ -300,7 +319,9 @@ export function NixSoftGlowIcon(props: {
 }
 
 /**
- * Superfície reutilizável NIX Soft Glow para menus flutuantes, submenus, popovers e caixas de seleção.
+ * Superfície reutilizável NIX Soft Glow.
+ * Usa `inset` generoso (12–16 px) + compensação visual para que o brilho externo arredondado
+ * nunca seja recortado em quadrado nas bordas do Canvas.
  */
 export function NixSoftGlowSurface(props: {
   palette: SoftGlowPalette;
@@ -312,17 +333,17 @@ export function NixSoftGlowSurface(props: {
   testID?: string;
   children: JSX.Element;
 }) {
-  const inset = props.inset ?? 6;
+  const inset = Math.max(10, props.inset ?? 14);
   const radius = props.radius ?? 18;
   return (
     <View
       testID={props.testID}
       style={{
         position: "relative",
-        width: props.width,
-        maxHeight: props.maxHeight,
+        width: props.width !== undefined ? props.width + inset * 2 : undefined,
+        maxHeight: props.maxHeight !== undefined ? props.maxHeight + inset * 2 : undefined,
         padding: inset,
-        pointerEvents: "auto",
+        pointerEvents: "box-none",
       }}
     >
       <Canvas
@@ -346,7 +367,8 @@ export function NixSoftGlowSurface(props: {
         style={{
           borderRadius: radius,
           overflow: "hidden",
-          maxHeight: props.maxHeight ? Math.max(120, props.maxHeight - inset * 2) : undefined,
+          maxHeight: props.maxHeight,
+          pointerEvents: "auto",
         }}
       >
         {props.children}
@@ -360,7 +382,7 @@ export function NixSoftGlowDivider(props: { palette: SoftGlowPalette }) {
     <View
       style={{
         height: 1,
-        marginHorizontal: 12,
+        marginHorizontal: 14,
         backgroundColor: props.palette.dividerRgba,
       }}
     />
@@ -391,7 +413,7 @@ export function NixSoftGlowMenuItem(props: {
         <NixSoftGlowIcon
           kind={props.icon}
           color={props.active ? props.palette.highlightHex : props.palette.textHex}
-          size={18}
+          size={17}
         />
         <Text
           class="text-sm font-medium"
@@ -418,7 +440,7 @@ export function NixSoftGlowMenuItem(props: {
         <NixSoftGlowIcon
           kind="chevron"
           color={props.active ? props.palette.highlightHex : props.palette.mutedHex}
-          size={15}
+          size={14}
           rotated={props.expanded}
         />
       </View>
@@ -439,12 +461,12 @@ export function NixSoftGlowChipButton(props: {
     ? "rgba(255, 107, 107, 0.16)"
     : props.active
       ? props.palette.activeFillRgba
-      : "rgba(242, 237, 255, 0.045)";
+      : "rgba(242, 237, 255, 0.04)";
   const border = props.danger
-    ? "rgba(255, 135, 135, 0.55)"
+    ? "rgba(255, 135, 135, 0.50)"
     : props.active
       ? props.palette.activeBorderRgba
-      : "rgba(242, 237, 255, 0.09)";
+      : "rgba(242, 237, 255, 0.08)";
   const fg = props.danger
     ? "#ffa8a8"
     : props.active
