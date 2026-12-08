@@ -59,6 +59,7 @@ public final class SuperLooiApplication extends Application {
             public void onActivityResumed(Activity value) {
                 CameraMedia.foreground(true);
                 DeviceCameraBridge.foreground(true);
+                NixAudioPipeline.foreground(true);
                 value.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                 activity = new WeakReference<>(value);
                 observeDisplayCutout(value);
@@ -66,6 +67,7 @@ public final class SuperLooiApplication extends Application {
             public void onActivityPaused(Activity value) {
                 CameraMedia.foreground(false);
                 DeviceCameraBridge.foreground(false);
+                NixAudioPipeline.foreground(false);
                 value.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                 stopObservingDisplayCutout();
                 MiotLoginDialog.background(value);

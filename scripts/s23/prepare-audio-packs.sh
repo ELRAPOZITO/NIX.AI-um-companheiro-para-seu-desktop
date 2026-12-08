@@ -43,9 +43,17 @@ if [ -d "$SHERPA_KWS_SRC" ]; then
   cp -f "$SHERPA_KWS_SRC/decoder-epoch-13-avg-2-chunk-16-left-64.onnx" "$STAGED_HEARING/kws/"
   cp -f "$SHERPA_KWS_SRC/joiner-epoch-13-avg-2-chunk-16-left-64.int8.onnx" "$STAGED_HEARING/kws/"
   cp -f "$SHERPA_KWS_SRC/tokens.txt" "$STAGED_HEARING/kws/"
-  # Palavra de ativação padrão "NIX" em tokens BPE compatíveis
-  printf "▁N I X @nix\n" > "$STAGED_HEARING/kws/keywords.txt"
-  echo "[ok] Sherpa KWS preparado a partir do cache verificado"
+  # Palavra de ativação "NIX" em fonemas ARPAbet verificados contra tokens.txt (en.phone: NIX -> N IH1 K S)
+  # Inclui variantes naturais de falantes PT-BR: [niks] (IY1), [nɪks] (IH1), [nikis] epentético, [nikʃ] e "Oi NIX"
+  cat > "$STAGED_HEARING/kws/keywords.txt" <<'KW'
+N IY1 K S :1.5 #0.25 @NIX
+N IH1 K S :1.5 #0.25 @NIX
+N IY1 K IH0 S :1.5 #0.28 @NIX
+N IH1 K IH0 S :1.5 #0.28 @NIX
+N IY1 K SH :1.5 #0.30 @NIX
+OY1 N IY1 K S :1.2 #0.25 @OI_NIX
+KW
+  echo "[ok] Sherpa KWS preparado com fonemas ARPAbet PT-BR validados"
 else
   echo "Aviso: cache KWS não encontrado em $SHERPA_KWS_SRC" >&2
 fi
@@ -120,8 +128,25 @@ kws_files = [
     verify_onnx(os.path.join(kws_dir, "joiner-epoch-13-avg-2-chunk-16-left-64.int8.onnx")),
 ]
 assert os.path.isfile(os.path.join(kws_dir, "tokens.txt"))
+assert os.path.isfile(os.path.join(kws_dir, "keywords.txt"))
+# Valida que TODOS os fonemas em keywords.txt existem em tokens.txt (evita falha silenciosa no KWS!)
+valid_tokens = set()
+with open(os.path.join(kws_dir, "tokens.txt"), encoding="utf-8") as tf:
+    for line in tf:
+        parts = line.strip().split()
+        if parts:
+            valid_tokens.add(parts[0])
+with open(os.path.join(kws_dir, "keywords.txt"), encoding="utf-8") as kf:
+    for raw in kf:
+        line = raw.strip()
+        if not line:
+            continue
+        for tok in line.split():
+            if tok.startswith((":", "#", "@")):
+                continue
+            assert tok in valid_tokens, f"Token KWS inválido em keywords.txt (ausente em tokens.txt): {tok}"
 manifest["packs"]["sherpa_kws"] = {
-    "role": "Wake word configurável (NIX)",
+    "role": "Wake word configurável (NIX — fonemas ARPAbet adaptados para PT-BR)",
     "license": "Apache-2.0",
     "source": "k2-fsa/sherpa-onnx kws-models/sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20",
     "files": kws_files,

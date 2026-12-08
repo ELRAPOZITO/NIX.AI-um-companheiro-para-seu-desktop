@@ -189,3 +189,18 @@
 | Testes nativos Android (`test_plugin.py`, SDK 35) | **PASS (`1 / 1 OK`)** | Valida compilação `javac` (incluindo `NixSherpaJni.java` e `NixAudioPipeline.java`) + `d8` + merge |
 | Build APK ARM64 (`1.18.13-s23npu`, build `38`) | **PASS (`665 MB`)** | `versionCode=38`, `versionName=1.18.13-s23npu`, `apksigner` + `zipalign -P 16` OK; inclui `libnix_sherpa_jni.so` (`21,9 KB`), `libsherpa-onnx-c-api.so`, `libonnxruntime.so`, `libmtmd.so`, `libnix_server.so` e `libggml-htp-v73.so` |
 | Validação em hardware SM-S918B | **Pendente (pausa segura)** | Aguardando confirmação do Maicon após instalação e validação do novo módulo de alimentação |
+
+
+---
+
+## 11. Auditoria de Estabilidade e Suíte Integrada de 18 Blocos (`1.18.13-s23npu` Hardened)
+
+- **Relatório completo:** [NIX_STABILITY_AUDIT_REPORT.md](file:///home/nixdev/src/nix-s23-ai-engine/NIX_STABILITY_AUDIT_REPORT.md)
+- **Suíte de validação (18 blocos):** [NIX_MULTIMODAL_VALIDATION_SUITE.md](file:///home/nixdev/src/nix-s23-ai-engine/NIX_MULTIMODAL_VALIDATION_SUITE.md) + harness protegido por trava elétrica [scripts/s23/run-multimodal-validation.sh](file:///home/nixdev/src/nix-s23-ai-engine/scripts/s23/run-multimodal-validation.sh) (`GATE_BLOCKED_OK` verificado).
+- **Correções cirúrgicas de estabilidade aplicadas sobre `299bc7e` (sem novas funcionalidades):**
+  - `AUD-01`: correção crítica dos fonemas PT-BR da palavra de ativação `"NIX"` em `keywords.txt` (`N IY1 K S`, `N IH1 K S`, `N IY1 K IH0 S`, `N IH1 K IH0 S`, `N IY1 K SH`, `OY1 N IY1 K S`) validados 100% contra `tokens.txt` do modelo KWS.
+  - `AUD-02`: locks JNI dedicados por motor (`vadKwsLock`, `sttLock`, `ttsLock`) + `awaitTermination` em `dispose()` eliminando risco de Use-After-Free nativo em [NixAudioPipeline.java](file:///home/nixdev/src/nix-s23-ai-engine/apps/nsh/native/android/com/superlooi/nsh/NixAudioPipeline.java).
+  - `AUD-03`: desligamento imediato de microfone e áudio ao ir para background via `NixAudioPipeline.foreground(false)` em [SuperLooiApplication.java](file:///home/nixdev/src/nix-s23-ai-engine/apps/nsh/native/android/com/superlooi/nsh/SuperLooiApplication.java).
+  - `AUD-04`: limpeza de processo órfão `libnix_server.so` na inicialização + recuperação automática única após crash inesperado em [NixNora.java](file:///home/nixdev/src/nix-s23-ai-engine/apps/nsh/native/android/com/superlooi/nsh/NixNora.java).
+- **Preservação:** commit `299bc7e` intacto no histórico Git; APKs arquivados em `/home/nixdev/nix-build/s23-npu-exp/archive/` (`1.18.11-build36`, `1.18.12-build37` e `1.18.13-build38-rc1`).
+- **Hardware SM-S918B:** continua em pausa segura até confirmação do Maicon sobre instalação e validação do novo módulo de alimentação.

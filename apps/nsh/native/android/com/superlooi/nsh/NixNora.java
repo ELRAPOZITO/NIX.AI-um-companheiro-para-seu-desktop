@@ -66,6 +66,7 @@ public final class NixNora extends View {
     private static final String PREFS_NAME = "nix_local_ai_engine";
     private static final String KEY_MODEL = "selected_model";
     private static final String KEY_BACKEND = "selected_backend";
+    private static final String KEY_LAST_PID = "last_server_pid";
     private static final int DEFAULT_CTX = 2048;
     private static final int DEFAULT_THREADS = 4;
     private static final int HEALTH_TIMEOUT_MS = 60_000;
@@ -164,6 +165,27 @@ public final class NixNora extends View {
         if (!internalModelsDir.exists()) internalModelsDir.mkdirs();
         if (externalModelsDir != null && !externalModelsDir.exists()) externalModelsDir.mkdirs();
         setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        cleanupOrphanServerIfAny();
+    }
+
+    /** Limpa eventual processo órfão `libnix_server.so` deixado por queda abrupta anterior do app (mesmo UID, sem root). */
+    private void cleanupOrphanServerIfAny() {
+        int stalePid = prefs.getInt(KEY_LAST_PID, -1);
+        if (stalePid <= 0 || stalePid == android.os.Process.myPid()) return;
+        File cmdline = new File("/proc/" + stalePid + "/cmdline");
+        if (!cmdline.isFile()) {
+            prefs.edit().remove(KEY_LAST_PID).apply();
+            return;
+        }
+        try {
+            byte[] raw = Files.readAllBytes(cmdline.toPath());
+            String cmd = new String(raw, StandardCharsets.UTF_8);
+            if (cmd.contains(SERVER_BIN)) {
+                Log.w(TAG, "Encerrando libnix_server.so órfão de sessão anterior (pid=" + stalePid + ")");
+                android.os.Process.killProcess(stalePid);
+            }
+        } catch (IOException | RuntimeException ignored) { }
+        prefs.edit().remove(KEY_LAST_PID).apply();
     }
 
     @Override protected void onAttachedToWindow() {
@@ -608,10 +630,30 @@ public final class NixNora extends View {
                 emitStatus();
 
                 stage = "inferência";
-                InferenceResult res = callChatCompletion(req);
+                InferenceResult res;
+                try {
+                    res = callChatCompletion(req);
+                } catch (IOException ioErr) {
+                    boolean dead;
+                    synchronized (serverLock) {
+                        dead = serverProcess == null || !serverProcess.isAlive();
+                    }
+                    if (!req.cancelled && dead) {
+                        Log.w(TAG, "Servidor local encerrou inesperadamente; tentando recuperação automática única.");
+                        stage = "recuperação";
+                        stopServer();
+                        ensureServerReady(modelFile, preferredBackend, reqCtx);
+                        emitStatus();
+                        stage = "inferência";
+                        res = callChatCompletion(req);
+                    } else {
+                        throw ioErr;
+                    }
+                }
                 res.latencyMs = SystemClock.elapsedRealtime() - startWallMs;
                 if (swapMs >= 0) res.swapMs = swapMs;
-                activity.runOnUiThread(() -> finish(req, res.answer, null, res));
+                final InferenceResult finalRes = res;
+                activity.runOnUiThread(() -> finish(req, finalRes.answer, null, finalRes));
             } catch (InterruptedException ignored) {
                 activity.runOnUiThread(() -> finish(req, null, "Resposta local do NIX cancelada.", null));
             } catch (Exception failure) {
@@ -901,6 +943,9 @@ public final class NixNora extends View {
         Process proc = pb.start();
         serverProcess = proc;
         serverPid = extractPid(proc);
+        if (serverPid > 0) {
+            prefs.edit().putInt(KEY_LAST_PID, serverPid).apply();
+        }
         serverPort = port;
         serverToken = token;
         loadedModelName = modelFile.getName();
@@ -1309,6 +1354,7 @@ public final class NixNora extends View {
             Log.i(TAG, "Modelo anterior descarregado: " + oldModel + " (pid=" + oldPid + ")");
             serverProcess = null;
         }
+        prefs.edit().remove(KEY_LAST_PID).apply();
         serverPid = -1;
         serverPort = -1;
         serverToken = null;

@@ -24,6 +24,7 @@ import android.util.Log;
 import android.view.View;
 import android.widget.FrameLayout;
 import java.io.File;
+import java.lang.ref.WeakReference;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
@@ -37,6 +38,7 @@ import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.json.JSONObject;
@@ -63,6 +65,18 @@ public final class NixAudioPipeline extends View {
     private static final int SAMPLE_RATE = 16000;
     private static final int MAX_PTT_SAMPLES = SAMPLE_RATE * 25;
     private static final Locale PT_BR = Locale.forLanguageTag("pt-BR");
+    private static volatile WeakReference<NixAudioPipeline> activeInstance = new WeakReference<>(null);
+
+    static void foreground(boolean active) {
+        NixAudioPipeline inst = activeInstance.get();
+        if (inst == null || inst.disposed) return;
+        if (!active) {
+            // Android 14–17 e privacidade estrita: desliga imediatamente microfone e reprodução ao ir para background
+            inst.stopCaptureInternal();
+            inst.stopSpeakingInternal(false);
+            inst.emitStatus();
+        }
+    }
 
     private final Activity activity;
     private final Object bridge;
@@ -76,7 +90,10 @@ public final class NixAudioPipeline extends View {
     private final ExecutorService ttsExecutor = Executors.newSingleThreadExecutor();
     private final BlockingQueue<SpeechJob> ttsQueue = new LinkedBlockingQueue<>();
 
-    private final Object nativeLock = new Object();
+    // Locks dedicados por motor nativo evitam Use-After-Free entre inferência JNI e unload/dispose
+    private final Object vadKwsLock = new Object();
+    private final Object sttLock = new Object();
+    private final Object ttsLock = new Object();
     private long vadHandle = 0L;
     private long kwsHandle = 0L;
     private long sttHandle = 0L;
@@ -226,6 +243,7 @@ public final class NixAudioPipeline extends View {
         File ext = activity.getExternalFilesDir(null);
         this.externalModelsDir = ext != null ? new File(ext, "models") : null;
         setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        activeInstance = new WeakReference<>(this);
         NixSherpaJni.ensureLoaded();
         startTtsWorkerLoop();
     }
@@ -384,17 +402,28 @@ public final class NixAudioPipeline extends View {
         if (ttsAbortFlag.get() || disposed) return;
         boolean wantsNeural = "piper-vits-ptbr".equals(job.engine) || "kokoro-82m-ptbr".equals(job.engine);
         if (wantsNeural && NixSherpaJni.ensureLoaded()) {
-            long handle = ensureNeuralTtsHandle(job.engine, job.voiceId, job.quality);
-            if (handle != 0L) {
-                ttsFallbackReason = null;
-                activeTtsEngineLabel = job.engine;
-                activeTtsVoiceName = job.voiceId;
-                int sid = resolveSpeakerId(job.engine, job.voiceId);
-                short[] pcm = NixSherpaJni.nativeTtsGeneratePcm16(handle, job.text, sid, job.speed);
+            short[] pcm = null;
+            int sr = 22050;
+            boolean hadHandle = false;
+            synchronized (ttsLock) {
+                if (ttsAbortFlag.get() || disposed) return;
+                long handle = ensureNeuralTtsHandleLocked(job.engine, job.voiceId, job.quality);
+                if (handle != 0L) {
+                    hadHandle = true;
+                    ttsFallbackReason = null;
+                    activeTtsEngineLabel = job.engine;
+                    activeTtsVoiceName = job.voiceId;
+                    int sid = resolveSpeakerId(job.engine, job.voiceId);
+                    sr = neuralTtsSampleRate;
+                    pcm = NixSherpaJni.nativeTtsGeneratePcm16(handle, job.text, sid, job.speed);
+                }
+            }
+            if (hadHandle) {
                 if (pcm != null && pcm.length > 0 && !ttsAbortFlag.get()) {
-                    playPcm16WithRealRms(pcm, neuralTtsSampleRate, job.volume, job.pitch, job.isPreview);
+                    playPcm16WithRealRms(pcm, sr, job.volume, job.pitch, job.isPreview);
                     return;
                 }
+                if (ttsAbortFlag.get()) return;
                 ttsFallbackReason = "Síntese neural retornou áudio vazio; usando fallback local.";
             } else {
                 ttsFallbackReason = "Pacote neural (" + job.engine + ") não encontrado em models/voice/; usando TTS local offline.";
@@ -409,15 +438,14 @@ public final class NixAudioPipeline extends View {
         speakViaAndroidOfflineTts(job.text, job.speed, job.pitch, job.volume);
     }
 
-    private long ensureNeuralTtsHandle(String engine, String vid, String quality) {
+    private long ensureNeuralTtsHandleLocked(String engine, String vid, String quality) {
         String key = engine + ":" + vid + ":" + quality;
-        synchronized (nativeLock) {
-            if (neuralTtsHandle != 0L && key.equals(loadedNeuralTtsKey)) {
-                return neuralTtsHandle;
-            }
-            releaseNeuralTtsLocked();
-            int threads = "economica".equals(quality) ? 2 : 4;
-            if ("piper-vits-ptbr".equals(engine)) {
+        if (neuralTtsHandle != 0L && key.equals(loadedNeuralTtsKey)) {
+            return neuralTtsHandle;
+        }
+        releaseNeuralTtsUnlocked();
+        int threads = "economica".equals(quality) ? 2 : 4;
+        if ("piper-vits-ptbr".equals(engine)) {
                 File dir = findVoicePackDir(vid, "vits-piper-pt_BR");
                 if (dir == null) return 0L;
                 File model = findFileByExtension(dir, ".onnx");
@@ -469,7 +497,6 @@ public final class NixAudioPipeline extends View {
                 return neuralTtsHandle;
             }
             return 0L;
-        }
     }
 
     private int resolveSpeakerId(String engine, String vid) {
@@ -784,7 +811,7 @@ public final class NixAudioPipeline extends View {
 
     private void ensureHearingNativeHandles() {
         if (!NixSherpaJni.ensureLoaded()) return;
-        synchronized (nativeLock) {
+        synchronized (vadKwsLock) {
             if (vadHandle == 0L) {
                 File vadFile = findHearingFile("silero_vad.onnx");
                 if (vadFile != null && vadFile.isFile()) {
@@ -908,8 +935,13 @@ public final class NixAudioPipeline extends View {
                 }
 
                 // Modo palavra de ativação: executa Sherpa KWS leve até detectar "nix"
-                if ("wake_word".equals(conversationMode) && !wakeArmedForSpeech && kwsHandle != 0L && !speaking) {
-                    String hit = NixSherpaJni.nativeKwsAcceptAndDetect(kwsHandle, SAMPLE_RATE, floatFrame);
+                if ("wake_word".equals(conversationMode) && !wakeArmedForSpeech && !speaking) {
+                    String hit = null;
+                    synchronized (vadKwsLock) {
+                        if (kwsHandle != 0L) {
+                            hit = NixSherpaJni.nativeKwsAcceptAndDetect(kwsHandle, SAMPLE_RATE, floatFrame);
+                        }
+                    }
                     if (hit != null && !hit.isEmpty()) {
                         wakeArmedForSpeech = true;
                         phase = "listening";
@@ -921,23 +953,28 @@ public final class NixAudioPipeline extends View {
 
                 // Silero VAD neural quando carregado; fallback energético leve caso silero_vad.onnx ausente
                 double vadProb;
-                if (vadHandle != 0L) {
-                    NixSherpaJni.nativeVadAcceptWaveform(vadHandle, floatFrame);
-                    boolean neuralVoice = NixSherpaJni.nativeVadIsSpeechDetected(vadHandle);
-                    vadProb = neuralVoice ? Math.max(0.84, Math.min(0.99, rms * 6.5)) : Math.min(0.25, rms * 2.0);
-                    if (!speaking && wakeArmedForSpeech) {
-                        float[] segment = NixSherpaJni.nativeVadPopSegment(vadHandle);
-                        if (segment != null && segment.length >= SAMPLE_RATE / 4) {
-                            emitVadEvent("speech_end", vadProb, rms);
-                            submitSegmentForTranscription(segment);
-                            if ("wake_word".equals(conversationMode)) {
-                                wakeArmedForSpeech = false;
-                                phase = "standby_kws";
-                            }
+                float[] completedSegment = null;
+                boolean usedNeuralVad = false;
+                synchronized (vadKwsLock) {
+                    if (vadHandle != 0L) {
+                        usedNeuralVad = true;
+                        NixSherpaJni.nativeVadAcceptWaveform(vadHandle, floatFrame);
+                        boolean neuralVoice = NixSherpaJni.nativeVadIsSpeechDetected(vadHandle);
+                        vadProb = neuralVoice ? Math.max(0.84, Math.min(0.99, rms * 6.5)) : Math.min(0.25, rms * 2.0);
+                        if (!speaking && wakeArmedForSpeech) {
+                            completedSegment = NixSherpaJni.nativeVadPopSegment(vadHandle);
                         }
+                    } else {
+                        vadProb = Math.min(1.0, rms * 6.0);
                     }
-                } else {
-                    vadProb = Math.min(1.0, rms * 6.0);
+                }
+                if (usedNeuralVad && completedSegment != null && completedSegment.length >= SAMPLE_RATE / 4) {
+                    emitVadEvent("speech_end", vadProb, rms);
+                    submitSegmentForTranscription(completedSegment);
+                    if ("wake_word".equals(conversationMode)) {
+                        wakeArmedForSpeech = false;
+                        phase = "standby_kws";
+                    }
                 }
 
                 if (vadProb >= vadSpeechThreshold) {
@@ -983,16 +1020,24 @@ public final class NixAudioPipeline extends View {
             phase = "transcribing";
             emitStatus();
             try {
-                long handle = ensureWhisperSttHandle();
-                if (handle == 0L) {
+                String text = null;
+                boolean foundModel = false;
+                synchronized (sttLock) {
+                    if (disposed) return;
+                    long handle = ensureWhisperSttHandleLocked();
+                    if (handle != 0L) {
+                        foundModel = true;
+                        text = NixSherpaJni.nativeTranscribeOffline(handle, SAMPLE_RATE, samples);
+                        if (unloadSttImmediately) {
+                            releaseWhisperSttUnlocked();
+                        }
+                    }
+                }
+                long elapsed = SystemClock.elapsedRealtime() - t0;
+                if (!foundModel) {
                     lastError = "Pacote Whisper INT8 não encontrado em models/hearing/whisper-int8/.";
                     emitStatus();
                     return;
-                }
-                String text = NixSherpaJni.nativeTranscribeOffline(handle, SAMPLE_RATE, samples);
-                long elapsed = SystemClock.elapsedRealtime() - t0;
-                if (unloadSttImmediately) {
-                    releaseWhisperSttLocked();
                 }
                 if (text != null && !text.trim().isEmpty()) {
                     emitTranscript(text.trim(), "sherpa-whisper-int8", elapsed);
@@ -1007,52 +1052,56 @@ public final class NixAudioPipeline extends View {
         });
     }
 
-    private long ensureWhisperSttHandle() {
-        synchronized (nativeLock) {
-            if (sttHandle != 0L) return sttHandle;
-            File dir = findHearingDir("whisper-int8", "sherpa-onnx-whisper");
-            if (dir == null) return 0L;
-            File enc = findFileMatching(dir, "encoder", ".int8.onnx");
-            if (enc == null) enc = findFileMatching(dir, "encoder", ".onnx");
-            File dec = findFileMatching(dir, "decoder", ".int8.onnx");
-            if (dec == null) dec = findFileMatching(dir, "decoder", ".onnx");
-            File tok = findFileMatching(dir, "tokens", ".txt");
-            if (enc == null || dec == null || tok == null) return 0L;
-            sttHandle = NixSherpaJni.nativeCreateWhisperStt(
-                enc.getAbsolutePath(),
-                dec.getAbsolutePath(),
-                tok.getAbsolutePath(),
-                "pt",
-                "transcribe",
-                4
-            );
-            return sttHandle;
+    private long ensureWhisperSttHandleLocked() {
+        if (sttHandle != 0L) return sttHandle;
+        File dir = findHearingDir("whisper-int8", "sherpa-onnx-whisper");
+        if (dir == null) return 0L;
+        File enc = findFileMatching(dir, "encoder", ".int8.onnx");
+        if (enc == null) enc = findFileMatching(dir, "encoder", ".onnx");
+        File dec = findFileMatching(dir, "decoder", ".int8.onnx");
+        if (dec == null) dec = findFileMatching(dir, "decoder", ".onnx");
+        File tok = findFileMatching(dir, "tokens", ".txt");
+        if (enc == null || dec == null || tok == null) return 0L;
+        sttHandle = NixSherpaJni.nativeCreateWhisperStt(
+            enc.getAbsolutePath(),
+            dec.getAbsolutePath(),
+            tok.getAbsolutePath(),
+            "pt",
+            "transcribe",
+            4
+        );
+        return sttHandle;
+    }
+
+    private void releaseWhisperSttUnlocked() {
+        if (sttHandle != 0L) {
+            NixSherpaJni.nativeDestroyStt(sttHandle);
+            sttHandle = 0L;
         }
     }
 
-    private void releaseWhisperSttLocked() {
-        synchronized (nativeLock) {
-            if (sttHandle != 0L) {
-                NixSherpaJni.nativeDestroyStt(sttHandle);
-                sttHandle = 0L;
-            }
+    private void releaseNeuralTtsUnlocked() {
+        if (neuralTtsHandle != 0L) {
+            NixSherpaJni.nativeDestroyTts(neuralTtsHandle);
+            neuralTtsHandle = 0L;
+            loadedNeuralTtsKey = null;
         }
     }
 
     private void releaseNeuralTtsLocked() {
-        synchronized (nativeLock) {
-            if (neuralTtsHandle != 0L) {
-                NixSherpaJni.nativeDestroyTts(neuralTtsHandle);
-                neuralTtsHandle = 0L;
-                loadedNeuralTtsKey = null;
-            }
+        synchronized (ttsLock) {
+            releaseNeuralTtsUnlocked();
         }
     }
 
     private void releaseAuxiliaryNativeModels() {
-        synchronized (nativeLock) {
-            if (sttHandle != 0L) { NixSherpaJni.nativeDestroyStt(sttHandle); sttHandle = 0L; }
-            if (neuralTtsHandle != 0L) { NixSherpaJni.nativeDestroyTts(neuralTtsHandle); neuralTtsHandle = 0L; loadedNeuralTtsKey = null; }
+        synchronized (sttLock) {
+            releaseWhisperSttUnlocked();
+        }
+        synchronized (ttsLock) {
+            releaseNeuralTtsUnlocked();
+        }
+        synchronized (vadKwsLock) {
             if (vadHandle != 0L && !captureRunning.get()) { NixSherpaJni.nativeDestroyVad(vadHandle); vadHandle = 0L; sileroVadActive = false; }
             if (kwsHandle != 0L && !captureRunning.get()) { NixSherpaJni.nativeDestroyKws(kwsHandle); kwsHandle = 0L; sherpaKwsActive = false; }
         }
@@ -1251,11 +1300,14 @@ public final class NixAudioPipeline extends View {
 
     private void dispose() {
         disposed = true;
+        if (activeInstance.get() == this) activeInstance.clear();
         stopCaptureInternal();
         stopSpeakingInternal(false);
-        releaseAuxiliaryNativeModels();
         sttExecutor.shutdownNow();
         ttsExecutor.shutdownNow();
+        try { sttExecutor.awaitTermination(800L, TimeUnit.MILLISECONDS); } catch (InterruptedException ignored) { }
+        try { ttsExecutor.awaitTermination(800L, TimeUnit.MILLISECONDS); } catch (InterruptedException ignored) { }
+        releaseAuxiliaryNativeModels();
         if (androidTts != null) {
             try { androidTts.shutdown(); } catch (RuntimeException ignored) { }
             androidTts = null;
