@@ -19,6 +19,7 @@ import {
   nixAudioStatus,
   nixConversationMode,
   nixHearingConfig,
+  nixLiveConfig,
   nixPrivacyControls,
   nixVoiceProfile,
   registerLocalAiControlSender,
@@ -45,6 +46,7 @@ import {
   StreamingSentenceBuffer,
   type NixAudioNativeStatus,
 } from "./nix-hearing-voice";
+import { buildCloudLiveContextNote } from "./nix-live-config";
 import {
   buildVisionSystemAddendum,
   planVisionExecution,
@@ -750,6 +752,25 @@ function App() {
     store.openSpace("voice");
   };
 
+  const handleStartOnlineLive = () => {
+    const cfg = nixLiveConfig();
+    const rawTurns = turns()
+      .filter((turn) => turn.result?.ok)
+      .map((turn) => ({ user: turn.prompt, assistant: turn.result!.text }));
+    const cloudContext = buildCloudLiveContextNote({
+      nixName: store.nixLook().name,
+      personality: store.nixPersonality(),
+      userName: store.nixProfile().name,
+      recentTurns: rawTurns,
+      currentTopic: rawTurns.at(-1)?.user,
+      memoryNote: store.nixJournal.memory().note,
+      sendPersonalMemoriesToCloud: cfg.sendPersonalMemoriesToCloud,
+    });
+    store.selectVoiceProvider(cfg.online.providerId, false, cfg.online.modelId);
+    store.setVoiceContextNote(cloudContext, true);
+    void store.startVoice(cfg.online.providerId);
+  };
+
   const send = async () => {
     const text = draft().trim();
     if (!text || store.busy() || !store.ready() || !(noraAvailable() || activeModel())) return;
@@ -949,6 +970,8 @@ function App() {
           onSwitchToMultimodalTemp={handleSwitchToMultimodalTemp}
           onRestoreVisionPreviousTier={handleRestoreVisionPreviousTier}
           onInterruptOfflineSpeech={handleInterruptOfflineSpeech}
+          onStartOnlineLive={handleStartOnlineLive}
+          onlineLiveKeyConfigured={store.isVoiceProviderConfigured(nixLiveConfig().online.providerId)}
           onOpenVoiceSettings={() => {
             faceToolsOpen.set(false);
             store.openSpace("settings");

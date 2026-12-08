@@ -71,13 +71,13 @@ export class VoiceRuntime {
     return this.credentials.configuration(this.protocol.providerId);
   }
 
-  selectProvider(providerId: string, autoStandby = true): VoiceConfigurationSnapshot {
+  selectProvider(providerId: string, autoStandby = true, modelId?: string): VoiceConfigurationSnapshot {
     if (this.closed) throw new Error("@looi:runtimeVoiceClosed");
     this.suppressAutoStandbyPrompt = false;
     this.protocol = createVoiceProtocol({
       providerId,
       baseUrl: process.env.VOICE_BASE_URL,
-      model: process.env.VOICE_MODEL,
+      model: modelId?.trim() || process.env.VOICE_MODEL,
     });
     this.credentials.setProviderId(this.protocol.providerId);
     this.stop();

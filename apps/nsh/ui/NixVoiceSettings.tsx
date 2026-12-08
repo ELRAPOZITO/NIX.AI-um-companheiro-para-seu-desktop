@@ -1,4 +1,10 @@
 import { effect, signal, Text, View } from "nsh";
+import type { createAppStore } from "../store";
+import {
+  ONLINE_LIVE_PROVIDERS,
+  type NixLocalLlmPreference,
+  type NixOnlineLiveProviderId,
+} from "../nix-live-config";
 import {
   clampVoiceProfile,
   CONVERSATION_MODE_CATALOG,
@@ -15,14 +21,16 @@ import {
   nixAudioStatus,
   nixConversationMode,
   nixHearingConfig,
+  nixLiveConfig,
   nixPrivacyControls,
   nixVoiceProfile,
   setNixConversationMode,
   setNixPrivacyControls,
   updateNixHearingConfig,
+  updateNixLiveConfig,
   updateNixVoiceProfile,
 } from "../nix-local-ai-state";
-import { ActionButton, SwitchRow } from "./Controls";
+import { ActionButton, SwitchRow, TextField } from "./Controls";
 import { SettingsCard } from "./SettingsControls";
 
 /**
@@ -35,11 +43,14 @@ import { SettingsCard } from "./SettingsControls";
  * - Gerencia os 5 modos de conversação: Texto, Pressionar para falar, Palavra "NIX",
  *   Conversação contínua (quando autorizada) e Modo silencioso.
  */
-export function NixVoiceSettings() {
+export function NixVoiceSettings(props: { store?: ReturnType<typeof createAppStore> } = {}) {
   const saved = () => nixVoiceProfile();
   const draft = signal<NixVoiceProfile>({ ...nixVoiceProfile() });
   const previewStatus = signal<string | null>(null);
   const savedBanner = signal<string | null>(null);
+  const onlineKeyDraft = signal("");
+  const onlineModelDraft = signal(nixLiveConfig().online.modelId);
+  const onlineCredStatus = signal<string | null>(null);
   let lastSavedJson = JSON.stringify(nixVoiceProfile());
 
   effect(() => {
@@ -119,6 +130,49 @@ export function NixVoiceSettings() {
   const audio = () => nixAudioStatus();
   const privacy = () => nixPrivacyControls();
   const mode = () => nixConversationMode();
+  const liveCfg = () => nixLiveConfig();
+  const onlineProviderSpec = () =>
+    ONLINE_LIVE_PROVIDERS.find((p) => p.id === liveCfg().online.providerId) ?? ONLINE_LIVE_PROVIDERS[0];
+
+  const selectOnlineProvider = (providerId: NixOnlineLiveProviderId) => {
+    const spec = ONLINE_LIVE_PROVIDERS.find((p) => p.id === providerId) ?? ONLINE_LIVE_PROVIDERS[0];
+    onlineModelDraft.set(spec.defaultModelId);
+    updateNixLiveConfig({
+      online: { ...liveCfg().online, providerId, modelId: spec.defaultModelId },
+    });
+    props.store?.selectVoiceProvider(providerId, false, spec.defaultModelId);
+    onlineCredStatus.set(null);
+  };
+
+  const selectOnlineModel = (modelId: string) => {
+    const clean = modelId.trim();
+    if (!clean) return;
+    onlineModelDraft.set(clean);
+    updateNixLiveConfig({
+      online: { ...liveCfg().online, modelId: clean },
+    });
+    props.store?.selectVoiceProvider(liveCfg().online.providerId, false, clean);
+  };
+
+  const saveOnlineCredentialSecurely = () => {
+    const key = onlineKeyDraft().trim();
+    if (!key) {
+      onlineCredStatus.set("Informe uma chave de API válida para salvar no Vault seguro.");
+      return;
+    }
+    try {
+      props.store?.selectVoiceProvider(liveCfg().online.providerId, false, liveCfg().online.modelId);
+      props.store?.configureVoice(key);
+      onlineKeyDraft.set("");
+      onlineCredStatus.set("Credencial salva com criptografia no Vault nativo do Android.");
+    } catch (err) {
+      onlineCredStatus.set(err instanceof Error ? err.message : "Falha ao salvar credencial.");
+    }
+  };
+
+  const selectLocalLlmPref = (pref: NixLocalLlmPreference) => {
+    updateNixLiveConfig({ local: { ...liveCfg().local, llmPreference: pref } });
+  };
 
   return (
     <View class="gap-3">
@@ -321,6 +375,189 @@ export function NixVoiceSettings() {
             }}
           />
         </View>
+      </SettingsCard>
+
+      <SettingsCard icon="sparkle" title="NIX Live — IA Local (Offline) e IA Online (Realtime)">
+        <Text class="text-xs text-muted-foreground">
+          Experiência de voz contínua sem precisar pressionar o microfone a cada mensagem. O NIX nunca alterna automaticamente para a nuvem sem sua autorização explícita.
+        </Text>
+
+        {/* Escolha principal: IA Local vs IA Online */}
+        <View class="flex-row flex-wrap gap-1.5 pt-1">
+          <ActionButton
+            testID="nix-live-settings-mode-local"
+            compact={true}
+            kind={liveCfg().mode === "local" ? "primary" : "quiet"}
+            label="IA Local (100% Offline · S23 NPU)"
+            onPress={() => updateNixLiveConfig({ mode: "local" })}
+          />
+          <ActionButton
+            testID="nix-live-settings-mode-online"
+            compact={true}
+            kind={liveCfg().mode === "online" ? "primary" : "quiet"}
+            label="IA Online (Gemini Live / OpenAI Realtime)"
+            onPress={() => updateNixLiveConfig({ mode: "online" })}
+          />
+        </View>
+
+        {/* Pilha IA Local */}
+        <If when={liveCfg().mode === "local"}>
+          <View class="gap-1.5 pt-1">
+            <Text class="text-xs font-bold text-foreground">Pilha IA Local (100% Offline)</Text>
+            <Text class="text-xs text-muted-foreground">
+              {`STT: Whisper INT8 (JNI) · Acelerador: NPU Hexagon HTP0 (--no-host) · TTS: ${saved().engine === "kokoro-82m-ptbr" ? "Kokoro-82M INT8" : saved().engine === "piper-vits-ptbr" ? "Piper PT-BR" : "Android Offline"}`}
+            </Text>
+            <View class="flex-row flex-wrap gap-1.5">
+              <ActionButton
+                testID="nix-live-local-llm-active"
+                compact={true}
+                kind={liveCfg().local.llmPreference === "active" ? "primary" : "quiet"}
+                label="LLM: Seguir Nível do NIX"
+                onPress={() => selectLocalLlmPref("active")}
+              />
+              <ActionButton
+                testID="nix-live-local-llm-qwen3"
+                compact={true}
+                kind={liveCfg().local.llmPreference === "qwen3" ? "primary" : "quiet"}
+                label="LLM: Qwen3 (HTP0)"
+                onPress={() => selectLocalLlmPref("qwen3")}
+              />
+              <ActionButton
+                testID="nix-live-local-llm-gemma4"
+                compact={true}
+                kind={liveCfg().local.llmPreference === "gemma4" ? "primary" : "quiet"}
+                label="LLM: Gemma 4 E4B (HTP0)"
+                onPress={() => selectLocalLlmPref("gemma4")}
+              />
+            </View>
+            <Text class="text-xs text-muted-foreground">
+              Zero internet · Memórias, personalidade e visão sob demanda permanecem 100% no aparelho.
+            </Text>
+          </View>
+        </If>
+
+        {/* Pilha IA Online */}
+        <If when={liveCfg().mode === "online"}>
+          <View class="gap-2 pt-1">
+            <SwitchRow
+              variant="flat"
+              testID="nix-live-online-authorize"
+              label="Autorizar processamento de voz Online"
+              description="Obrigatório para ativar Gemini Live ou OpenAI Realtime. Nunca é ligado automaticamente."
+              checked={liveCfg().online.onlineAuthorized}
+              onChange={(checked) =>
+                updateNixLiveConfig({ online: { ...liveCfg().online, onlineAuthorized: checked } })
+              }
+            />
+
+            <View class="flex-row flex-wrap gap-1.5">
+              <Each of={ONLINE_LIVE_PROVIDERS} key={(p) => p.id}>{(prov) => (
+                <ActionButton
+                  testID={`nix-live-online-provider-${prov().id}`}
+                  compact={true}
+                  kind={liveCfg().online.providerId === prov().id ? "primary" : "quiet"}
+                  label={prov().label}
+                  onPress={() => selectOnlineProvider(prov().id)}
+                />
+              )}</Each>
+            </View>
+
+            <Text class="text-xs text-muted-foreground">
+              {`${onlineProviderSpec().protocolLabel} · ${onlineProviderSpec().audioFormatSummary}`}
+            </Text>
+            <Text class="text-xs text-muted-foreground">
+              {`Custos oficiais de referência: ${onlineProviderSpec().pricingSummaryPtBr}`}
+            </Text>
+
+            <View class="flex-row flex-wrap gap-1.5">
+              <Each of={onlineProviderSpec().models} key={(m) => m.id}>{(model) => (
+                <ActionButton
+                  testID={`nix-live-online-model-${model().id}`}
+                  compact={true}
+                  kind={liveCfg().online.modelId === model().id ? "primary" : "quiet"}
+                  label={model().label}
+                  onPress={() => selectOnlineModel(model().id)}
+                />
+              )}</Each>
+            </View>
+
+            <TextField
+              testID="nix-live-online-model-input"
+              compact={true}
+              maxLength={80}
+              label="Modelo configurável"
+              placeholder={onlineProviderSpec().defaultModelId}
+              value={onlineModelDraft()}
+              onChange={(v) => onlineModelDraft.set(v)}
+            />
+            <View class="flex-row flex-wrap gap-1.5">
+              <ActionButton
+                testID="nix-live-online-model-apply"
+                compact={true}
+                kind="quiet"
+                label="Aplicar modelo"
+                onPress={() => selectOnlineModel(onlineModelDraft())}
+              />
+            </View>
+
+            <TextField
+              testID="nix-live-online-key-input"
+              compact={true}
+              maxLength={220}
+              masked={true}
+              label={`API Key segura (${onlineProviderSpec().label} · Vault Android)`}
+              placeholder={props.store?.isVoiceProviderConfigured(liveCfg().online.providerId)
+                ? `Salva no Vault (${props.store?.voiceKeyHint() || "ativa"}) — digite para substituir`
+                : "Cole a chave de API (armazenamento criptografado)"}
+              value={onlineKeyDraft()}
+              onChange={(v) => onlineKeyDraft.set(v)}
+            />
+            <View class="flex-row flex-wrap gap-1.5">
+              <ActionButton
+                testID="nix-live-online-key-save"
+                compact={true}
+                kind="primary"
+                label="Salvar chave no Vault"
+                onPress={saveOnlineCredentialSecurely}
+              />
+              <If when={Boolean(props.store?.isVoiceProviderConfigured(liveCfg().online.providerId))}>
+                <ActionButton
+                  testID="nix-live-online-key-clear"
+                  compact={true}
+                  kind="danger"
+                  label="Remover chave"
+                  onPress={() => {
+                    props.store?.selectVoiceProvider(liveCfg().online.providerId, false, liveCfg().online.modelId);
+                    props.store?.clearVoiceCredentials();
+                    onlineCredStatus.set("Credencial removida do Vault seguro.");
+                  }}
+                />
+              </If>
+            </View>
+
+            <If when={Boolean(onlineCredStatus())}>
+              <Text class="text-xs text-muted-foreground">{onlineCredStatus()}</Text>
+            </If>
+
+            <SwitchRow
+              variant="flat"
+              testID="nix-live-cloud-memories"
+              label="Permitir memórias contextuais selecionadas na nuvem"
+              description="Desligado por padrão. Quando desligado, memórias pessoais nunca são enviadas à nuvem."
+              checked={liveCfg().sendPersonalMemoriesToCloud}
+              onChange={(checked) => updateNixLiveConfig({ sendPersonalMemoriesToCloud: checked })}
+            />
+          </View>
+        </If>
+
+        <SwitchRow
+          variant="flat"
+          testID="nix-live-autocollapse"
+          label="Recolher menu automaticamente ao iniciar Live"
+          description="Mantém o rosto e as expressões do NIX como protagonistas durante a conversa por voz."
+          checked={liveCfg().autoCollapseMenuOnStart}
+          onChange={(checked) => updateNixLiveConfig({ autoCollapseMenuOnStart: checked })}
+        />
       </SettingsCard>
     </View>
   );

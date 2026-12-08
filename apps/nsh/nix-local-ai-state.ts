@@ -7,6 +7,11 @@ import {
   type NixResolvedTier,
 } from "./nix-intelligence-router";
 import type { ThermalState } from "./nix-thermal-manager";
+import {
+  DEFAULT_NIX_LIVE_CONFIG,
+  sanitizeNixLiveConfig,
+  type NixLiveConfig,
+} from "./nix-live-config";
 import type { AttachedVisionImage, NixCameraFacing } from "./nix-local-vision";
 import {
   canActivateConversationMode,
@@ -91,6 +96,7 @@ const HEARING_CONFIG_STORAGE_KEY = "nix-hearing-config-v1";
 const PRIVACY_CONTROLS_STORAGE_KEY = "nix-privacy-controls-v1";
 const CONVERSATION_MODE_STORAGE_KEY = "nix-conversation-mode-v1";
 const LIVE_BACKEND_STORAGE_KEY = "nix-live-backend-v1";
+const LIVE_CONFIG_STORAGE_KEY = "nix-live-config-v1";
 
 export type NixLiveBackendMode = "local" | "online";
 
@@ -170,6 +176,8 @@ export const nixHearingConfig = signal<NixHearingConfig>({ ...DEFAULT_HEARING_CO
 export const nixPrivacyControls = signal<NixPrivacyControls>({ ...DEFAULT_PRIVACY_CONTROLS });
 export const nixConversationMode = signal<NixConversationMode>("text");
 export const nixLiveBackendMode = signal<NixLiveBackendMode>("local");
+export const nixLiveConfig = signal<NixLiveConfig>({ ...DEFAULT_NIX_LIVE_CONFIG });
+export const nixLiveSessionActive = signal<boolean>(false);
 export const nixAudioNotice = signal<string | null>(null);
 export const nixAudioStatus = signal<NixAudioNativeStatus>({
   micPermission: "undetermined",
@@ -264,7 +272,19 @@ void Promise.all([
   Storage.getItem(LIVE_BACKEND_STORAGE_KEY).then((raw) => {
     if (raw === "local" || raw === "online") {
       nixLiveBackendMode.set(raw);
+      nixLiveConfig.update((prev) => sanitizeNixLiveConfig({ mode: raw }, prev));
     }
+  }).catch(() => {}),
+  Storage.getItem(LIVE_CONFIG_STORAGE_KEY).then((raw) => {
+    if (!raw) return;
+    try {
+      const parsed = JSON.parse(raw) as Partial<NixLiveConfig>;
+      if (parsed && typeof parsed === "object") {
+        const sanitized = sanitizeNixLiveConfig(parsed, DEFAULT_NIX_LIVE_CONFIG);
+        nixLiveConfig.set(sanitized);
+        nixLiveBackendMode.set(sanitized.mode);
+      }
+    } catch { }
   }).catch(() => {}),
 ]).finally(() => {
   intelligenceStorageReady.set(true);
@@ -404,6 +424,17 @@ export function setNixConversationMode(mode: NixConversationMode): { ok: boolean
 export function setNixLiveBackendMode(mode: NixLiveBackendMode): void {
   nixLiveBackendMode.set(mode);
   void Storage.setItem(LIVE_BACKEND_STORAGE_KEY, mode).catch(() => {});
+  updateNixLiveConfig({ mode });
+}
+
+export function updateNixLiveConfig(patch: Partial<NixLiveConfig>): void {
+  nixLiveConfig.update((prev) => {
+    const next = sanitizeNixLiveConfig(patch, prev);
+    nixLiveBackendMode.set(next.mode);
+    void Storage.setItem(LIVE_CONFIG_STORAGE_KEY, JSON.stringify(next)).catch(() => {});
+    void Storage.setItem(LIVE_BACKEND_STORAGE_KEY, next.mode).catch(() => {});
+    return next;
+  });
 }
 
 export function updateNixVoiceProfile(patch: Partial<NixVoiceProfile>): void {

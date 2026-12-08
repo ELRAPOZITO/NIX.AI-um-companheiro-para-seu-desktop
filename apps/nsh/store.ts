@@ -3925,18 +3925,21 @@ export function createAppStore(workspaceWidth: () => number = () => windowSize()
         voice?.configuration().providerLabel ??
           voiceProviderLabel(voiceProviderId()),
       ),
-    selectVoiceProvider(providerId: string, autoStandby = true) {
+    selectVoiceProvider(providerId: string, autoStandby = true, modelId?: string) {
       if (!voice) {
         voiceProviderId.set(providerId);
         return;
       }
-      const nextCfg = voice.selectProvider(providerId, autoStandby);
+      const nextCfg = voice.selectProvider(providerId, autoStandby, modelId);
       voiceProviderId.set(nextCfg.providerId);
       voiceConfigured.set(nextCfg.hasKey);
       voiceConfiguredProviders.set(nextCfg.configuredProviders);
       voiceKeyHint.set(nextCfg.keyHint ?? "");
       voiceId.set(nextCfg.voiceId);
       voiceState.set(voice.snapshot());
+    },
+    setVoiceContextNote(note: string, syncActiveSession = true) {
+      voice?.setContextNote(note, syncActiveSession);
     },
     async startVoice(modelVoice?: "google" | "openai") {
       api.dismissWakeGuide();

@@ -420,7 +420,7 @@ export function SettingsSpaceView(props: {
 
           <RetainedPage active={category() === "nix_voice" && !hasQuery()}>
             <Scroll testID="nix-settings-nix-voice-scroll" class="flex-1" contentClass="gap-2.5 pb-2">
-              <NixVoiceSettings />
+              <NixVoiceSettings store={store} />
             </Scroll>
           </RetainedPage>
 

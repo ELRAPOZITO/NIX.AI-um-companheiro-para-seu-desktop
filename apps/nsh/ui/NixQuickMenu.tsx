@@ -15,6 +15,10 @@ import {
   type NixConversationMode,
 } from "../nix-hearing-voice";
 import {
+  evaluateLiveStartGuard,
+  ONLINE_LIVE_PROVIDERS,
+} from "../nix-live-config";
+import {
   attachedVisionImage,
   customTierOverrides,
   dispatchLocalAiControl,
@@ -25,6 +29,8 @@ import {
   nixConversationMode,
   nixHearingConfig,
   nixLiveBackendMode,
+  nixLiveConfig,
+  nixLiveSessionActive,
   nixPrivacyControls,
   nixVoiceProfile,
   resolvedIntelligenceTier,
@@ -62,6 +68,7 @@ export interface NixQuickMenuProps {
   readonly accentColor?: string;
   readonly voiceState: VoiceState;
   readonly voiceProviderLabel: string;
+  readonly onlineLiveKeyConfigured?: boolean;
   readonly onSelectLevel: (level: NixResolvedTier) => void;
   readonly onRollbackPrevious?: () => void;
   readonly onCapturePhoto: (facing: NixCameraFacing) => void;
@@ -71,6 +78,7 @@ export interface NixQuickMenuProps {
   readonly onSwitchToMultimodalTemp: (modelName: string) => void;
   readonly onRestorePreviousTier: () => void;
   readonly onInterruptOfflineSpeech: () => void;
+  readonly onStartOnlineLive: () => void;
   readonly onToggleOnlineLive: () => void;
   readonly onOpenVoiceSettings?: () => void;
 }
@@ -183,24 +191,54 @@ export function NixQuickMenu(props: NixQuickMenuProps) {
   };
 
   const toggleLocalLive = () => {
-    if (localLiveActive()) {
+    if (localLiveActive() || nixLiveSessionActive()) {
+      nixLiveSessionActive.set(false);
+      setNixConversationMode("text");
       dispatchLocalAudioCommand({ action: "stopListening" });
       props.onInterruptOfflineSpeech();
-      nixAudioNotice.set("NIX Live (Local) pausado.");
+      nixAudioNotice.set("NIX Live (Local) encerrado.");
       return;
     }
-    if (!privacy().micAllowed) {
-      nixAudioNotice.set("Autorize o Microfone para iniciar o NIX Live offline.");
+    const cfg = { ...nixLiveConfig(), mode: "local" as const };
+    const guard = evaluateLiveStartGuard({
+      config: cfg,
+      micAllowed: privacy().micAllowed,
+      localEngineReady: st().enabled,
+      onlineKeyConfigured: Boolean(props.onlineLiveKeyConfigured),
+    });
+    if (!guard.allowed) {
+      nixAudioNotice.set(guard.reason);
       return;
     }
-    if (privacy().continuousModeAuthorized) {
-      setNixConversationMode("continuous");
-      nixAudioNotice.set("NIX Live (Local · Contínuo) ativo na NPU/CPU — 100% offline.");
-    } else {
-      setNixConversationMode("push_to_talk");
-      dispatchLocalAudioCommand({ action: "startListening" });
-      nixAudioNotice.set("NIX Live (Local) escutando sob demanda. Autorize o modo contínuo para mãos-livres.");
+    // Live contínuo mãos-livres (estilo ChatGPT Voice / Gemini Live), sem pressionar microfone a cada turno
+    if (!privacy().continuousModeAuthorized) {
+      setNixPrivacyControls({ continuousModeAuthorized: true });
     }
+    nixLiveSessionActive.set(true);
+    setNixConversationMode("continuous");
+    dispatchLocalAudioCommand({ action: "startListening" });
+    nixAudioNotice.set("NIX Live Local ativo — fale livremente (100% offline).");
+    if (guard.shouldCollapseMenu) closeAll();
+  };
+
+  const toggleOnlineLiveGuarded = () => {
+    if (onlineLiveActive()) {
+      props.onToggleOnlineLive();
+      return;
+    }
+    const cfg = { ...nixLiveConfig(), mode: "online" as const };
+    const guard = evaluateLiveStartGuard({
+      config: cfg,
+      micAllowed: privacy().micAllowed,
+      localEngineReady: st().enabled,
+      onlineKeyConfigured: Boolean(props.onlineLiveKeyConfigured),
+    });
+    if (!guard.allowed) {
+      nixAudioNotice.set(guard.reason);
+      return;
+    }
+    props.onStartOnlineLive();
+    if (guard.shouldCollapseMenu) closeAll();
   };
 
   const selectMode = (next: NixConversationMode) => {
@@ -284,35 +322,63 @@ export function NixQuickMenu(props: NixQuickMenuProps) {
           </Button>
         </NixSoftGlowSurface>
 
-        {/* Pílula discreta de status ativo somente quando houver atividade relevante (câmera/mic/fala/troca) */}
-        <If when={!open() && (audio().speaking || audio().micActive || camBusy() || st().switching || onlineLiveActive())}>
-          <NixSoftGlowSurface palette={palette()} radius={14} inset={4} intensity={0.9}>
-            <Button
-              testID="nix-quick-status-pill"
-              onPress={() => {
-                if (audio().speaking) {
-                  props.onInterruptOfflineSpeech();
-                } else if (onlineLiveActive()) {
-                  props.onToggleOnlineLive();
-                } else {
-                  toggleMenu();
-                }
-              }}
-              class="min-h-8 px-3 py-1 flex-row items-center gap-2 active:opacity-80"
-            >
-              <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: statusDotColor() }} />
-              <Text class="text-xs font-semibold" style={{ color: palette().textHex, numberOfLines: 1 }}>
-                {audio().speaking
-                  ? "Falando · Parar"
-                  : st().switching
-                    ? "Trocando modelo…"
-                    : camBusy()
-                      ? "Observando…"
-                      : onlineLiveActive()
-                        ? "Live Online"
-                        : "Ouvindo (offline)"}
-              </Text>
-            </Button>
+        {/* Pílula discreta de status Live / atividade quando menu está recolhido (rosto permanece protagonista) */}
+        <If when={!open() && (audio().speaking || audio().micActive || nixLiveSessionActive() || camBusy() || st().switching || onlineLiveActive())}>
+          <NixSoftGlowSurface palette={palette()} radius={14} inset={4} intensity={0.95}>
+            <View class="flex-row items-center gap-1.5 px-2.5 py-1">
+              <Button
+                testID="nix-quick-status-pill"
+                onPress={() => {
+                  if (audio().speaking) {
+                    props.onInterruptOfflineSpeech();
+                  } else if (onlineLiveActive()) {
+                    props.onToggleOnlineLive();
+                  } else {
+                    toggleMenu();
+                  }
+                }}
+                class="min-h-7 flex-row items-center gap-1.5 active:opacity-80"
+              >
+                <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: statusDotColor() }} />
+                <Text class="text-xs font-semibold" style={{ color: palette().textHex, numberOfLines: 1 }}>
+                  {audio().speaking
+                    ? "Falando · Parar"
+                    : audio().phase === "transcribing"
+                      ? "Live · Transcrevendo…"
+                      : st().switching
+                        ? "Trocando modelo…"
+                        : camBusy()
+                          ? "Observando…"
+                          : onlineLiveActive()
+                            ? `Live Online · ${props.voiceState.phase === "speaking" ? "Falando" : "Ouvindo"}`
+                            : "Live Local · Ouvindo"}
+                </Text>
+              </Button>
+              <If when={(nixLiveSessionActive() || onlineLiveActive()) && privacy().cameraAllowed && !camBusy()}>
+                <Button
+                  testID="nix-live-ondemand-vision"
+                  accessibilityLabel="Capturar visão sob demanda durante o Live"
+                  onPress={() => props.onCapturePhoto(facing())}
+                  class="min-h-7 px-1.5 rounded-lg items-center justify-center active:opacity-75"
+                  style={{ backgroundColor: "rgba(242, 237, 255, 0.08)" }}
+                >
+                  <NixSoftGlowIcon kind="vision" color={palette().highlightHex} size={14} />
+                </Button>
+              </If>
+              <If when={nixLiveSessionActive() || onlineLiveActive()}>
+                <Button
+                  testID="nix-live-quick-stop"
+                  onPress={() => {
+                    if (nixLiveSessionActive()) toggleLocalLive();
+                    if (onlineLiveActive()) props.onToggleOnlineLive();
+                  }}
+                  class="min-h-7 px-2 rounded-lg items-center justify-center active:opacity-75"
+                  style={{ backgroundColor: "rgba(255, 107, 107, 0.18)" }}
+                >
+                  <Text class="text-xs font-semibold" style={{ color: "#ffa8a8" }}>Sair</Text>
+                </Button>
+              </If>
+            </View>
           </NixSoftGlowSurface>
         </If>
       </View>
@@ -776,18 +842,15 @@ export function NixQuickMenu(props: NixQuickMenuProps) {
                     </If>
                     <NixSoftGlowChipButton
                       testID="nix-live-start-local"
-                      label={localLiveActive() ? "Encerrar NIX Live Local" : "Iniciar NIX Live Local"}
-                      active={!localLiveActive()}
-                      danger={localLiveActive()}
-                      disabled={!privacy().micAllowed && !localLiveActive()}
+                      label={localLiveActive() || nixLiveSessionActive() ? "Encerrar NIX Live Local" : "Iniciar NIX Live Local"}
+                      active={!(localLiveActive() || nixLiveSessionActive())}
+                      danger={localLiveActive() || nixLiveSessionActive()}
+                      disabled={!privacy().micAllowed && !(localLiveActive() || nixLiveSessionActive())}
                       palette={palette()}
-                      onPress={() => {
-                        toggleLocalLive();
-                        if (!localLiveActive()) closeAll();
-                      }}
+                      onPress={toggleLocalLive}
                     />
                     <Text class="text-xs" style={{ color: palette().mutedHex }}>
-                      {`Motor: ${shortModel(st().activeModel)} (${formatBackendShort(st().activeBackendLabel ?? st().activeBackend)}) · Voz: ${voice().voiceId} · Pacotes: ${audio().installedHearingModels.length} aud / ${audio().installedVoiceModels.length} voz`}
+                      {`100% offline · Whisper INT8 → ${shortModel(st().activeModel)} (HTP0) → ${voice().voiceId}`}
                     </Text>
                   </View>
                 </If>
@@ -800,15 +863,28 @@ export function NixQuickMenu(props: NixQuickMenuProps) {
                       active={!onlineLiveActive()}
                       danger={onlineLiveActive()}
                       palette={palette()}
-                      onPress={() => {
-                        props.onToggleOnlineLive();
-                        closeAll();
-                      }}
+                      onPress={toggleOnlineLiveGuarded}
                     />
                     <Text class="text-xs" style={{ color: palette().mutedHex }}>
-                      {`Provedor online: ${props.voiceProviderLabel || "Configurar em Conexões"} · Estado: ${props.voiceState.phase}`}
+                      {`${ONLINE_LIVE_PROVIDERS.find((p) => p.id === nixLiveConfig().online.providerId)?.label ?? "Online"} · ${nixLiveConfig().online.modelId} · ${nixLiveConfig().online.onlineAuthorized ? "autorizado" : "requer autorização"}`}
                     </Text>
+                    <If when={Boolean(props.onOpenVoiceSettings)}>
+                      <NixSoftGlowChipButton
+                        testID="nix-live-open-settings"
+                        label="Configurar NIX Live / Chaves…"
+                        palette={palette()}
+                        onPress={() => {
+                          closeAll();
+                          props.onOpenVoiceSettings?.();
+                        }}
+                      />
+                    </If>
                   </View>
+                </If>
+                <If when={Boolean(nixAudioNotice())}>
+                  <Text class="text-xs" style={{ color: palette().highlightHex }}>
+                    {nixAudioNotice()}
+                  </Text>
                 </If>
 
                 <If when={audio().speaking || props.voiceState.phase === "speaking"}>

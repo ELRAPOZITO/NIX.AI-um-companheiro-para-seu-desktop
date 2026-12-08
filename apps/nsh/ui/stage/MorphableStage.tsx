@@ -111,6 +111,8 @@ export interface MorphableStageProps {
   readonly onSwitchToMultimodalTemp?: (modelName: string) => void;
   readonly onRestoreVisionPreviousTier?: () => void;
   readonly onInterruptOfflineSpeech?: () => void;
+  readonly onStartOnlineLive?: () => void;
+  readonly onlineLiveKeyConfigured?: boolean;
   readonly onOpenVoiceSettings?: () => void;
   readonly composeOpen?: boolean;
   readonly composeDraft?: string;
@@ -1494,6 +1496,8 @@ export function MorphableStage(props: MorphableStageProps) {
                 onSwitchToMultimodalTemp={props.onSwitchToMultimodalTemp ?? (() => {})}
                 onRestorePreviousTier={props.onRestoreVisionPreviousTier ?? (() => {})}
                 onInterruptOfflineSpeech={props.onInterruptOfflineSpeech ?? (() => {})}
+                onStartOnlineLive={props.onStartOnlineLive ?? props.onToggleVoice}
+                onlineLiveKeyConfigured={props.onlineLiveKeyConfigured}
                 onToggleOnlineLive={props.onToggleVoice}
                 onOpenVoiceSettings={props.onOpenVoiceSettings}
               />
