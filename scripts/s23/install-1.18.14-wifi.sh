@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Instala a versão 1.18.14-s23npu (build 42 — novos ícones Nível e Visão + NIX Soft Glow Living Light) no Galaxy S23 Ultra (SM-S918B) via ADB Wi-Fi
+# Instala a versão 1.18.15-s23npu (build 43 — redesign minimalista, menu circular 4 quadradinhos, barra opcional e microfone normal) no Galaxy S23 Ultra (SM-S918B) via ADB Wi-Fi
 # utilizando `adb install -r` (preservando 100% dos dados, modelos GGUF, memórias e histórico).
 #
 # NÃO envia pacotes neurais nem inicia testes intensivos sem NIX_POWER_MODULE_VALIDATED=1.

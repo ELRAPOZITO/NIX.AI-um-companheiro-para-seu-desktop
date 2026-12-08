@@ -28,6 +28,7 @@ import {
   resolvedIntelligenceTier,
   routerNotice,
   selectedIntelligenceLevel,
+  setNixPrivacyControls,
   setSelectedIntelligenceLevel,
   sharedTelemetrySummary,
   updateLocalAiMetrics,
@@ -47,6 +48,13 @@ import {
   type NixAudioNativeStatus,
 } from "./nix-hearing-voice";
 import { buildCloudLiveContextNote } from "./nix-live-config";
+import {
+  checkOfflineTtsAvailability,
+  decideNormalMicTap,
+  deriveNormalMicPhase,
+  detectInstalledVoicePacks,
+  hasInstalledWhisperPack,
+} from "./nix-normal-mic";
 import {
   buildVisionSystemAddendum,
   planVisionExecution,
@@ -220,17 +228,113 @@ function App() {
   const noraAvailable = signal(false);
   const noraRequest = signal("");
   const audioCommand = signal("");
+  const normalMicHolding = signal(false);
+  const normalVoiceTurnBusy = signal(false);
+  const speakNormalTurn = signal(false);
+  const stageNotice = signal("");
+  let stageNoticeTimer: ReturnType<typeof setTimeout> | undefined;
+  const showStageNotice = (msg: string) => {
+    stageNotice.set(msg);
+    if (stageNoticeTimer !== undefined) clearTimeout(stageNoticeTimer);
+    stageNoticeTimer = setTimeout(() => {
+      if (stageNotice() === msg) stageNotice.set("");
+    }, 4500);
+  };
   const streamingSentenceBuffer = new StreamingSentenceBuffer();
   const audioEchoGuard = new NixAudioEchoGuard();
   registerLocalAudioCommandSender((payload) => {
     audioCommand.set(JSON.stringify(payload));
   });
+  const shouldSpeakCurrentTurn = () =>
+    speakNormalTurn() || shouldSpeakResponseInMode(nixConversationMode(), nixVoiceProfile());
+  const speakNormalResponseText = (rawText: string) => {
+    const audio = nixAudioStatus();
+    const voicePacks = detectInstalledVoicePacks(audio.installedVoiceModels);
+    const ttsCheck = checkOfflineTtsAvailability({
+      preferredEngine: nixVoiceProfile().engine,
+      piperInstalled: voicePacks.piperInstalled,
+      kokoroInstalled: voicePacks.kokoroInstalled,
+      ttsReady: audio.ttsReady,
+    });
+    if (!ttsCheck.available) {
+      if (ttsCheck.missingNotice) {
+        nixAudioNotice.set(ttsCheck.missingNotice);
+        showStageNotice(ttsCheck.missingNotice);
+      }
+      return;
+    }
+    const prepared = prepareSpeechSegment(rawText);
+    if (!prepared) return;
+    audioEchoGuard.onTtsStarted(prepared.text, Date.now());
+    dispatchLocalAudioCommand({
+      action: "speak",
+      text: prepared.text,
+      pauseAfterMs: prepared.pauseAfterMs,
+      queue: true,
+    });
+  };
   const handleInterruptOfflineSpeech = () => {
     streamingSentenceBuffer.reset();
+    normalMicHolding.set(false);
+    normalVoiceTurnBusy.set(false);
+    speakNormalTurn.set(false);
     audioEchoGuard.onBargeInAcknowledged(Date.now());
     dispatchLocalAudioCommand({ action: "stopSpeaking" });
     cancelNora(false);
     nixAudioNotice.set("Fala interrompida (barge-in).");
+  };
+  const normalMicPhase = () =>
+    deriveNormalMicPhase({
+      pttHolding: normalMicHolding(),
+      audioPhase: nixAudioStatus().phase,
+      audioListening: nixAudioStatus().listening,
+      audioSpeaking: nixAudioStatus().speaking,
+      normalVoiceTurnBusy: normalVoiceTurnBusy(),
+    });
+  const handleNormalMicPress = () => {
+    const audio = nixAudioStatus();
+    const decision = decideNormalMicTap({
+      phase: normalMicPhase(),
+      whisperInstalled: hasInstalledWhisperPack(audio.installedHearingModels),
+      micAllowed: nixPrivacyControls().micAllowed,
+      localEngineEnabled: noraAvailable(),
+      hasActiveChatModel: Boolean(activeModel()),
+    });
+    if (decision.action === "interrupt_speech") {
+      handleInterruptOfflineSpeech();
+      showStageNotice(decision.notice);
+      return;
+    }
+    if (decision.action === "finish_capture") {
+      normalMicHolding.set(false);
+      normalVoiceTurnBusy.set(true);
+      dispatchLocalAudioCommand({ action: "finishPushToTalk" });
+      showStageNotice(decision.notice);
+      return;
+    }
+    if (decision.action === "cancel_processing") {
+      normalMicHolding.set(false);
+      normalVoiceTurnBusy.set(false);
+      speakNormalTurn.set(false);
+      dispatchLocalAudioCommand({ action: "stopListening" });
+      cancelNora(false);
+      void store.stop();
+      showStageNotice(decision.notice);
+      return;
+    }
+    if (decision.action === "missing_pack_notice") {
+      dispatchLocalAudioCommand({ action: "status" });
+      nixAudioNotice.set(decision.notice);
+      showStageNotice(decision.notice);
+      return;
+    }
+    // start_capture (conversa normal via audição do NIX — NUNCA inicia NIX Live)
+    if (decision.shouldEnableLocalMic) {
+      setNixPrivacyControls({ micAllowed: true });
+    }
+    normalMicHolding.set(true);
+    dispatchLocalAudioCommand({ action: "startPushToTalk" });
+    showStageNotice(decision.notice);
   };
   let pendingNora: {
     id: number;
@@ -528,6 +632,9 @@ function App() {
     }
 
     if (decision.directAnswer && !pendingImg) {
+      if (shouldSpeakCurrentTurn()) {
+        speakNormalResponseText(decision.directAnswer);
+      }
       resolve(decision.directAnswer);
       return;
     }
@@ -559,8 +666,22 @@ function App() {
       visionNotice.set(null);
     }
 
-    const streamForVoice = shouldSpeakResponseInMode(nixConversationMode(), nixVoiceProfile());
-    if (streamForVoice) {
+    const streamForVoice = shouldSpeakCurrentTurn();
+    const voicePacksNow = detectInstalledVoicePacks(nixAudioStatus().installedVoiceModels);
+    const ttsAvailability = streamForVoice
+      ? checkOfflineTtsAvailability({
+          preferredEngine: nixVoiceProfile().engine,
+          piperInstalled: voicePacksNow.piperInstalled,
+          kokoroInstalled: voicePacksNow.kokoroInstalled,
+          ttsReady: nixAudioStatus().ttsReady,
+        })
+      : { available: false, missingNotice: null };
+    const canStreamTts = streamForVoice && ttsAvailability.available;
+    if (streamForVoice && !ttsAvailability.available && ttsAvailability.missingNotice) {
+      nixAudioNotice.set(ttsAvailability.missingNotice);
+      showStageNotice(ttsAvailability.missingNotice);
+    }
+    if (canStreamTts) {
       streamingSentenceBuffer.reset();
       dispatchLocalAudioCommand({ action: "stopSpeaking" });
       const memPlan = planMultimodalMemoryBudget({
@@ -583,7 +704,7 @@ function App() {
     pendingNora = {
       id,
       resolve: (res) => {
-        if (streamForVoice) {
+        if (canStreamTts) {
           const tail = streamingSentenceBuffer.flush();
           for (const sentence of tail) {
             const prepared = prepareSpeechSegment(sentence);
@@ -608,7 +729,7 @@ function App() {
       systemPrompt,
       model: targetModelForReq,
       imageDataUrl: pendingImg ? pendingImg.dataUrl : undefined,
-      stream: streamForVoice,
+      stream: canStreamTts,
       maxTokens: pendingImg ? TIER_BUDGETS.alta.maxTokens : decision.budget.maxTokens,
       contextLimit: pendingImg ? TIER_BUDGETS.alta.contextLimit : decision.budget.contextLimit,
       temperature: pendingImg ? 0.25 : decision.budget.temperature,
@@ -771,18 +892,35 @@ function App() {
     void store.startVoice(cfg.online.providerId);
   };
 
-  const send = async () => {
+  const send = async (options?: { speakResponse?: boolean }) => {
     const text = draft().trim();
-    if (!text || store.busy() || !store.ready() || !(noraAvailable() || activeModel())) return;
+    if (!text || store.busy() || !store.ready() || !(noraAvailable() || activeModel())) {
+      normalVoiceTurnBusy.set(false);
+      speakNormalTurn.set(false);
+      return;
+    }
+    const speakThisTurn = Boolean(options?.speakResponse);
+    if (speakThisTurn) {
+      speakNormalTurn.set(true);
+      normalVoiceTurnBusy.set(true);
+    }
     const id = ++nextTurnId;
     store.latestVoiceTextReply.set("");
     turns.update((previous) => [...previous, { id, prompt: text }]);
     draft.set("");
-    const sent = noraAvailable() ? await store.sendLocal(() => askNora(id, text), cancelNora) : await store.send(text);
-    const response = store.message();
-    turns.update((previous) => previous.map((turn) => turn.id === id
-      ? { ...turn, result: { text: response, ok: sent } }
-      : turn));
+    try {
+      const sent = noraAvailable() ? await store.sendLocal(() => askNora(id, text), cancelNora) : await store.send(text);
+      const response = store.message();
+      turns.update((previous) => previous.map((turn) => turn.id === id
+        ? { ...turn, result: { text: response, ok: sent } }
+        : turn));
+      if (!noraAvailable() && speakThisTurn && sent && response) {
+        speakNormalResponseText(response);
+      }
+    } finally {
+      normalVoiceTurnBusy.set(false);
+      speakNormalTurn.set(false);
+    }
   };
 
   const sendFromFace = () => {
@@ -830,7 +968,15 @@ function App() {
           onResult={completeNora}
           onToken={(event) => {
             if (!pendingNora || pendingNora.id !== event.id) return;
-            if (!shouldSpeakResponseInMode(nixConversationMode(), nixVoiceProfile())) return;
+            if (!shouldSpeakCurrentTurn()) return;
+            const voicePacksTok = detectInstalledVoicePacks(nixAudioStatus().installedVoiceModels);
+            const ttsCheck = checkOfflineTtsAvailability({
+              preferredEngine: nixVoiceProfile().engine,
+              piperInstalled: voicePacksTok.piperInstalled,
+              kokoroInstalled: voicePacksTok.kokoroInstalled,
+              ttsReady: nixAudioStatus().ttsReady,
+            });
+            if (!ttsCheck.available) return;
             const readySentences = streamingSentenceBuffer.push(event.delta);
             for (const sentence of readySentences) {
               const prepared = prepareSpeechSegment(sentence);
@@ -865,6 +1011,13 @@ function App() {
           command={audioCommand()}
           onStatus={(event) => {
             updateNixAudioStatus(event);
+            if (event.lastError && (normalMicHolding() || normalVoiceTurnBusy())) {
+              normalMicHolding.set(false);
+              normalVoiceTurnBusy.set(false);
+              showStageNotice(event.lastError);
+            } else if (!event.listening && event.phase === "off" && normalMicHolding()) {
+              normalMicHolding.set(false);
+            }
           }}
           onAudioLevel={(event) => {
             updateNixAudioStatus({ audioLevel: event.level });
@@ -885,10 +1038,15 @@ function App() {
             nixAudioNotice.set(`Palavra "${event.keyword}" detectada — pode falar.`);
           }}
           onTranscript={(event) => {
+            normalMicHolding.set(false);
             const tx = (event.text ?? "").trim();
-            if (!tx) return;
+            if (!tx) {
+              normalVoiceTurnBusy.set(false);
+              return;
+            }
             const check = audioEchoGuard.evaluateTranscript(tx, event.timestampMs || Date.now());
             if (!check.accepted) {
+              normalVoiceTurnBusy.set(false);
               nixAudioNotice.set(check.reason);
               return;
             }
@@ -896,7 +1054,9 @@ function App() {
             nixAudioNotice.set(`Você disse (${Math.round(event.latencyMs ?? 0)} ms): "${tx}"`);
             if (!store.busy() && store.ready()) {
               draft.set(tx);
-              void send();
+              void send({ speakResponse: true });
+            } else {
+              normalVoiceTurnBusy.set(false);
             }
           }}
           onTts={(event) => {
@@ -941,8 +1101,8 @@ function App() {
           companionName={store.nixLook().name}
           opening={opening()}
           nixScene={store.nixScene()}
-          nixClock={store.nixJournal.clockEnabled() && !store.nixCameraActive() && !store.nixMotionResting()}
-          nixWeather={!store.nixCameraActive() && !store.nixMotionResting() ? store.nixFaceWeatherText() : ""}
+          nixClock={false}
+          nixWeather=""
           nixMotionGaze={
             store.nixMotionResting()
               ? undefined
@@ -954,7 +1114,10 @@ function App() {
           }
           onNixInteraction={store.nixInteractionAvailable() && !store.nixMotionResting() ? store.playNixInteraction : undefined}
           statusText={store.status()}
-          toastText={store.toast()}
+          toastText={store.toast() || stageNotice()}
+          showConversationBar={store.nixLook().showConversationBar}
+          normalMicPhase={normalMicPhase()}
+          onPressNormalMic={handleNormalMicPress}
           voiceState={store.voiceState()}
           voiceAudioLevel={Math.max(store.voiceAudioLevel(), nixAudioStatus().audioLevel)}
           voiceProviderLabel={store.voiceProviderLabel()}

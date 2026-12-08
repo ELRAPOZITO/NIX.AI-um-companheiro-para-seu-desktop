@@ -254,11 +254,11 @@ export function NixQuickMenu(props: NixQuickMenuProps) {
 
   const maxPanelHeight = () => {
     const h = windowSize().height;
-    const top = props.safeTop ?? 64;
-    const bottom = props.safeBottom ?? 76;
-    // Deixa folga para o botão sliders (46px) e para a barra de mensagens inferior (64px)
-    const available = h - top - bottom - 118;
-    return Math.max(156, Math.min(350, available));
+    const top = props.safeTop ?? 20;
+    const bottom = props.safeBottom ?? 26;
+    // Deixa folga limpa para o botão circular superior (44px) e margens seguras em retrato e paisagem
+    const available = h - top - bottom - 76;
+    return Math.max(164, Math.min(360, available));
   };
 
   const panelWidth = () => {
@@ -274,9 +274,7 @@ export function NixQuickMenu(props: NixQuickMenuProps) {
     return clean.length > 22 ? `${clean.slice(0, 20)}…` : clean;
   };
 
-  const triggerInset = 16;
-  const panelInset = 18;
-  const anchorTop = () => props.safeTop ?? 62;
+  const anchorTop = () => props.safeTop ?? 20;
   const anchorLeft = () => props.safeLeft ?? 16;
 
   return (
@@ -310,36 +308,33 @@ export function NixQuickMenu(props: NixQuickMenuProps) {
         </Button>
       </If>
 
-      {/* Botão compacto único com ícone de ajustes deslizantes (sliders) ancorado sem margin negativa */}
+      {/* Botão circular minimalista no canto superior esquerdo (alinhado com Microfone e Configurações) */}
       <View
-        class="flex-row items-center gap-1"
+        class="flex-row items-center gap-2"
         style={{
           position: "absolute",
-          top: Math.max(2, anchorTop() - triggerInset),
-          left: Math.max(0, anchorLeft() - triggerInset),
+          top: anchorTop(),
+          left: anchorLeft(),
           pointerEvents: "box-none",
         }}
       >
-        <NixSoftGlowSurface
-          palette={palette()}
-          width={44}
-          radius={14}
-          inset={triggerInset}
-          intensity={open() || anyLiveActive() ? 1.05 : 0.88}
+        <Button
+          testID="nix-quick-menu-trigger"
+          accessibilityLabel="Menu rápido do NIX"
+          onPress={toggleMenu}
+          class="w-11 h-11 rounded-full border items-center justify-center active:opacity-75"
+          style={{
+            backgroundColor: open() ? "rgba(32, 28, 48, 0.96)" : "rgba(21, 19, 33, 0.88)",
+            borderColor: open() ? "rgba(242, 237, 255, 0.28)" : "rgba(242, 237, 255, 0.16)",
+            pointerEvents: "auto",
+          }}
         >
-          <Button
-            testID="nix-quick-menu-trigger"
-            accessibilityLabel="Menu rápido NIX Soft Glow"
-            onPress={toggleMenu}
-            class="w-11 h-11 items-center justify-center active:opacity-80"
-          >
-            <NixSoftGlowIcon
-              kind="sliders"
-              color={open() ? palette().highlightHex : palette().textHex}
-              size={19}
-              glow={open()}
-              glowRgb={palette().highlightRgb}
-            />
+          <NixSoftGlowIcon
+            kind="grid"
+            color={open() ? palette().highlightHex : palette().textHex}
+            size={18}
+          />
+          <If when={anyLiveActive() || camBusy() || st().switching}>
             <View
               style={{
                 position: "absolute",
@@ -351,13 +346,13 @@ export function NixQuickMenu(props: NixQuickMenuProps) {
                 backgroundColor: statusDotColor(),
               }}
             />
-          </Button>
-        </NixSoftGlowSurface>
+          </If>
+        </Button>
 
-        {/* Pílula discreta de status Live / atividade quando menu está recolhido (rosto permanece protagonista) */}
+        {/* Pílula discreta de status Live / atividade quando o menu está recolhido */}
         <If when={!open() && (audio().speaking || audio().micActive || nixLiveSessionActive() || camBusy() || st().switching || onlineLiveActive())}>
-          <NixSoftGlowSurface palette={palette()} radius={14} inset={triggerInset} intensity={0.90}>
-            <View class="flex-row items-center gap-1.5 px-2.5 py-1">
+          <NixSoftGlowSurface palette={palette()} radius={22}>
+            <View class="flex-row items-center gap-1.5 px-3 py-1.5">
               <Button
                 testID="nix-quick-status-pill"
                 onPress={() => {
@@ -376,14 +371,14 @@ export function NixQuickMenu(props: NixQuickMenuProps) {
                   {audio().speaking
                     ? "Falando · Parar"
                     : audio().phase === "transcribing"
-                      ? "Live · Transcrevendo…"
+                      ? "Transcrevendo…"
                       : st().switching
                         ? "Trocando modelo…"
                         : camBusy()
                           ? "Observando…"
                           : onlineLiveActive()
                             ? `Live Online · ${props.voiceState.phase === "speaking" ? "Falando" : "Ouvindo"}`
-                            : "Live Local · Ouvindo"}
+                            : "Ouvindo…"}
                 </Text>
               </Button>
               <If when={(nixLiveSessionActive() || onlineLiveActive()) && privacy().cameraAllowed && !camBusy()}>
@@ -398,8 +393,6 @@ export function NixQuickMenu(props: NixQuickMenuProps) {
                     kind="vision"
                     color={palette().highlightHex}
                     size={15}
-                    glow={true}
-                    glowRgb={palette().highlightRgb}
                   />
                 </Button>
               </If>
@@ -421,17 +414,17 @@ export function NixQuickMenu(props: NixQuickMenuProps) {
         </If>
       </View>
 
-      {/* Menu flutuante NIX Soft Glow com abertura suave (fade + expansão 210 ms), irmão absoluto direto para zero recorte */}
+      {/* Menu flutuante minimalista e discreto (sem brilho externo), ancorado sob o botão circular */}
       <If when={anim.mounted()}>
         <View
           style={{
             position: "absolute",
-            top: anchorTop() + 44 + 8 - panelInset,
-            left: Math.max(0, anchorLeft() - panelInset),
+            top: anchorTop() + 44 + 8,
+            left: anchorLeft(),
             opacity: anim.progress(),
             transform: [
-              { translateY: (1 - anim.progress()) * -6 },
-              { scale: 0.94 + anim.progress() * 0.06 },
+              { translateY: (1 - anim.progress()) * -4 },
+              { scale: 0.96 + anim.progress() * 0.04 },
             ],
             pointerEvents: open() ? "auto" : "none",
           }}
@@ -442,8 +435,6 @@ export function NixQuickMenu(props: NixQuickMenuProps) {
             width={panelWidth()}
             maxHeight={maxPanelHeight()}
             radius={18}
-            inset={panelInset}
-            intensity={0.96}
           >
             {/* MENU PRINCIPAL: 4 opções limpas (Nível, Visão, Voz, Live) */}
             <If when={submenu() === null}>

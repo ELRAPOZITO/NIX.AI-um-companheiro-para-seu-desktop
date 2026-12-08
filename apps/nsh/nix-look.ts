@@ -7,6 +7,7 @@ export type NixLook = {
   scale: number;
   bold: boolean;
   name: string;
+  showConversationBar: boolean;
 };
 
 export const isNixHex = (value: unknown): value is string => typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value);
@@ -22,5 +23,6 @@ export function nixLookFrom(value?: unknown): NixLook {
     scale: typeof source.scale === "number" && [90, 100, 110, 125].includes(source.scale) ? source.scale : 100,
     bold: source.bold === true,
     name: typeof source.name === "string" ? source.name.trim().slice(0, 28) : "",
+    showConversationBar: source.showConversationBar === true,
   };
 }

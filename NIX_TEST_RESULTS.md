@@ -223,7 +223,7 @@
 - **Testes automatizados (`32 / 32 PASS`):** adicionados 4 novos cenários em [nix-live-config.node.ts](file:///home/nixdev/src/nix-s23-ai-engine/apps/nsh/tests/nix-live-config.node.ts) provando bloqueio de fallback automático à nuvem, exigência de autorização + chave no Vault para Online, preservação de identidade/contexto sem vazamento de memórias pessoais à nuvem e recolhimento automático do menu ao iniciar Live.
 - **Documentação:** criado [NIX_LIVE_ARCHITECTURE.md](file:///home/nixdev/src/nix-s23-ai-engine/NIX_LIVE_ARCHITECTURE.md) com validação oficial de Gemini Live API & OpenAI Realtime API (protocolos, modelos, custos).
 - **Instalação ADB Wi-Fi preparada:** [scripts/s23/install-1.18.14-wifi.sh](file:///home/nixdev/src/nix-s23-ai-engine/scripts/s23/install-1.18.14-wifi.sh) (usa `adb install -r`, sem apagar dados, mantendo `NIX_POWER_MODULE_VALIDATED=1` para transferência dos pacotes neurais e suíte no S23 Ultra).
-- **APKs arquivados intactos em `/home/nixdev/nix-build/s23-npu-exp/archive/`:** `1.18.11-build36`, `1.18.12-build37`, `1.18.13-build38-rc1`, `1.18.13-build38-hardened`, `1.18.14-build39-rc1`, `1.18.14-build39-75112b4`, `1.18.14-build40-dee2b84` e `1.18.14-build41-02e5dc0`.
+- **APKs arquivados intactos em `/home/nixdev/nix-build/s23-npu-exp/archive/`:** `1.18.11-build36`, `1.18.12-build37`, `1.18.13-build38-rc1`, `1.18.13-build38-hardened`, `1.18.14-build39-rc1`, `1.18.14-build39-75112b4`, `1.18.14-build40-dee2b84`, `1.18.14-build41-02e5dc0` e `1.18.14-build42-f9aaf88`.
 
 ## 2026-12-07 — Correção Visual NIX Soft Glow (`1.18.14-s23npu`, build `40`, pós-teste real no S23 Ultra)
 - **Causas-raiz reais identificadas na fotografia do SM-S918B:**
@@ -263,3 +263,18 @@
   - **Visão (`vision`):** redesenhado para olhinho minimalista com pálpebras suaves em curvas cúbicas, íris redondinha preenchida suavemente (`15%` / `28%`), pupila redondinha central e estrelinha (*sparkle*) de 4 pontas integrada ao canto superior direito.
   - **Living Light ativo:** adicionada micro-aura circular contida (`alpha 0.28 -> 0`, raio `10.5` dentro de `24×24`, zero vazamento) quando o ícone está ativo/selecionado no menu, no botão Sliders aberto e na captura rápida de visão no Live.
   - **Preservação integral:** demais ícones (`sliders`, `voice`, `live`, `chevron`, `back`), halo circular NIX Soft Glow, animação suave de `210 ms`, olhos, animações faciais, funcionalidades e trava `NIX_POWER_MODULE_VALIDATED=1` mantidos intactos.
+
+## 2026-12-08 — Redesign Minimalista da Interface Principal (`1.18.15-s23npu`, build `43`)
+- **Limpeza da tela principal (`apps/nsh/ui/stage/MorphableStage.tsx`):**
+  - Removidos da tela principal: identificação `NIX.AI`, relógio, texto "Toque para reagir" (preservando integralmente o toque interativo nos olhos) e exibição padrão da barra de conversa.
+  - Removido o antigo botão de microfone Live da barra de conversa inferior (mesmo quando ela estiver visível).
+- **Menu rápido minimalista normal (`apps/nsh/ui/NixSoftGlow.tsx`, `apps/nsh/ui/NixQuickMenu.tsx`, `apps/nsh/ui/NixStageChrome.tsx`):**
+  - Abandonado o efeito NIX Soft Glow — Living Light do menu rápido e do botão de abertura, substituído por fundo escuro discreto (`rgba(21, 19, 33, 0.88–0.94)`) com contorno sutil e zero brilho externo ou vazamento.
+  - Botão do menu reposicionado no canto superior esquerdo, circular (`44×44`), alinhado horizontalmente com Microfone e Configurações, utilizando o ícone de **4 quadradinhos arredondados** (`grid`).
+  - Preservados os ícones aprovados (`Nível` 3 cápsulas arredondadas crescentes, `Visão` olhinho com estrelinha, `Voz` microfone minimalista, `Live` ondas sonoras arredondadas) e todos os submenus.
+- **Barra de conversa opcional (`apps/nsh/nix-look.ts`, `apps/nsh/ui/NixLookSettings.tsx`):**
+  - Adicionada em **Configurações → Aparência** a opção persistente **Exibir barra de conversa** (`showConversationBar`), desativada por padrão (`false`) e salva permanentemente via `store.setNixLook()` sem desativar a IA nem apagar histórico.
+- **Novo botão circular de microfone superior (`apps/nsh/nix-normal-mic.ts`, `apps/nsh/App.tsx`, `MorphableStage.tsx`):**
+  - Posicionado imediatamente à esquerda das Configurações com o mesmo tamanho (`44×44`), alinhamento e acabamento discreto.
+  - Estritamente separado do NIX Live (NUNCA inicia NIX Live, Gemini Live API ou OpenAI Realtime API): usa exclusivamente o pipeline normal (`startPushToTalk` → Whisper INT8 → motor normal de conversação → resposta falada via voz configurada do NIX), com indicadores discretos de escuta, processamento e fala, interrupção por toque e aviso amigável sem fallback à nuvem caso falte pacote neural.
+- **Validação automatizada:** `tsc --noEmit` limpo (`TSC_REDESIGN_CLEAN`), `37/37 PASS` no Node (incluindo `tests/nix-normal-mic.node.ts`), `1/1 PASS` em `test_plugin.py`, trava `NIX_POWER_MODULE_VALIDATED=1` preservada.

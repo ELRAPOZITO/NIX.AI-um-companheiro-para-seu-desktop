@@ -5,7 +5,7 @@ import { parseCssColorToHex } from "../nix-color-wheel";
 import { nixEyeColors, nixEyeSwatches, type NixEyeColor } from "../nix-eye-style";
 import { isNixHex, nixLookFonts, nixLookFrom, type NixLookColor } from "../nix-look";
 import type { AppearancePreference, createAppStore } from "../store";
-import { ActionButton, HorizontalValueSlider, SelectField } from "./Controls";
+import { ActionButton, HorizontalValueSlider, SelectField, SwitchRow } from "./Controls";
 import { ActionIcon } from "./HomeIcons";
 import { NixColorPickerDialog } from "./NixColorPickerDialog";
 import { SettingsBlock, SettingsCompanionCard, SettingsRow } from "./SettingsControls";
@@ -51,7 +51,7 @@ const textScales = [90, 100, 110, 125];
 export const appearanceSearchTerms = () => [
   ...appearanceOptions().map(option => option.title), ...Object.values(eyeColorLabels).map(label => label()),
   ...Object.values(colorLabels).map(label => label()), ...Object.values(languageNames), t("language"),
-  localized("字体 文本 色轮", "font text color wheel picker", "fonte texto roda de cores seletor"),
+  localized("字体 文本 色轮 对话栏", "font text color wheel picker conversation bar", "fonte texto roda de cores seletor barra de conversa exibir barra"),
 ].join(" ");
 
 type ActiveColorPicker = {
@@ -272,12 +272,31 @@ export function NixLookSettings(props: { store: ReturnType<typeof createAppStore
               {colorField("accent", () => token("manager-selected-fg"))}
               {colorField("background", () => token("background"))}
               {colorField("surface", () => token("manager-glass"))}
-              <SettingsRow inline={props.sideBySide} look={liveLook()} title={eyeLabel()} last={eyeMode() !== "custom"}>
+              <SettingsRow inline={props.sideBySide} look={liveLook()} title={eyeLabel()} last={false}>
                 <SelectField compact={true} testID="nix-look-eye-mode" accessibilityLabel={eyeLabel()}
                   items={[...nixEyeColors, "custom" as const].map(value => ({ value, title: eyeColorLabels[value]() }))}
                   value={eyeMode()} disabled={busy()} onChange={selectEye} />
               </SettingsRow>
               <If when={eyeMode() === "custom"}>{colorField("eyes", fallbackEye)}</If>
+              <View class="pt-1">
+                <SwitchRow
+                  testID="nix-look-show-conversation-bar"
+                  variant="flat"
+                  label={localized("显示对话栏", "Show conversation bar", "Exibir barra de conversa")}
+                  description={localized(
+                    "在主界面显示或隐藏文本输入框，不影响 AI 引擎或历史记录。",
+                    "Show or hide the text input bar on the main screen without disabling AI or clearing history.",
+                    "Ativa ou oculta a barra de texto na tela principal sem desativar a IA nem apagar o histórico.",
+                  )}
+                  checked={draft().showConversationBar}
+                  disabled={busy()}
+                  onChange={(checked) => {
+                    const next = { ...draft(), showConversationBar: checked };
+                    draft.set(next);
+                    applyLook(next);
+                  }}
+                />
+              </View>
             </If>
           </SettingsBlock>
           <If when={error()}><Text role="alert" class="text-destructive text-sm">{error()}</Text></If>

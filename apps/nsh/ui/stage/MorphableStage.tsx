@@ -61,9 +61,10 @@ import { NixAgendaView, type NixAgendaViewProps } from "../NixAgendaView";
 import { ActionIcon } from "../HomeIcons";
 import { drawNixStageBackdrop, NixBrandBadge, nixStageAccent, nixStageInk, nixStageMuted, nixStageOutline, nixStagePill } from "../NixStageChrome";
 import { NixQuickMenu } from "../NixQuickMenu";
-import { NixSoftGlowSurface, resolveSoftGlowPalette } from "../NixSoftGlow";
+import { NixSoftGlowIcon, NixSoftGlowSurface, resolveSoftGlowPalette } from "../NixSoftGlow";
 import type { NixResolvedTier } from "../../nix-intelligence-router";
 import type { NixCameraFacing } from "../../nix-local-vision";
+import type { NormalMicPhase } from "../../nix-normal-mic";
 
 interface FaceComposer {
   readonly draft: string;
@@ -101,6 +102,9 @@ export interface MorphableStageProps {
   readonly wakeGuideDismissed: boolean;
   readonly responseText: string;
   readonly composer?: FaceComposer;
+  readonly showConversationBar?: boolean;
+  readonly normalMicPhase?: NormalMicPhase;
+  readonly onPressNormalMic?: () => void;
   readonly showLevelSelector?: boolean;
   readonly onSelectIntelligenceLevel?: (level: NixResolvedTier) => void;
   readonly onRollbackIntelligenceModel?: () => void;
@@ -759,7 +763,11 @@ export function MorphableStage(props: MorphableStageProps) {
     return Boolean(props.toolsOpen || props.activeStage || props.resumableStage);
   };
   const floatingChrome = () => !props.activeStage && !props.resumableStage;
-  const showComposer = () => !props.activeStage && !props.composeOpen && Boolean(props.composer);
+  const showComposer = () =>
+    !props.activeStage &&
+    !props.composeOpen &&
+    Boolean(props.composer) &&
+    Boolean(props.showConversationBar);
   const voiceButton = (floating: boolean, microphone = false) => (
     <LiveVoiceButton
       phase={props.voiceState.phase}
@@ -1340,28 +1348,8 @@ export function MorphableStage(props: MorphableStageProps) {
                         </If>
                       </View>
                     }>
-                      <View class="flex-1 min-w-0 flex-row items-center gap-2" style={{ pointerEvents: "none" }}>
-                        <NixBrandBadge name={props.companionName} testID="nix-face-brand" />
-                        <View class="flex-1 min-w-0">
-                          <If when={voiceActive() || props.busy || props.voiceState.phase === "error"}>
-                            <Text class="text-xs" style={{ color: nixStageMuted, numberOfLines: 1 }}>{props.statusText}</Text>
-                          </If>
-                          <If when={showClock() || showWeather()}>
-                            <View class="flex-row items-center gap-2 min-w-0">
-                              <If when={showClock()}>
-                                <Text testID="nix-standby-clock" class="text-sm font-semibold" style={{ color: nixStageInk }}>
-                                  {formatDate(time(), { hour: "2-digit", minute: "2-digit" })}
-                                </Text>
-                              </If>
-                              <If when={showWeather()}>
-                                <Text testID="nix-standby-weather" class="text-xs font-medium" style={{ color: nixStageMuted, flexShrink: 1, numberOfLines: 1 }}>
-                                  {props.nixWeather}
-                                </Text>
-                              </If>
-                            </View>
-                          </If>
-                        </View>
-                      </View>
+                      {/* Espaço limpo no canto superior esquerdo reservado ao botão circular do menu rápido */}
+                      <View class="flex-1 min-w-0 h-11" style={{ pointerEvents: "none" }} />
                     </If>
                   }
                 >
@@ -1466,6 +1454,80 @@ export function MorphableStage(props: MorphableStageProps) {
 
               <If when={!floatingChrome()}>{faceControls(false)}</If>
 
+              {/* Novo botão circular de microfone (conversa normal com o NIX — NUNCA inicia NIX Live) */}
+              <If when={floatingChrome() && props.ready && Boolean(props.onPressNormalMic)}>
+                {() => {
+                  const phase = () => props.normalMicPhase ?? "idle";
+                  const borderCol = () =>
+                    phase() === "listening"
+                      ? "rgba(255, 107, 107, 0.72)"
+                      : phase() === "speaking"
+                        ? "rgba(99, 230, 190, 0.72)"
+                        : phase() === "processing"
+                          ? "rgba(184, 156, 255, 0.68)"
+                          : nixStageOutline;
+                  const bgCol = () =>
+                    phase() === "listening"
+                      ? "rgba(255, 107, 107, 0.16)"
+                      : phase() === "speaking"
+                        ? "rgba(99, 230, 190, 0.15)"
+                        : phase() === "processing"
+                          ? "rgba(184, 156, 255, 0.14)"
+                          : nixStagePill.backgroundColor;
+                  const iconCol = () =>
+                    phase() === "listening"
+                      ? "#ff8787"
+                      : phase() === "speaking"
+                        ? "#63e6be"
+                        : phase() === "processing"
+                          ? "#B89CFF"
+                          : nixStageInk;
+                  const dotCol = () =>
+                    phase() === "listening"
+                      ? "#ff6b6b"
+                      : phase() === "speaking"
+                        ? "#63e6be"
+                        : phase() === "processing"
+                          ? "#B89CFF"
+                          : null;
+                  return (
+                    <Button
+                      testID="nix-normal-mic-button"
+                      accessibilityLabel={
+                        phase() === "listening"
+                          ? "Parar captura e enviar fala ao NIX"
+                          : phase() === "speaking"
+                            ? "Interromper fala do NIX"
+                            : phase() === "processing"
+                              ? "Processando mensagem de voz"
+                              : "Falar com o NIX (conversa normal)"
+                      }
+                      onPress={() => props.onPressNormalMic?.()}
+                      class="w-11 h-11 rounded-full border items-center justify-center active:opacity-75"
+                      style={{
+                        backgroundColor: bgCol(),
+                        borderColor: borderCol(),
+                      }}
+                    >
+                      <NixSoftGlowIcon kind="voice" color={iconCol()} size={18} />
+                      <If when={dotCol() !== null}>
+                        <View
+                          style={{
+                            position: "absolute",
+                            top: 7,
+                            right: 7,
+                            width: 6,
+                            height: 6,
+                            borderRadius: 3,
+                            backgroundColor: dotCol() ?? "#B89CFF",
+                          }}
+                        />
+                      </If>
+                    </Button>
+                  );
+                }}
+              </If>
+
               <If when={props.ready}>
                 <View testID="connection-settings" role="button" accessibilityLabel={t("openConnectionsAndSettings")}
                   accessibilityDescription={floatingChrome()
@@ -1515,18 +1577,11 @@ export function MorphableStage(props: MorphableStageProps) {
           </If>
 
           <If when={floatingChrome()}>
-            <If when={canTouchFace() && !props.toolsOpen && !showResponsePreview() && !keyboardFrame().height}>
-              <Text testID="nix-touch-hint" class="text-xs text-center" style={{ color: nixStageMuted, pointerEvents: "none" }}>
-                {localized("点按以互动", "Tap to react", "Toque para reagir")}
-              </Text>
-            </If>
             <If when={props.toolsOpen || (voiceActive() && !showComposer())}>
               <NixSoftGlowSurface
                 testID="nix-face-dock"
                 palette={resolveSoftGlowPalette(props.themeAccent ?? props.eyeTint)}
                 radius={24}
-                inset={14}
-                intensity={0.88}
               >
                 <View class="flex-row flex-wrap items-center justify-center gap-2 p-1.5" style={{ pointerEvents: "box-none" }}>
                   {faceControls(true)}
@@ -1568,7 +1623,6 @@ export function MorphableStage(props: MorphableStageProps) {
                     <ActionIcon name="stop" color="#2c1a44" />
                   </Button>
                 </If>
-                {voiceButton(true, true)}
               </View>
             )}
           </If>
@@ -1604,7 +1658,7 @@ export function MorphableStage(props: MorphableStageProps) {
         </View>
       </View>
 
-      {/* Layer 55: Overlay independente do Menu NIX Soft Glow (desacoplado do fluxo de Layer 40 para nunca empurrar a barra inferior nem deslocar os olhos) */}
+      {/* Layer 55: Overlay independente do Menu Rápido minimalista (alinhado horizontalmente no canto superior esquerdo) */}
       <If when={Boolean(props.showLevelSelector && props.onSelectIntelligenceLevel) && floatingChrome() && !props.agenda && !props.opening}>
         <View
           class="absolute inset-0"
@@ -1613,7 +1667,7 @@ export function MorphableStage(props: MorphableStageProps) {
           <NixQuickMenu
             busy={props.busy}
             accentColor={props.themeAccent ?? props.eyeTint}
-            safeTop={effectiveInsets().top + 62}
+            safeTop={effectiveInsets().top + 10}
             safeLeft={effectiveInsets().left + 16}
             safeRight={effectiveInsets().right + 16}
             safeBottom={Math.max(effectiveInsets().bottom, keyboardFrame().height, 14) + 12}

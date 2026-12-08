@@ -215,7 +215,7 @@ export function useSoftGlowTransition(visible: () => boolean, durationMs = 210) 
   };
 }
 
-export type SoftGlowIconKind = "sliders" | "level" | "vision" | "voice" | "live" | "chevron" | "back";
+export type SoftGlowIconKind = "grid" | "sliders" | "level" | "vision" | "voice" | "live" | "chevron" | "back";
 
 export function NixSoftGlowIcon(props: {
   kind: SoftGlowIconKind;
@@ -235,26 +235,30 @@ export function NixSoftGlowIcon(props: {
         cx.save();
         cx.scale(width / 24, height / 24);
 
-        // Leve iluminação Living Light contida quando o ícone está ativo/selecionado
-        if (props.glow) {
-          const rgb = props.glowRgb ?? [184, 156, 255];
-          const aura = cx.createRadialGradient(12, 12, 0.5, 12, 12, 10.5);
-          aura.addColorStop(0, rgba(rgb, 0.28));
-          aura.addColorStop(0.55, rgba(rgb, 0.09));
-          aura.addColorStop(1, rgba(rgb, 0));
-          cx.beginPath();
-          cx.arc(12, 12, 10.5, 0, Math.PI * 2);
-          cx.fillStyle = aura;
-          cx.fill();
-        }
-
         cx.strokeStyle = props.color;
         cx.fillStyle = props.color;
-        cx.lineWidth = 1.65;
+        cx.lineWidth = 1.6;
         cx.lineCap = "round";
         cx.lineJoin = "round";
 
-        if (props.kind === "sliders") {
+        if (props.kind === "grid") {
+          // 4 quadradinhos arredondados minimalistas (botão do menu principal)
+          const squares: readonly [number, number][] = [
+            [4.4, 4.4],
+            [13.2, 4.4],
+            [4.4, 13.2],
+            [13.2, 13.2],
+          ];
+          cx.lineWidth = 1.55;
+          for (const [qx, qy] of squares) {
+            traceRoundedRect(cx, qx, qy, 6.4, 6.4, 1.9);
+            cx.save();
+            cx.globalAlpha = 0.08;
+            cx.fill();
+            cx.restore();
+            cx.stroke();
+          }
+        } else if (props.kind === "sliders") {
           cx.beginPath();
           cx.moveTo(4, 7); cx.lineTo(9, 7);
           cx.moveTo(13, 7); cx.lineTo(20, 7);
@@ -369,9 +373,8 @@ export function NixSoftGlowIcon(props: {
 }
 
 /**
- * Superfície reutilizável NIX Soft Glow.
- * Usa `inset` generoso (12–16 px) + compensação visual para que o brilho externo arredondado
- * nunca seja recortado em quadrado nas bordas do Canvas.
+ * Superfície minimalista discreta para menus flutuantes do NIX:
+ * fundo escuro limpo com contorno suave, sem brilho externo, sem halo animado e sem vazamentos.
  */
 export function NixSoftGlowSurface(props: {
   palette: SoftGlowPalette;
@@ -383,46 +386,23 @@ export function NixSoftGlowSurface(props: {
   testID?: string;
   children: JSX.Element;
 }) {
-  const inset = Math.max(12, props.inset ?? 18);
   const radius = props.radius ?? 18;
   return (
     <View
       testID={props.testID}
       style={{
         position: "relative",
-        width: props.width !== undefined ? props.width + inset * 2 : undefined,
-        maxHeight: props.maxHeight !== undefined ? props.maxHeight + inset * 2 : undefined,
-        padding: inset,
-        pointerEvents: "box-none",
+        width: props.width,
+        maxHeight: props.maxHeight,
+        borderRadius: radius,
+        borderWidth: 1,
+        borderColor: "rgba(242, 237, 255, 0.13)",
+        backgroundColor: "rgba(21, 19, 33, 0.94)",
+        overflow: "hidden",
+        pointerEvents: "auto",
       }}
     >
-      <Canvas
-        style={{
-          position: "absolute",
-          top: 0,
-          left: 0,
-          right: 0,
-          bottom: 0,
-          pointerEvents: "none",
-        }}
-        draw={(cx, size) =>
-          drawSoftGlowSurface(cx, size, props.palette, {
-            radius,
-            inset,
-            intensity: props.intensity ?? 1.0,
-          })
-        }
-      />
-      <View
-        style={{
-          borderRadius: radius,
-          overflow: "hidden",
-          maxHeight: props.maxHeight,
-          pointerEvents: "auto",
-        }}
-      >
-        {props.children}
-      </View>
+      {props.children}
     </View>
   );
 }
@@ -464,8 +444,6 @@ export function NixSoftGlowMenuItem(props: {
           kind={props.icon}
           color={props.active ? props.palette.highlightHex : props.palette.textHex}
           size={18}
-          glow={props.active}
-          glowRgb={props.palette.highlightRgb}
         />
         <Text
           class="text-sm font-medium"
