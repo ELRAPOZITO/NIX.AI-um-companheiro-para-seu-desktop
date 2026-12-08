@@ -223,7 +223,7 @@
 - **Testes automatizados (`32 / 32 PASS`):** adicionados 4 novos cenários em [nix-live-config.node.ts](file:///home/nixdev/src/nix-s23-ai-engine/apps/nsh/tests/nix-live-config.node.ts) provando bloqueio de fallback automático à nuvem, exigência de autorização + chave no Vault para Online, preservação de identidade/contexto sem vazamento de memórias pessoais à nuvem e recolhimento automático do menu ao iniciar Live.
 - **Documentação:** criado [NIX_LIVE_ARCHITECTURE.md](file:///home/nixdev/src/nix-s23-ai-engine/NIX_LIVE_ARCHITECTURE.md) com validação oficial de Gemini Live API & OpenAI Realtime API (protocolos, modelos, custos).
 - **Instalação ADB Wi-Fi preparada:** [scripts/s23/install-1.18.14-wifi.sh](file:///home/nixdev/src/nix-s23-ai-engine/scripts/s23/install-1.18.14-wifi.sh) (usa `adb install -r`, sem apagar dados, mantendo `NIX_POWER_MODULE_VALIDATED=1` para transferência dos pacotes neurais e suíte no S23 Ultra).
-- **APKs arquivados intactos em `/home/nixdev/nix-build/s23-npu-exp/archive/`:** `1.18.11-build36`, `1.18.12-build37`, `1.18.13-build38-rc1`, `1.18.13-build38-hardened`, `1.18.14-build39-rc1`, `1.18.14-build39-75112b4` e `1.18.14-build40-dee2b84`.
+- **APKs arquivados intactos em `/home/nixdev/nix-build/s23-npu-exp/archive/`:** `1.18.11-build36`, `1.18.12-build37`, `1.18.13-build38-rc1`, `1.18.13-build38-hardened`, `1.18.14-build39-rc1`, `1.18.14-build39-75112b4`, `1.18.14-build40-dee2b84` e `1.18.14-build41-02e5dc0`.
 
 ## 2026-12-07 — Correção Visual NIX Soft Glow (`1.18.14-s23npu`, build `40`, pós-teste real no S23 Ultra)
 - **Causas-raiz reais identificadas na fotografia do SM-S918B:**
@@ -256,3 +256,10 @@
     - Medição direta nos pixels reais do menu aberto (`bounds [88,270][808,872]`, borda do cartão em `y=821`, borda do canvas em `y=872`): já em `y=825` (4 px abaixo da borda) o delta sob a base reta (`x=220..380`) caiu para `2–3` níveis RGB (idêntico ao fundo), e na transição da borda do canvas (`y=870 -> 872 -> 875`) a variação é `0` (`[1, 0, 1, 1, 2, 4]`).
     - Barra inferior `nix-conversation-bar` (`[446,844][1964,1007]`) e olhos centrais (`[371,315][1945,765]`) 100% preservados sem corte nem deslocamento.
   - **Segurança da alimentação mantida:** trava `NIX_POWER_MODULE_VALIDATED=1` preservada; nenhum pacote neural transferido nem benchmark executado.
+
+## 2026-12-08 — Novos Ícones Minimalistas Nível e Visão (`1.18.14-s23npu`, build `42`)
+- **Alterações aplicadas no componente real (`apps/nsh/ui/NixSoftGlow.tsx` e `apps/nsh/ui/NixQuickMenu.tsx`):**
+  - **Nível (`level`):** redesenhado para 3 cápsulas verticais arredondadas (`rx = w/2`) em alturas crescentes (`5.6 -> 10.0 -> 14.4`), traço fino (`1.55`) e preenchimento interno macio (`12%` normal / `24%` ativo).
+  - **Visão (`vision`):** redesenhado para olhinho minimalista com pálpebras suaves em curvas cúbicas, íris redondinha preenchida suavemente (`15%` / `28%`), pupila redondinha central e estrelinha (*sparkle*) de 4 pontas integrada ao canto superior direito.
+  - **Living Light ativo:** adicionada micro-aura circular contida (`alpha 0.28 -> 0`, raio `10.5` dentro de `24×24`, zero vazamento) quando o ícone está ativo/selecionado no menu, no botão Sliders aberto e na captura rápida de visão no Live.
+  - **Preservação integral:** demais ícones (`sliders`, `voice`, `live`, `chevron`, `back`), halo circular NIX Soft Glow, animação suave de `210 ms`, olhos, animações faciais, funcionalidades e trava `NIX_POWER_MODULE_VALIDATED=1` mantidos intactos.

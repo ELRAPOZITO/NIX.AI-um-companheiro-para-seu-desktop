@@ -222,6 +222,8 @@ export function NixSoftGlowIcon(props: {
   color: string;
   size?: number;
   rotated?: boolean;
+  glow?: boolean;
+  glowRgb?: readonly [number, number, number];
 }) {
   const sz = props.size ?? 18;
   return (
@@ -232,6 +234,20 @@ export function NixSoftGlowIcon(props: {
         cx.clearRect(0, 0, width, height);
         cx.save();
         cx.scale(width / 24, height / 24);
+
+        // Leve iluminação Living Light contida quando o ícone está ativo/selecionado
+        if (props.glow) {
+          const rgb = props.glowRgb ?? [184, 156, 255];
+          const aura = cx.createRadialGradient(12, 12, 0.5, 12, 12, 10.5);
+          aura.addColorStop(0, rgba(rgb, 0.28));
+          aura.addColorStop(0.55, rgba(rgb, 0.09));
+          aura.addColorStop(1, rgba(rgb, 0));
+          cx.beginPath();
+          cx.arc(12, 12, 10.5, 0, Math.PI * 2);
+          cx.fillStyle = aura;
+          cx.fill();
+        }
+
         cx.strokeStyle = props.color;
         cx.fillStyle = props.color;
         cx.lineWidth = 1.65;
@@ -251,23 +267,62 @@ export function NixSoftGlowIcon(props: {
           cx.beginPath(); cx.arc(16, 12, 2.0, 0, Math.PI * 2); cx.stroke();
           cx.beginPath(); cx.arc(9, 17, 2.0, 0, Math.PI * 2); cx.stroke();
         } else if (props.kind === "level") {
-          cx.beginPath();
-          cx.moveTo(12, 4.5); cx.lineTo(19.5, 8.8); cx.lineTo(12, 13.1); cx.lineTo(4.5, 8.8); cx.closePath();
-          cx.stroke();
-          cx.beginPath();
-          cx.moveTo(5, 13); cx.lineTo(12, 17); cx.lineTo(19, 13);
-          cx.moveTo(5, 16.8); cx.lineTo(12, 20.5); cx.lineTo(19, 16.8);
-          cx.stroke();
+          // 3 cápsulas verticais arredondadas com alturas crescentes (Baixa · Média · Alta)
+          const capsules: readonly [number, number, number, number][] = [
+            [4.2, 13.6, 3.6, 5.6],
+            [10.2, 9.2, 3.6, 10.0],
+            [16.2, 4.8, 3.6, 14.4],
+          ];
+          cx.lineWidth = 1.55;
+          for (const [bx, by, bw, bh] of capsules) {
+            traceRoundedRect(cx, bx, by, bw, bh, bw / 2);
+            cx.save();
+            cx.globalAlpha = props.glow ? 0.24 : 0.12;
+            cx.fill();
+            cx.restore();
+            cx.stroke();
+          }
         } else if (props.kind === "vision") {
+          // Olhinho minimalista macio + íris/pupila redondinha + estrelinha (sparkle) integrada
+          cx.lineWidth = 1.55;
           cx.beginPath();
-          cx.moveTo(2.8, 12);
-          cx.quadraticCurveTo(12, 4.5, 21.2, 12);
-          cx.quadraticCurveTo(12, 19.5, 2.8, 12);
+          cx.moveTo(2.8, 13.2);
+          cx.bezierCurveTo(5.6, 7.5, 16.4, 7.5, 19.2, 13.2);
+          cx.bezierCurveTo(16.4, 18.9, 5.6, 18.9, 2.8, 13.2);
           cx.closePath();
+          cx.save();
+          cx.globalAlpha = props.glow ? 0.14 : 0.06;
+          cx.fill();
+          cx.restore();
           cx.stroke();
+
+          // Íris redondinha suave
           cx.beginPath();
-          cx.arc(12, 12, 2.8, 0, Math.PI * 2);
+          cx.arc(11.0, 13.2, 3.15, 0, Math.PI * 2);
+          cx.save();
+          cx.globalAlpha = props.glow ? 0.28 : 0.15;
+          cx.fill();
+          cx.restore();
+          cx.lineWidth = 1.45;
           cx.stroke();
+
+          // Pupila redondinha central
+          cx.beginPath();
+          cx.arc(11.0, 13.2, 1.4, 0, Math.PI * 2);
+          cx.fill();
+
+          // Estrelinha / sparkle delicada integrada ao canto superior direito
+          const sx = 18.6;
+          const sy = 5.6;
+          const sr = 3.0;
+          cx.beginPath();
+          cx.moveTo(sx, sy - sr);
+          cx.quadraticCurveTo(sx, sy, sx + sr, sy);
+          cx.quadraticCurveTo(sx, sy, sx, sy + sr);
+          cx.quadraticCurveTo(sx, sy, sx - sr, sy);
+          cx.quadraticCurveTo(sx, sy, sx, sy - sr);
+          cx.closePath();
+          cx.fill();
         } else if (props.kind === "voice") {
           cx.beginPath();
           cx.moveTo(9.2, 7.2);
@@ -408,7 +463,9 @@ export function NixSoftGlowMenuItem(props: {
         <NixSoftGlowIcon
           kind={props.icon}
           color={props.active ? props.palette.highlightHex : props.palette.textHex}
-          size={17}
+          size={18}
+          glow={props.active}
+          glowRgb={props.palette.highlightRgb}
         />
         <Text
           class="text-sm font-medium"

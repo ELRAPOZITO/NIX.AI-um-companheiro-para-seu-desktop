@@ -337,6 +337,8 @@ export function NixQuickMenu(props: NixQuickMenuProps) {
               kind="sliders"
               color={open() ? palette().highlightHex : palette().textHex}
               size={19}
+              glow={open()}
+              glowRgb={palette().highlightRgb}
             />
             <View
               style={{
@@ -392,7 +394,13 @@ export function NixQuickMenu(props: NixQuickMenuProps) {
                   class="min-h-7 px-1.5 rounded-lg items-center justify-center active:opacity-75"
                   style={{ backgroundColor: "rgba(242, 237, 255, 0.08)" }}
                 >
-                  <NixSoftGlowIcon kind="vision" color={palette().highlightHex} size={14} />
+                  <NixSoftGlowIcon
+                    kind="vision"
+                    color={palette().highlightHex}
+                    size={15}
+                    glow={true}
+                    glowRgb={palette().highlightRgb}
+                  />
                 </Button>
               </If>
               <If when={nixLiveSessionActive() || onlineLiveActive()}>
