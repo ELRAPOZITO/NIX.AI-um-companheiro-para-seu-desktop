@@ -64,3 +64,23 @@ O NIX já possui captura de câmera e ações (`lookWithNixCamera` / `takeNixPho
    - Delta real de RAM (`MemAvailable`), temperatura (`BAT`/`CPU`/`NPU`), potência (W) e `gpu_busy`.
    - Qualidade real das respostas em PT-BR descrevendo objetos da bancada eletrônica, textos curtos e ambiente real do Maicon.
 3. Somente após os números reais aprovados, ativar a flag `enableVision` no [NixNora.java](file:///home/nixdev/src/nix-s23-ai-engine/apps/nsh/native/android/com/superlooi/nsh/NixNora.java) e conectar ao botão *Olhar cena* do NIX.
+
+
+---
+
+## 5. Implementação Concluída no Código — Versão `1.18.11-s23npu` (build `36`)
+
+### 5.1 Compatibilidade Efetivamente Verificada nos Binários (`b13045`)
+
+- **`libmtmd.so` (já empacotado no APK):** confirmada a presença nativa de `tools/mtmd/models/gemma4v.cpp` (`mtmd_graph_gemma4v`, `mtmd_graph_gemma4uv`, `LLM_ARCH_GEMMA4`), além de `qwen3vl.cpp`, `qwen2vl.cpp` e `siglip.cpp`.
+- **`libllama-server-impl.so` (`libnix_server.so`):** confirmada a presença nativa de `tokenize_oai_content_array`, `process_mtmd_chat_prompt`, `-mm / --mmproj` e **`-mmdev / --mmproj-device none`**.
+
+### 5.2 Módulos Implementados (Prontos para Validação Prática Após o Novo Módulo de Alimentação)
+
+| Componente | Arquivo | Funcionalidade Implementada |
+| --- | --- | --- |
+| **Motor Multimodal + Galeria + F2FS** | [NixNora.java](file:///home/nixdev/src/nix-s23-ai-engine/apps/nsh/native/android/com/superlooi/nsh/NixNora.java) | Autodescoberta de `mmproj*.gguf` pareado (excluindo `mmproj` da lista de LLMs), inicialização com `-mm <mmproj> -mmdev none` (CPU Kryo para visão + Hexagon `HTP0 --no-host` para LLM + Adreno livre), payload multimodal OpenAI com imagem antes do texto, seletor offline da Galeria (`pickVisionImage`, redimensionado para ≤ `768 px` em RAM, sem gravar em disco nem enviar à nuvem), importação inteligente de `mmproj*.gguf` para F2FS interno e ação opcional `migrateToF2fs` (sem root). |
+| **Câmera Sob Demanda Offline** | [store.ts](file:///home/nixdev/src/nix-s23-ai-engine/apps/nsh/store.ts) | `captureSingleNixCameraFrame("front" | "back")` reutiliza `DeviceCameraBridge.java` para capturar um único frame JPEG `768 px` sob demanda, fecha imediatamente a câmera no `finally` (desativada por padrão, zero vídeo contínuo, zero envio ao Gemini/nuvem). |
+| **Domínio & Suíte de Visão** | [nix-local-vision.ts](file:///home/nixdev/src/nix-s23-ai-engine/apps/nsh/nix-local-vision.ts) | `planVisionExecution` (detecta modelo textual sem visão e oferece troca temporária para `Gemma 4 E4B` preservando histórico, personalidade e memória), `buildVisionSystemAddendum` (honestidade visual anti-alucinação) e `STANDARD_VISION_BENCHMARK_SUITE` (7 categorias). |
+| **UI Discreta & Privacidade** | [NixVisionBar.tsx](file:///home/nixdev/src/nix-s23-ai-engine/apps/nsh/ui/NixVisionBar.tsx) + [MorphableStage.tsx](file:///home/nixdev/src/nix-s23-ai-engine/apps/nsh/ui/stage/MorphableStage.tsx) + [App.tsx](file:///home/nixdev/src/nix-s23-ai-engine/apps/nsh/App.tsx) | Pílula recolhível **`Visão`** abaixo de `Nível do NIX` à esquerda: alternância **Traseira / Frontal**, **Capturar foto**, **Galeria**, indicador discreto **"Câmera ativa…"** durante o pulso de captura, botão **"O que você vê?"**, oferta de troca temporária para `Gemma 4 E4B` com botão para voltar ao nível anterior e limpeza da imagem da RAM logo após o envio. |
+| **Suíte On-Device & Diagnóstico** | [run-vision-suite.sh](file:///home/nixdev/src/nix-s23-ai-engine/scripts/s23/run-vision-suite.sh) + [NixDiagnosticsView.tsx](file:///home/nixdev/src/nix-s23-ai-engine/apps/nsh/ui/NixDiagnosticsView.tsx) | Script reproduzível para as 7 categorias visuais (com corte térmico/elétrico e medição de latência, RAM, `gpu_busy` e potência) + status de visão e botão **"Migrar p/ F2FS"** em Configurações → Avançado. |

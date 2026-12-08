@@ -460,7 +460,10 @@ export function NixDeveloperDiagnosticsSection() {
               {`Nível ativo: ${selectedIntelligenceLevel().toUpperCase()} · Backend real: ${formatBackendShort(localAiStatus().activeBackendLabel ?? localAiStatus().activeBackend)}${localAiStatus().noHostActive ? " (--no-host)" : ""}${localAiStatus().offloadLayers !== null ? ` · ngl=${localAiStatus().offloadLayers}` : ""} · PID: ${localAiStatus().serverPid ?? "n/d"} · Ctx: ${localAiStatus().contextLimit ?? "n/d"}`}
             </Text>
             <Text class="text-xs text-muted-foreground">
-              {`Otimizações: FA=${localAiStatus().flashAttention ? "on" : "off"} · KV=${localAiStatus().kvCacheType ?? "f16"} · Load=${localAiStatus().loadMode ?? "mmap"} · Armaz.: ${localAiStatus().storageKind ?? "n/d"}`}
+              {`Otimizações: FA=${localAiStatus().flashAttention ? "on" : "off"} · KV=${localAiStatus().kvCacheType ?? "f16"} · Load=${localAiStatus().loadMode ?? "mmap"} · Armaz.: ${localAiStatus().storageKind ?? "n/d"} (F2FS=${localAiStatus().internalModelsCount}, FUSE=${localAiStatus().externalModelsCount})`}
+            </Text>
+            <Text testID="nix-diag-vision-status" class="text-xs text-muted-foreground">
+              {`NIX Vision (Offline): ${localAiStatus().visionActive ? `Ativo (${localAiStatus().mmprojFile ?? "mmproj"} em ${localAiStatus().visionDevice ?? "CPU Kryo"})` : localAiStatus().visionAvailableModels.length > 0 ? `Disponível via ${localAiStatus().visionAvailableModels.join(", ")}` : "Aguardando mmproj-gemma-4-E4B-it-Q8_0.gguf"}`}
             </Text>
             <Text class="text-xs text-muted-foreground">
               {`Status: ${localAiStatus().switching ? `Trocando para ${localAiStatus().switchingTarget ?? "..."}` : localAiStatus().resident ? "Residente na memória/NPU" : "Aguardando carga"}${localAiStatus().lastSwapMs !== null ? ` · Última troca: ${Math.round(localAiStatus().lastSwapMs!)} ms` : ""}`}
@@ -510,9 +513,19 @@ export function NixDeveloperDiagnosticsSection() {
                 testID="nix-local-import-model"
                 compact={true}
                 kind="quiet"
-                label="Importar GGUF"
+                label="Importar GGUF / mmproj"
                 onPress={() => dispatchLocalAiControl({ action: "importModel" })}
               />
+              <If when={localAiStatus().externalModelsCount > 0}>
+                <ActionButton
+                  testID="nix-local-migrate-f2fs"
+                  compact={true}
+                  kind="quiet"
+                  disabled={localAiStatus().migratingF2fs || localAiStatus().switching}
+                  label={localAiStatus().migratingF2fs ? "Migrando p/ F2FS…" : `Migrar ${localAiStatus().externalModelsCount} p/ F2FS`}
+                  onPress={() => dispatchLocalAiControl({ action: "migrateToF2fs" })}
+                />
+              </If>
             </View>
             <If when={localAiStatus().availableModels.length > 0}>
               <View class="gap-1.5 pt-2">

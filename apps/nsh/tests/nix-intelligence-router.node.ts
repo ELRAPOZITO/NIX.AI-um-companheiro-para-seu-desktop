@@ -176,3 +176,26 @@ test("Reconstrução textual de contexto preserva histórico recente ao trocar d
   assert.equal(ctxHigh.length, 6);
   assert.equal(ctxHigh[ctxHigh.length - 1].user, "Pergunta 8");
 });
+
+test("Filtro endurecido para Qwen bloqueia jogos/comidas/frutas em notas misturadas por ponto-e-vírgula", () => {
+  const mixedNote =
+    "Maicon gosta de jogar League of Legends (Sona e Briar); comida favorita pizza de calabresa e manga; estuda sistemas embarcados no NIX.AI.";
+  const studyHit = selectContextualMemories(
+    "Qual a melhor forma de organizar uma rotina de estudos de 1 hora por dia?",
+    mixedNote
+  );
+  assert.equal(studyHit.length, 0);
+
+  const embeddedHit = selectContextualMemories(
+    "Como depurar um driver em sistemas embarcados?",
+    mixedNote
+  );
+  assert.equal(embeddedHit.length, 1);
+  assert.ok(embeddedHit[0].includes("sistemas embarcados"));
+  assert.ok(!embeddedHit.join(" ").toLowerCase().includes("league"));
+  assert.ok(!embeddedHit.join(" ").toLowerCase().includes("pizza"));
+
+  const gameHit = selectContextualMemories("Qual campeã de League of Legends eu curto?", mixedNote);
+  assert.equal(gameHit.length, 1);
+  assert.ok(gameHit[0].includes("League of Legends"));
+});

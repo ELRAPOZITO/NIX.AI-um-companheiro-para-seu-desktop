@@ -995,6 +995,40 @@ export function createAppStore(workspaceWidth: () => number = () => windowSize()
       throw new Error(t("nixAllowCamera"));
     }
   };
+  /** Captura individual sob demanda 100% offline (fecha a câmera imediatamente em finally; nunca envia à nuvem). */
+  const captureSingleNixCameraFrame = async (facing: "front" | "back" = "back"): Promise<{ ok: true; imageDataUrl: string; facing: "front" | "back" } | { ok: false; error: string }> => {
+    const camera = nixCamera;
+    if (!camera) {
+      return { ok: false, error: "Câmera indisponível neste dispositivo." };
+    }
+    if (cameraOpsInFlight > 0) {
+      return { ok: false, error: "A câmera já está em uso em outra captura." };
+    }
+    setCameraBusyDelta(1);
+    nixCameraError.set("");
+    let session = "";
+    let ownsSession = false;
+    try {
+      await cameraPermission(camera);
+      if (facing === "front" && cameraSession) {
+        session = cameraSession;
+      } else {
+        if (facing === "back" && (cameraSession || interactionAbort)) stopNixCamera();
+        session = await camera.openSession(facing, 768, 8, "");
+        ownsSession = true;
+      }
+      const frame = await camera.captureFrame(session, 768, 0);
+      const imageDataUrl = `data:image/jpeg;base64,${encodeJpeg(frame.jpeg)}`;
+      return { ok: true, imageDataUrl, facing };
+    } catch (error) {
+      const msg = redactCameraError(error);
+      if (alive) nixCameraError.set(msg);
+      return { ok: false, error: msg };
+    } finally {
+      if (ownsSession && session) camera.closeSession(session);
+      setCameraBusyDelta(-1);
+    }
+  };
   const takeNixPhoto = async (facing = "front") => {
     const camera = nixCamera;
     if (!camera || cameraOpsInFlight > 0) return false;
@@ -3371,6 +3405,7 @@ export function createAppStore(workspaceWidth: () => number = () => windowSize()
       return result;
     },
     takeNixPhoto,
+    captureSingleNixCameraFrame,
     lookWithNixCamera,
     startNixCamera,
     stopNixCamera,

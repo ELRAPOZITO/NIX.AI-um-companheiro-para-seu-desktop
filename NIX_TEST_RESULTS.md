@@ -143,3 +143,15 @@
 - **Validações automatizadas:** **`14 / 14 PASS`** (`node --test`), `tsc --noEmit` (**zero erros** em todos os arquivos editados), `tsc --strict`, `javac`, `esbuild` e `test_plugin.py` (**PASS**).
 - **APK verificado:** `NIX.AI S23 NPU.apk` (`com.nixdesk.app.nora`, `1.18.10-s23npu`, `versionCode 35`, `665 MB`, `apksigner` + `zipalign -c -P 16 4` OK).
 - **Documentação estratégica criada:** [NIX_MUSE_ANALYSIS.md](file:///home/nixdev/src/nix-s23-ai-engine/NIX_MUSE_ANALYSIS.md) e [NIX_VISION_RESEARCH.md](file:///home/nixdev/src/nix-s23-ai-engine/NIX_VISION_RESEARCH.md).
+
+
+---
+
+## 7. Validações da Versão `1.18.11-s23npu` (build `36`) — NIX Vision Offline, Memória Seletiva Endurecida e Diagnóstico F2FS
+
+- **Verificação de armazenamento F2FS vs FUSE no SM-S918B:** confirmado a partir do `ps` real da `1.18.10-s23npu` que os 4 modelos pré-posicionados via `adb push` permanecem em **FUSE externo** (`/storage/emulated/0/Android/data/com.nixdesk.app.nora/files/models/`, `1,3 GiB/s`), pois `adb` sem root não escreve em `/data/user/0/...`. Implementada em [NixNora.java](file:///home/nixdev/src/nix-s23-ai-engine/apps/nsh/native/android/com/superlooi/nsh/NixNora.java) e [NixDiagnosticsView.tsx](file:///home/nixdev/src/nix-s23-ai-engine/apps/nsh/ui/NixDiagnosticsView.tsx) a contagem transparente (`F2FS=X, FUSE=Y`) e a ação opcional **`migrateToF2fs`** (cópia atômica com verificação de bytes dentro do sandbox do app, sem root).
+- **Recuperação seletiva endurecida para modelos Qwen ([nix-intelligence-router.ts](file:///home/nixdev/src/nix-s23-ai-engine/apps/nsh/nix-intelligence-router.ts)):** segmentação por cláusulas (`\n`, `;`, `.`), expansão de stopwords PT-BR e bloqueio estrito de domínio para jogos/comidas/frutas/lazer quando a pergunta atual não menciona esse tema (impedindo que `Qwen3-0.6B` e `Qwen3-4B` recebam preferências fora de contexto no prompt).
+- **Testes automatizados no host (sem carga intensa no S23 Ultra):**
+  - `node --test` (`nix-intelligence-router.node.ts`, `nix-s23-power-thermal-ai.node.ts`, `nix-vision.node.ts`): **`19 / 19 PASS`** (`120 ms`).
+  - `javac` (SDK 35), `esbuild`, `tsc --noEmit` (**zero erros** em todos os arquivos editados), `tsc --strict` e `test_plugin.py`: **PASS**.
+- **Testes intensivos no SM-S918B (incluindo download do `mmproj-gemma-4-E4B-it-Q8_0.gguf` e execução de [run-vision-suite.sh](file:///home/nixdev/src/nix-s23-ai-engine/scripts/s23/run-vision-suite.sh)):** **aguardando confirmação do Maicon** após instalação e validação do novo módulo de alimentação.

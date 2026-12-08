@@ -7,6 +7,7 @@ import {
   type NixResolvedTier,
 } from "./nix-intelligence-router";
 import type { ThermalState } from "./nix-thermal-manager";
+import type { AttachedVisionImage, NixCameraFacing } from "./nix-local-vision";
 
 export interface LocalAiEngineStatus {
   enabled: boolean;
@@ -32,6 +33,14 @@ export interface LocalAiEngineStatus {
   kvCacheType: string | null;
   loadMode: string | null;
   storageKind: string | null;
+  visionSupported: boolean;
+  visionActive: boolean;
+  mmprojFile: string | null;
+  visionDevice: string | null;
+  visionAvailableModels: string[];
+  internalModelsCount: number;
+  externalModelsCount: number;
+  migratingF2fs: boolean;
 }
 
 export interface ComparisonResultEntry {
@@ -89,6 +98,14 @@ export const localAiStatus = signal<LocalAiEngineStatus>({
   kvCacheType: null,
   loadMode: null,
   storageKind: null,
+  visionSupported: false,
+  visionActive: false,
+  mmprojFile: null,
+  visionDevice: null,
+  visionAvailableModels: [],
+  internalModelsCount: 0,
+  externalModelsCount: 0,
+  migratingF2fs: false,
 });
 
 export const localAiMetrics = signal<InferenceMetrics>({
@@ -106,6 +123,11 @@ export const resolvedIntelligenceTier = signal<NixResolvedTier>("media");
 export const routerNotice = signal<string | null>(null);
 export const lastModelSwitchAtMs = signal<number | null>(null);
 export const intelligenceStorageReady = signal<boolean>(false);
+export const attachedVisionImage = signal<AttachedVisionImage | null>(null);
+export const visionCameraFacing = signal<NixCameraFacing>("back");
+export const visionCameraBusy = signal<boolean>(false);
+export const visionPendingSwitchReturnTier = signal<NixResolvedTier | null>(null);
+export const visionNotice = signal<string | null>(null);
 
 export const sharedTelemetrySummary = signal<SharedTelemetrySummary>({
   ramAvailMb: null,
@@ -229,6 +251,9 @@ export function updateLocalAiStatus(patch: Partial<LocalAiEngineStatus>): void {
     ...prev,
     ...patch,
     availableModels: Array.isArray(patch.availableModels) ? [...patch.availableModels] : prev.availableModels,
+    visionAvailableModels: Array.isArray(patch.visionAvailableModels)
+      ? [...patch.visionAvailableModels]
+      : prev.visionAvailableModels,
   }));
   const current = localAiStatus();
   localAiMetrics.update((prev) => ({

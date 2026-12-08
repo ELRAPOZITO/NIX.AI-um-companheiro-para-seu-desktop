@@ -399,14 +399,41 @@ export function routeIntelligenceRequest(
   };
 }
 
-// Stopwords PT-BR comuns para evitar falsos positivos na recuperação seletiva de memória
+// Stopwords PT-BR ampliadas para evitar falsos positivos na recuperação seletiva de memória (especialmente em Qwen)
 const PT_STOPWORDS = new Set([
   "para", "como", "mais", "muito", "isso", "esse", "essa", "este", "esta", "aqui",
   "sobre", "qual", "quais", "quando", "onde", "porque", "por", "com", "sem", "uma",
   "uns", "umas", "dos", "das", "nos", "nas", "pelo", "pela", "voce", "voces", "meu",
-  "minha", "seu", "sua", "hoje", "agora", "fazer", "quero", "pode", "esta", "estou",
-  "estao", "forma", "jeito", "melhor", "tudo", "bem", "ola", "nix", "favor", "dia",
+  "minha", "seu", "sua", "hoje", "agora", "fazer", "quero", "pode", "estou", "estao",
+  "forma", "jeito", "melhor", "tudo", "bem", "ola", "nix", "favor", "dia", "gosta",
+  "gosto", "favorito", "favorita", "preferido", "preferida", "usuario", "coisa", "coisas",
+  "tempo", "hora", "horas", "sempre", "nunca", "pouco", "rotina", "organizar", "estudo",
+  "estudos", "estudar", "estuda", "foco", "atual", "objetivo", "projeto", "pessoa",
+  "jogar", "comer", "beber", "usar", "falar", "dizer", "ajuda", "ajudar",
 ]);
+
+// Tópicos pessoais sensíveis a vazamento (jogos, comidas, frutas, lazer) exigem menção explícita na pergunta atual
+const LEISURE_TASTE_PATTERNS = [
+  /\b(jogo|jogos|game|games|league|legends|lol|sona|briar|valorant|minecraft|playstation|xbox|steam)\b/i,
+  /\b(comida|comidas|pizza|calabresa|hamburguer|lanche|almoco|jantar|fruta|frutas|manga|banana|maca|uva|chocolate|cafe|refrigerante|suco)\b/i,
+  /\b(filme|filmes|serie|series|anime|animes|musica|musicas|banda|futebol|time)\b/i,
+];
+
+function isLeisureOrTasteMemory(text: string): boolean {
+  const normalized = text
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+  return LEISURE_TASTE_PATTERNS.some((rx) => rx.test(normalized));
+}
+
+function queryExplicitlyAsksLeisureOrTaste(query: string): boolean {
+  const normalized = query
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+  return LEISURE_TASTE_PATTERNS.some((rx) => rx.test(normalized));
+}
 
 function extractContentTokens(text: string): Set<string> {
   const normalized = text
@@ -423,30 +450,36 @@ function extractContentTokens(text: string): Set<string> {
 }
 
 /**
- * Memória universal seletiva: divide notas/memórias salvas em itens discretos e recupera
- * APENAS os itens que possuem relevância real com a mensagem atual — evitando mencionar
- * jogos, comidas, frutas ou hobbies irrelevantes na conversa.
+ * Memória universal seletiva endurecida (especialmente contra vazamentos em modelos Qwen3-0.6B/4B):
+ * - Quebra notas em cláusulas granulares (quebra de linha, ponto final, ponto-e-vírgula).
+ * - Bloqueia estritamente memórias de lazer/jogos/comidas/frutas quando a mensagem atual
+ *   não menciona explicitamente esse domínio.
+ * - Exige interseção real de termos específicos de conteúdo (removendo stopwords amplas).
  */
 export function selectContextualMemories(
   query: string,
   memoryNote: string | undefined,
   extraEntries: readonly SelectiveMemoryCandidate[] = [],
-  maxItems = 3
+  maxItems = 2
 ): string[] {
   const queryTokens = extractContentTokens(query);
   if (queryTokens.size === 0) return [];
+  const allowLeisure = queryExplicitlyAsksLeisureOrTaste(query);
 
   const candidates: SelectiveMemoryCandidate[] = [...extraEntries];
   if (memoryNote && memoryNote.trim()) {
-    const lines = memoryNote
-      .split(/\r?\n|(?<=[.!?])\s+/)
+    const clauses = memoryNote
+      .split(/\r?\n|;\s*|(?<=[.!?])\s+/)
       .map((s) => s.trim())
       .filter((s) => s.length >= 6);
-    lines.forEach((text, i) => candidates.push({ id: `note-${i}`, text }));
+    clauses.forEach((text, i) => candidates.push({ id: `note-${i}`, text }));
   }
 
   const scored: Array<{ text: string; score: number }> = [];
   for (const item of candidates) {
+    if (isLeisureOrTasteMemory(item.text) && !allowLeisure) {
+      continue;
+    }
     const itemTokens = extractContentTokens(`${item.text} ${(item.tags ?? []).join(" ")}`);
     let overlap = 0;
     for (const tok of queryTokens) {
@@ -497,10 +530,12 @@ export function buildUniversalNixSystemPrompt(input: {
 }): string {
   const name = input.nixName?.trim() || "NIX";
   const tone = (input.personality && PERSONALITY_TONES[input.personality]) || "natural, claro e prestativo";
+  const maxMemItems = input.tier === "baixa" ? 1 : input.tier === "media" ? 2 : 3;
   const relevantMemories = selectContextualMemories(
     input.currentPrompt,
     input.memoryNote,
-    input.extraMemories ?? []
+    input.extraMemories ?? [],
+    maxMemItems
   );
 
   const lines = [
@@ -508,7 +543,7 @@ export function buildUniversalNixSystemPrompt(input: {
     `Responda em português do Brasil natural, em tom ${tone}, sem repetições desnecessárias.`,
     "Evite saudações formais repetitivas ('Olá, como posso ajudar hoje?') ou encerramentos robóticos ('Se precisar de mais alguma coisa').",
     "Se não souber algo (por exemplo, notícias em tempo real offline), admita com honestidade sem inventar.",
-    "Nunca mencione jogos, comidas, frutas, gostos ou hobbies pessoais do usuário quando não forem diretamente relevantes à mensagem atual.",
+    "Nunca mencione jogos, comidas, frutas ou hobbies pessoais que não tenham sido mencionados pelo usuário na mensagem atual.",
   ];
 
   if (input.userName?.trim()) {

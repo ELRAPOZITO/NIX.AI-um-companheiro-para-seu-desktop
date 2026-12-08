@@ -6,9 +6,12 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.database.Cursor;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.net.Uri;
 import android.os.SystemClock;
 import android.provider.OpenableColumns;
+import android.util.Base64;
 import android.util.Log;
 import android.view.View;
 import android.widget.FrameLayout;
@@ -96,6 +99,10 @@ public final class NixNora extends View {
     private String loadedKvCacheType;
     private String loadedLoadMode;
     private String loadedStorageKind;
+    private boolean visionActive;
+    private String loadedMmprojName;
+    private String loadedVisionDevice;
+    private boolean migratingF2fs;
     private long lastSwapMs = -1L;
     private String activeBackendId;     // "npu-hexagon-qnn" | "cpu-arm64" | "gpu-opencl-adreno"
     private String activeBackendLabel;  // "HTP0" | "CPU" | "GPUOpenCL"
@@ -196,6 +203,10 @@ public final class NixNora extends View {
         String kvType;
         String lMode;
         String sKind;
+        boolean vActive;
+        String mmName;
+        String vDev;
+        boolean migrating;
         String bId;
         String bLabel;
         String fb;
@@ -215,6 +226,10 @@ public final class NixNora extends View {
             kvType = alive ? loadedKvCacheType : null;
             lMode = alive ? loadedLoadMode : null;
             sKind = alive ? loadedStorageKind : null;
+            vActive = alive && visionActive;
+            mmName = alive ? loadedMmprojName : null;
+            vDev = alive ? loadedVisionDevice : null;
+            migrating = migratingF2fs;
             bId = alive ? activeBackendId : null;
             bLabel = alive ? activeBackendLabel : null;
             fb = fallbackReason;
@@ -225,6 +240,12 @@ public final class NixNora extends View {
             prevModel = previousModelName;
         }
         File configured = resolveTargetModel(null);
+        List<String> visionReadyModels = listVisionCapableModels();
+        boolean visionSup = (mName != null && visionReadyModels.contains(mName)) || vActive;
+        if (mmName == null && mName != null) {
+            File paired = discoverMmprojFor(discoverModels().get(mName));
+            if (paired != null) mmName = paired.getName();
+        }
         st.put("resident", alive);
         st.put("activeModel", mName);
         st.put("configuredModel", configured != null ? configured.getName() : null);
@@ -242,6 +263,14 @@ public final class NixNora extends View {
         st.put("kvCacheType", kvType);
         st.put("loadMode", lMode);
         st.put("storageKind", sKind);
+        st.put("visionSupported", visionSup);
+        st.put("visionActive", vActive);
+        st.put("mmprojFile", mmName);
+        st.put("visionDevice", vDev);
+        st.put("visionAvailableModels", visionReadyModels);
+        st.put("internalModelsCount", countGgufFiles(internalModelsDir, false));
+        st.put("externalModelsCount", countGgufFiles(externalModelsDir, false));
+        st.put("migratingF2fs", migrating);
         if (ngl >= 0) st.put("offloadLayers", ngl); else st.put("offloadLayers", null);
         if (pid > 0) st.put("serverPid", pid); else st.put("serverPid", null);
         if (ctx > 0) st.put("contextLimit", ctx); else st.put("contextLimit", null);
@@ -344,12 +373,23 @@ public final class NixNora extends View {
                 break;
             }
             case "importModel": {
-                openModelPicker(uri -> {
+                openDocumentPicker("*/*", uri -> {
                     if (uri == null) return;
                     worker.execute(() -> {
                         try {
                             File imported = importModelFromUri(null, uri);
-                            performModelSwitch(imported.getName(), prefs.getString(KEY_BACKEND, "auto"), DEFAULT_CTX);
+                            if (isAuxiliaryGguf(imported.getName())) {
+                                // Projetor visual mmproj importado em F2FS interno: recarrega modelo atual se compatível
+                                String current = loadedModelName;
+                                if (current != null && discoverMmprojFor(discoverModels().get(current)) != null) {
+                                    performModelSwitch(current, prefs.getString(KEY_BACKEND, "auto"),
+                                        loadedContextLimit > 0 ? loadedContextLimit : DEFAULT_CTX);
+                                } else {
+                                    emitStatus();
+                                }
+                            } else {
+                                performModelSwitch(imported.getName(), prefs.getString(KEY_BACKEND, "auto"), DEFAULT_CTX);
+                            }
                         } catch (Exception err) {
                             Log.e(TAG, "import_model_fail", err);
                             synchronized (serverLock) {
@@ -361,20 +401,192 @@ public final class NixNora extends View {
                 }, () -> { });
                 break;
             }
+            case "pickVisionImage": {
+                openDocumentPicker("image/*", uri -> {
+                    if (uri == null) return;
+                    worker.execute(() -> handlePickedVisionImage(uri));
+                }, () -> {
+                    Map<String, Object> errMap = new HashMap<>();
+                    errMap.put("error", "Não foi possível abrir a galeria de imagens.");
+                    send("visionImage", errMap);
+                });
+                break;
+            }
+            case "migrateToF2fs": {
+                worker.execute(this::migrateExternalModelsToInternalF2fs);
+                break;
+            }
             default:
                 break;
         }
     }
 
     private void openModelPicker(java.util.function.Consumer<Uri> onPick, Runnable onError) {
+        openDocumentPicker("*/*", onPick, onError);
+    }
+
+    private void openDocumentPicker(String mimeType, java.util.function.Consumer<Uri> onPick, Runnable onError) {
         ModelPicker picker = new ModelPicker();
         picker.onPick = onPick;
+        picker.mimeType = mimeType;
         try {
-            activity.getFragmentManager().beginTransaction().add(picker, "nix-local-model-picker").commitNow();
+            activity.getFragmentManager().beginTransaction().add(picker, "nix-local-doc-picker").commitNow();
             picker.open();
         } catch (RuntimeException failure) {
             picker.dismiss();
             onError.run();
+        }
+    }
+
+    private static boolean isAuxiliaryGguf(String name) {
+        if (name == null) return false;
+        String lower = name.toLowerCase(Locale.ROOT);
+        return lower.startsWith("mmproj") || lower.startsWith("mtp-") || lower.startsWith("dflash-");
+    }
+
+    private int countGgufFiles(File dir, boolean includeAux) {
+        if (dir == null || !dir.isDirectory()) return 0;
+        File[] files = dir.listFiles();
+        if (files == null) return 0;
+        int count = 0;
+        for (File f : files) {
+            if (!f.isFile()) continue;
+            String n = f.getName();
+            if (!n.toLowerCase(Locale.ROOT).endsWith(".gguf") || f.length() <= 1024 * 1024) continue;
+            if (!includeAux && isAuxiliaryGguf(n)) continue;
+            count++;
+        }
+        return count;
+    }
+
+    /** Descobre arquivo mmproj compatível (priorizando F2FS interno) para ativação de visão offline via libmtmd.so. */
+    private File discoverMmprojFor(File modelFile) {
+        if (modelFile == null) return null;
+        String mLower = modelFile.getName().toLowerCase(Locale.ROOT);
+        String familyKey = null;
+        if (mLower.contains("gemma-4-e4b") || mLower.contains("gemma4")) familyKey = "gemma-4-e4b";
+        else if (mLower.contains("qwen3") && mLower.contains("vl")) familyKey = "qwen3";
+        else if (mLower.contains("qwen2.5") && mLower.contains("vl")) familyKey = "qwen2.5";
+        else if (mLower.contains("smolvlm")) familyKey = "smolvlm";
+        if (familyKey == null) return null;
+
+        File[] dirs = new File[]{internalModelsDir, externalModelsDir};
+        for (File dir : dirs) {
+            if (dir == null || !dir.isDirectory()) continue;
+            File[] files = dir.listFiles();
+            if (files == null) continue;
+            File fallback = null;
+            for (File f : files) {
+                if (!f.isFile() || f.length() <= 1024 * 1024) continue;
+                String n = f.getName().toLowerCase(Locale.ROOT);
+                if (!n.endsWith(".gguf") || !n.startsWith("mmproj")) continue;
+                if (n.contains(familyKey) || (familyKey.equals("gemma-4-e4b") && n.contains("gemma4"))) {
+                    if (n.contains("q8_0")) return f;
+                    fallback = f;
+                }
+            }
+            if (fallback != null) return fallback;
+        }
+        return null;
+    }
+
+    private List<String> listVisionCapableModels() {
+        List<String> out = new ArrayList<>();
+        for (Map.Entry<String, File> entry : discoverModels().entrySet()) {
+            if (discoverMmprojFor(entry.getValue()) != null) {
+                out.add(entry.getKey());
+            }
+        }
+        return out;
+    }
+
+    private void handlePickedVisionImage(Uri uri) {
+        try {
+            Bitmap original;
+            try (InputStream in = activity.getContentResolver().openInputStream(uri)) {
+                if (in == null) throw new IOException("Não foi possível abrir a imagem selecionada.");
+                original = BitmapFactory.decodeStream(in);
+            }
+            if (original == null) throw new IOException("Formato de imagem inválido ou corrompido.");
+
+            int w = original.getWidth();
+            int h = original.getHeight();
+            int maxDim = 768;
+            Bitmap scaled = original;
+            if (w > maxDim || h > maxDim) {
+                float ratio = Math.min((float) maxDim / w, (float) maxDim / h);
+                scaled = Bitmap.createScaledBitmap(original, Math.max(1, Math.round(w * ratio)), Math.max(1, Math.round(h * ratio)), true);
+                if (scaled != original) original.recycle();
+            }
+
+            ByteArrayOutputStream baos = new ByteArrayOutputStream();
+            scaled.compress(Bitmap.CompressFormat.JPEG, 82, baos);
+            scaled.recycle();
+            String b64 = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP);
+            String label = queryDisplayName(uri);
+            Map<String, Object> out = new HashMap<>();
+            out.put("dataUrl", "data:image/jpeg;base64," + b64);
+            out.put("label", label != null && !label.isEmpty() ? label : "Imagem da galeria");
+            activity.runOnUiThread(() -> {
+                if (!closed) send("visionImage", out);
+            });
+        } catch (Exception err) {
+            Log.e(TAG, "pick_vision_image_fail", err);
+            Map<String, Object> errMap = new HashMap<>();
+            errMap.put("error", "Falha ao processar imagem local: " + err.getMessage());
+            activity.runOnUiThread(() -> {
+                if (!closed) send("visionImage", errMap);
+            });
+        }
+    }
+
+    private void migrateExternalModelsToInternalF2fs() {
+        if (externalModelsDir == null || !externalModelsDir.isDirectory()) return;
+        synchronized (serverLock) {
+            migratingF2fs = true;
+            lastSwitchError = null;
+        }
+        emitStatus();
+        try {
+            if (!internalModelsDir.exists()) internalModelsDir.mkdirs();
+            File[] files = externalModelsDir.listFiles();
+            int moved = 0;
+            if (files != null) {
+                byte[] buf = new byte[512 * 1024];
+                for (File src : files) {
+                    if (!src.isFile() || !src.getName().toLowerCase(Locale.ROOT).endsWith(".gguf")) continue;
+                    File dst = new File(internalModelsDir, src.getName());
+                    if (dst.isFile() && dst.length() == src.length()) {
+                        src.delete();
+                        moved++;
+                        continue;
+                    }
+                    File tmp = new File(internalModelsDir, src.getName() + ".f2fs.part");
+                    try (InputStream in = Files.newInputStream(src.toPath());
+                         OutputStream out = Files.newOutputStream(tmp.toPath())) {
+                        int n;
+                        while ((n = in.read(buf)) != -1) out.write(buf, 0, n);
+                    }
+                    if (tmp.length() == src.length()) {
+                        Files.move(tmp.toPath(), dst.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+                        src.delete();
+                        moved++;
+                    } else {
+                        tmp.delete();
+                    }
+                }
+            }
+            Log.i(TAG, "Migração F2FS concluída: " + moved + " arquivo(s) GGUF.");
+        } catch (Exception err) {
+            Log.e(TAG, "migrate_f2fs_fail", err);
+            synchronized (serverLock) {
+                lastSwitchError = "Falha na migração F2FS: " + err.getMessage();
+            }
+        } finally {
+            synchronized (serverLock) {
+                migratingF2fs = false;
+            }
+            emitStatus();
         }
     }
 
@@ -422,7 +634,8 @@ public final class NixNora extends View {
             if (files == null) continue;
             List<File> dirFiles = new ArrayList<>();
             for (File f : files) {
-                if (f.isFile() && f.getName().toLowerCase(Locale.ROOT).endsWith(".gguf") && f.length() > 1024 * 1024) {
+                if (f.isFile() && f.getName().toLowerCase(Locale.ROOT).endsWith(".gguf")
+                    && !isAuxiliaryGguf(f.getName()) && f.length() > 1024 * 1024) {
                     dirFiles.add(f);
                 }
             }
@@ -668,6 +881,13 @@ public final class NixNora extends View {
         if ("HTP0".equals(devArg) && useNoHost) {
             cmd.add("--no-host");
         }
+        // Se houver mmproj compatível (ex.: Gemma 4 E4B), ativa codificação visual na CPU Kryo (`-mmdev none`),
+        // preservando 100% do IOVA da NPU Hexagon para o LLM e mantendo a GPU Adreno livre para animações.
+        File mmproj = discoverMmprojFor(modelFile);
+        if (mmproj != null && mmproj.isFile()) {
+            cmd.add("-mm"); cmd.add(mmproj.getAbsolutePath());
+            cmd.add("-mmdev"); cmd.add("none");
+        }
         cmd.add("--no-webui");
         cmd.add("--metrics");
 
@@ -694,6 +914,9 @@ public final class NixNora extends View {
         loadedStorageKind = modelFile.getAbsolutePath().startsWith(internalModelsDir.getAbsolutePath())
             ? "F2FS interno"
             : "FUSE externo";
+        visionActive = mmproj != null && mmproj.isFile();
+        loadedMmprojName = visionActive ? mmproj.getName() : null;
+        loadedVisionDevice = visionActive ? "CPU Kryo (-mmdev none)" : null;
         activeBackendId = backendId;
         activeBackendLabel = backendLabel;
 
@@ -793,7 +1016,28 @@ public final class NixNora extends View {
                 if (!a.isEmpty()) messages.put(new JSONObject().put("role", "assistant").put("content", a));
             }
         }
-        messages.put(new JSONObject().put("role", "user").put("content", safe(req.packet.optString("text"), 1500)));
+        String userText = safe(req.packet.optString("text"), 1500);
+        String imageDataUrl = req.packet.optString("imageDataUrl", "").trim();
+        if (!imageDataUrl.isEmpty()) {
+            boolean hasVision;
+            synchronized (serverLock) {
+                hasVision = visionActive;
+            }
+            if (!hasVision) {
+                throw new IOException("O modelo carregado (" + modelName + ") não está com projetor visual (mmproj) ativo.");
+            }
+            // Regra Gemma 4 mtmd: imagem ANTES do texto no array de conteúdo OpenAI multimodal
+            JSONArray parts = new JSONArray();
+            parts.put(new JSONObject()
+                .put("type", "image_url")
+                .put("image_url", new JSONObject().put("url", imageDataUrl)));
+            parts.put(new JSONObject()
+                .put("type", "text")
+                .put("text", userText.isEmpty() ? "Descreva o que você vê nesta imagem de forma natural e honesta." : userText));
+            messages.put(new JSONObject().put("role", "user").put("content", parts));
+        } else {
+            messages.put(new JSONObject().put("role", "user").put("content", userText));
+        }
 
         body.put("messages", messages);
         body.put("max_tokens", req.packet.optInt("maxTokens", 256));
@@ -991,6 +1235,9 @@ public final class NixNora extends View {
         loadedKvCacheType = null;
         loadedLoadMode = null;
         loadedStorageKind = null;
+        visionActive = false;
+        loadedMmprojName = null;
+        loadedVisionDevice = null;
         activeBackendId = null;
         activeBackendLabel = null;
     }
@@ -1061,9 +1308,10 @@ public final class NixNora extends View {
 
     public static final class ModelPicker extends Fragment {
         private java.util.function.Consumer<Uri> onPick;
+        private String mimeType = "*/*";
 
         void open() {
-            startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*")
+            startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType(mimeType != null ? mimeType : "*/*")
                 .addCategory(Intent.CATEGORY_OPENABLE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), 1);
         }
 

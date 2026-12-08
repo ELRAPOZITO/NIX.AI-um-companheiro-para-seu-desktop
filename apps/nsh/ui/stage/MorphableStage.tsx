@@ -61,7 +61,9 @@ import { NixAgendaView, type NixAgendaViewProps } from "../NixAgendaView";
 import { ActionIcon } from "../HomeIcons";
 import { drawNixStageBackdrop, NixBrandBadge, nixStageAccent, nixStageInk, nixStageMuted, nixStageOutline, nixStagePill } from "../NixStageChrome";
 import { NixLevelSelector } from "../NixLevelSelector";
+import { NixVisionBar } from "../NixVisionBar";
 import type { NixResolvedTier } from "../../nix-intelligence-router";
+import type { NixCameraFacing } from "../../nix-local-vision";
 
 interface FaceComposer {
   readonly draft: string;
@@ -101,6 +103,12 @@ export interface MorphableStageProps {
   readonly showLevelSelector?: boolean;
   readonly onSelectIntelligenceLevel?: (level: NixResolvedTier) => void;
   readonly onRollbackIntelligenceModel?: () => void;
+  readonly onCaptureVisionPhoto?: (facing: NixCameraFacing) => void;
+  readonly onPickGalleryImage?: () => void;
+  readonly onAskVision?: () => void;
+  readonly onClearVisionImage?: () => void;
+  readonly onSwitchToMultimodalTemp?: (modelName: string) => void;
+  readonly onRestoreVisionPreviousTier?: () => void;
   readonly composeOpen?: boolean;
   readonly composeDraft?: string;
   readonly activeStage: ActiveStageLeaseView | null;
@@ -1468,12 +1476,23 @@ export function MorphableStage(props: MorphableStageProps) {
           </View>
 
           <If when={Boolean(props.showLevelSelector && props.onSelectIntelligenceLevel) && floatingChrome() && !props.agenda && !props.opening}>
-            <View class="self-start" style={{ pointerEvents: "box-none" }}>
+            <View class="self-start gap-1.5" style={{ pointerEvents: "box-none" }}>
               <NixLevelSelector
                 busy={props.busy}
                 onSelectLevel={props.onSelectIntelligenceLevel!}
                 onRollbackPrevious={props.onRollbackIntelligenceModel}
               />
+              <If when={Boolean(props.onCaptureVisionPhoto && props.onPickGalleryImage && props.onAskVision && props.onClearVisionImage && props.onSwitchToMultimodalTemp && props.onRestoreVisionPreviousTier)}>
+                <NixVisionBar
+                  busy={props.busy}
+                  onCapturePhoto={props.onCaptureVisionPhoto!}
+                  onPickGalleryImage={props.onPickGalleryImage!}
+                  onAskVision={props.onAskVision!}
+                  onClearImage={props.onClearVisionImage!}
+                  onSwitchToMultimodalTemp={props.onSwitchToMultimodalTemp!}
+                  onRestorePreviousTier={props.onRestoreVisionPreviousTier!}
+                />
+              </If>
             </View>
           </If>
 

@@ -8,6 +8,7 @@ import type { NixIncomingNotification } from "./nix-notifications";
 import type { NixGoogleHomeRequest, NixGoogleHomeResult } from "./nix-google-home";
 import { nixOpeningDuration, sampleNixOpening } from "./nix-eye-style";
 import {
+  attachedVisionImage,
   customTierOverrides,
   formatLocalModelBadge,
   intelligenceStorageReady,
@@ -22,8 +23,16 @@ import {
   sharedTelemetrySummary,
   updateLocalAiMetrics,
   updateLocalAiStatus,
+  visionCameraBusy,
+  visionNotice,
+  visionPendingSwitchReturnTier,
   type LocalAiEngineStatus,
 } from "./nix-local-ai-state";
+import {
+  buildVisionSystemAddendum,
+  planVisionExecution,
+  type NixCameraFacing,
+} from "./nix-local-vision";
 import {
   buildUniversalNixSystemPrompt,
   classifyModelTier,
@@ -97,8 +106,13 @@ const Nora = nativeComponent<
       contextLimit?: number;
       fallbackReason?: string | null;
     };
+    visionImage: {
+      dataUrl?: string;
+      label?: string;
+      error?: string;
+    };
   }
->("nix.Nora", { props: ["request"], events: ["available", "status", "result"] });
+>("nix.Nora", { props: ["request"], events: ["available", "status", "result", "visionImage"] });
 
 function App() {
   const missingCutout = signal({ left: 0, right: 0 });
@@ -314,6 +328,73 @@ function App() {
     }));
   };
 
+  const handleCaptureVisionPhoto = (facing: NixCameraFacing) => {
+    if (visionCameraBusy() || store.busy()) return;
+    visionCameraBusy.set(true);
+    visionNotice.set(facing === "back" ? "Capturando foto (câmera traseira)…" : "Capturando foto (câmera frontal)…");
+    void store.captureSingleNixCameraFrame(facing).then((res) => {
+      visionCameraBusy.set(false);
+      if (res.ok) {
+        attachedVisionImage.set({
+          dataUrl: res.imageDataUrl,
+          source: facing === "back" ? "camera-back" : "camera-front",
+          capturedAtMs: Date.now(),
+          label: facing === "back" ? "Foto (câmera traseira)" : "Foto (câmera frontal)",
+        });
+        visionNotice.set("Foto capturada localmente (câmera desligada). Pergunte o que quiser ao NIX.");
+      } else {
+        visionNotice.set(res.error);
+      }
+    }).catch((err) => {
+      visionCameraBusy.set(false);
+      visionNotice.set(err instanceof Error ? err.message : "Falha na captura local da câmera.");
+    });
+  };
+
+  const handlePickGalleryImage = () => {
+    visionNotice.set("Selecionando imagem da galeria (processamento 100% offline)…");
+    noraRequest.set(JSON.stringify({ action: "pickVisionImage", sequence: ++noraCancelSequence }));
+  };
+
+  const handleSwitchToMultimodalTemp = (modelName: string) => {
+    const currentSel = selectedIntelligenceLevel();
+    const currentTier: NixResolvedTier = currentSel === "baixa" || currentSel === "alta" ? currentSel : "media";
+    if (currentTier !== "alta") {
+      visionPendingSwitchReturnTier.set(currentTier);
+    }
+    resolvedIntelligenceTier.set("alta");
+    visionNotice.set(`Carregando ${modelName.replace(/\.gguf$/i, "")} (NPU) + visão (CPU) preservando conversa…`);
+    updateLocalAiStatus({ switching: true, switchingTarget: modelName, lastError: null });
+    noraRequest.set(JSON.stringify({
+      action: "switchModel",
+      model: modelName,
+      contextLimit: TIER_BUDGETS.alta.contextLimit,
+      sequence: ++noraCancelSequence,
+    }));
+  };
+
+  const handleRestoreVisionPreviousTier = () => {
+    const ret = visionPendingSwitchReturnTier();
+    visionPendingSwitchReturnTier.set(null);
+    if (ret) {
+      visionNotice.set(`Retornando ao nível ${TIER_BUDGETS[ret].labelPt}…`);
+      switchToTier(ret, false);
+    }
+  };
+
+  const handleAskVision = () => {
+    if (!attachedVisionImage() || store.busy() || !store.ready()) return;
+    if (!draft().trim()) {
+      draft.set("O que você está vendo nesta imagem?");
+    }
+    void send();
+  };
+
+  const handleClearVisionImage = () => {
+    attachedVisionImage.set(null);
+    visionNotice.set(null);
+  };
+
   // Ao reiniciar o app, restaura o nível salvo e carrega efetivamente o modelo correspondente na NPU
   effect(() => {
     if (initialTierLoaded) return;
@@ -348,7 +429,25 @@ function App() {
     resolvedIntelligenceTier.set(decision.resolvedTier);
     routerNotice.set(decision.notice);
 
-    if (decision.directAnswer) {
+    const pendingImg = attachedVisionImage();
+    if (pendingImg) {
+      const vPlan = planVisionExecution({
+        activeModel: st.activeModel,
+        resident: st.resident,
+        visionSupported: st.visionSupported,
+        visionActive: st.visionActive,
+        mmprojFile: st.mmprojFile,
+        visionAvailableModels: st.visionAvailableModels,
+        availableModels: st.availableModels,
+      });
+      if (!vPlan.canRunNow) {
+        visionNotice.set(vPlan.userNotice);
+        resolve(vPlan.userNotice ?? "O modelo ativo não possui visão offline. Use o menu Visão para alternar para o Gemma 4 E4B.");
+        return;
+      }
+    }
+
+    if (decision.directAnswer && !pendingImg) {
       resolve(decision.directAnswer);
       return;
     }
@@ -356,15 +455,29 @@ function App() {
     const rawTurns = turns()
       .filter((turn) => turn.result?.ok)
       .map((turn) => ({ user: turn.prompt, assistant: turn.result!.text }));
-    const history = reconstructConversationContext(rawTurns, decision.resolvedTier);
-    const systemPrompt = buildUniversalNixSystemPrompt({
+    const effectiveTier: NixResolvedTier = pendingImg ? "alta" : decision.resolvedTier;
+    const history = reconstructConversationContext(rawTurns, effectiveTier);
+    const baseSystemPrompt = buildUniversalNixSystemPrompt({
       nixName: store.nixLook().name,
       personality: store.nixPersonality(),
       userName: store.nixProfile().name,
       currentPrompt: text,
       memoryNote: store.nixJournal.memory().note,
-      tier: decision.resolvedTier,
+      tier: effectiveTier,
     });
+    const systemPrompt = pendingImg
+      ? `${baseSystemPrompt}\n\n${buildVisionSystemAddendum()}`
+      : baseSystemPrompt;
+
+    const targetModelForReq = pendingImg && st.visionActive && st.activeModel
+      ? st.activeModel
+      : (decision.selectedModel ?? undefined);
+
+    if (pendingImg) {
+      // Remove da memória JS após despachar ao motor local (nunca persiste imagem sem autorização)
+      attachedVisionImage.set(null);
+      visionNotice.set(null);
+    }
 
     pendingNora = {
       id,
@@ -376,10 +489,11 @@ function App() {
       text,
       history,
       systemPrompt,
-      model: decision.selectedModel ?? undefined,
-      maxTokens: decision.budget.maxTokens,
-      contextLimit: decision.budget.contextLimit,
-      temperature: decision.budget.temperature,
+      model: targetModelForReq,
+      imageDataUrl: pendingImg ? pendingImg.dataUrl : undefined,
+      maxTokens: pendingImg ? TIER_BUDGETS.alta.maxTokens : decision.budget.maxTokens,
+      contextLimit: pendingImg ? TIER_BUDGETS.alta.contextLimit : decision.budget.contextLimit,
+      temperature: pendingImg ? 0.25 : decision.budget.temperature,
     }));
   });
   const cancelNora = (background: boolean) => {
@@ -577,6 +691,19 @@ function App() {
             }
           }}
           onResult={completeNora}
+          onVisionImage={(event) => {
+            if (event.dataUrl) {
+              attachedVisionImage.set({
+                dataUrl: event.dataUrl,
+                source: "gallery",
+                capturedAtMs: Date.now(),
+                label: event.label || "Imagem da galeria",
+              });
+              visionNotice.set("Imagem da galeria pronta (100% offline). Pergunte ao NIX sobre ela.");
+            } else if (event.error) {
+              visionNotice.set(event.error);
+            }
+          }}
           style={{ position: "absolute", top: 0, left: 0, width: 1, height: 1, opacity: 0, pointerEvents: "none" }} />
         <WelcomeSpeech caption={store.welcomeVisible() ? JSON.stringify({ text: welcomeCaption(), locale: store.effectiveLocale() }) : ""}
           style={{ position: "absolute", top: 0, left: 0, width: 1, height: 1, opacity: 0, pointerEvents: "none" }}
@@ -635,9 +762,17 @@ function App() {
           showLevelSelector={noraAvailable()}
           onSelectIntelligenceLevel={handleSelectIntelligenceLevel}
           onRollbackIntelligenceModel={handleRollbackIntelligenceModel}
+          onCaptureVisionPhoto={handleCaptureVisionPhoto}
+          onPickGalleryImage={handlePickGalleryImage}
+          onAskVision={handleAskVision}
+          onClearVisionImage={handleClearVisionImage}
+          onSwitchToMultimodalTemp={handleSwitchToMultimodalTemp}
+          onRestoreVisionPreviousTier={handleRestoreVisionPreviousTier}
           composer={{
             draft: draft(),
-            placeholder: noraAvailable() ? "Mensagem para o NIX (local)" : undefined,
+            placeholder: noraAvailable()
+              ? (attachedVisionImage() ? "Pergunte ao NIX sobre a imagem anexada…" : "Mensagem para o NIX (local)")
+              : undefined,
             maxLength: noraAvailable() ? 1500 : undefined,
             onChange: value => draft.set(value),
             onSend: sendFromFace,
