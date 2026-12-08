@@ -35,8 +35,8 @@ const path = process.argv[2];
 const manifest = JSON.parse(readFileSync(path, "utf8"));
 manifest.name = "NIX.AI S23 NPU";
 manifest.id = "com.nixdesk.app.nora";
-manifest.version = "1.18.15-s23npu";
-manifest.build = 43;
+manifest.version = "1.18.16-s23npu";
+manifest.build = 44;
 writeFileSync(path, JSON.stringify(manifest, null, 2) + "\n");
 NODE
 

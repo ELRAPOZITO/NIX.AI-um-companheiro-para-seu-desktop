@@ -1417,7 +1417,8 @@ export function createAppStore(workspaceWidth: () => number = () => windowSize()
       driver.setHostPresence({
         systemCritical: null,
         conversational,
-        idle: nixMotionResting() ? "sleeping" : nixScene() ? getNixSceneSpec(nixScene()!.kind).expression : nixPersonalities[nixPersonality()].expression,
+        // NIX Organic Face Physics substitui os ciclos aleatórios antigos por repouso tranquilo
+        idle: nixMotionResting() ? "sleeping" : "neutral",
       });
     }
   });
@@ -1436,13 +1437,15 @@ export function createAppStore(workspaceWidth: () => number = () => windowSize()
       void voice.enterStandby();
     }
   });
+  // Backup preservado: ciclos antigos de animações avulsas/aleatórias desativados na era NIX Organic Face Physics.
+  const LEGACY_RANDOM_FACE_ANIMATIONS_ENABLED = false;
   effect(() => {
     if (lifecycle() !== "active") {
       if (nixCameraActive() || interactionAbort) stopNixCamera();
     } else if (activeSpace() !== "face" && nixCameraActive()) {
       stopNixCamera();
     }
-    if (!nixInteractionAvailable()) return;
+    if (!LEGACY_RANDOM_FACE_ANIMATIONS_ENABLED || !nixInteractionAvailable()) return;
     let disposed = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let consecutiveStillness = 0;
@@ -1491,6 +1494,7 @@ export function createAppStore(workspaceWidth: () => number = () => windowSize()
     return null;
   });
   effect(() => {
+    if (!LEGACY_RANDOM_FACE_ANIMATIONS_ENABLED) return;
     const phase = conversationalEyePhase();
     const voiceEyesEligible = ready() && lifecycle() === "active" && activeSpace() === "face" &&
       !activeStage() && !welcomeVisible() && !nixAgendaOpen() && !nixCameraActive() &&
@@ -1523,6 +1527,7 @@ export function createAppStore(workspaceWidth: () => number = () => windowSize()
     };
   });
   effect(() => {
+    if (!LEGACY_RANDOM_FACE_ANIMATIONS_ENABLED) return;
     const phase = conversationalEyePhase() ?? "idle";
     if (activeSpace() !== "face" || lifecycle() !== "active" || nixAgendaOpen() || reduceMotion()) return;
     let disposed = false;

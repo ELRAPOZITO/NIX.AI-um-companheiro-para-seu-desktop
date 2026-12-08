@@ -61,10 +61,12 @@ import { NixAgendaView, type NixAgendaViewProps } from "../NixAgendaView";
 import { ActionIcon } from "../HomeIcons";
 import { drawNixStageBackdrop, NixBrandBadge, nixStageAccent, nixStageInk, nixStageMuted, nixStageOutline, nixStagePill } from "../NixStageChrome";
 import { NixQuickMenu } from "../NixQuickMenu";
+import { NixOrganicFace } from "../NixOrganicFace";
 import { NixSoftGlowIcon, NixSoftGlowSurface, resolveSoftGlowPalette } from "../NixSoftGlow";
 import type { NixResolvedTier } from "../../nix-intelligence-router";
 import type { NixCameraFacing } from "../../nix-local-vision";
 import type { NormalMicPhase } from "../../nix-normal-mic";
+import type { NixFaceConfig, NixOrganicFaceEngine } from "../../nix-organic-face-physics";
 
 interface FaceComposer {
   readonly draft: string;
@@ -94,6 +96,8 @@ export interface MorphableStageProps {
   readonly companionName?: string;
   readonly opening?: NixOpeningFrame;
   readonly onNixInteraction?: (side?: -1 | 1) => void;
+  readonly organicFaceEngine?: NixOrganicFaceEngine;
+  readonly faceConfig?: NixFaceConfig;
   readonly statusText: string;
   readonly toastText: string;
   readonly voiceState: VoiceState;
@@ -330,6 +334,12 @@ export function MorphableStage(props: MorphableStageProps) {
       right: sa.right + (cutout?.right ?? 0),
     };
   });
+
+  // Alinhamento simétrico dos 3 botões circulares superiores:
+  // Em paisagem a câmera frontal fica centralizada verticalmente na lateral, não nos cantos superiores;
+  // usar `safeArea().left` e `safeArea().right` garante distância idêntica da borda esquerda e direita.
+  const topCornerLeft = computed(() => safeArea().left + 16);
+  const topCornerRight = computed(() => safeArea().right + 16);
 
   const activePluginIds = computed(() => {
     const stage = props.activeStage;
@@ -925,7 +935,7 @@ export function MorphableStage(props: MorphableStageProps) {
         />
       </View>
 
-      {/* Layer 15: Single persistent RobotFace instance — NEVER unmounted across postures */}
+      {/* Layer 15: Single persistent Organic Face instance (fallback para RobotFace preservado) */}
       <View
         testID="stage-face-layer"
         class="absolute inset-0"
@@ -940,18 +950,32 @@ export function MorphableStage(props: MorphableStageProps) {
           ],
         }}
       >
-        <RobotFace
-          active={props.active}
-          state={props.faceState}
-          eyeColor={props.eyeColor}
-          eyeTint={props.eyeTint}
-          compactEyeSpacing={floatingChrome()}
-          opening={props.opening}
-          sceneMotion={sceneMotion()}
-          shift={{ dx: 0, dy: 0 }}
-          skipBackdrop={true}
-          insets={effectiveInsets()}
-        />
+        <If
+          when={Boolean(props.organicFaceEngine && props.faceConfig)}
+          else={
+            <RobotFace
+              active={props.active}
+              state={props.faceState}
+              eyeColor={props.eyeColor}
+              eyeTint={props.eyeTint}
+              compactEyeSpacing={floatingChrome()}
+              opening={props.opening}
+              sceneMotion={sceneMotion()}
+              shift={{ dx: 0, dy: 0 }}
+              skipBackdrop={true}
+              insets={effectiveInsets()}
+            />
+          }
+        >
+          <NixOrganicFace
+            active={props.active}
+            engine={props.organicFaceEngine!}
+            config={props.faceConfig!}
+            eyeColor={props.eyeColor}
+            eyeTint={props.eyeTint}
+            opening={props.opening}
+          />
+        </If>
       </View>
 
       {/* Layer 16: Split-left Companion slot below RobotFace */}
@@ -1294,8 +1318,8 @@ export function MorphableStage(props: MorphableStageProps) {
           pointerEvents: "box-none",
           paddingTop: effectiveInsets().top + 10,
           paddingBottom: Math.max(effectiveInsets().bottom, keyboardFrame().height, 14) + 12,
-          paddingLeft: effectiveInsets().left + 16,
-          paddingRight: effectiveInsets().right + 16,
+          paddingLeft: topCornerLeft(),
+          paddingRight: topCornerRight(),
         }}
       >
         <View class="w-full shrink-0 gap-2" style={{ pointerEvents: "box-none" }}>
@@ -1668,8 +1692,8 @@ export function MorphableStage(props: MorphableStageProps) {
             busy={props.busy}
             accentColor={props.themeAccent ?? props.eyeTint}
             safeTop={effectiveInsets().top + 10}
-            safeLeft={effectiveInsets().left + 16}
-            safeRight={effectiveInsets().right + 16}
+            safeLeft={topCornerLeft()}
+            safeRight={topCornerRight()}
             safeBottom={Math.max(effectiveInsets().bottom, keyboardFrame().height, 14) + 12}
             voiceState={props.voiceState}
             voiceProviderLabel={props.voiceProviderLabel}

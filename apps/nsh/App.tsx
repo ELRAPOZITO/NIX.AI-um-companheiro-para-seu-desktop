@@ -55,6 +55,7 @@ import {
   detectInstalledVoicePacks,
   hasInstalledWhisperPack,
 } from "./nix-normal-mic";
+import { NixOrganicFaceEngine } from "./nix-organic-face-physics";
 import {
   buildVisionSystemAddendum,
   planVisionExecution,
@@ -227,6 +228,26 @@ function App() {
   let nextTurnId = 0;
   const noraAvailable = signal(false);
   const noraRequest = signal("");
+  const organicFaceEngine = new NixOrganicFaceEngine(store.nixLook().face);
+  const streamingReplyText = signal("");
+  let activeOnlineTurnId: number | null = null;
+  effect(() => {
+    organicFaceEngine.setConfig(store.nixLook().face);
+  });
+  effect(() => {
+    const audio = nixAudioStatus();
+    const voice = store.voiceState();
+    const isSpeaking = audio.speaking || voice.phase === "speaking";
+    const rms = isSpeaking ? Math.max(store.voiceAudioLevel(), audio.audioLevel) : 0;
+    organicFaceEngine.setSpeakingAudio(isSpeaking, rms);
+  });
+  effect(() => {
+    if (activeOnlineTurnId === null) return;
+    const msg = store.message();
+    if (msg) {
+      organicFaceEngine.onFirstPresentableChunk(activeOnlineTurnId, msg);
+    }
+  });
   const audioCommand = signal("");
   const normalMicHolding = signal(false);
   const normalVoiceTurnBusy = signal(false);
@@ -316,6 +337,7 @@ function App() {
       normalMicHolding.set(false);
       normalVoiceTurnBusy.set(false);
       speakNormalTurn.set(false);
+      organicFaceEngine.onRequestCancelled();
       dispatchLocalAudioCommand({ action: "stopListening" });
       cancelNora(false);
       void store.stop();
@@ -632,6 +654,7 @@ function App() {
     }
 
     if (decision.directAnswer && !pendingImg) {
+      organicFaceEngine.onFirstPresentableChunk(id, decision.directAnswer);
       if (shouldSpeakCurrentTurn()) {
         speakNormalResponseText(decision.directAnswer);
       }
@@ -729,14 +752,20 @@ function App() {
       systemPrompt,
       model: targetModelForReq,
       imageDataUrl: pendingImg ? pendingImg.dataUrl : undefined,
-      stream: canStreamTts,
+      // Streaming sempre ativo no motor local para entrega progressiva (ChatGPT-style)
+      // e disparo imediato da Descoberta ("Tive uma ideia!") no primeiro trecho válido.
+      stream: true,
       maxTokens: pendingImg ? TIER_BUDGETS.alta.maxTokens : decision.budget.maxTokens,
       contextLimit: pendingImg ? TIER_BUDGETS.alta.contextLimit : decision.budget.contextLimit,
       temperature: pendingImg ? 0.25 : decision.budget.temperature,
     }));
   });
   const cancelNora = (background: boolean) => {
-    if (pendingNora) noraRequest.set(JSON.stringify({ cancel: pendingNora.id, background, sequence: ++noraCancelSequence }));
+    if (pendingNora) {
+      organicFaceEngine.onRequestCancelled(pendingNora.id);
+      noraRequest.set(JSON.stringify({ cancel: pendingNora.id, background, sequence: ++noraCancelSequence }));
+    }
+    streamingReplyText.set("");
   };
   const activeModel = () => store.llm().active ?? undefined;
   const sketchModel = computed(() => {
@@ -802,6 +831,7 @@ function App() {
   });
 
   const responseText = () => {
+    if (streamingReplyText()) return streamingReplyText();
     const state = store.voiceState();
     if (store.voiceTextReplies()) return store.latestVoiceTextReply() || store.message();
     return ["listening", "speaking"].includes(state.phase) && state.transcript ? state.transcript : store.message();
@@ -906,18 +936,33 @@ function App() {
     }
     const id = ++nextTurnId;
     store.latestVoiceTextReply.set("");
+    streamingReplyText.set("");
     turns.update((previous) => [...previous, { id, prompt: text }]);
     draft.set("");
+    // Estado C -> D: Thinking Mode 3.0 ativado exclusivamente após envio real da solicitação
+    organicFaceEngine.onRequestSent(id);
+    if (!noraAvailable()) activeOnlineTurnId = id;
     try {
       const sent = noraAvailable() ? await store.sendLocal(() => askNora(id, text), cancelNora) : await store.send(text);
       const response = store.message();
+      streamingReplyText.set("");
       turns.update((previous) => previous.map((turn) => turn.id === id
         ? { ...turn, result: { text: response, ok: sent } }
         : turn));
+      if (sent && response) {
+        organicFaceEngine.onFirstPresentableChunk(id, response);
+        organicFaceEngine.onResponseComplete(id);
+      } else {
+        organicFaceEngine.onRequestError(id);
+      }
       if (!noraAvailable() && speakThisTurn && sent && response) {
         speakNormalResponseText(response);
       }
+    } catch {
+      streamingReplyText.set("");
+      organicFaceEngine.onRequestError(id);
     } finally {
+      if (activeOnlineTurnId === id) activeOnlineTurnId = null;
       normalVoiceTurnBusy.set(false);
       speakNormalTurn.set(false);
     }
@@ -968,6 +1013,18 @@ function App() {
           onResult={completeNora}
           onToken={(event) => {
             if (!pendingNora || pendingNora.id !== event.id) return;
+            // Dispara Descoberta ("Tive uma ideia!") UMA única vez no primeiro trecho válido
+            organicFaceEngine.onFirstPresentableChunk(event.id, event.delta);
+            // Resposta progressiva em tempo real na interface (estilo ChatGPT)
+            const nextAccum = `${streamingReplyText()}${event.delta}`;
+            streamingReplyText.set(nextAccum);
+            turns.update((previous) =>
+              previous.map((turn) =>
+                turn.id === event.id
+                  ? { ...turn, result: { text: nextAccum, ok: true } }
+                  : turn,
+              ),
+            );
             if (!shouldSpeakCurrentTurn()) return;
             const voicePacksTok = detectInstalledVoicePacks(nixAudioStatus().installedVoiceModels);
             const ttsCheck = checkOfflineTtsAvailability({
@@ -1112,7 +1169,13 @@ function App() {
                   ? store.nixMotionGaze()
                   : undefined
           }
-          onNixInteraction={store.nixInteractionAvailable() && !store.nixMotionResting() ? store.playNixInteraction : undefined}
+          onNixInteraction={
+            !store.nixMotionResting()
+              ? (side) => organicFaceEngine.triggerTouchReaction(side ?? 0)
+              : undefined
+          }
+          organicFaceEngine={organicFaceEngine}
+          faceConfig={store.nixLook().face}
           statusText={store.status()}
           toastText={store.toast() || stageNotice()}
           showConversationBar={store.nixLook().showConversationBar}
@@ -1148,7 +1211,10 @@ function App() {
             maxLength: noraAvailable() ? 1500 : undefined,
             onChange: value => draft.set(value),
             onSend: sendFromFace,
-            onStop: () => void store.stop(),
+            onStop: () => {
+              organicFaceEngine.onRequestCancelled();
+              void store.stop();
+            },
             onVoice: () => {
               Keyboard.dismiss();
               toggleLiveVoice(true);

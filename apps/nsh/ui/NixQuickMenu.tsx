@@ -254,11 +254,11 @@ export function NixQuickMenu(props: NixQuickMenuProps) {
 
   const maxPanelHeight = () => {
     const h = windowSize().height;
-    const top = props.safeTop ?? 20;
+    const top = props.safeTop ?? 10;
     const bottom = props.safeBottom ?? 26;
-    // Deixa folga limpa para o botão circular superior (44px) e margens seguras em retrato e paisagem
-    const available = h - top - bottom - 76;
-    return Math.max(164, Math.min(360, available));
+    // Altura máxima responsiva (retrato e paisagem) deixando espaço limpo sob o botão superior (44px + 8px)
+    const available = h - top - bottom - 64;
+    return Math.max(176, Math.min(390, available));
   };
 
   const panelWidth = () => {
@@ -481,13 +481,13 @@ export function NixQuickMenu(props: NixQuickMenuProps) {
               </View>
             </If>
 
-            {/* SUBMENU 1: NÍVEL */}
+            {/* SUBMENU 1: NÍVEL (cabeçalho fixo + rolagem vertical garantida) */}
             <If when={submenu() === "nivel"}>
-              <Scroll contentClass="p-3 gap-2">
+              <View style={{ height: maxPanelHeight(), pointerEvents: "auto" }} class="flex-col">
                 <Button
                   testID="nix-submenu-back"
                   onPress={() => submenu.set(null)}
-                  class="flex-row items-center justify-between pb-1.5 active:opacity-75"
+                  class="shrink-0 flex-row items-center justify-between px-3 py-2.5 active:opacity-75"
                 >
                   <View class="flex-row items-center gap-1.5">
                     <NixSoftGlowIcon kind="back" color={palette().highlightHex} size={16} />
@@ -498,6 +498,13 @@ export function NixQuickMenu(props: NixQuickMenuProps) {
                   </Text>
                 </Button>
                 <NixSoftGlowDivider palette={palette()} />
+                <Scroll
+                  testID="nix-submenu-scroll-nivel"
+                  class="flex-1 min-h-0"
+                  scrollbar={true}
+                  style={{ flex: 1, minHeight: 0 }}
+                  contentClass="p-3 pt-2.5 pb-4 gap-2"
+                >
 
                 <Each of={TIER_ITEMS} key={(t) => t.id}>{(item) => {
                   const sel = () => selectedIntelligenceLevel() === item().id;
@@ -550,16 +557,17 @@ export function NixQuickMenu(props: NixQuickMenuProps) {
                 <Text class="text-xs pt-1" style={{ color: palette().mutedHex, numberOfLines: 1 }}>
                   {`Ativo: ${shortModel(st().activeModel)}${st().noHostActive ? " · --no-host" : ""}`}
                 </Text>
-              </Scroll>
+                </Scroll>
+              </View>
             </If>
 
-            {/* SUBMENU 2: VISÃO */}
+            {/* SUBMENU 2: VISÃO (cabeçalho fixo + rolagem vertical garantida) */}
             <If when={submenu() === "visao"}>
-              <Scroll contentClass="p-3 gap-2">
+              <View style={{ height: maxPanelHeight(), pointerEvents: "auto" }} class="flex-col">
                 <Button
                   testID="nix-submenu-back"
                   onPress={() => submenu.set(null)}
-                  class="flex-row items-center justify-between pb-1.5 active:opacity-75"
+                  class="shrink-0 flex-row items-center justify-between px-3 py-2.5 active:opacity-75"
                 >
                   <View class="flex-row items-center gap-1.5">
                     <NixSoftGlowIcon kind="back" color={palette().highlightHex} size={16} />
@@ -570,6 +578,13 @@ export function NixQuickMenu(props: NixQuickMenuProps) {
                   </Text>
                 </Button>
                 <NixSoftGlowDivider palette={palette()} />
+                <Scroll
+                  testID="nix-submenu-scroll-visao"
+                  class="flex-1 min-h-0"
+                  scrollbar={true}
+                  style={{ flex: 1, minHeight: 0 }}
+                  contentClass="p-3 pt-2.5 pb-4 gap-2"
+                >
 
                 <If when={!privacy().cameraAllowed}>
                   <View class="gap-1.5 rounded-xl p-2" style={{ backgroundColor: "rgba(242, 237, 255, 0.04)" }}>
@@ -710,16 +725,17 @@ export function NixQuickMenu(props: NixQuickMenuProps) {
                 <Text class="text-xs" style={{ color: palette().mutedHex, numberOfLines: 1 }}>
                   {st().visionActive ? `mmproj ativo (${st().mmprojFile ?? "CPU Kryo"})` : "Aguardando mmproj-gemma-4-E4B-it-Q8_0.gguf"}
                 </Text>
-              </Scroll>
+                </Scroll>
+              </View>
             </If>
 
-            {/* SUBMENU 3: VOZ */}
+            {/* SUBMENU 3: VOZ (cabeçalho fixo + rolagem vertical garantida) */}
             <If when={submenu() === "voz"}>
-              <Scroll contentClass="p-3 gap-2">
+              <View style={{ height: maxPanelHeight(), pointerEvents: "auto" }} class="flex-col">
                 <Button
                   testID="nix-submenu-back"
                   onPress={() => submenu.set(null)}
-                  class="flex-row items-center justify-between pb-1.5 active:opacity-75"
+                  class="shrink-0 flex-row items-center justify-between px-3 py-2.5 active:opacity-75"
                 >
                   <View class="flex-row items-center gap-1.5">
                     <NixSoftGlowIcon kind="back" color={palette().highlightHex} size={16} />
@@ -730,6 +746,13 @@ export function NixQuickMenu(props: NixQuickMenuProps) {
                   </Text>
                 </Button>
                 <NixSoftGlowDivider palette={palette()} />
+                <Scroll
+                  testID="nix-submenu-scroll-voz"
+                  class="flex-1 min-h-0"
+                  scrollbar={true}
+                  style={{ flex: 1, minHeight: 0 }}
+                  contentClass="p-3 pt-2.5 pb-4 gap-2"
+                >
 
                 <View class="flex-row flex-wrap gap-1.5">
                   <Each of={CONVERSATION_MODE_CATALOG} key={(m) => m.id}>{(item) => (
@@ -814,16 +837,17 @@ export function NixQuickMenu(props: NixQuickMenuProps) {
                 <Text class="text-xs" style={{ color: palette().mutedHex, numberOfLines: 1 }}>
                   {`Voz fixa: ${voice().voiceId} · ${voice().speed.toFixed(2)}x · ~${ramPlan().estimatedAudioOverheadMb} MB`}
                 </Text>
-              </Scroll>
+                </Scroll>
+              </View>
             </If>
 
-            {/* SUBMENU 4: NIX LIVE (IA LOCAL + IA ONLINE) */}
+            {/* SUBMENU 4: NIX LIVE (cabeçalho fixo + rolagem vertical garantida) */}
             <If when={submenu() === "live"}>
-              <Scroll contentClass="p-3 gap-2">
+              <View style={{ height: maxPanelHeight(), pointerEvents: "auto" }} class="flex-col">
                 <Button
                   testID="nix-submenu-back"
                   onPress={() => submenu.set(null)}
-                  class="flex-row items-center justify-between pb-1.5 active:opacity-75"
+                  class="shrink-0 flex-row items-center justify-between px-3 py-2.5 active:opacity-75"
                 >
                   <View class="flex-row items-center gap-1.5">
                     <NixSoftGlowIcon kind="back" color={palette().highlightHex} size={16} />
@@ -834,6 +858,13 @@ export function NixQuickMenu(props: NixQuickMenuProps) {
                   </Text>
                 </Button>
                 <NixSoftGlowDivider palette={palette()} />
+                <Scroll
+                  testID="nix-submenu-scroll-live"
+                  class="flex-1 min-h-0"
+                  scrollbar={true}
+                  style={{ flex: 1, minHeight: 0 }}
+                  contentClass="p-3 pt-2.5 pb-4 gap-2"
+                >
 
                 <Text class="text-xs" style={{ color: palette().mutedHex }}>
                   Escolha o motor do NIX Live: totalmente offline no S23 Ultra (NPU) ou conectado à IA online.
@@ -930,7 +961,8 @@ export function NixQuickMenu(props: NixQuickMenuProps) {
                     }}
                   />
                 </If>
-              </Scroll>
+                </Scroll>
+              </View>
             </If>
             </NixSoftGlowSurface>
         </View>

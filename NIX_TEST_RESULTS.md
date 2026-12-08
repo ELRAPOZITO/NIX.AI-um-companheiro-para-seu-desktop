@@ -223,7 +223,7 @@
 - **Testes automatizados (`32 / 32 PASS`):** adicionados 4 novos cenários em [nix-live-config.node.ts](file:///home/nixdev/src/nix-s23-ai-engine/apps/nsh/tests/nix-live-config.node.ts) provando bloqueio de fallback automático à nuvem, exigência de autorização + chave no Vault para Online, preservação de identidade/contexto sem vazamento de memórias pessoais à nuvem e recolhimento automático do menu ao iniciar Live.
 - **Documentação:** criado [NIX_LIVE_ARCHITECTURE.md](file:///home/nixdev/src/nix-s23-ai-engine/NIX_LIVE_ARCHITECTURE.md) com validação oficial de Gemini Live API & OpenAI Realtime API (protocolos, modelos, custos).
 - **Instalação ADB Wi-Fi preparada:** [scripts/s23/install-1.18.14-wifi.sh](file:///home/nixdev/src/nix-s23-ai-engine/scripts/s23/install-1.18.14-wifi.sh) (usa `adb install -r`, sem apagar dados, mantendo `NIX_POWER_MODULE_VALIDATED=1` para transferência dos pacotes neurais e suíte no S23 Ultra).
-- **APKs arquivados intactos em `/home/nixdev/nix-build/s23-npu-exp/archive/`:** `1.18.11-build36`, `1.18.12-build37`, `1.18.13-build38-rc1`, `1.18.13-build38-hardened`, `1.18.14-build39-rc1`, `1.18.14-build39-75112b4`, `1.18.14-build40-dee2b84`, `1.18.14-build41-02e5dc0` e `1.18.14-build42-f9aaf88`.
+- **APKs arquivados intactos em `/home/nixdev/nix-build/s23-npu-exp/archive/`:** `1.18.11-build36`, `1.18.12-build37`, `1.18.13-build38-rc1`, `1.18.13-build38-hardened`, `1.18.14-build39-rc1`, `1.18.14-build39-75112b4`, `1.18.14-build40-dee2b84`, `1.18.14-build41-02e5dc0`, `1.18.14-build42-f9aaf88` e `1.18.15-build43-33c67f4`.
 
 ## 2026-12-07 — Correção Visual NIX Soft Glow (`1.18.14-s23npu`, build `40`, pós-teste real no S23 Ultra)
 - **Causas-raiz reais identificadas na fotografia do SM-S918B:**
@@ -278,3 +278,23 @@
   - Posicionado imediatamente à esquerda das Configurações com o mesmo tamanho (`44×44`), alinhamento e acabamento discreto.
   - Estritamente separado do NIX Live (NUNCA inicia NIX Live, Gemini Live API ou OpenAI Realtime API): usa exclusivamente o pipeline normal (`startPushToTalk` → Whisper INT8 → motor normal de conversação → resposta falada via voz configurada do NIX), com indicadores discretos de escuta, processamento e fala, interrupção por toque e aviso amigável sem fallback à nuvem caso falte pacote neural.
 - **Validação automatizada:** `tsc --noEmit` limpo (`TSC_REDESIGN_CLEAN`), `37/37 PASS` no Node (incluindo `tests/nix-normal-mic.node.ts`), `1/1 PASS` em `test_plugin.py`, trava `NIX_POWER_MODULE_VALIDATED=1` preservada.
+
+## 2026-12-08 — NIX Organic Face Physics, Thinking Mode 3.0 e Thinking & Discovery (`1.18.16-s23npu`, build `44`)
+- **Remoção das animações aleatórias antigas (`apps/nsh/store.ts`):**
+  - Desativados os ciclos automáticos antigos de animações avulsas/aleatórias (`LEGACY_RANDOM_FACE_ANIMATIONS_ENABLED = false`), preservando `RobotFace.tsx`, `nix-interactions.ts`, `nix-catalog-animations.ts` e `nix-eye-animation.ts` intactos como backup de referência.
+- **NIX Organic Face Physics (`apps/nsh/nix-organic-face-physics.ts`, `apps/nsh/ui/NixOrganicFace.tsx`):**
+  - Olhos retangulares verticais arredondados (`58×90`, raio `19`, distância entre centros `102`, sem pupilas) + iluminação suave configurável + boquinha neutra centralizada com física própria + linguinha arredondada e 3 pontinhos compartilhando exatamente o mesmo gradiente unificado (`#FFF8DB -> #FFF0B1` padrão, acompanhando automaticamente a cor escolhida pelo usuário).
+  - Spring Physics independente da taxa de quadros (`<= 1/120 s` sub-stepping, zero alocação por frame) com presets diferenciados (Olho esq `190/15`, Olho dir `170/14`, Boca `145/13`, Língua `170/14`), alongamento horizontal limitado a `<= 9%` e inclinação extra a `<= 5°`, preservando posição e velocidade em interrupções.
+  - Loop único centralizado (`60 FPS` alvo) com suspensão automática em segundo plano (`lifecycle() !== "active"`).
+- **NIX Thinking Mode 3.0 & Thinking & Discovery (`apps/nsh/App.tsx`, `nix-organic-face-physics.ts`):**
+  - Ativado exclusivamente após envio real da solicitação (nunca ao digitar); streaming SSE (`stream: true`) sempre habilitado no motor local para resposta progressiva estilo ChatGPT; Descoberta ("Tive uma ideia!", `~740 ms`, boca em O, olhos subindo/alongando, linguinha recolhendo e 3 pontinhos sumindo) disparada uma única vez no primeiro trecho válido após filtro de `<think>`/`<|thought|>`; cancelamentos e erros retornam suavemente ao repouso sem simular descoberta.
+  - Boca sincronizada com o RMS real da reprodução de áudio (com arquitetura pronta para visemas/fonemas futuros e língua sempre recolhida durante a fala).
+- **Correções do Menu Rápido e Configurações (`MorphableStage.tsx`, `NixQuickMenu.tsx`, `NixLookSettings.tsx`, `nix-look.ts`):**
+  - Botão circular superior esquerdo alinhado simetricamente ao botão de configurações (`safeArea().left + 16` vs `safeArea().right + 16`), eliminando o deslocamento causado por `cutoutInsets.left` em paisagem.
+  - Rolagem vertical corrigida em todos os 4 submenus (`Nível`, `Visão`, `Voz`, `Live`) com cabeçalho e botão Voltar fixos + `<Scroll class="flex-1 min-h-0" scrollbar={true}>` isolado contra vazamento de gestos para o rosto.
+  - Nova aba **Rosto e Física** em **Configurações → Aparência** com os 15 controles persistidos permanentemente via `store.setNixLook()`.
+- **Validação automatizada e APK:**
+  - `tsc --noEmit`: limpo (`TSC_ORGANIC_FACE_CLEAN`).
+  - Testes Node: `45/45 PASS` (incluindo `tests/nix-organic-face-physics.node.ts`).
+  - Plugin Android: `1/1 PASS`.
+  - APK `1.18.16-s23npu` (`build 44`) compilado, assinado e verificado; instalação no S23 Ultra aguardando aprovação das prévias animadas interativas pelo usuário (trava `NIX_POWER_MODULE_VALIDATED=1` preservada).

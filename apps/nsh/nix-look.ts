@@ -1,3 +1,5 @@
+import { sanitizeNixFaceConfig, type NixFaceConfig } from "./nix-organic-face-physics";
+
 export const nixLookColors = ["background", "surface", "accent", "foreground", "eyes"] as const;
 export type NixLookColor = (typeof nixLookColors)[number];
 export const nixLookFonts = ["system", "sans-serif", "serif", "monospace"] as const;
@@ -8,6 +10,7 @@ export type NixLook = {
   bold: boolean;
   name: string;
   showConversationBar: boolean;
+  face: NixFaceConfig;
 };
 
 export const isNixHex = (value: unknown): value is string => typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value);
@@ -24,5 +27,6 @@ export function nixLookFrom(value?: unknown): NixLook {
     bold: source.bold === true,
     name: typeof source.name === "string" ? source.name.trim().slice(0, 28) : "",
     showConversationBar: source.showConversationBar === true,
+    face: sanitizeNixFaceConfig(source.face),
   };
 }

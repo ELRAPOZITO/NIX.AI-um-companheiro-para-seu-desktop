@@ -4,6 +4,7 @@ import { localized, t, type AppLocale, type LanguagePreference } from "../i18n";
 import { parseCssColorToHex } from "../nix-color-wheel";
 import { nixEyeColors, nixEyeSwatches, type NixEyeColor } from "../nix-eye-style";
 import { isNixHex, nixLookFonts, nixLookFrom, type NixLookColor } from "../nix-look";
+import type { IdleGlanceFrequency, NixFaceConfig } from "../nix-organic-face-physics";
 import type { AppearancePreference, createAppStore } from "../store";
 import { ActionButton, HorizontalValueSlider, SelectField, SwitchRow } from "./Controls";
 import { ActionIcon } from "./HomeIcons";
@@ -51,7 +52,11 @@ const textScales = [90, 100, 110, 125];
 export const appearanceSearchTerms = () => [
   ...appearanceOptions().map(option => option.title), ...Object.values(eyeColorLabels).map(label => label()),
   ...Object.values(colorLabels).map(label => label()), ...Object.values(languageNames), t("language"),
-  localized("字体 文本 色轮 对话栏", "font text color wheel picker conversation bar", "fonte texto roda de cores seletor barra de conversa exibir barra"),
+  localized(
+    "字体 文本 色轮 对话栏 物理 眨眼 思考",
+    "font text color wheel picker conversation bar face physics blink thinking tongue discovery lip sync",
+    "fonte texto roda de cores seletor barra de conversa rosto fisica olhos boca piscadas pensamento linguinha descoberta voz",
+  ),
 ].join(" ");
 
 type ActiveColorPicker = {
@@ -64,7 +69,7 @@ type ActiveColorPicker = {
 export function NixLookSettings(props: { store: ReturnType<typeof createAppStore>; sideBySide: boolean }) {
   const store = props.store;
   const draft = signal(nixLookFrom(store.nixLook()));
-  const tab = signal<"colors" | "text">("colors");
+  const tab = signal<"colors" | "face" | "text">("colors");
   const eyeMode = signal<NixEyeColor | "custom">("original");
   const blinking = signal(false);
   const error = signal("");
@@ -112,6 +117,16 @@ export function NixLookSettings(props: { store: ReturnType<typeof createAppStore
     void save(() => store.setNixLook(nixLookFrom({ ...candidate, colors: Object.fromEntries(colors) })));
   };
   const apply = () => applyLook(draft());
+  const updateFace = (patch: Partial<NixFaceConfig>) => {
+    const next = { ...draft(), face: { ...draft().face, ...patch } };
+    draft.set(next);
+    applyLook(next);
+  };
+  const glanceFrequencyOptions: Array<{ value: IdleGlanceFrequency; title: string }> = [
+    { value: "off", title: "Desativada" },
+    { value: "rarely", title: "Raramente" },
+    { value: "occasionally", title: "Ocasionalmente" },
+  ];
   const restore = () => void save(async () => {
     if (!await store.setNixLook(nixLookFrom())) return false;
     const outcomes = await Promise.all([store.setAppearance("system"), store.setNixEyeColor("original")]);
@@ -215,20 +230,117 @@ export function NixLookSettings(props: { store: ReturnType<typeof createAppStore
   return (
     <View class="gap-2.5">
       <View class="flex-row flex-wrap gap-2">
-        <Each of={["colors", "text"] as const} key={item => item}>{item => (
+        <Each of={["colors", "face", "text"] as const} key={item => item}>{item => (
           <Button testID={`nix-look-tab-${item()}`} selected={tab() === item()} onPress={() => tab.set(item())}
             class={tab() === item()
               ? "min-h-11 flex-row items-center gap-2 rounded-xl border border-manager-selected-line bg-manager-selected px-3 active:opacity-75 focus:border-ring"
               : "min-h-11 flex-row items-center gap-2 rounded-xl border border-manager-line bg-manager-glass px-3 active:opacity-75 focus:border-ring"}>
-            <ActionIcon size={16} tone={tab() === item() ? "primary" : "muted"} name={item() === "colors" ? "palette" : "message"} />
+            <ActionIcon size={16} tone={tab() === item() ? "primary" : "muted"}
+              name={item() === "colors" ? "palette" : item() === "face" ? "sparkle" : "message"} />
             <Text class={tab() === item() ? "font-semibold text-manager-selected-fg" : "text-foreground"}>
-              {item() === "colors" ? localized("颜色", "Colors", "Cores") : localized("文字", "Text", "Texto")}
+              {item() === "colors"
+                ? localized("颜色", "Colors", "Cores")
+                : item() === "face"
+                  ? localized("表情与物理", "Face & Physics", "Rosto e Física")
+                  : localized("文字", "Text", "Texto")}
             </Text>
           </Button>
         )}</Each>
       </View>
       <View class={props.sideBySide ? "flex-row items-start gap-3" : "gap-3"}>
         <View class={props.sideBySide ? "flex-1 min-w-0 gap-2.5" : "gap-2.5"}>
+          <If when={tab() === "face"}>
+            <View class="gap-2.5">
+              {/* Aparência facial */}
+              <SettingsBlock look={liveLook()}>
+                <Text class="text-xs font-bold text-muted-foreground pb-1">APARÊNCIA FACIAL</Text>
+                <SettingsRow inline={props.sideBySide} look={liveLook()} title="Tamanho dos olhos" description={`${Math.round(draft().face.eyeScale * 100)}%`}>
+                  <HorizontalValueSlider testID="nix-face-eye-scale" accessibilityLabel="Tamanho dos olhos"
+                    min={75} max={130} step={5} value={Math.round(draft().face.eyeScale * 100)}
+                    onChange={v => updateFace({ eyeScale: Math.round(v) / 100 })} />
+                </SettingsRow>
+                <SettingsRow inline={props.sideBySide} look={liveLook()} title="Distância entre os olhos" description={`${Math.round(draft().face.eyeSpacingScale * 100)}%`}>
+                  <HorizontalValueSlider testID="nix-face-eye-spacing" accessibilityLabel="Distância entre os olhos"
+                    min={80} max={130} step={5} value={Math.round(draft().face.eyeSpacingScale * 100)}
+                    onChange={v => updateFace({ eyeSpacingScale: Math.round(v) / 100 })} />
+                </SettingsRow>
+                <SettingsRow inline={props.sideBySide} look={liveLook()} title="Cor facial (olhos, boca e língua)">
+                  <SelectField compact={true} testID="nix-face-color-mode" accessibilityLabel="Cor facial"
+                    items={[...nixEyeColors, "custom" as const].map(value => ({ value, title: eyeColorLabels[value]() }))}
+                    value={eyeMode()} disabled={busy()} onChange={selectEye} />
+                </SettingsRow>
+                <If when={eyeMode() === "custom"}>{colorField("eyes", fallbackEye)}</If>
+                <SettingsRow inline={props.sideBySide} look={liveLook()} title="Intensidade da iluminação" description={`${Math.round(draft().face.glowIntensity * 100)}%`}>
+                  <HorizontalValueSlider testID="nix-face-glow-intensity" accessibilityLabel="Intensidade da iluminação"
+                    min={0} max={150} step={10} value={Math.round(draft().face.glowIntensity * 100)}
+                    onChange={v => updateFace({ glowIntensity: Math.round(v) / 100 })} />
+                </SettingsRow>
+                <SwitchRow testID="nix-face-show-mouth" variant="flat" label="Exibir boca"
+                  checked={draft().face.showMouth} disabled={busy()}
+                  onChange={checked => updateFace({ showMouth: checked })} />
+              </SettingsBlock>
+
+              {/* Comportamento em repouso */}
+              <SettingsBlock look={liveLook()}>
+                <Text class="text-xs font-bold text-muted-foreground pb-1">COMPORTAMENTO EM REPOUSO</Text>
+                <SwitchRow testID="nix-face-natural-blinks" variant="flat" label="Piscadas naturais"
+                  checked={draft().face.naturalBlinks} disabled={busy()}
+                  onChange={checked => updateFace({ naturalBlinks: checked })} />
+                <SettingsRow inline={props.sideBySide} look={liveLook()} title="Frequência dos movimentos ocasionais">
+                  <SelectField compact={true} testID="nix-face-glance-freq" accessibilityLabel="Frequência dos movimentos ocasionais"
+                    items={glanceFrequencyOptions} value={draft().face.idleGlanceFrequency}
+                    onChange={value => updateFace({ idleGlanceFrequency: value })} />
+                </SettingsRow>
+                <SettingsRow inline={props.sideBySide} look={liveLook()} title="Intensidade da movimentação" description={`${Math.round(draft().face.idleMotionIntensity * 100)}%`} last={true}>
+                  <HorizontalValueSlider testID="nix-face-idle-motion" accessibilityLabel="Intensidade da movimentação"
+                    min={30} max={140} step={10} value={Math.round(draft().face.idleMotionIntensity * 100)}
+                    onChange={v => updateFace({ idleMotionIntensity: Math.round(v) / 100 })} />
+                </SettingsRow>
+              </SettingsBlock>
+
+              {/* Física orgânica */}
+              <SettingsBlock look={liveLook()}>
+                <Text class="text-xs font-bold text-muted-foreground pb-1">FÍSICA ORGÂNICA</Text>
+                <SwitchRow testID="nix-face-physics-enabled" variant="flat" label="Ativar física facial"
+                  description="Spring Physics com inércia, overshoot, squash & stretch e follow-through."
+                  checked={draft().face.physicsEnabled} disabled={busy()}
+                  onChange={checked => updateFace({ physicsEnabled: checked })} />
+                <SettingsRow inline={props.sideBySide} look={liveLook()} title="Intensidade da elasticidade" description={`${Math.round(draft().face.elasticityIntensity * 100)}%`}>
+                  <HorizontalValueSlider testID="nix-face-elasticity" accessibilityLabel="Intensidade da elasticidade"
+                    min={30} max={140} step={10} value={Math.round(draft().face.elasticityIntensity * 100)}
+                    onChange={v => updateFace({ elasticityIntensity: Math.round(v) / 100 })} />
+                </SettingsRow>
+                <SettingsRow inline={props.sideBySide} look={liveLook()} title="Intensidade da chacoalhadinha" description={`${Math.round(draft().face.jiggleIntensity * 100)}%`} last={true}>
+                  <HorizontalValueSlider testID="nix-face-jiggle" accessibilityLabel="Intensidade da chacoalhadinha"
+                    min={0} max={140} step={10} value={Math.round(draft().face.jiggleIntensity * 100)}
+                    onChange={v => updateFace({ jiggleIntensity: Math.round(v) / 100 })} />
+                </SettingsRow>
+              </SettingsBlock>
+
+              {/* Expressões contextuais */}
+              <SettingsBlock look={liveLook()}>
+                <Text class="text-xs font-bold text-muted-foreground pb-1">EXPRESSÕES CONTEXTUAIS</Text>
+                <SwitchRow testID="nix-face-thinking-mode" variant="flat" label="Thinking Mode 3.0"
+                  description="Ativado apenas quando a IA está realmente processando uma solicitação."
+                  checked={draft().face.thinkingModeEnabled} disabled={busy()}
+                  onChange={checked => updateFace({ thinkingModeEnabled: checked })} />
+                <SwitchRow testID="nix-face-thinking-tongue" variant="flat" label="Exibir linguinha durante o pensamento"
+                  checked={draft().face.showThinkingTongue} disabled={busy()}
+                  onChange={checked => updateFace({ showThinkingTongue: checked })} />
+                <SwitchRow testID="nix-face-thinking-dots" variant="flat" label="Exibir três pontinhos"
+                  checked={draft().face.showThinkingDots} disabled={busy()}
+                  onChange={checked => updateFace({ showThinkingDots: checked })} />
+                <SwitchRow testID="nix-face-discovery" variant="flat" label="Expressão de descoberta"
+                  description='Reação curta "Tive uma ideia!" ao chegar o primeiro trecho válido.'
+                  checked={draft().face.discoveryEnabled} disabled={busy()}
+                  onChange={checked => updateFace({ discoveryEnabled: checked })} />
+                <SwitchRow testID="nix-face-voice-sync" variant="flat" label="Sincronizar boca com a voz"
+                  checked={draft().face.voiceMouthSyncEnabled} disabled={busy()}
+                  onChange={checked => updateFace({ voiceMouthSyncEnabled: checked })} />
+              </SettingsBlock>
+            </View>
+          </If>
+          <If when={tab() !== "face"}>
           <SettingsBlock look={liveLook()}>
             <If when={tab() === "colors"} else={
               <>
@@ -299,6 +411,7 @@ export function NixLookSettings(props: { store: ReturnType<typeof createAppStore
               </View>
             </If>
           </SettingsBlock>
+          </If>
           <If when={error()}><Text role="alert" class="text-destructive text-sm">{error()}</Text></If>
           <View class="flex-row flex-wrap gap-2">
             <ActionButton testID="nix-look-apply" compact={true} kind="primary" disabled={busy()} onPress={apply}

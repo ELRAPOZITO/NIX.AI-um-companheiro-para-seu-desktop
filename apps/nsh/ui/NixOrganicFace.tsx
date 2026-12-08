@@ -1,0 +1,303 @@
+import {
+  Canvas,
+  cleanup,
+  effect,
+  lifecycle,
+  reduceMotion,
+  signal,
+  type CanvasRenderingContext2D,
+} from "nsh";
+import type { NixEyeColor, NixOpeningFrame } from "../nix-eye-style";
+import {
+  NixOrganicFaceEngine,
+  ORGANIC_EYE_REF,
+  resolveOrganicFacePalette,
+  type NixFaceConfig,
+  type OrganicFaceFrame,
+  type OrganicFacePalette,
+} from "../nix-organic-face-physics";
+
+function clamp(v: number, min: number, max: number): number {
+  return v < min ? min : v > max ? max : v;
+}
+
+function traceRoundedRect(
+  cx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+): void {
+  const radius = Math.max(0, Math.min(r, w / 2, h / 2));
+  cx.beginPath();
+  cx.moveTo(x + radius, y);
+  cx.lineTo(x + w - radius, y);
+  cx.quadraticCurveTo(x + w, y, x + w, y + radius);
+  cx.lineTo(x + w, y + h - radius);
+  cx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+  cx.lineTo(x + radius, y + h);
+  cx.quadraticCurveTo(x, y + h, x, y + h - radius);
+  cx.lineTo(x, y + radius);
+  cx.quadraticCurveTo(x, y, x + radius, y);
+  cx.closePath();
+}
+
+/**
+ * Renderiza um frame completo do NIX Organic Face Physics no Canvas nativo Skia:
+ * - Dois olhos retangulares verticais arredondados (58x90, raio 19, distância 102) sem pupilas
+ * - Iluminação suave configurável
+ * - Boquinha centralizada abaixo dos olhos (neutra em repouso, O na descoberta, sincronizada com RMS na fala)
+ * - Linguinha delicada no canto da boca no Thinking Mode 3.0 com EXATAMENTE o mesmo gradiente dos olhos
+ * - Três pontinhos animados abaixo da boca durante o pensamento
+ */
+export function drawOrganicFaceFrame(
+  cx: CanvasRenderingContext2D,
+  size: { width: number; height: number },
+  frame: OrganicFaceFrame,
+  palette: OrganicFacePalette,
+  config: NixFaceConfig,
+  opening?: NixOpeningFrame,
+): void {
+  const { width, height } = size;
+  if (width <= 8 || height <= 8) return;
+
+  cx.clearRect(0, 0, width, height);
+
+  const unit = clamp(Math.min(width * 0.58, height * 0.58) / 142, 0.72, 1.90);
+  const faceCx = width * 0.5;
+  const faceCy = height * 0.455;
+
+  const eyeW = ORGANIC_EYE_REF.width * unit * config.eyeScale;
+  const eyeH = ORGANIC_EYE_REF.height * unit * config.eyeScale;
+  const eyeR = ORGANIC_EYE_REF.radius * unit * config.eyeScale;
+  const halfDist = (ORGANIC_EYE_REF.centerDistance * 0.5) * unit * config.eyeSpacingScale * Math.max(0.92, Math.sqrt(config.eyeScale));
+  const openSquash = opening ? Math.max(0.08, 1 - opening.blink * 0.92) : 1;
+
+  const makeFaceGrad = (yTop: number, yBottom: number) => {
+    const g = cx.createLinearGradient(0, yTop, 0, Math.max(yTop + 1, yBottom));
+    g.addColorStop(0, palette.gradStart);
+    g.addColorStop(1, palette.gradEnd);
+    return g;
+  };
+
+  // 1. Olho esquerdo e Olho direito (retângulos verticais arredondados, sem pupilas)
+  const drawEye = (baseCx: number, baseCy: number, eye: OrganicFaceFrame["leftEye"]) => {
+    const ex = baseCx + eye.x * unit;
+    const ey = baseCy + eye.y * unit;
+    const w = eyeW * eye.scaleX;
+    const h = Math.max(eyeW * 0.14, eyeH * eye.scaleY * openSquash);
+    const r = Math.min(eyeR * Math.min(eye.scaleX, Math.max(0.65, eye.scaleY)), w * 0.5, h * 0.5);
+
+    // Iluminação suave ao redor do olho
+    if (config.glowIntensity > 0.02) {
+      const haloR = Math.max(w, h) * 0.92;
+      cx.save();
+      cx.globalAlpha = clamp(config.glowIntensity, 0, 1.5) * 0.85;
+      const halo = cx.createRadialGradient(ex, ey, Math.min(w, h) * 0.18, ex, ey, haloR);
+      halo.addColorStop(0, palette.haloCore);
+      halo.addColorStop(0.55, palette.haloMid);
+      halo.addColorStop(1, palette.haloZero);
+      cx.beginPath();
+      cx.arc(ex, ey, haloR, 0, Math.PI * 2);
+      cx.fillStyle = halo;
+      cx.fill();
+      cx.restore();
+    }
+
+    cx.save();
+    cx.translate(ex, ey);
+    if (Math.abs(eye.tiltDeg) > 0.01) {
+      cx.rotate((eye.tiltDeg * Math.PI) / 180);
+    }
+    traceRoundedRect(cx, -w * 0.5, -h * 0.5, w, h, r);
+    cx.fillStyle = makeFaceGrad(-h * 0.5, h * 0.5);
+    cx.fill();
+    cx.restore();
+  };
+
+  drawEye(faceCx - halfDist, faceCy, frame.leftEye);
+  drawEye(faceCx + halfDist, faceCy, frame.rightEye);
+
+  // 2. Boquinha + Linguinha (paleta facial unificada)
+  const mouthBaseY = faceCy + eyeH * 0.5 + 24 * unit;
+  const mx = faceCx + frame.mouth.x * unit;
+  const my = mouthBaseY + frame.mouth.y * unit;
+
+  if (config.showMouth) {
+    const m = frame.mouth;
+    const mw = 26 * unit * m.width * m.scaleX;
+    const strokeThick = Math.max(3.2, 5.2 * unit);
+
+    // 2A. Linguinha delicada saindo pelo canto direito da boca no Thinking Mode 3.0
+    //     EXATAMENTE a mesma cor e o mesmo gradiente dos olhos e da boca!
+    if (frame.tongue.out > 0.025) {
+      const tOut = clamp(frame.tongue.out, 0, 1.08);
+      const tWidth = 13.5 * unit * (0.72 + 0.28 * tOut);
+      const tHeight = 16.5 * unit * tOut;
+      const cornerX = mx + mw * 0.34 + frame.tongue.swayX * unit;
+      const cornerY = my + 1.4 * unit + frame.tongue.swayY * unit;
+
+      cx.save();
+      cx.translate(cornerX, cornerY);
+      cx.rotate(((m.tiltDeg + frame.tongue.tiltDeg) * Math.PI) / 180);
+      cx.globalAlpha = clamp(tOut * 1.4, 0, 1);
+
+      // Forma arredondada e delicada da linguinha (cápsula suave com ponta arredondada)
+      const tx = -tWidth * 0.5;
+      const ty = -1.5 * unit;
+      const topR = tWidth * 0.22;
+      const botR = tWidth * 0.5;
+      cx.beginPath();
+      cx.moveTo(tx + topR, ty);
+      cx.lineTo(tx + tWidth - topR, ty);
+      cx.quadraticCurveTo(tx + tWidth, ty, tx + tWidth, ty + topR);
+      cx.lineTo(tx + tWidth, ty + Math.max(topR, tHeight - botR));
+      cx.quadraticCurveTo(tx + tWidth, ty + tHeight, tx + tWidth - botR, ty + tHeight);
+      cx.quadraticCurveTo(tx, ty + tHeight, tx, ty + Math.max(topR, tHeight - botR));
+      cx.lineTo(tx, ty + topR);
+      cx.quadraticCurveTo(tx, ty, tx + topR, ty);
+      cx.closePath();
+
+      cx.fillStyle = makeFaceGrad(ty, ty + Math.max(4, tHeight));
+      cx.fill();
+
+      // Pequeno risco interno semitransparente muito sutil para distinguir o formato
+      if (tOut > 0.25) {
+        cx.beginPath();
+        cx.moveTo(0, ty + tHeight * 0.22);
+        cx.lineTo(0, ty + tHeight * 0.72);
+        cx.strokeStyle = palette.tongueCrease;
+        cx.lineWidth = Math.max(1.2, 1.5 * unit);
+        cx.lineCap = "round";
+        cx.stroke();
+      }
+      cx.restore();
+    }
+
+    // 2B. Boquinha (linha arredondada neutra em repouso -> pequeno O na descoberta -> elástico na fala)
+    cx.save();
+    cx.translate(mx, my);
+    if (Math.abs(m.tiltDeg) > 0.01) {
+      cx.rotate((m.tiltDeg * Math.PI) / 180);
+    }
+
+    if (m.openness < 0.14) {
+      // Linha pequena, arredondada e praticamente neutra com curvatura muito discreta
+      const halfW = mw * 0.5;
+      const sag = m.curve * 7.0 * unit;
+      const asymLift = m.asymmetry * 3.6 * unit;
+      cx.beginPath();
+      cx.moveTo(-halfW, asymLift * 0.45);
+      cx.quadraticCurveTo(
+        m.asymmetry * 3.5 * unit,
+        sag,
+        halfW,
+        -asymLift * 0.65,
+      );
+      cx.strokeStyle = makeFaceGrad(-6 * unit, 6 * unit);
+      cx.lineWidth = strokeThick;
+      cx.lineCap = "round";
+      cx.lineJoin = "round";
+      cx.stroke();
+    } else {
+      // Boca aberta orgânica (formato O simpático na descoberta ou abertura proporcional ao RMS na fala)
+      const openT = clamp((m.openness - 0.14) / 0.86, 0, 1);
+      const pillW = Math.max(13 * unit, mw * (0.94 - openT * 0.26));
+      const pillH = Math.max(strokeThick, (strokeThick + openT * 17.5 * unit) * m.scaleY);
+      const pillR = Math.min(pillW * 0.5, pillH * 0.5);
+
+      traceRoundedRect(cx, -pillW * 0.5, -pillH * 0.5, pillW, pillH, pillR);
+      cx.fillStyle = makeFaceGrad(-pillH * 0.5, pillH * 0.5);
+      cx.fill();
+    }
+    cx.restore();
+  }
+
+  // 3. Três pontinhos animados abaixo da boca (exclusivo do Thinking Mode 3.0)
+  if (config.showThinkingDots && frame.dotsOpacity > 0.015) {
+    const dotsY = mouthBaseY + 28 * unit;
+    const dotSpacing = 17 * unit;
+    const baseDotR = 4.2 * unit;
+
+    for (let i = 0; i < 3; i++) {
+      const dot = frame.dots[i];
+      const dx = faceCx + (i - 1) * dotSpacing;
+      const dy = dotsY + dot.offsetY * unit;
+      const dr = baseDotR * dot.scale;
+      const alpha = clamp(frame.dotsOpacity * dot.opacity, 0, 1);
+      if (alpha < 0.01) continue;
+
+      cx.save();
+      cx.globalAlpha = alpha;
+      cx.beginPath();
+      cx.arc(dx, dy, dr, 0, Math.PI * 2);
+      cx.fillStyle = makeFaceGrad(dy - dr, dy + dr);
+      cx.fill();
+      cx.restore();
+    }
+  }
+}
+
+export interface NixOrganicFaceProps {
+  readonly active: boolean;
+  readonly engine: NixOrganicFaceEngine;
+  readonly config: NixFaceConfig;
+  readonly eyeColor?: NixEyeColor;
+  readonly eyeTint?: string;
+  readonly opening?: NixOpeningFrame;
+}
+
+/**
+ * Componente Canvas nativo Skia com um único loop centralizado de atualização facial (meta 60 FPS),
+ * suspensão automática em segundo plano e zero temporizadores redundantes.
+ */
+export function NixOrganicFace(props: NixOrganicFaceProps) {
+  const tick = signal(0);
+  let lastNowMs = Date.now();
+  let timer: ReturnType<typeof setInterval> | null = null;
+
+  const stopLoop = () => {
+    if (timer !== null) {
+      clearInterval(timer);
+      timer = null;
+    }
+  };
+
+  effect(() => {
+    props.engine.setConfig(props.config);
+  });
+
+  effect(() => {
+    const running = props.active && lifecycle() === "active";
+    stopLoop();
+    if (!running) return;
+    lastNowMs = Date.now();
+    const intervalMs = reduceMotion() ? 48 : 16; // 60 FPS normal, econômico com reduceMotion
+    timer = setInterval(() => {
+      const now = Date.now();
+      const dtSec = Math.min(0.05, Math.max(0.001, (now - lastNowMs) / 1000));
+      lastNowMs = now;
+      props.engine.step(dtSec);
+      tick.set((tick() + 1) & 0x3fffffff);
+    }, intervalMs);
+    return stopLoop;
+  });
+
+  cleanup(stopLoop);
+
+  const palette = () => resolveOrganicFacePalette(props.eyeColor, props.eyeTint);
+
+  return (
+    <Canvas
+      testID="looi-face"
+      accessibilityLabel="Rosto orgânico do NIX"
+      style={{ flex: 1, width: "100%", height: "100%" }}
+      draw={(cx, size) => {
+        void tick();
+        const frame = props.engine.step(0);
+        drawOrganicFaceFrame(cx, size, frame, palette(), props.config, props.opening);
+      }}
+    />
+  );
+}
