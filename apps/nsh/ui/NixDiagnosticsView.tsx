@@ -34,6 +34,10 @@ import {
   updateNixVoiceProfile,
   type ComparisonResultEntry,
 } from "../nix-local-ai-state";
+import {
+  evaluateNeuralComponents,
+  summarizeNeuralDiagnostics,
+} from "../nix-neural-diagnostics";
 import { planMultimodalMemoryBudget } from "../nix-hearing-voice";
 import { NixPowerManager, type BatteryTelemetryInput } from "../nix-power-manager";
 import { evaluateThermalPolicy } from "../nix-thermal-manager";
@@ -714,6 +718,41 @@ export function NixDeveloperDiagnosticsSection() {
                 }}</Each>
               </View>
             </If>
+          </SettingsCard>
+          <SettingsCard
+            title="Componentes Neurais (Audição, Voz e Visão)"
+            description="Status real dos 10 componentes offline (Whisper Base INT8, Silero VAD v5, Sherpa KWS, Piper Faber/Cadu, Kokoro INT8 + vozes Dora/Alex/Santa e mmproj Gemma 4 E4B)."
+          >
+            {(() => {
+              const items = () =>
+                evaluateNeuralComponents({
+                  installedHearingModels: nixAudioStatus().installedHearingModels,
+                  installedVoiceModels: nixAudioStatus().installedVoiceModels,
+                  mmprojFile: localAiStatus().mmprojFile,
+                  visionSupported: localAiStatus().visionSupported,
+                  sherpaJniAvailable: nixAudioStatus().sherpaBundled,
+                  llamaBundled: rawSnapshot().backendLlamaBundled !== false,
+                  powerModuleValidated: false,
+                });
+              const summary = () => summarizeNeuralDiagnostics(items());
+              return (
+                <View class="gap-2">
+                  <Text class="text-xs text-muted-foreground">
+                    {`Instalados: ${summary().installed}/${summary().total} · Aguardando validação elétrica: ${summary().awaitingValidation} · Ausentes: ${summary().missing} · Incompatíveis: ${summary().incompatible}`}
+                  </Text>
+                  <Each of={items()} key={(c) => c.spec.id}>{(item) => (
+                    <View class="rounded-lg border border-border p-2 gap-0.5">
+                      <View class="flex-row items-center justify-between gap-2">
+                        <Text class="text-xs font-semibold text-foreground">{item().spec.name}</Text>
+                        <Text class="text-xs font-medium text-muted-foreground">{item().statusLabel}</Text>
+                      </View>
+                      <Text class="text-[11px] text-muted-foreground">{item().spec.role}</Text>
+                      <Text class="text-[11px] text-muted-foreground">{item().detail}</Text>
+                    </View>
+                  )}</Each>
+                </View>
+              );
+            })()}
           </SettingsCard>
           <NixDiagnosticsView
             diagnostics={diagnostics()}

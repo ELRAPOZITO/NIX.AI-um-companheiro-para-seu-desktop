@@ -44,6 +44,8 @@ export interface NormalMicTapContext {
   readonly micAllowed: boolean;
   readonly localEngineEnabled: boolean;
   readonly hasActiveChatModel: boolean;
+  /** Quando true, indica que o pacote Whisper Base INT8 já foi verificado no notebook mas aguarda validação elétrica. */
+  readonly awaitingPowerValidation?: boolean;
 }
 
 export function decideNormalMicTap(ctx: NormalMicTapContext): NormalMicTapDecision {
@@ -56,7 +58,7 @@ export function decideNormalMicTap(ctx: NormalMicTapContext): NormalMicTapDecisi
   if (ctx.phase === "listening") {
     return {
       action: "finish_capture",
-      notice: "Transcrevendo sua fala localmente…",
+      notice: "Transcrevendo sua fala localmente em PT-BR…",
     };
   }
   if (ctx.phase === "processing") {
@@ -68,19 +70,22 @@ export function decideNormalMicTap(ctx: NormalMicTapContext): NormalMicTapDecisi
   if (!ctx.localEngineEnabled && !ctx.hasActiveChatModel) {
     return {
       action: "missing_pack_notice",
-      notice: "Nenhum modelo de conversa configurado no momento. Selecione um modelo local ou de chat sem recorrer ao Live.",
+      notice: "Nenhum modelo de conversa configurado no momento. Selecione um modelo local sem recorrer ao Live.",
     };
   }
   if (!ctx.whisperInstalled) {
+    const suffix = ctx.awaitingPowerValidation !== false
+      ? " Pacote validado no notebook e aguardando liberação elétrica (NIX_POWER_MODULE_VALIDATED=1). Nenhum serviço online é necessário nem foi acionado."
+      : " Instale o pacote offline em models/hearing/whisper-int8/. Nenhum serviço online é necessário nem foi acionado.";
     return {
       action: "missing_pack_notice",
-      notice: "Pacote de audição offline (Whisper INT8) ausente. A IA local permanece ativa e nenhum serviço online foi acionado.",
+      notice: `Pacote necessário ausente: Whisper Base INT8 (PT-BR).${suffix}`,
     };
   }
   return {
     action: "start_capture",
     shouldEnableLocalMic: !ctx.micAllowed,
-    notice: "Ouvindo… toque novamente no microfone para enviar ao NIX.",
+    notice: "Ouvindo em PT-BR (offline)… toque novamente no microfone para enviar ao NIX.",
   };
 }
 

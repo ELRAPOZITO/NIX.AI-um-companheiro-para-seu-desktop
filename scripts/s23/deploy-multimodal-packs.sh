@@ -23,7 +23,10 @@ WIN_MMPROJ="$(wslpath -w "$CACHE_ROOT/downloads/mmproj-gemma-4-E4B-it-Q8_0.gguf"
 
 /mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe -NoProfile -Command "
 \$adb = 'C:\Users\foxne\Downloads\platform-tools-latest-windows\platform-tools\adb.exe'
-\$serial = 'adb-RQCW102F76D-8BCfZ7._adb-tls-connect._tcp'
+\$devLine = (& \$adb devices -l) | Where-Object { \$_ -match 'SM_S918B' } | Select-Object -First 1
+if (-not \$devLine) { throw 'SM-S918B nao conectado via ADB Wi-Fi.' }
+\$serial = (\$devLine -split '\s+')[0]
+Write-Host \"Dispositivo detectado: \$serial\"
 & \$adb -s \$serial shell 'mkdir -p $DEST/hearing $DEST/voice'
 Write-Host '=== 1. Enviando pacotes de Audicao (Silero VAD, Sherpa KWS PT-BR, Whisper INT8) ==='
 & \$adb -s \$serial push '$WIN_HEARING\.' '$DEST/hearing/'

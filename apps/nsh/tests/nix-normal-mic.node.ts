@@ -2,6 +2,11 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { nixLookFrom } from "../nix-look";
 import {
+  evaluateNeuralComponents,
+  NIX_NEURAL_COMPONENTS,
+  summarizeNeuralDiagnostics,
+} from "../nix-neural-diagnostics";
+import {
   checkOfflineTtsAvailability,
   computeTopBarCornerInsets,
   decideNormalMicTap,
@@ -68,7 +73,7 @@ describe("NIX Redesign Minimalista — Barra Opcional e Microfone Normal (separa
       hasActiveChatModel: false,
     });
     assert.equal(missing.action, "missing_pack_notice");
-    assert.match(missing.notice, /Whisper INT8/i);
+    assert.match(missing.notice, /Whisper Base INT8/i);
     assert.match(missing.notice, /nenhum serviço online/i);
 
     const start = decideNormalMicTap({
@@ -148,5 +153,44 @@ describe("NIX Redesign Minimalista — Barra Opcional e Microfone Normal (separa
     });
     assert.equal(portrait.left, 16);
     assert.equal(portrait.right, 16);
+  });
+
+  it("diagnostica os 10 componentes neurais respeitando a trava NIX_POWER_MODULE_VALIDATED", () => {
+    assert.equal(NIX_NEURAL_COMPONENTS.length, 10);
+
+    // Sem arquivos no dispositivo e trava elétrica pendente -> Aguardando validação
+    const held = evaluateNeuralComponents({
+      installedHearingModels: [],
+      installedVoiceModels: [],
+      mmprojFile: null,
+      visionSupported: false,
+      sherpaJniAvailable: true,
+      llamaBundled: true,
+      powerModuleValidated: false,
+    });
+    const heldSummary = summarizeNeuralDiagnostics(held);
+    assert.equal(heldSummary.installed, 0);
+    assert.equal(heldSummary.awaitingValidation, 10);
+
+    // Quando instalados no dispositivo -> Instalado
+    const installed = evaluateNeuralComponents({
+      installedHearingModels: ["whisper-int8", "silero_vad.onnx", "kws-zipformer"],
+      installedVoiceModels: ["vits-piper-pt_BR-faber-medium", "vits-piper-pt_BR-cadu-medium", "kokoro-int8-multi-lang-v1_0"],
+      mmprojFile: "mmproj-gemma-4-E4B-it-Q8_0.gguf",
+      visionSupported: true,
+      sherpaJniAvailable: true,
+      llamaBundled: true,
+      powerModuleValidated: false,
+    });
+    assert.equal(summarizeNeuralDiagnostics(installed).installed, 10);
+
+    // Biblioteca nativa ausente -> Incompatível
+    const incompat = evaluateNeuralComponents({
+      installedHearingModels: [],
+      installedVoiceModels: [],
+      sherpaJniAvailable: false,
+      llamaBundled: true,
+    });
+    assert.equal(summarizeNeuralDiagnostics(incompat).incompatible, 9);
   });
 });
