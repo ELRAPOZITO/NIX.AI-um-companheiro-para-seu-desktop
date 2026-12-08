@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Instala a versão 1.18.16-s23npu (build 44 — Organic Face Physics, Thinking Mode 3.0, Thinking & Discovery, alinhamento e rolagem de submenus) no Galaxy S23 Ultra (SM-S918B) via ADB Wi-Fi
+# Instala a versão 1.18.16-s23npu (build 45 — botão Chat ON/OFF e alinhamento simétrico do menu rápido) no Galaxy S23 Ultra (SM-S918B) via ADB Wi-Fi
 # utilizando `adb install -r` (preservando 100% dos dados, modelos GGUF, memórias e histórico).
 #
 # NÃO envia pacotes neurais nem inicia testes intensivos sem NIX_POWER_MODULE_VALIDATED=1.

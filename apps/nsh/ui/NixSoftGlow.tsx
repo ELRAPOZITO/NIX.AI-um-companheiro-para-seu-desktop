@@ -215,7 +215,7 @@ export function useSoftGlowTransition(visible: () => boolean, durationMs = 210) 
   };
 }
 
-export type SoftGlowIconKind = "grid" | "sliders" | "level" | "vision" | "voice" | "live" | "chevron" | "back";
+export type SoftGlowIconKind = "grid" | "chat" | "sliders" | "level" | "vision" | "voice" | "live" | "chevron" | "back";
 
 export function NixSoftGlowIcon(props: {
   kind: SoftGlowIconKind;
@@ -257,6 +257,34 @@ export function NixSoftGlowIcon(props: {
             cx.fill();
             cx.restore();
             cx.stroke();
+          }
+        } else if (props.kind === "chat") {
+          // Balão de conversa minimalista, fofinho e arredondado (Chat ON/OFF)
+          cx.lineWidth = 1.55;
+          cx.beginPath();
+          cx.moveTo(7.4, 16.6);
+          cx.quadraticCurveTo(4.0, 16.6, 4.0, 12.8);
+          cx.lineTo(4.0, 8.8);
+          cx.quadraticCurveTo(4.0, 4.8, 8.2, 4.8);
+          cx.lineTo(15.8, 4.8);
+          cx.quadraticCurveTo(20.0, 4.8, 20.0, 8.8);
+          cx.lineTo(20.0, 12.6);
+          cx.quadraticCurveTo(20.0, 16.6, 15.8, 16.6);
+          cx.lineTo(10.6, 16.6);
+          cx.quadraticCurveTo(8.5, 18.7, 6.0, 19.3);
+          cx.quadraticCurveTo(6.8, 17.8, 7.4, 16.6);
+          cx.closePath();
+          cx.save();
+          cx.globalAlpha = props.glow ? 0.16 : 0.06;
+          cx.fill();
+          cx.restore();
+          cx.stroke();
+
+          // Três micro-pontinhos arredondados discretos no centro do balão
+          for (const dx of [9.0, 12.0, 15.0]) {
+            cx.beginPath();
+            cx.arc(dx, 10.7, 0.9, 0, Math.PI * 2);
+            cx.fill();
           }
         } else if (props.kind === "sliders") {
           cx.beginPath();

@@ -223,7 +223,7 @@
 - **Testes automatizados (`32 / 32 PASS`):** adicionados 4 novos cenários em [nix-live-config.node.ts](file:///home/nixdev/src/nix-s23-ai-engine/apps/nsh/tests/nix-live-config.node.ts) provando bloqueio de fallback automático à nuvem, exigência de autorização + chave no Vault para Online, preservação de identidade/contexto sem vazamento de memórias pessoais à nuvem e recolhimento automático do menu ao iniciar Live.
 - **Documentação:** criado [NIX_LIVE_ARCHITECTURE.md](file:///home/nixdev/src/nix-s23-ai-engine/NIX_LIVE_ARCHITECTURE.md) com validação oficial de Gemini Live API & OpenAI Realtime API (protocolos, modelos, custos).
 - **Instalação ADB Wi-Fi preparada:** [scripts/s23/install-1.18.14-wifi.sh](file:///home/nixdev/src/nix-s23-ai-engine/scripts/s23/install-1.18.14-wifi.sh) (usa `adb install -r`, sem apagar dados, mantendo `NIX_POWER_MODULE_VALIDATED=1` para transferência dos pacotes neurais e suíte no S23 Ultra).
-- **APKs arquivados intactos em `/home/nixdev/nix-build/s23-npu-exp/archive/`:** `1.18.11-build36`, `1.18.12-build37`, `1.18.13-build38-rc1`, `1.18.13-build38-hardened`, `1.18.14-build39-rc1`, `1.18.14-build39-75112b4`, `1.18.14-build40-dee2b84`, `1.18.14-build41-02e5dc0`, `1.18.14-build42-f9aaf88` e `1.18.15-build43-33c67f4`.
+- **APKs arquivados intactos em `/home/nixdev/nix-build/s23-npu-exp/archive/`:** `1.18.11-build36`, `1.18.12-build37`, `1.18.13-build38-rc1`, `1.18.13-build38-hardened`, `1.18.14-build39-rc1`, `1.18.14-build39-75112b4`, `1.18.14-build40-dee2b84`, `1.18.14-build41-02e5dc0`, `1.18.14-build42-f9aaf88`, `1.18.15-build43-33c67f4` e `1.18.16-build44-ddb54e9`.
 
 ## 2026-12-07 — Correção Visual NIX Soft Glow (`1.18.14-s23npu`, build `40`, pós-teste real no S23 Ultra)
 - **Causas-raiz reais identificadas na fotografia do SM-S918B:**
@@ -298,3 +298,12 @@
   - Testes Node: `45/45 PASS` (incluindo `tests/nix-organic-face-physics.node.ts`).
   - Plugin Android: `1/1 PASS`.
   - APK `1.18.16-s23npu` (`build 44`) compilado, assinado e verificado; instalação no S23 Ultra aguardando aprovação das prévias animadas interativas pelo usuário (trava `NIX_POWER_MODULE_VALIDATED=1` preservada).
+
+## 2026-12-08 — Botão Chat ON/OFF e Alinhamento Simétrico do Menu Rápido (`1.18.16-s23npu`, build `45`)
+- **Novo botão circular Chat ON/OFF (`MorphableStage.tsx`, `NixSoftGlow.tsx`, `App.tsx`):**
+  - Posicionado imediatamente à esquerda do Microfone, formando a ordem exata **Chat ON/OFF → Microfone → Configurações** com tamanho (`44×44 dp`), alinhamento e acabamento idênticos.
+  - Ícone minimalista arredondado de balão de conversa (`chat`), indicador visual discreto de ativo/inativo, transição suave (`200 ms`, opacidade + `translateY`) ao mostrar/ocultar `nix-conversation-bar` sem deslocar olhos ou boca, e persistência permanente sincronizada com `showConversationBar` em Configurações → Aparência.
+- **Correção real do posicionamento do botão superior esquerdo (`nix-normal-mic.ts`, `MorphableStage.tsx`):**
+  - Causa-raiz confirmada no S23 Ultra (Android 15): em paisagem, `safeArea().left` reportava `~33,4 dp` (`~94 px`) por causa da câmera frontal centralizada na lateral esquerda enquanto `safeArea().right = 0`.
+  - Adicionado `computeTopBarCornerInsets` aplicando `Math.min(safeLeft, safeRight) + 16` nos cantos superiores em paisagem (distância simétrica exata de `16 dp` em ambos os cantos) e preservando integralmente as áreas seguras em retrato.
+- **Preservação integral:** olhos retangulares, boca, NIX Organic Face Physics, Thinking Mode 3.0, Thinking & Discovery, rolagem dos submenus, microfone normal, NIX Live, modelos, memórias e trava `NIX_POWER_MODULE_VALIDATED=1` mantidos intactos.

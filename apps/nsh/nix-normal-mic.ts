@@ -115,3 +115,36 @@ export function checkOfflineTtsAvailability(input: {
     missingNotice: "Resposta pronta! Pacote de voz neural offline (Piper/Kokoro) ausente — nenhum serviço online foi acionado.",
   };
 }
+
+export interface TopBarCornerInsets {
+  readonly left: number;
+  readonly right: number;
+}
+
+/**
+ * Calcula as margens horizontais simétricas dos botões circulares dos cantos superiores.
+ *
+ * Causa-raiz corrigida no S23 Ultra (Android 15 em paisagem):
+ * Em paisagem, o furo da câmera frontal fica centralizado verticalmente na lateral (y ≈ altura/2),
+ * porém o Android reporta `safeArea().left ≈ 34 dp` por toda a altura enquanto `safeArea().right = 0`,
+ * deslocando apenas o botão do canto superior esquerdo (~94 px) em relação ao canto superior direito.
+ * Usar `Math.min(safeLeft, safeRight) + baseMargin` nos cantos superiores em paisagem garante
+ * simetria exata esquerda/direita preservando integralmente as áreas seguras em retrato.
+ */
+export function computeTopBarCornerInsets(input: {
+  readonly width: number;
+  readonly height: number;
+  readonly safeLeft: number;
+  readonly safeRight: number;
+  readonly baseMargin?: number;
+}): TopBarCornerInsets {
+  const margin = input.baseMargin ?? 16;
+  const sl = Math.max(0, input.safeLeft);
+  const sr = Math.max(0, input.safeRight);
+  const isLandscape = input.width > input.height;
+  if (isLandscape && Math.abs(sl - sr) > 8) {
+    const symmetricBase = Math.min(sl, sr);
+    return { left: symmetricBase + margin, right: symmetricBase + margin };
+  }
+  return { left: sl + margin, right: sr + margin };
+}

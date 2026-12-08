@@ -62,10 +62,10 @@ import { ActionIcon } from "../HomeIcons";
 import { drawNixStageBackdrop, NixBrandBadge, nixStageAccent, nixStageInk, nixStageMuted, nixStageOutline, nixStagePill } from "../NixStageChrome";
 import { NixQuickMenu } from "../NixQuickMenu";
 import { NixOrganicFace } from "../NixOrganicFace";
-import { NixSoftGlowIcon, NixSoftGlowSurface, resolveSoftGlowPalette } from "../NixSoftGlow";
+import { NixSoftGlowIcon, NixSoftGlowSurface, resolveSoftGlowPalette, useSoftGlowTransition } from "../NixSoftGlow";
 import type { NixResolvedTier } from "../../nix-intelligence-router";
 import type { NixCameraFacing } from "../../nix-local-vision";
-import type { NormalMicPhase } from "../../nix-normal-mic";
+import { computeTopBarCornerInsets, type NormalMicPhase } from "../../nix-normal-mic";
 import type { NixFaceConfig, NixOrganicFaceEngine } from "../../nix-organic-face-physics";
 
 interface FaceComposer {
@@ -107,6 +107,7 @@ export interface MorphableStageProps {
   readonly responseText: string;
   readonly composer?: FaceComposer;
   readonly showConversationBar?: boolean;
+  readonly onToggleConversationBar?: () => void;
   readonly normalMicPhase?: NormalMicPhase;
   readonly onPressNormalMic?: () => void;
   readonly showLevelSelector?: boolean;
@@ -335,11 +336,22 @@ export function MorphableStage(props: MorphableStageProps) {
     };
   });
 
-  // Alinhamento simétrico dos 3 botões circulares superiores:
+  // Alinhamento simétrico dos botões circulares dos cantos superiores:
   // Em paisagem a câmera frontal fica centralizada verticalmente na lateral, não nos cantos superiores;
-  // usar `safeArea().left` e `safeArea().right` garante distância idêntica da borda esquerda e direita.
-  const topCornerLeft = computed(() => safeArea().left + 16);
-  const topCornerRight = computed(() => safeArea().right + 16);
+  // `computeTopBarCornerInsets` elimina o deslocamento assimétrico do botão superior esquerdo.
+  const topCornerInsets = computed(() => {
+    const sa = safeArea();
+    const ws = windowSize();
+    return computeTopBarCornerInsets({
+      width: ws.width,
+      height: ws.height,
+      safeLeft: sa.left,
+      safeRight: sa.right,
+      baseMargin: 16,
+    });
+  });
+  const topCornerLeft = computed(() => topCornerInsets().left);
+  const topCornerRight = computed(() => topCornerInsets().right);
 
   const activePluginIds = computed(() => {
     const stage = props.activeStage;
@@ -778,6 +790,7 @@ export function MorphableStage(props: MorphableStageProps) {
     !props.composeOpen &&
     Boolean(props.composer) &&
     Boolean(props.showConversationBar);
+  const composerAnim = useSoftGlowTransition(showComposer, 200);
   const voiceButton = (floating: boolean, microphone = false) => (
     <LiveVoiceButton
       phase={props.voiceState.phase}
@@ -1478,6 +1491,47 @@ export function MorphableStage(props: MorphableStageProps) {
 
               <If when={!floatingChrome()}>{faceControls(false)}</If>
 
+              {/* Novo botão circular Chat ON/OFF (à esquerda do Microfone — ordem: Chat ON/OFF -> Microfone -> Configurações) */}
+              <If when={floatingChrome() && props.ready && Boolean(props.onToggleConversationBar)}>
+                {() => {
+                  const chatOn = () => Boolean(props.showConversationBar);
+                  const pal = () => resolveSoftGlowPalette(props.themeAccent ?? props.eyeTint);
+                  return (
+                    <Button
+                      testID="nix-chat-toggle-button"
+                      accessibilityLabel={chatOn() ? "Ocultar barra de conversa" : "Exibir barra de conversa"}
+                      selected={chatOn()}
+                      onPress={() => props.onToggleConversationBar?.()}
+                      class="w-11 h-11 rounded-full border items-center justify-center active:opacity-75"
+                      style={{
+                        backgroundColor: chatOn() ? pal().activeFillRgba : nixStagePill.backgroundColor,
+                        borderColor: chatOn() ? pal().activeBorderRgba : nixStageOutline,
+                      }}
+                    >
+                      <NixSoftGlowIcon
+                        kind="chat"
+                        color={chatOn() ? pal().highlightHex : nixStageInk}
+                        size={18}
+                        glow={chatOn()}
+                      />
+                      <If when={chatOn()}>
+                        <View
+                          style={{
+                            position: "absolute",
+                            top: 7,
+                            right: 7,
+                            width: 6,
+                            height: 6,
+                            borderRadius: 3,
+                            backgroundColor: pal().highlightHex,
+                          }}
+                        />
+                      </If>
+                    </Button>
+                  );
+                }}
+              </If>
+
               {/* Novo botão circular de microfone (conversa normal com o NIX — NUNCA inicia NIX Live) */}
               <If when={floatingChrome() && props.ready && Boolean(props.onPressNormalMic)}>
                 {() => {
@@ -1614,11 +1668,19 @@ export function MorphableStage(props: MorphableStageProps) {
             </If>
           </If>
 
-          <If when={showComposer() ? props.composer : undefined}>
+          <If when={composerAnim.mounted() ? props.composer : undefined}>
             {(composer) => (
-              <View testID="nix-conversation-bar"
+              <View
+                testID="nix-conversation-bar"
                 class="w-full flex-row items-center gap-1.5 rounded-full border p-1.5 pl-3"
-                style={{ ...nixStagePill, maxWidth: 540, pointerEvents: "auto" }}>
+                style={{
+                  ...nixStagePill,
+                  maxWidth: 540,
+                  opacity: composerAnim.progress(),
+                  transform: [{ translateY: (1 - composerAnim.progress()) * 14 }],
+                  pointerEvents: showComposer() ? "auto" : "none",
+                }}
+              >
                 <Input
                   testID="message-input"
                   accessibilityLabel={t("sendAMessageToLooi")}

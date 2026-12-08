@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import { nixLookFrom } from "../nix-look";
 import {
   checkOfflineTtsAvailability,
+  computeTopBarCornerInsets,
   decideNormalMicTap,
   deriveNormalMicPhase,
 } from "../nix-normal-mic";
@@ -115,5 +116,37 @@ describe("NIX Redesign Minimalista — Barra Opcional e Microfone Normal (separa
     });
     assert.equal(ready.available, true);
     assert.equal(ready.missingNotice, null);
+  });
+
+  it("alinha simetricamente os cantos superiores em paisagem (S23 Ultra) e preserva áreas seguras em retrato", () => {
+    // S23 Ultra em paisagem: Android 15 reporta safeLeft≈33.4 dp da câmera lateral e safeRight=0
+    const landLeftCutout = computeTopBarCornerInsets({
+      width: 824,
+      height: 384,
+      safeLeft: 33.4,
+      safeRight: 0,
+    });
+    assert.equal(landLeftCutout.left, 16);
+    assert.equal(landLeftCutout.right, 16);
+
+    // S23 Ultra em paisagem invertida (câmera à direita)
+    const landRightCutout = computeTopBarCornerInsets({
+      width: 824,
+      height: 384,
+      safeLeft: 0,
+      safeRight: 33.4,
+    });
+    assert.equal(landRightCutout.left, 16);
+    assert.equal(landRightCutout.right, 16);
+
+    // Retrato preserva integralmente safeLeft / safeRight
+    const portrait = computeTopBarCornerInsets({
+      width: 384,
+      height: 824,
+      safeLeft: 0,
+      safeRight: 0,
+    });
+    assert.equal(portrait.left, 16);
+    assert.equal(portrait.right, 16);
   });
 });

@@ -7,6 +7,7 @@ import type { NixBatterySample } from "./nix-battery-sound";
 import type { NixIncomingNotification } from "./nix-notifications";
 import type { NixGoogleHomeRequest, NixGoogleHomeResult } from "./nix-google-home";
 import { nixOpeningDuration, sampleNixOpening } from "./nix-eye-style";
+import { nixLookFrom } from "./nix-look";
 import {
   attachedVisionImage,
   customTierOverrides,
@@ -1078,6 +1079,13 @@ function App() {
     }
   };
 
+  const handleToggleConversationBar = () => {
+    const current = store.nixLook();
+    const nextShow = !current.showConversationBar;
+    if (!nextShow) Keyboard.dismiss();
+    void store.setNixLook(nixLookFrom({ ...current, showConversationBar: nextShow }));
+  };
+
   const sendFromFace = () => {
     if (!draft().trim() || store.busy() || !store.ready()) return;
     Keyboard.dismiss();
@@ -1289,6 +1297,7 @@ function App() {
           statusText={store.status()}
           toastText={store.toast() || stageNotice()}
           showConversationBar={store.nixLook().showConversationBar}
+          onToggleConversationBar={handleToggleConversationBar}
           normalMicPhase={normalMicPhase()}
           onPressNormalMic={handleNormalMicPress}
           voiceState={store.voiceState()}
