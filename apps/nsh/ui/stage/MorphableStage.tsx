@@ -34,7 +34,6 @@ import type {
 import {
   LightToast,
   LiveVoiceButton,
-  ResponsePreview,
   WakeGuideBar,
 } from "../Controls";
 import { getPluginUiModule } from "../plugins/registry";
@@ -68,7 +67,10 @@ import { NixSoftGlowIcon, NixSoftGlowSurface, resolveSoftGlowPalette } from "../
 import type { NixResolvedTier } from "../../nix-intelligence-router";
 import type { NixCameraFacing } from "../../nix-local-vision";
 import { computeTopBarCornerInsets, type NormalMicPhase } from "../../nix-normal-mic";
-import { computeCompactChatLayout } from "../../nix-compact-chat";
+import {
+  computeCompactChatLayout,
+  resolveConversationVisibility,
+} from "../../nix-compact-chat";
 import type { NixFaceConfig, NixOrganicFaceEngine } from "../../nix-organic-face-physics";
 
 interface FaceComposer {
@@ -767,18 +769,6 @@ export function MorphableStage(props: MorphableStageProps) {
     return () => clearInterval(timer);
   });
 
-  const showResponsePreview = () => {
-    if (!props.responseText) return false;
-    // Quando o Compact Side Chat está aberto, a resposta aparece diretamente dentro do painel lateral (sem cobrir os olhos/boca)
-    if (showComposer()) return false;
-    const stage = props.activeStage;
-    if (stage && stage.presentation.active) {
-      if (stage.presentation.hideDefaultDock) return false;
-      if (effectiveDrawerDetent() !== "closed") return false;
-    }
-    return true;
-  };
-
   const showWakeGuide = () => {
     if (props.composeOpen || props.wakeGuideDismissed || voiceActive()) {
       return false;
@@ -791,11 +781,18 @@ export function MorphableStage(props: MorphableStageProps) {
     return Boolean(props.toolsOpen || props.activeStage || props.resumableStage);
   };
   const floatingChrome = () => !props.activeStage && !props.resumableStage;
-  const showComposer = () =>
-    !props.activeStage &&
-    !props.composeOpen &&
-    Boolean(props.composer) &&
-    Boolean(props.showConversationBar);
+  const conversationVisibility = () =>
+    resolveConversationVisibility({
+      showConversationBar: props.showConversationBar,
+      activeStagePresent: Boolean(props.activeStage),
+      composeOpen: Boolean(props.composeOpen),
+      hasComposer: Boolean(props.composer),
+      responseText: props.responseText,
+      isListening: props.normalMicPhase === "listening" || props.voiceState.phase === "listening",
+      isThinking: props.busy,
+      isSpeakingTts: props.normalMicPhase === "speaking" || props.voiceState.phase === "speaking",
+    });
+  const showComposer = () => conversationVisibility().showCompactSideChat;
   const compactChatLayout = computed(() => {
     const ws = windowSize();
     const ins = effectiveInsets();
@@ -1322,7 +1319,7 @@ export function MorphableStage(props: MorphableStageProps) {
                   style={{
                     bottom:
                       effectiveInsets().bottom +
-                      (props.composeOpen || showResponsePreview() || showWakeGuide() ? 66 : 14),
+                      (props.composeOpen || showWakeGuide() ? 66 : 14),
                     pointerEvents: "box-none",
                   }}
                 >
@@ -1655,23 +1652,11 @@ export function MorphableStage(props: MorphableStageProps) {
             pointerEvents: "box-none",
           }}
         >
-          <If
-            when={showResponsePreview()}
-            else={
-              <If when={showWakeGuide()}>
-                <View style={{ pointerEvents: "auto" }}>
-                  <WakeGuideBar
-                    active={props.voiceState.phase === "standby"}
-                    onPress={props.onToggleVoice}
-                  />
-                </View>
-              </If>
-            }
-          >
+          <If when={showWakeGuide()}>
             <View style={{ pointerEvents: "auto" }}>
-              <ResponsePreview
-                text={props.responseText}
-                onOpen={props.onOpenResponse}
+              <WakeGuideBar
+                active={props.voiceState.phase === "standby"}
+                onPress={props.onToggleVoice}
               />
             </View>
           </If>

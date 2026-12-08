@@ -1,11 +1,15 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, it } from "node:test";
 import {
   appendStreamChunk,
   computeCompactChatLayout,
+  resolveConversationVisibility,
   sanitizeStreamDelta,
 } from "../nix-compact-chat";
 import { NixOrganicFaceEngine } from "../nix-organic-face-physics";
+import { nixLookFrom } from "../nix-look";
 
 describe("NIX Compact Side Chat — Layout Responsivo, Física Adaptativa e Streaming sem null", () => {
   it("elimina completamente o bug de prefixo 'null' ou 'undefined' no acumulador de streaming", () => {
@@ -107,5 +111,61 @@ describe("NIX Compact Side Chat — Layout Responsivo, Física Adaptativa e Stre
     for (let i = 0; i < 70; i++) back = engine.step(1 / 60);
     assert.equal(back.phase, "thinking");
     assert.ok(Math.abs(back.stageOffsetX) < 3, `Rosto deve retornar ao centro, obtido ${back.stageOffsetX}`);
+  });
+
+  it("regressão: antigo balão de resposta NUNCA reaparece com chat fechado em nenhum estado ou orientação", () => {
+    const scenarios = [
+      { name: "chat fechado durante resposta", isResponding: true, responseText: "Olá Maicon, estou respondendo agora..." },
+      { name: "chat fechado após resposta", isResponding: false, responseText: "Resposta concluída do NIX." },
+      { name: "chat fechado durante TTS", isSpeakingTts: true, responseText: "Falando em voz alta..." },
+      { name: "microfone utilizado com chat fechado", isListening: true, responseText: "Transcrição anterior" },
+      { name: "pesquisa na internet com chat fechado", isResearching: true, isThinking: true, responseText: "Última resposta" },
+      { name: "autorização pendente com chat fechado", awaitingPermission: true, responseText: "Texto anterior" },
+    ];
+
+    for (const sc of scenarios) {
+      const vis = resolveConversationVisibility({
+        showConversationBar: false,
+        activeStagePresent: false,
+        composeOpen: false,
+        hasComposer: true,
+        ...sc,
+      });
+      assert.equal(vis.showCompactSideChat, false, `Chat não pode reabrir automaticamente em: ${sc.name}`);
+      assert.equal(vis.showLegacyResponsePreview, false, `Balão legado não pode aparecer em: ${sc.name}`);
+      assert.equal(vis.showBottomTypingBar, false, `Barra inferior não pode aparecer em: ${sc.name}`);
+    }
+
+    // Reabertura do chat preserva histórico (visibilidade controlada unicamente por showConversationBar)
+    const reopened = resolveConversationVisibility({
+      showConversationBar: true,
+      activeStagePresent: false,
+      composeOpen: false,
+      hasComposer: true,
+      responseText: "Histórico preservado",
+    });
+    assert.equal(reopened.showCompactSideChat, true);
+    assert.equal(reopened.showLegacyResponsePreview, false);
+
+    // Reinicialização inicia com chat fechado por padrão
+    assert.equal(nixLookFrom().showConversationBar, false);
+
+    // Mudança entre paisagem e retrato com chat fechado mantém rosto centralizado e tamanho original
+    const landClosed = computeCompactChatLayout({
+      width: 824, height: 384, open: false, safeTop: 0, safeBottom: 14, safeLeft: 16, safeRight: 16, keyboardHeight: 0,
+    });
+    const portClosed = computeCompactChatLayout({
+      width: 384, height: 824, open: false, safeTop: 34, safeBottom: 24, safeLeft: 16, safeRight: 16, keyboardHeight: 0,
+    });
+    for (const l of [landClosed, portClosed]) {
+      assert.equal(l.faceOffsetX, 0);
+      assert.equal(l.faceOffsetY, 0);
+      assert.equal(l.faceScale, 1.0);
+    }
+
+    // Guarda estática: garante remoção definitiva de ResponsePreview na tela principal (MorphableStage.tsx)
+    const stageSrc = readFileSync(resolve(process.cwd(), "ui/stage/MorphableStage.tsx"), "utf8");
+    assert.ok(!stageSrc.includes("<ResponsePreview"), "MorphableStage.tsx não pode renderizar <ResponsePreview>");
+    assert.ok(!stageSrc.includes("showResponsePreview"), "MorphableStage.tsx não pode manter showResponsePreview()");
   });
 });

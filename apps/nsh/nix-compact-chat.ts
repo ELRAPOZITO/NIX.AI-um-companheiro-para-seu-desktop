@@ -1,15 +1,61 @@
 /**
- * NIX Compact Side Chat — Layout responsivo adaptativo + Acumulador de streaming blindado.
+ * NIX Compact Side Chat — Layout responsivo adaptativo + Visibilidade única + Acumulador de streaming blindado.
  *
  * Responsabilidades:
  * 1. Garantir que o acumulador de streaming NUNCA produza "null" ou "undefined" no início
  *    ou meio das respostas (nem no histórico, nem na síntese de voz).
- * 2. Calcular o posicionamento compacto do painel lateral em paisagem (25%–30%, alvo ~27%)
+ * 2. Garantir que `showConversationBar` seja a FONTE ÚNICA DE VERDADE para a visibilidade
+ *    da conversa: quando fechado, nenhum balão legado (`ResponsePreview` / "Toque para ver a resposta completa"),
+ *    prévia, legenda automática ou barra inferior pode reaparecer.
+ * 3. Calcular o posicionamento compacto do painel lateral em paisagem (~35% da largura, 33%–37%)
  *    e do painel inferior adaptativo em retrato, junto com o deslocamento/escala exatos
  *    do conjunto facial do NIX no espaço restante.
  */
 
 export type CompactChatMode = "side" | "bottom";
+
+export interface ConversationVisibilityInput {
+  readonly showConversationBar?: boolean;
+  readonly activeStagePresent?: boolean;
+  readonly composeOpen?: boolean;
+  readonly hasComposer?: boolean;
+  /** Campos abaixo são aceitos para testes/auditoria, mas NUNCA podem reabrir o chat ou exibir balão legado. */
+  readonly responseText?: string;
+  readonly isListening?: boolean;
+  readonly isThinking?: boolean;
+  readonly isResearching?: boolean;
+  readonly isResponding?: boolean;
+  readonly isSpeakingTts?: boolean;
+  readonly awaitingPermission?: boolean;
+}
+
+export interface ConversationVisibilityDecision {
+  readonly showCompactSideChat: boolean;
+  /** Sempre `false`: o antigo balão horizontal `ResponsePreview` foi removido definitivamente da tela principal. */
+  readonly showLegacyResponsePreview: false;
+  /** Sempre `false`: não existe barra de digitação inferior na tela principal quando o chat está fechado. */
+  readonly showBottomTypingBar: false;
+}
+
+/**
+ * Fonte única de verdade para visibilidade da interface de conversa na tela principal.
+ * Mesmo durante escuta, pensamento, pesquisa, autorização, streaming ou TTS,
+ * fechar o chat mantém SOMENTE o rosto do NIX e os botões superiores visíveis.
+ */
+export function resolveConversationVisibility(
+  input: ConversationVisibilityInput,
+): ConversationVisibilityDecision {
+  const showCompactSideChat =
+    !input.activeStagePresent &&
+    !input.composeOpen &&
+    Boolean(input.hasComposer) &&
+    Boolean(input.showConversationBar);
+  return {
+    showCompactSideChat,
+    showLegacyResponsePreview: false,
+    showBottomTypingBar: false,
+  };
+}
 
 export interface CompactChatLayoutInput {
   readonly width: number;
