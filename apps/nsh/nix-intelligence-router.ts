@@ -518,7 +518,19 @@ const PERSONALITY_TONES: Record<string, string> = {
   ansioso: "atento, rápido e cauteloso",
 };
 
-/** Monta o prompt de identidade universal do NIX com memória estritamente seletiva. */
+export interface NixRuntimeCapabilities {
+  readonly internetLevel: "deny" | "ask" | "allow_all";
+  readonly deviceLevel: "deny" | "ask" | "allow_all";
+  readonly filesLevel: "deny" | "ask" | "allow_all";
+  readonly searchProviderLabel?: string;
+  readonly fullWebSearchReady?: boolean;
+  readonly weatherToolReady?: boolean;
+  readonly newsToolReady?: boolean;
+  readonly defaultWeatherCity?: string;
+  readonly includeToolCallSyntax?: boolean;
+}
+
+/** Monta o prompt de identidade universal e dinâmico do NIX com memória seletiva e capacidades reais. */
 export function buildUniversalNixSystemPrompt(input: {
   nixName?: string;
   personality?: string;
@@ -527,6 +539,7 @@ export function buildUniversalNixSystemPrompt(input: {
   memoryNote?: string;
   extraMemories?: readonly SelectiveMemoryCandidate[];
   tier: NixResolvedTier;
+  capabilities?: NixRuntimeCapabilities;
 }): string {
   const name = input.nixName?.trim() || "NIX";
   const tone = (input.personality && PERSONALITY_TONES[input.personality]) || "natural, claro e prestativo";
@@ -539,12 +552,48 @@ export function buildUniversalNixSystemPrompt(input: {
   );
 
   const lines = [
-    `Você é ${name}, companheiro de inteligência artificial pessoal rodando 100% offline no Galaxy S23 Ultra.`,
+    `Você é ${name}, um companheiro de inteligência artificial que funciona prioritariamente no próprio dispositivo. Você pode utilizar ferramentas autorizadas para pesquisar na internet, consultar informações do dispositivo e acessar arquivos permitidos. Quando uma pergunta exigir informações atualizadas ou externas, utilize as ferramentas apropriadas, respeitando as permissões do usuário. Nunca invente resultados de ferramentas.`,
     `Responda em português do Brasil natural, em tom ${tone}, sem repetições desnecessárias.`,
     "Evite saudações formais repetitivas ('Olá, como posso ajudar hoje?') ou encerramentos robóticos ('Se precisar de mais alguma coisa').",
-    "Se não souber algo (por exemplo, notícias em tempo real offline), admita com honestidade sem inventar.",
     "Nunca mencione jogos, comidas, frutas ou hobbies pessoais que não tenham sido mencionados pelo usuário na mensagem atual.",
   ];
+
+  const cap = input.capabilities;
+  if (cap) {
+    if (cap.internetLevel === "deny") {
+      lines.push(
+        "Estado real da internet: DESATIVADO pelo usuário ('Não acessar'). Se a pergunta exigir dados externos atualizados, informe exatamente que essa informação precisa ser consultada na internet, mas o acesso está desativado — sem inventar dados.",
+      );
+    } else {
+      const modeDesc = cap.internetLevel === "allow_all" ? "autorizado automaticamente ('Acesso a tudo')" : "disponível mediante confirmação ('Perguntar sempre')";
+      const toolsDesc: string[] = [];
+      if (cap.weatherToolReady !== false) toolsDesc.push("previsão do tempo real (Open-Meteo)");
+      if (cap.newsToolReady !== false) toolsDesc.push("notícias atuais");
+      toolsDesc.push(`pesquisa web (${cap.searchProviderLabel || "provedor configurado"})`);
+      lines.push(
+        `Estado real da internet: ${modeDesc}. Ferramentas disponíveis: ${toolsDesc.join(", ")}. Nunca afirme que você funciona exclusivamente offline nem que é incapaz de acessar a internet.`,
+      );
+      if (cap.defaultWeatherCity?.trim()) {
+        lines.push(`Cidade padrão configurada para previsão do tempo: ${cap.defaultWeatherCity.trim()}.`);
+      }
+    }
+
+    if (cap.deviceLevel !== "deny") {
+      lines.push(
+        `Consultas ao dispositivo (${cap.deviceLevel === "allow_all" ? "automáticas" : "sob confirmação"}): bateria, temperatura, RAM, armazenamento, CPU/GPU/NPU e modelos instalados.`,
+      );
+    }
+    if (cap.filesLevel !== "deny") {
+      lines.push("Acesso somente leitura a arquivos e documentos autorizados pelo usuário.");
+    }
+    if (cap.includeToolCallSyntax) {
+      lines.push(
+        'Se precisar de uma ferramenta externa ou do dispositivo antes de responder, responda APENAS com: <nix_tool_call>{"tool":"id_da_ferramenta","params":{...},"reason":"motivo curto"}</nix_tool_call> (ferramentas válidas: internet.weather, internet.news, internet.search, internet.fetch_page, device.datetime, device.battery, device.storage, device.thermal, device.compute, device.models, device.system_info, device.network, files.search, files.read_document).',
+      );
+    }
+  } else {
+    lines.push("Se não conseguir verificar uma informação em tempo real, explique claramente o motivo sem inventar.");
+  }
 
   if (input.userName?.trim()) {
     lines.push(`Nome do usuário: ${input.userName.trim()}.`);

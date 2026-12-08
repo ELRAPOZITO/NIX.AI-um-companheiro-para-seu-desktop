@@ -1045,8 +1045,9 @@ public final class NixNora extends View {
 
         String sysPrompt = req.packet.optString("systemPrompt", "").trim();
         if (sysPrompt.isEmpty()) {
-            sysPrompt = "Você é o NIX, companheiro de IA pessoal local rodando totalmente offline no aparelho. "
-                + "Responda em português do Brasil de forma natural, útil e concisa.";
+            sysPrompt = "Você é o NIX, um companheiro de inteligência artificial que funciona prioritariamente no próprio dispositivo, "
+                + "podendo utilizar ferramentas autorizadas para pesquisar na internet, consultar dados do aparelho e ler arquivos permitidos. "
+                + "Responda em português do Brasil de forma natural, útil e concisa sem inventar resultados.";
         }
         messages.put(new JSONObject().put("role", "system").put("content", sysPrompt));
 
