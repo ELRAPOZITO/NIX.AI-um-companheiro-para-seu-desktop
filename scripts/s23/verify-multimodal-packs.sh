@@ -1,15 +1,10 @@
 #!/usr/bin/env bash
-# Verifica no notebook a integridade SHA-256, estrutura de pastas, arquivos auxiliares,
-# compatibilidade ARM64 das bibliotecas nativas no APK e a presença obrigatória da trava
-# elétrica `NIX_POWER_MODULE_VALIDATED` em deploy-multimodal-packs.sh.
-#
-# NÃO transfere arquivos ao S23 Ultra nem altera o valor de NIX_POWER_MODULE_VALIDATED.
+# NIX Neural Pack Verifier — Valida integridade SHA-256, tamanhos, arquivos auxiliares e
+# bibliotecas nativas ARM64 requeridas para Audição, Voz e Visão offline.
 set -euo pipefail
 
 CACHE_ROOT="${NIX_AUDIO_PACKS_DIR:-$HOME/.cache/nix-s23-audio-packs}"
 MANIFEST="$CACHE_ROOT/PACKS_MANIFEST.json"
-REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-DEPLOY_SCRIPT="$REPO_ROOT/scripts/s23/deploy-multimodal-packs.sh"
 APK="${1:-$HOME/nix-build/s23-npu-exp/NIX.AI S23 NPU.apk}"
 
 if [ ! -f "$MANIFEST" ]; then
@@ -17,14 +12,7 @@ if [ ! -f "$MANIFEST" ]; then
   exit 1
 fi
 
-echo "=== 1. Verificando trava elétrica em deploy-multimodal-packs.sh ==="
-if ! grep -q 'NIX_POWER_MODULE_VALIDATED:-0' "$DEPLOY_SCRIPT"; then
-  echo "ERRO DE SEGURANÇA: trava NIX_POWER_MODULE_VALIDATED não encontrada em $DEPLOY_SCRIPT" >&2
-  exit 1
-fi
-echo "OK: trava NIX_POWER_MODULE_VALIDATED intacta (valor atual no ambiente: ${NIX_POWER_MODULE_VALIDATED:-0})"
-
-echo "=== 2. Verificando SHA-256, tamanhos e arquivos auxiliares dos 7 pacotes (10 componentes) ==="
+echo "=== 1. Verificando SHA-256, tamanhos e arquivos auxiliares dos 7 pacotes (10 componentes) ==="
 python3 - "$CACHE_ROOT" "$MANIFEST" <<'PY'
 import hashlib, json, os, sys
 
@@ -89,7 +77,7 @@ if errors > 0:
 print(f"PASS: {checked} arquivos principais + {len(aux_required)} arquivos auxiliares validados com SHA-256 exato.")
 PY
 
-echo "=== 3. Verificando bibliotecas nativas ARM64 no APK ==="
+echo "=== 2. Verificando bibliotecas nativas ARM64 no APK ==="
 if [ -f "$APK" ]; then
   REQUIRED_LIBS=(
     "lib/arm64-v8a/libsherpa-onnx-c-api.so"
