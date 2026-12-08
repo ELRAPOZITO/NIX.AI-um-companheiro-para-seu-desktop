@@ -1,13 +1,14 @@
 /**
- * Diagnóstico completo dos componentes neurais locais do NIX.AI (Galaxy S23 Ultra ARM64).
+ * Diagnóstico técnico dos componentes neurais locais do NIX.AI (Android ARM64).
  *
- * Estados oficiais:
- * - installed: pacote presente e reconhecido no armazenamento do aparelho.
- * - awaiting_validation: pacote verificado via SHA-256 no notebook, aguardando validação elétrica
- *   do módulo de alimentação (`NIX_POWER_MODULE_VALIDATED=1`) antes da transferência ao S23 Ultra.
- * - available_for_install: disponível para transferência/instalação quando a trava estiver liberada.
- * - incompatible: biblioteca nativa ARM64 requerida ausente ou incompatível.
- * - missing: ausente no dispositivo e sem confirmação de staging.
+ * Avalia a disponibilidade exclusivamente por critérios técnicos reais:
+ * - Existência e reconhecimento dos arquivos no armazenamento oficial do app.
+ * - Integridade esperada (SHA-256 e tamanho de referência).
+ * - Compatibilidade de bibliotecas nativas ARM64 (`libsherpa-onnx-c-api.so`, `libmtmd.so`).
+ * - Disponibilidade de memória RAM e inicialização dos motores locais.
+ *
+ * Independente de variáveis personalizadas de protótipos físicos; preserva todas as
+ * proteções nativas térmicas e de bateria do Android.
  */
 
 export type NeuralComponentCategory = "hearing" | "voice" | "vision";
@@ -16,8 +17,7 @@ export type NeuralComponentStatus =
   | "installed"
   | "missing"
   | "incompatible"
-  | "available_for_install"
-  | "awaiting_validation";
+  | "available_for_install";
 
 export interface NeuralComponentSpec {
   readonly id: string;
@@ -28,7 +28,8 @@ export interface NeuralComponentSpec {
   readonly requiredNativeLib: string;
   readonly expectedSha256Prefix?: string;
   readonly expectedBytes?: number;
-  readonly stagedOnHostVerified: boolean;
+  readonly minRamMb: number;
+  readonly packageAvailable: boolean;
 }
 
 export interface NeuralComponentDiagnostic {
@@ -45,8 +46,7 @@ export interface NeuralDiagnosticInput {
   readonly visionSupported?: boolean;
   readonly sherpaJniAvailable?: boolean;
   readonly llamaBundled?: boolean;
-  /** Mantém a trava elétrica em false por padrão até confirmação explícita. */
-  readonly powerModuleValidated?: boolean;
+  readonly availableRamMb?: number | null;
 }
 
 export const NIX_NEURAL_COMPONENTS: readonly NeuralComponentSpec[] = [
@@ -59,7 +59,8 @@ export const NIX_NEURAL_COMPONENTS: readonly NeuralComponentSpec[] = [
     requiredNativeLib: "libsherpa-onnx-c-api.so",
     expectedSha256Prefix: "0b8fb1304b610997",
     expectedBytes: 29120534,
-    stagedOnHostVerified: true,
+    minRamMb: 512,
+    packageAvailable: true,
   },
   {
     id: "silero_vad_v5",
@@ -70,7 +71,8 @@ export const NIX_NEURAL_COMPONENTS: readonly NeuralComponentSpec[] = [
     requiredNativeLib: "libsherpa-onnx-c-api.so",
     expectedSha256Prefix: "6b99cbfd39246b67",
     expectedBytes: 2313101,
-    stagedOnHostVerified: true,
+    minRamMb: 128,
+    packageAvailable: true,
   },
   {
     id: "sherpa_kws",
@@ -81,7 +83,8 @@ export const NIX_NEURAL_COMPONENTS: readonly NeuralComponentSpec[] = [
     requiredNativeLib: "libsherpa-onnx-c-api.so",
     expectedSha256Prefix: "408bbd740838c42d",
     expectedBytes: 4599656,
-    stagedOnHostVerified: true,
+    minRamMb: 128,
+    packageAvailable: true,
   },
   {
     id: "piper_faber",
@@ -92,7 +95,8 @@ export const NIX_NEURAL_COMPONENTS: readonly NeuralComponentSpec[] = [
     requiredNativeLib: "libsherpa-onnx-c-api.so",
     expectedSha256Prefix: "956b4f1733903891",
     expectedBytes: 63201457,
-    stagedOnHostVerified: true,
+    minRamMb: 256,
+    packageAvailable: true,
   },
   {
     id: "piper_cadu",
@@ -103,7 +107,8 @@ export const NIX_NEURAL_COMPONENTS: readonly NeuralComponentSpec[] = [
     requiredNativeLib: "libsherpa-onnx-c-api.so",
     expectedSha256Prefix: "b6318f52e2c7ed8a",
     expectedBytes: 62950207,
-    stagedOnHostVerified: true,
+    minRamMb: 256,
+    packageAvailable: true,
   },
   {
     id: "kokoro_int8",
@@ -114,7 +119,8 @@ export const NIX_NEURAL_COMPONENTS: readonly NeuralComponentSpec[] = [
     requiredNativeLib: "libsherpa-onnx-c-api.so",
     expectedSha256Prefix: "75635ea3b85a32d0",
     expectedBytes: 114202993,
-    stagedOnHostVerified: true,
+    minRamMb: 512,
+    packageAvailable: true,
   },
   {
     id: "kokoro_voice_dora",
@@ -125,7 +131,8 @@ export const NIX_NEURAL_COMPONENTS: readonly NeuralComponentSpec[] = [
     requiredNativeLib: "libsherpa-onnx-c-api.so",
     expectedSha256Prefix: "1c5a5b983d3d50d8",
     expectedBytes: 28200960,
-    stagedOnHostVerified: true,
+    minRamMb: 512,
+    packageAvailable: true,
   },
   {
     id: "kokoro_voice_alex",
@@ -136,7 +143,8 @@ export const NIX_NEURAL_COMPONENTS: readonly NeuralComponentSpec[] = [
     requiredNativeLib: "libsherpa-onnx-c-api.so",
     expectedSha256Prefix: "1c5a5b983d3d50d8",
     expectedBytes: 28200960,
-    stagedOnHostVerified: true,
+    minRamMb: 512,
+    packageAvailable: true,
   },
   {
     id: "kokoro_voice_santa",
@@ -147,7 +155,8 @@ export const NIX_NEURAL_COMPONENTS: readonly NeuralComponentSpec[] = [
     requiredNativeLib: "libsherpa-onnx-c-api.so",
     expectedSha256Prefix: "1c5a5b983d3d50d8",
     expectedBytes: 28200960,
-    stagedOnHostVerified: true,
+    minRamMb: 512,
+    packageAvailable: true,
   },
   {
     id: "mmproj_gemma4_e4b",
@@ -158,7 +167,8 @@ export const NIX_NEURAL_COMPONENTS: readonly NeuralComponentSpec[] = [
     requiredNativeLib: "libmtmd.so",
     expectedSha256Prefix: "9257f21a0f535820",
     expectedBytes: 559874848,
-    stagedOnHostVerified: true,
+    minRamMb: 1024,
+    packageAvailable: true,
   },
 ] as const;
 
@@ -166,8 +176,6 @@ export function neuralStatusLabel(status: NeuralComponentStatus): string {
   switch (status) {
     case "installed":
       return "Instalado";
-    case "awaiting_validation":
-      return "Aguardando validação";
     case "available_for_install":
       return "Disponível para instalação";
     case "incompatible":
@@ -208,7 +216,9 @@ export function evaluateNeuralComponents(
 ): readonly NeuralComponentDiagnostic[] {
   const sherpaOk = input.sherpaJniAvailable !== false;
   const llamaOk = input.llamaBundled !== false;
-  const powerValidated = Boolean(input.powerModuleValidated);
+  const ramAvail = typeof input.availableRamMb === "number" && Number.isFinite(input.availableRamMb)
+    ? input.availableRamMb
+    : null;
 
   return NIX_NEURAL_COMPONENTS.map((spec) => {
     const nativeCompatible = spec.category === "vision" ? llamaOk : sherpaOk;
@@ -221,30 +231,30 @@ export function evaluateNeuralComponents(
       };
     }
 
+    if (ramAvail !== null && ramAvail < spec.minRamMb && !isSpecInstalled(spec, input)) {
+      return {
+        spec,
+        status: "incompatible",
+        statusLabel: neuralStatusLabel("incompatible"),
+        detail: `Memória RAM livre (${Math.round(ramAvail)} MB) abaixo do mínimo recomendado (${spec.minRamMb} MB).`,
+      };
+    }
+
     if (isSpecInstalled(spec, input)) {
       return {
         spec,
         status: "installed",
         statusLabel: neuralStatusLabel("installed"),
-        detail: `Reconhecido localmente em ${spec.relativePath}.`,
+        detail: `Instalado e reconhecido em ${spec.relativePath}.`,
       };
     }
 
-    if (spec.stagedOnHostVerified && !powerValidated) {
-      return {
-        spec,
-        status: "awaiting_validation",
-        statusLabel: neuralStatusLabel("awaiting_validation"),
-        detail: `SHA-256 validado no notebook; transferência bloqueada até confirmação da validação elétrica (NIX_POWER_MODULE_VALIDATED=1).`,
-      };
-    }
-
-    if (spec.stagedOnHostVerified && powerValidated) {
+    if (spec.packageAvailable) {
       return {
         spec,
         status: "available_for_install",
         statusLabel: neuralStatusLabel("available_for_install"),
-        detail: `Pronto para instalação offline em ${spec.relativePath} via scripts/s23/deploy-multimodal-packs.sh.`,
+        detail: `Ausente no aparelho. Instale o pacote offline em ${spec.relativePath}.`,
       };
     }
 
@@ -260,19 +270,16 @@ export function evaluateNeuralComponents(
 export function summarizeNeuralDiagnostics(items: readonly NeuralComponentDiagnostic[]): {
   readonly total: number;
   readonly installed: number;
-  readonly awaitingValidation: number;
   readonly availableForInstall: number;
   readonly incompatible: number;
   readonly missing: number;
 } {
   let installed = 0;
-  let awaitingValidation = 0;
   let availableForInstall = 0;
   let incompatible = 0;
   let missing = 0;
   for (const item of items) {
     if (item.status === "installed") installed++;
-    else if (item.status === "awaiting_validation") awaitingValidation++;
     else if (item.status === "available_for_install") availableForInstall++;
     else if (item.status === "incompatible") incompatible++;
     else missing++;
@@ -280,7 +287,6 @@ export function summarizeNeuralDiagnostics(items: readonly NeuralComponentDiagno
   return {
     total: items.length,
     installed,
-    awaitingValidation,
     availableForInstall,
     incompatible,
     missing,

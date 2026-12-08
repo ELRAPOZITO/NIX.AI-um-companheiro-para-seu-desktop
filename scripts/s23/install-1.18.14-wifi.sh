@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
-# Instala a versão 1.18.19-s23npu (build 49 — NIX Smart Automatic Routing, Open-Meteo Weather, News RSS, Menu Rápido Internet) no Galaxy S23 Ultra (SM-S918B) via ADB Wi-Fi
+# Instala a versão 1.18.20-s23npu (build 50 — Voice Unlock, Interactive Links, True Fullscreen & Compact Unified Quick Menu) no dispositivo Android ARM64 via ADB Wi-Fi
 # utilizando `adb install -r` (preservando 100% dos dados, modelos GGUF, memórias e histórico).
-#
-# NÃO envia pacotes neurais nem inicia testes intensivos sem NIX_POWER_MODULE_VALIDATED=1.
 set -euo pipefail
 
 APK="${1:-$HOME/nix-build/s23-npu-exp/NIX.AI S23 NPU.apk}"
@@ -29,5 +27,4 @@ if (\$LASTEXITCODE -ne 0) { throw \"adb install -r falhou (\$LASTEXITCODE)\" }
 (& \$adb shell dumpsys package com.nixdesk.app.nora) | Select-String -Pattern 'versionCode=|versionName=|lastUpdateTime='
 " < /dev/null
 
-echo "INSTALL_1_18_14_OK=$APK"
-echo "Nota: pacotes neurais (mmproj + audição + voz) permanecem bloqueados até NIX_POWER_MODULE_VALIDATED=1."
+echo "INSTALL_APK_OK=$APK"

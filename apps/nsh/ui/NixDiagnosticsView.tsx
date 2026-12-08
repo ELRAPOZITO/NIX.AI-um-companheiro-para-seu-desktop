@@ -735,13 +735,13 @@ export function NixDeveloperDiagnosticsSection() {
                   visionSupported: localAiStatus().visionSupported,
                   sherpaJniAvailable: nixAudioStatus().sherpaBundled,
                   llamaBundled: rawSnapshot()?.backendLlamaBundled !== false,
-                  powerModuleValidated: false,
+                  availableRamMb: rawSnapshot()?.ramAvailMb ?? null,
                 });
               const summary = () => summarizeNeuralDiagnostics(items());
               return (
                 <View class="gap-2">
                   <Text class="text-xs text-muted-foreground">
-                    {`Instalados: ${summary().installed}/${summary().total} · Aguardando validação elétrica: ${summary().awaitingValidation} · Ausentes: ${summary().missing} · Incompatíveis: ${summary().incompatible}`}
+                    {`Instalados: ${summary().installed}/${summary().total} · Disponíveis p/ instalar: ${summary().availableForInstall} · Ausentes: ${summary().missing} · Incompatíveis: ${summary().incompatible}`}
                   </Text>
                   <Each of={items()} key={(c) => c.spec.id}>{(item) => (
                     <View class="rounded-lg border border-border p-2 gap-0.5">

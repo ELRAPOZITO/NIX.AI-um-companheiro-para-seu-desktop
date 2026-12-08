@@ -323,13 +323,12 @@ export function createNixDeviceAgentTools(
           installedVoiceModels: provider.getInstalledVoiceModels?.() ?? [],
           mmprojFile: ai.mmprojFile,
           visionSupported: ai.visionSupported,
-          powerModuleValidated: false,
         }),
       );
       const list = ai.availableModels.length > 0 ? ai.availableModels.join(", ") : "nenhum detectado no momento";
       return {
         ok: true,
-        summary: `Modelos locais (${ai.availableModels.length}): ${list}. Ativo: ${ai.activeModel ?? "nenhum"} (${ai.activeBackendLabel ?? "n/d"}). Componentes neurais instalados: ${neural.installed}/${neural.total} (${neural.awaitingValidation} aguardando validação elétrica).`,
+        summary: `Modelos locais (${ai.availableModels.length}): ${list}. Ativo: ${ai.activeModel ?? "nenhum"} (${ai.activeBackendLabel ?? "n/d"}). Componentes neurais instalados: ${neural.installed}/${neural.total} (${neural.availableForInstall} disponíveis para instalação).`,
         data: {
           availableModels: ai.availableModels,
           activeModel: ai.activeModel,
