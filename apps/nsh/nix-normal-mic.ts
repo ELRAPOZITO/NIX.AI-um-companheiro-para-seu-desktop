@@ -44,8 +44,6 @@ export interface NormalMicTapContext {
   readonly micAllowed: boolean;
   readonly localEngineEnabled: boolean;
   readonly hasActiveChatModel: boolean;
-  /** Quando true, indica que o pacote Whisper Base INT8 já foi verificado no notebook mas aguarda validação elétrica. */
-  readonly awaitingPowerValidation?: boolean;
 }
 
 export function decideNormalMicTap(ctx: NormalMicTapContext): NormalMicTapDecision {
@@ -70,16 +68,14 @@ export function decideNormalMicTap(ctx: NormalMicTapContext): NormalMicTapDecisi
   if (!ctx.localEngineEnabled && !ctx.hasActiveChatModel) {
     return {
       action: "missing_pack_notice",
-      notice: "Nenhum modelo de conversa configurado no momento. Selecione um modelo local sem recorrer ao Live.",
+      notice: "Nenhum modelo de conversa ativo. Selecione um modelo local para conversar por voz.",
     };
   }
   if (!ctx.whisperInstalled) {
-    const suffix = ctx.awaitingPowerValidation !== false
-      ? " Pacote validado no notebook e aguardando liberação elétrica (NIX_POWER_MODULE_VALIDATED=1). Nenhum serviço online é necessário nem foi acionado."
-      : " Instale o pacote offline em models/hearing/whisper-int8/. Nenhum serviço online é necessário nem foi acionado.";
     return {
       action: "missing_pack_notice",
-      notice: `Pacote necessário ausente: Whisper Base INT8 (PT-BR).${suffix}`,
+      notice:
+        "Audição offline indisponível: pacote Whisper Base INT8 (PT-BR) ausente. Instale o pacote em models/hearing/whisper-int8/ — nenhum serviço online é necessário.",
     };
   }
   return {

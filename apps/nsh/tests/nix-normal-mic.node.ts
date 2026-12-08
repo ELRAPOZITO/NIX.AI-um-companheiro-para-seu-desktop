@@ -155,22 +155,23 @@ describe("NIX Redesign Minimalista — Barra Opcional e Microfone Normal (separa
     assert.equal(portrait.right, 16);
   });
 
-  it("diagnostica os 10 componentes neurais respeitando a trava NIX_POWER_MODULE_VALIDATED", () => {
+  it("diagnostica os 10 componentes neurais por critérios técnicos reais (sem variáveis personalizadas de protótipo)", () => {
     assert.equal(NIX_NEURAL_COMPONENTS.length, 10);
 
-    // Sem arquivos no dispositivo e trava elétrica pendente -> Aguardando validação
-    const held = evaluateNeuralComponents({
+    // Sem arquivos no dispositivo -> Disponível para instalação (sem mencionar trava elétrica)
+    const avail = evaluateNeuralComponents({
       installedHearingModels: [],
       installedVoiceModels: [],
       mmprojFile: null,
       visionSupported: false,
       sherpaJniAvailable: true,
       llamaBundled: true,
-      powerModuleValidated: false,
+      availableRamMb: 4096,
     });
-    const heldSummary = summarizeNeuralDiagnostics(held);
-    assert.equal(heldSummary.installed, 0);
-    assert.equal(heldSummary.awaitingValidation, 10);
+    const availSummary = summarizeNeuralDiagnostics(avail);
+    assert.equal(availSummary.installed, 0);
+    assert.equal(availSummary.availableForInstall, 10);
+    assert.ok(avail.every((c) => !/NIX_POWER_MODULE_VALIDATED|elétric/i.test(c.detail)));
 
     // Quando instalados no dispositivo -> Instalado
     const installed = evaluateNeuralComponents({
@@ -180,7 +181,7 @@ describe("NIX Redesign Minimalista — Barra Opcional e Microfone Normal (separa
       visionSupported: true,
       sherpaJniAvailable: true,
       llamaBundled: true,
-      powerModuleValidated: false,
+      availableRamMb: 4096,
     });
     assert.equal(summarizeNeuralDiagnostics(installed).installed, 10);
 
