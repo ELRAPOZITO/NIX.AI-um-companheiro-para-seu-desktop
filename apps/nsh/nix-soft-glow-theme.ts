@@ -84,39 +84,54 @@ export function resolveSoftGlowPalette(accentHex?: string | null): SoftGlowPalet
   };
 }
 
-export interface SoftGlowOuterRing {
-  readonly expand: number;
-  readonly lineWidth: number;
-  readonly alpha: number;
-  readonly outerEdgeDistance: number;
+export interface SoftGlowCornerBloom {
+  readonly cx: number;
+  readonly cy: number;
+  readonly radius: number;
+  readonly clearanceLeft: number;
+  readonly clearanceBottom: number;
+  /** Alcance horizontal do círculo (onde alpha já é 0,000) além do fim da curva do canto inferior esquerdo. */
+  readonly horizontalZeroBeyondCorner: number;
 }
 
 /**
- * Calcula os anéis concêntricos arredondados do brilho externo difuso.
- * Garante matematicamente que `outerEdgeDistance < inset` para TODOS os anéis visíveis,
- * eliminando qualquer recorte quadrado/retangular nas bordas do `<Canvas>`.
+ * Calcula um halo circular puro ancorado exclusivamente na curva do canto inferior esquerdo.
+ * - ZERO geometria retangular externa (elimina qualquer faixa/base reta horizontal sob o menu).
+ * - Garante matematicamente folga >= 4 px antes das bordas esquerda e inferior do `<Canvas>`
+ *   no ponto em que a opacidade já atingiu 0,000.
  */
-export function computeSoftGlowOuterRings(
+export function computeSoftGlowCornerBloom(
+  canvasWidth: number,
+  canvasHeight: number,
   inset: number,
-  intensity = 1.0,
-  ringCount = 12,
-): SoftGlowOuterRing[] {
-  const safeInset = Math.max(10, inset);
-  const maxSpread = Math.max(4, safeInset - 3);
-  const step = maxSpread / Math.max(1, ringCount);
-  const lineWidth = Math.max(1.3, step * 1.65);
-  const rings: SoftGlowOuterRing[] = [];
-  for (let i = ringCount; i >= 1; i--) {
-    const t = i / ringCount;
-    const expand = t * maxSpread;
-    const alpha = 0.115 * intensity * Math.pow(1 - t, 2.4);
-    if (alpha < 0.002) continue;
-    rings.push({
-      expand,
-      lineWidth,
-      alpha,
-      outerEdgeDistance: expand + lineWidth / 2,
-    });
-  }
-  return rings;
+  cornerRadius: number,
+): SoftGlowCornerBloom {
+  const safeInset = Math.max(12, inset);
+  const w = Math.max(4, canvasWidth - safeInset * 2);
+  const h = Math.max(4, canvasHeight - safeInset * 2);
+  const r = Math.max(2, Math.min(cornerRadius, w / 2, h / 2));
+  const x = safeInset;
+  const y = safeInset;
+
+  const cornerOffset = Math.min(r * 0.62, w * 0.28, h * 0.28);
+  const cx = x + cornerOffset;
+  const cy = y + h - cornerOffset;
+
+  const maxSafeRadius = Math.min(cx, canvasHeight - cy, cy, canvasWidth - cx) - 4.0;
+  const desiredRadius = Math.min(r * 1.42 + 5.5, Math.min(w, h) * 0.44 + 7.5);
+  const radius = Math.max(4, Math.min(maxSafeRadius, desiredRadius));
+
+  const dyToBase = y + h - cy; // == cornerOffset
+  const dxAtBase = radius > dyToBase ? Math.sqrt(radius * radius - dyToBase * dyToBase) : 0;
+  const cornerCurveEndX = x + r;
+  const horizontalZeroBeyondCorner = Math.max(0, cx + dxAtBase - cornerCurveEndX);
+
+  return {
+    cx,
+    cy,
+    radius,
+    clearanceLeft: cx - radius,
+    clearanceBottom: canvasHeight - (cy + radius),
+    horizontalZeroBeyondCorner,
+  };
 }

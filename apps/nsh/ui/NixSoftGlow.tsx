@@ -1,7 +1,7 @@
 import { Canvas, effect, reduceMotion, signal, Text, View, type CanvasRenderingContext2D, type JSX } from "nsh";
 import { Button } from "nsh/base";
 import {
-  computeSoftGlowOuterRings,
+  computeSoftGlowCornerBloom,
   DEFAULT_SOFT_GLOW_HIGHLIGHT,
   DEFAULT_SOFT_GLOW_MUTED,
   DEFAULT_SOFT_GLOW_PRIMARY,
@@ -46,21 +46,20 @@ function traceRoundedRect(
 }
 
 /**
- * Desenha a superfície NIX Soft Glow com separação estrita entre brilho externo e interno:
+ * Desenha a superfície NIX Soft Glow com separação estrita entre halo externo orgânico e vidro interno:
  *
- * 1. BRILHO EXTERNO & SOMBRA DIFUSA (zero recorte quadrado!):
- *    - NUNCA preenche `fillRect(0, 0, width, height)` com gradiente grande.
- *    - Desenha anéis concêntricos seguindo EXATAMENTE o contorno arredondado (`radius + d`)
- *      com atenuação suave até alpha = 0 ANTES de atingir a borda do `<Canvas>` (`d <= inset - 2`).
- *    - Cada anel usa gradiente radial ancorado no canto inferior esquerdo, concentrando a luz
- *      ali e dissipando suavemente pelas bordas inferior e esquerda até zerar no topo direito.
+ * 1. SOMBRA CONTIDA + HALO EXTERNO CIRCULAR PURO (zero vazamento horizontal ou recorte quadrado!):
+ *    - NUNCA usa `fillRect` nem anéis retangulares expandidos para o brilho externo.
+ *    - O halo externo é um único círculo radial suave (`cx.arc`) ancorado estritamente na curva
+ *      do canto inferior esquerdo, com opacidade zerando (`0,000`) a >= 4 px de distância antes
+ *      de qualquer borda do `<Canvas>` e sem formar faixa horizontal sob a base do menu.
  *
  * 2. VIDRO ESCURO TRANSLÚCIDO & ILUMINAÇÃO INTERNA (100% recortada pelos cantos arredondados):
  *    - Clipped via `traceRoundedRect` + `cx.clip()`.
- *    - Fundo escuro elegante `#151321` + reflexo interno sutil e delicado (sem lavar o menu).
+ *    - Fundo escuro elegante `#151321` + reflexo interno sutil e contido (sem lavar o menu).
  *
- * 3. CONTORNO FINO ASSIMÉTRICO (`1.15 px`):
- *    - Destaque lilás `#B89CFF` -> `#9D6CFF` no canto inferior esquerdo dissipando suavemente.
+ * 3. CONTORNO FINO ASSIMÉTRICO (`1.2 px`):
+ *    - Destaque lilás `#B89CFF` -> `#9D6CFF` acompanhando a curvatura do canto inferior esquerdo.
  */
 export function drawSoftGlowSurface(
   cx: CanvasRenderingContext2D,
@@ -70,106 +69,102 @@ export function drawSoftGlowSurface(
 ): void {
   const { width, height } = size;
   if (width <= 8 || height <= 8) return;
-  const inset = Math.max(10, options?.inset ?? 14);
+  const inset = Math.max(12, options?.inset ?? 18);
   const radius = options?.radius ?? 18;
-  const intensity = Math.max(0.4, Math.min(1.2, options?.intensity ?? 1.0));
+  const intensity = Math.max(0.4, Math.min(1.15, options?.intensity ?? 1.0));
 
   const x = inset;
   const y = inset;
   const w = Math.max(4, width - inset * 2);
   const h = Math.max(4, height - inset * 2);
+  const r = Math.max(2, Math.min(radius, w / 2, h / 2));
   const maxDim = Math.max(w, h);
-  const lightX = x + Math.min(8, radius * 0.45);
-  const lightY = y + h - Math.min(8, radius * 0.45);
+  const lightX = x + r * 0.36;
+  const lightY = y + h - r * 0.36;
 
   cx.clearRect(0, 0, width, height);
 
-  // 1A. Sombra externa escura difusa seguindo estritamente os cantos arredondados (d <= inset - 3)
-  const maxSpread = Math.max(4, inset - 3);
-  const shadowRings = 6;
+  // 1A. Sombra externa escura muito discreta e contida (longe da borda do Canvas)
+  const maxShadowSpread = Math.max(3, Math.min(6, inset - 8));
+  const shadowRings = 4;
   for (let i = shadowRings; i >= 1; i--) {
-    const t = i / shadowRings; // 1 (mais externo) -> 0 (mais interno)
-    const expand = t * maxSpread;
-    const alpha = 0.072 * Math.pow(1 - t, 1.9);
+    const t = i / shadowRings;
+    const expand = t * maxShadowSpread;
+    const alpha = 0.055 * Math.pow(1 - t, 2.0);
     if (alpha < 0.002) continue;
     cx.save();
-    traceRoundedRect(cx, x - expand * 0.7, y - expand * 0.4 + 2.2, w + expand * 1.4, h + expand * 1.15, radius + expand * 0.7);
+    traceRoundedRect(cx, x - expand * 0.65, y - expand * 0.35 + 1.5, w + expand * 1.3, h + expand * 1.0, r + expand * 0.65);
     cx.fillStyle = `rgba(5, 3, 12, ${alpha.toFixed(4)})`;
     cx.fill();
     cx.restore();
   }
 
-  // 1B. Brilho externo difuso assimétrico (anéis arredondados que zeram estritamente antes da borda do Canvas)
-  const outerRings = computeSoftGlowOuterRings(inset, intensity, 12);
-  for (const ring of outerRings) {
-    cx.save();
-    traceRoundedRect(
-      cx,
-      x - ring.expand,
-      y - ring.expand,
-      w + ring.expand * 2,
-      h + ring.expand * 2,
-      radius + ring.expand,
-    );
-    const outerGrad = cx.createRadialGradient(
-      lightX, lightY, 1,
-      lightX, lightY, maxDim * 0.86 + ring.expand,
-    );
-    outerGrad.addColorStop(0, rgba(palette.highlightRgb, ring.alpha));
-    outerGrad.addColorStop(0.26, rgba(palette.glowRgb, ring.alpha * 0.66));
-    outerGrad.addColorStop(0.58, rgba(palette.glowRgb, ring.alpha * 0.16));
-    outerGrad.addColorStop(1, rgba(palette.glowRgb, 0));
-    cx.strokeStyle = outerGrad;
-    cx.lineWidth = ring.lineWidth;
-    cx.stroke();
-    cx.restore();
-  }
+  // 1B. Halo externo circular puro ancorado apenas na curva do canto inferior esquerdo
+  //     (ZERO retângulo, ZERO faixa horizontal sob a base, alpha = 0 a >= 4 px da borda do Canvas)
+  const bloom = computeSoftGlowCornerBloom(width, height, inset, r);
+  cx.save();
+  cx.beginPath();
+  cx.arc(bloom.cx, bloom.cy, bloom.radius, 0, Math.PI * 2);
+  cx.closePath();
+  const cornerHalo = cx.createRadialGradient(
+    bloom.cx, bloom.cy, 0,
+    bloom.cx, bloom.cy, bloom.radius,
+  );
+  cornerHalo.addColorStop(0.00, rgba(palette.highlightRgb, 0.24 * intensity));
+  cornerHalo.addColorStop(0.38, rgba(palette.highlightRgb, 0.18 * intensity));
+  cornerHalo.addColorStop(0.56, rgba(palette.glowRgb, 0.088 * intensity));
+  cornerHalo.addColorStop(0.74, rgba(palette.glowRgb, 0.026 * intensity));
+  cornerHalo.addColorStop(0.88, rgba(palette.glowRgb, 0.005 * intensity));
+  cornerHalo.addColorStop(1.00, rgba(palette.glowRgb, 0));
+  cx.fillStyle = cornerHalo;
+  cx.fill();
+  cx.restore();
 
   // 2. Corpo de vidro fosco escuro translúcido (#151321) + iluminação interna delicada (100% clipped!)
   cx.save();
-  traceRoundedRect(cx, x, y, w, h, radius);
+  traceRoundedRect(cx, x, y, w, h, r);
   cx.clip();
 
   const glassGrad = cx.createLinearGradient(x, y, x + w * 0.28, y + h);
-  glassGrad.addColorStop(0, "rgba(25, 22, 39, 0.89)");
-  glassGrad.addColorStop(0.52, "rgba(21, 19, 33, 0.92)");
-  glassGrad.addColorStop(1, "rgba(17, 15, 27, 0.95)");
+  glassGrad.addColorStop(0, "rgba(24, 21, 38, 0.92)");
+  glassGrad.addColorStop(0.52, "rgba(21, 19, 33, 0.94)");
+  glassGrad.addColorStop(1, "rgba(17, 15, 27, 0.96)");
   cx.fillStyle = glassGrad;
   cx.fillRect(x, y, w, h);
 
   // Reflexo luminoso suave e contido na superfície interna (respeita integralmente os cantos arredondados)
   const innerBloom = cx.createRadialGradient(
-    lightX - 2, lightY + 2, 1,
-    lightX - 2, lightY + 2, maxDim * 0.72,
+    lightX, lightY, 1,
+    lightX, lightY, Math.min(maxDim * 0.62, 165),
   );
-  innerBloom.addColorStop(0, rgba(palette.highlightRgb, 0.145 * intensity));
-  innerBloom.addColorStop(0.24, rgba(palette.glowRgb, 0.072 * intensity));
-  innerBloom.addColorStop(0.54, rgba(palette.glowRgb, 0.018 * intensity));
+  innerBloom.addColorStop(0, rgba(palette.highlightRgb, 0.135 * intensity));
+  innerBloom.addColorStop(0.24, rgba(palette.glowRgb, 0.060 * intensity));
+  innerBloom.addColorStop(0.52, rgba(palette.glowRgb, 0.014 * intensity));
   innerBloom.addColorStop(1, rgba(palette.glowRgb, 0));
   cx.fillStyle = innerBloom;
   cx.fillRect(x, y, w, h);
 
   // Micro brilho especular superior de vidro fosco
-  const frostHighlight = cx.createLinearGradient(x, y, x, y + Math.min(22, h * 0.30));
-  frostHighlight.addColorStop(0, "rgba(242, 237, 255, 0.042)");
+  const frostHighlight = cx.createLinearGradient(x, y, x, y + Math.min(20, h * 0.28));
+  frostHighlight.addColorStop(0, "rgba(242, 237, 255, 0.038)");
   frostHighlight.addColorStop(1, "rgba(242, 237, 255, 0)");
   cx.fillStyle = frostHighlight;
-  cx.fillRect(x, y, w, Math.min(22, h * 0.30));
+  cx.fillRect(x, y, w, Math.min(20, h * 0.28));
   cx.restore();
 
-  // 3. Contorno fino e delicado com distribuição assimétrica da luz
+  // 3. Contorno fino e delicado com distribuição assimétrica da luz acompanhando a curva do canto
   cx.save();
-  traceRoundedRect(cx, x + 0.55, y + 0.55, w - 1.1, h - 1.1, Math.max(2, radius - 0.5));
+  traceRoundedRect(cx, x + 0.6, y + 0.6, w - 1.2, h - 1.2, Math.max(2, r - 0.55));
   const borderGrad = cx.createRadialGradient(
     lightX, lightY, 1,
-    lightX, lightY, maxDim * 0.96,
+    lightX, lightY, Math.min(maxDim * 0.85, 195),
   );
-  borderGrad.addColorStop(0, rgba(palette.highlightRgb, 0.94 * intensity));
-  borderGrad.addColorStop(0.20, rgba(palette.glowRgb, 0.64 * intensity));
-  borderGrad.addColorStop(0.50, rgba(palette.glowRgb, 0.19 * intensity));
-  borderGrad.addColorStop(1, "rgba(242, 237, 255, 0.075)");
+  borderGrad.addColorStop(0.00, rgba(palette.highlightRgb, 0.95 * intensity));
+  borderGrad.addColorStop(0.18, rgba(palette.glowRgb, 0.64 * intensity));
+  borderGrad.addColorStop(0.46, rgba(palette.glowRgb, 0.16 * intensity));
+  borderGrad.addColorStop(1.00, "rgba(242, 237, 255, 0.075)");
   cx.strokeStyle = borderGrad;
-  cx.lineWidth = 1.15;
+  cx.lineWidth = 1.2;
   cx.stroke();
   cx.restore();
 }
@@ -333,7 +328,7 @@ export function NixSoftGlowSurface(props: {
   testID?: string;
   children: JSX.Element;
 }) {
-  const inset = Math.max(10, props.inset ?? 14);
+  const inset = Math.max(12, props.inset ?? 18);
   const radius = props.radius ?? 18;
   return (
     <View

@@ -1525,8 +1525,8 @@ export function MorphableStage(props: MorphableStageProps) {
                 testID="nix-face-dock"
                 palette={resolveSoftGlowPalette(props.themeAccent ?? props.eyeTint)}
                 radius={24}
-                inset={10}
-                intensity={0.90}
+                inset={14}
+                intensity={0.88}
               >
                 <View class="flex-row flex-wrap items-center justify-center gap-2 p-1.5" style={{ pointerEvents: "box-none" }}>
                   {faceControls(true)}

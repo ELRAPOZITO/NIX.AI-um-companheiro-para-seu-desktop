@@ -274,8 +274,8 @@ export function NixQuickMenu(props: NixQuickMenuProps) {
     return clean.length > 22 ? `${clean.slice(0, 20)}…` : clean;
   };
 
-  const triggerInset = 14;
-  const panelInset = 16;
+  const triggerInset = 16;
+  const panelInset = 18;
   const anchorTop = () => props.safeTop ?? 62;
   const anchorLeft = () => props.safeLeft ?? 16;
 

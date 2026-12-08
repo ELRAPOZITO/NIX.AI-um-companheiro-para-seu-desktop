@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
-  computeSoftGlowOuterRings,
+  computeSoftGlowCornerBloom,
   DEFAULT_SOFT_GLOW_HIGHLIGHT,
   DEFAULT_SOFT_GLOW_MUTED,
   DEFAULT_SOFT_GLOW_PRIMARY,
@@ -10,7 +10,7 @@ import {
   resolveSoftGlowPalette,
 } from "../nix-soft-glow-theme";
 
-describe("NIX Soft Glow — Paleta, Tema Dinâmico e Recorte Anti-Quadrado", () => {
+describe("NIX Soft Glow — Paleta, Tema Dinâmico e Halo Circular Anti-Vazamento", () => {
   it("preserva exatamente a paleta de referência padrão e divisórias discretas", () => {
     const p = resolveSoftGlowPalette();
     assert.equal(p.surfaceHex, DEFAULT_SOFT_GLOW_SURFACE);
@@ -35,19 +35,27 @@ describe("NIX Soft Glow — Paleta, Tema Dinâmico e Recorte Anti-Quadrado", () 
     assert.ok(cyan.activeFillRgba.startsWith("rgba(34, 211, 238,"));
   });
 
-  it("garante matematicamente que nenhum anel do brilho externo ultrapassa a borda do Canvas", () => {
-    for (const inset of [10, 12, 14, 16]) {
-      const rings = computeSoftGlowOuterRings(inset, 1.0, 12);
-      assert.ok(rings.length >= 6, `Esperados >= 6 anéis difusos para inset=${inset}`);
-      for (const ring of rings) {
-        assert.ok(
-          ring.outerEdgeDistance < inset - 1.0,
-          `Anel ultrapassaria borda do Canvas (outerEdge=${ring.outerEdgeDistance.toFixed(2)} >= inset=${inset})`,
-        );
-      }
-      // Alpha mais externo deve ser bem sutil e crescer suavemente em direção à borda arredondada
-      assert.ok(rings[0].alpha < 0.015, `Anel mais externo deve dissipar perto de 0, obtido ${rings[0].alpha}`);
-      assert.ok(rings[rings.length - 1].alpha > rings[0].alpha * 5);
+  it("garante matematicamente zero recorte de borda e zero vazamento horizontal na base", () => {
+    const cases = [
+      { label: "botão sliders 44x44", w: 76, h: 76, inset: 16, r: 14 },
+      { label: "menu principal 220x188", w: 256, h: 224, inset: 18, r: 18 },
+      { label: "submenu 276x320", w: 312, h: 356, inset: 18, r: 18 },
+      { label: "dock inferior 240x56", w: 268, h: 84, inset: 14, r: 24 },
+    ];
+    for (const c of cases) {
+      const bloom = computeSoftGlowCornerBloom(c.w, c.h, c.inset, c.r);
+      assert.ok(
+        bloom.clearanceLeft >= 3.9,
+        `${c.label}: folga esquerda insuficiente (${bloom.clearanceLeft.toFixed(2)} px)`,
+      );
+      assert.ok(
+        bloom.clearanceBottom >= 3.9,
+        `${c.label}: folga inferior insuficiente (${bloom.clearanceBottom.toFixed(2)} px)`,
+      );
+      assert.ok(
+        bloom.horizontalZeroBeyondCorner <= 22,
+        `${c.label}: rastro horizontal excedido (${bloom.horizontalZeroBeyondCorner.toFixed(2)} px)`,
+      );
     }
   });
 });

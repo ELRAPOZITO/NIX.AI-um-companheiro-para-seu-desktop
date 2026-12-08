@@ -223,7 +223,7 @@
 - **Testes automatizados (`32 / 32 PASS`):** adicionados 4 novos cenários em [nix-live-config.node.ts](file:///home/nixdev/src/nix-s23-ai-engine/apps/nsh/tests/nix-live-config.node.ts) provando bloqueio de fallback automático à nuvem, exigência de autorização + chave no Vault para Online, preservação de identidade/contexto sem vazamento de memórias pessoais à nuvem e recolhimento automático do menu ao iniciar Live.
 - **Documentação:** criado [NIX_LIVE_ARCHITECTURE.md](file:///home/nixdev/src/nix-s23-ai-engine/NIX_LIVE_ARCHITECTURE.md) com validação oficial de Gemini Live API & OpenAI Realtime API (protocolos, modelos, custos).
 - **Instalação ADB Wi-Fi preparada:** [scripts/s23/install-1.18.14-wifi.sh](file:///home/nixdev/src/nix-s23-ai-engine/scripts/s23/install-1.18.14-wifi.sh) (usa `adb install -r`, sem apagar dados, mantendo `NIX_POWER_MODULE_VALIDATED=1` para transferência dos pacotes neurais e suíte no S23 Ultra).
-- **APKs arquivados intactos em `/home/nixdev/nix-build/s23-npu-exp/archive/`:** `1.18.11-build36`, `1.18.12-build37`, `1.18.13-build38-rc1`, `1.18.13-build38-hardened`, `1.18.14-build39-rc1` e `1.18.14-build39-75112b4`.
+- **APKs arquivados intactos em `/home/nixdev/nix-build/s23-npu-exp/archive/`:** `1.18.11-build36`, `1.18.12-build37`, `1.18.13-build38-rc1`, `1.18.13-build38-hardened`, `1.18.14-build39-rc1`, `1.18.14-build39-75112b4` e `1.18.14-build40-dee2b84`.
 
 ## 2026-12-07 — Correção Visual NIX Soft Glow (`1.18.14-s23npu`, build `40`, pós-teste real no S23 Ultra)
 - **Causas-raiz reais identificadas na fotografia do SM-S918B:**
@@ -240,3 +240,19 @@
   - Teste de plugin Android: `1/1 PASS`.
   - APK compilado e verificado: `/home/nixdev/nix-build/s23-npu-exp/NIX.AI S23 NPU.apk` (`versionCode=40`, `versionName=1.18.14-s23npu`, `apksigner` OK, `zipalign -c -P 16 4` OK, `7/7` bibliotecas `.so` presentes).
   - **Restrição mantida:** trava `NIX_POWER_MODULE_VALIDATED=1` preservada; nenhum pacote neural transferido nem benchmark intensivo executado; validação visual final aguarda instalação no SM-S918B via `adb install -r`.
+
+## 2026-12-07 — Eliminação do Vazamento Horizontal na Base do NIX Soft Glow (`1.18.14-s23npu`, build `41`, validado em tela real do SM-S918B)
+- **Diagnóstico:**
+  - Confirmado via ADB que o SM-S918B ainda estava na `build 39`, e identificado que múltiplos anéis externos retangulares arredondados com gradiente radial longo (`maxDim * 0.86`) também criariam uma faixa paralela à base reta sob o canto inferior esquerdo.
+- **Solução definitiva aplicada:**
+  - Removidos integralmente todos os anéis externos retangulares/expandidos em `apps/nsh/ui/NixSoftGlow.tsx`.
+  - Substituído por um **único halo circular puro (`cx.arc`)** calculado por `computeSoftGlowCornerBloom(width, height, inset, radius)` em `apps/nsh/nix-soft-glow-theme.ts`, ancorado estritamente na curva do canto inferior esquerdo com `inset=16` (botão Sliders) e `inset=18` (menu flutuante) e folga matemática `>= 4 px` antes das bordas esquerda e inferior do `<Canvas>` no ponto onde o alpha chega a `0,000`.
+  - Mantidos o vidro fosco escuro `#151321` com iluminação interna 100% recortada (`cx.clip()`), o contorno assimétrico fino (`1.2 px`) e a sombra discreta (4 anéis escuros contidos).
+- **Validação real no Galaxy S23 Ultra (SM-S918B, `2316×1080`, `adb install -r` preservando dados):**
+  - Testes automatizados: `tsc --noEmit` limpo, `33/33 PASS` no Node, `1/1 PASS` no plugin Android.
+  - APK instalado e verificado: `versionCode=41`, `versionName=1.18.14-s23npu`, `apksigner` OK, `zipalign -c -P 16 4` OK, `7/7` bibliotecas `.so`.
+  - **Inspeção visual e por pixel em captura real do aparelho (`screencap`):**
+    - Botão Sliders e menu aberto exibem halo orgânico curvo restrito ao canto inferior esquerdo, sem base reta brilhando e sem recorte quadrado.
+    - Medição direta nos pixels reais do menu aberto (`bounds [88,270][808,872]`, borda do cartão em `y=821`, borda do canvas em `y=872`): já em `y=825` (4 px abaixo da borda) o delta sob a base reta (`x=220..380`) caiu para `2–3` níveis RGB (idêntico ao fundo), e na transição da borda do canvas (`y=870 -> 872 -> 875`) a variação é `0` (`[1, 0, 1, 1, 2, 4]`).
+    - Barra inferior `nix-conversation-bar` (`[446,844][1964,1007]`) e olhos centrais (`[371,315][1945,765]`) 100% preservados sem corte nem deslocamento.
+  - **Segurança da alimentação mantida:** trava `NIX_POWER_MODULE_VALIDATED=1` preservada; nenhum pacote neural transferido nem benchmark executado.
