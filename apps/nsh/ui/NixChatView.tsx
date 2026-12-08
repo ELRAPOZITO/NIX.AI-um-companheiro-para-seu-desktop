@@ -3,6 +3,7 @@ import { Button, Input } from "nsh/base";
 import { localized, t } from "../i18n";
 import type { LlmBrandId } from "../generated/looi-runtime.js";
 import { ActionButton } from "./Controls";
+import { NixRichMessageText } from "./NixRichMessageText";
 
 export interface NixChatTurn {
   id: number;
@@ -66,11 +67,16 @@ export function NixChatView(props: {
                 <Text class="text-accent-foreground text-sm">{turn().prompt}</Text>
               </View>
               <View selectable={true} class="self-start max-w-[90%] rounded-2xl border border-border bg-card px-4 py-2">
-                <Text class={turn().result?.ok === false ? "text-destructive text-sm" : "text-foreground text-sm"}>
-                  {turn().result?.text || (turn().result
-                    ? localized("没有收到回复。", "No reply received.", "Nenhuma resposta recebida.")
-                    : props.status)}
-                </Text>
+                <NixRichMessageText
+                  text={
+                    turn().result?.text ||
+                    (turn().result
+                      ? localized("没有收到回复。", "No reply received.", "Nenhuma resposta recebida.")
+                      : props.status)
+                  }
+                  textColor={turn().result?.ok === false ? "#FFA7AC" : "#FBF5FF"}
+                  streaming={props.busy && !turn().result}
+                />
               </View>
             </View>
           )}

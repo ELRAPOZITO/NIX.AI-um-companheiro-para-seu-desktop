@@ -47,7 +47,8 @@
     },
     "openUrl": {
       "schemes": [
-        "https"
+        "https",
+        "http"
       ]
     },
     "speech": true

@@ -4,6 +4,7 @@ import type { CompactChatLayout } from "../nix-compact-chat";
 import { resolveSoftGlowPalette } from "../nix-soft-glow-theme";
 import { ActionIcon } from "./HomeIcons";
 import type { NixChatTurn } from "./NixChatView";
+import { NixRichMessageText } from "./NixRichMessageText";
 import { NixSoftGlowIcon, useSoftGlowTransition } from "./NixSoftGlow";
 
 export interface NixCompactSideChatProps {
@@ -171,18 +172,18 @@ export function NixCompactSideChat(props: NixCompactSideChatProps) {
                               : "rgba(242, 237, 255, 0.09)",
                         }}
                       >
-                        <Text
-                          class="text-xs leading-relaxed"
-                          style={{
-                            color: turn().result?.ok === false ? "#ff9b9b" : "#F2EDFF",
-                          }}
-                        >
-                          {turn().result?.text
-                            ? turn().result!.text
-                            : turn().result
-                              ? "Nenhuma resposta recebida."
-                              : "Pensando…"}
-                        </Text>
+                        <NixRichMessageText
+                          text={
+                            turn().result?.text
+                              ? turn().result!.text
+                              : turn().result
+                                ? "Nenhuma resposta recebida."
+                                : "Pensando…"
+                          }
+                          textColor={turn().result?.ok === false ? "#ff9b9b" : "#F2EDFF"}
+                          streaming={props.busy && !turn().result}
+                          compact={true}
+                        />
                       </View>
                     </View>
                   )}
