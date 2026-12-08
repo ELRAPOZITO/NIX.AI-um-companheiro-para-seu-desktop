@@ -2,14 +2,18 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { nixLookFrom } from "../nix-look";
 import {
+  blendOrganicFacePalettes,
   DEFAULT_FACE_GRADIENT_END,
   DEFAULT_FACE_GRADIENT_START,
   DEFAULT_NIX_FACE_CONFIG,
+  DEFAULT_ONLINE_GRADIENT_END,
+  DEFAULT_ONLINE_GRADIENT_START,
   DISCOVERY_DURATION_MS,
   extractPresentableTextChunk,
   MAX_HORIZONTAL_STRETCH_DELTA,
   NixOrganicFaceEngine,
   ORGANIC_EYE_REF,
+  resolveOnlineAwarenessPalette,
   resolveOrganicFacePalette,
   SPRING_PRESETS,
 } from "../nix-organic-face-physics";
@@ -200,5 +204,52 @@ describe("NIX Organic Face Physics, Thinking Mode 3.0 e Thinking & Discovery", (
     assert.equal(saved.face.idleGlanceFrequency, "off");
     assert.equal(saved.face.jiggleIntensity, 0.5);
     assert.equal(saved.face.showThinkingTongue, false);
+  });
+
+  it("NIX Online Awareness: transição suave para azul-bebê (#E0F6FF -> #97D3FF), continuidade de molas e retorno limpo", () => {
+    const offline = resolveOrganicFacePalette("original", null);
+    const online = resolveOnlineAwarenessPalette(DEFAULT_ONLINE_GRADIENT_START, DEFAULT_ONLINE_GRADIENT_END);
+    assert.equal(offline.gradStart, DEFAULT_FACE_GRADIENT_START);
+    assert.equal(offline.gradEnd, DEFAULT_FACE_GRADIENT_END);
+    assert.equal(online.gradStart.toUpperCase(), "#E0F6FF");
+    assert.equal(online.gradEnd.toUpperCase(), "#97D3FF");
+
+    const midPal = blendOrganicFacePalettes(offline, online, 0.5);
+    assert.notEqual(midPal.gradStart, offline.gradStart);
+    assert.notEqual(midPal.gradStart, online.gradStart);
+
+    const engine = new NixOrganicFaceEngine({ naturalBlinks: false, onlineTransitionMs: 900 });
+
+    // Aguardando autorização NÃO fica azul nem ativa Thinking Mode
+    engine.setAgentState("awaiting_permission", { turnId: 42 });
+    let f = engine.step(0.5);
+    assert.equal(f.onlineBlend, 0);
+    assert.equal(f.phase, "rest");
+
+    // Início real de pesquisa na internet -> transição suave para azul-bebê + Thinking Mode 3.0
+    engine.setAgentState("internet_research", { turnId: 42, internetActive: true });
+    for (let i = 0; i < 27; i++) f = engine.step(1 / 60); // ~450 ms (meio da transição)
+    assert.ok(f.onlineBlend > 0.35 && f.onlineBlend < 0.65, `Transição deve ser suave no meio (~0.5), obtido ${f.onlineBlend}`);
+    assert.equal(f.phase, "thinking");
+    assert.ok(f.tongue.out > 0.5, "Linguinha deve aparecer durante pesquisa");
+
+    for (let i = 0; i < 35; i++) f = engine.step(1 / 60);
+    assert.equal(f.onlineBlend, 1);
+
+    // Descoberta -> resposta -> retorno suave à cor original sem travar em azul
+    engine.setAgentState("discovery", { turnId: 42, internetActive: false });
+    f = engine.step(1 / 60);
+    assert.equal(f.phase, "discovery");
+    for (let i = 0; i < 65; i++) f = engine.step(1 / 60);
+    assert.equal(f.onlineBlend, 0, "Deve retornar completamente à cor original offline");
+
+    // Cancelamento ou erro no meio do azul SEMPRE restaura cor original e repouso
+    engine.setAgentState("internet_research", { turnId: 43, internetActive: true });
+    for (let i = 0; i < 60; i++) f = engine.step(1 / 60);
+    assert.equal(f.onlineBlend, 1);
+    engine.setAgentState("error");
+    for (let i = 0; i < 65; i++) f = engine.step(1 / 60);
+    assert.equal(f.onlineBlend, 0, "Erro nunca pode deixar o rosto preso em azul");
+    assert.equal(f.phase, "rest");
   });
 });

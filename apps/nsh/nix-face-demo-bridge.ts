@@ -11,7 +11,8 @@ export type NixFaceDemoCommand =
   | "discovery"
   | "speech"
   | "rest"
-  | "full_sequence";
+  | "full_sequence"
+  | "online_transition";
 
 type DemoRunner = (command: NixFaceDemoCommand) => void;
 

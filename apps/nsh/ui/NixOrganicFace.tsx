@@ -9,8 +9,10 @@ import {
 } from "nsh";
 import type { NixEyeColor, NixOpeningFrame } from "../nix-eye-style";
 import {
+  blendOrganicFacePalettes,
   NixOrganicFaceEngine,
   ORGANIC_EYE_REF,
+  resolveOnlineAwarenessPalette,
   resolveOrganicFacePalette,
   type NixFaceConfig,
   type OrganicFaceFrame,
@@ -298,7 +300,9 @@ export function NixOrganicFace(props: NixOrganicFaceProps) {
 
   cleanup(stopLoop);
 
-  const palette = () => resolveOrganicFacePalette(props.eyeColor, props.eyeTint);
+  const offlinePalette = () => resolveOrganicFacePalette(props.eyeColor, props.eyeTint);
+  const onlinePalette = () =>
+    resolveOnlineAwarenessPalette(props.config.onlineColorStart, props.config.onlineColorEnd);
 
   return (
     <Canvas
@@ -308,7 +312,12 @@ export function NixOrganicFace(props: NixOrganicFaceProps) {
       draw={(cx, size) => {
         void tick();
         const frame = props.engine.step(0);
-        drawOrganicFaceFrame(cx, size, frame, palette(), props.config, props.opening);
+        const activePalette = blendOrganicFacePalettes(
+          offlinePalette(),
+          onlinePalette(),
+          frame.onlineBlend,
+        );
+        drawOrganicFaceFrame(cx, size, frame, activePalette, props.config, props.opening);
       }}
     />
   );

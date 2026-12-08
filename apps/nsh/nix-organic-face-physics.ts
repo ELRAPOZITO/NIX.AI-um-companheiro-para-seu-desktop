@@ -12,6 +12,21 @@ export type IdleGlanceFrequency = "off" | "rarely" | "occasionally";
 
 export type OrganicFacePhase = "rest" | "thinking" | "discovery" | "responding";
 
+/** Máquina de estados completa integrada a eventos reais do NIX Device Agent e Internet Engine. */
+export type OrganicFaceAgentState =
+  | "idle"
+  | "listening"
+  | "local_thinking"
+  | "awaiting_permission"
+  | "device_query"
+  | "internet_research"
+  | "cloud_processing"
+  | "discovery"
+  | "responding"
+  | "speaking"
+  | "cancelled"
+  | "error";
+
 /** Preparado para futura sincronização por fonemas/visemas sem tornar obrigatório nesta versão. */
 export type NixVisemeHint = "neutral" | "aa" | "ee" | "oh" | "oo" | "fv" | "mbp";
 
@@ -35,7 +50,17 @@ export interface NixFaceConfig {
   readonly showThinkingDots: boolean;    // padrão true
   readonly discoveryEnabled: boolean;    // padrão true
   readonly voiceMouthSyncEnabled: boolean; // padrão true
+  // NIX Online Awareness (indicação visual suave de atividade real na internet)
+  readonly onlineAwarenessEnabled: boolean; // padrão true
+  readonly onlineColorStart: string;     // padrão #E0F6FF (azul-bebê início)
+  readonly onlineColorEnd: string;       // padrão #97D3FF (azul-bebê fim)
+  readonly onlineTransitionMs: number;   // 700 .. 1200 ms (padrão 900 ms)
 }
+
+/** Gradiente azul-bebê oficial do NIX Online Awareness. */
+export const DEFAULT_ONLINE_GRADIENT_START = "#E0F6FF";
+export const DEFAULT_ONLINE_GRADIENT_END = "#97D3FF";
+export const DEFAULT_ONLINE_TRANSITION_MS = 900;
 
 export const DEFAULT_NIX_FACE_CONFIG: NixFaceConfig = {
   eyeScale: 1.0,
@@ -53,6 +78,10 @@ export const DEFAULT_NIX_FACE_CONFIG: NixFaceConfig = {
   showThinkingDots: true,
   discoveryEnabled: true,
   voiceMouthSyncEnabled: true,
+  onlineAwarenessEnabled: true,
+  onlineColorStart: DEFAULT_ONLINE_GRADIENT_START,
+  onlineColorEnd: DEFAULT_ONLINE_GRADIENT_END,
+  onlineTransitionMs: DEFAULT_ONLINE_TRANSITION_MS,
 };
 
 /** Proporções de referência oficiais do NIX Organic Face Physics (seção 2.1). */
@@ -163,6 +192,74 @@ export function resolveOrganicFacePalette(
   };
 }
 
+/**
+ * Resolve a paleta azul-bebê (ou personalizada pelo usuário) do NIX Online Awareness.
+ */
+export function resolveOnlineAwarenessPalette(
+  startHex?: string | null,
+  endHex?: string | null,
+): OrganicFacePalette {
+  const s = parseHex(startHex) ?? parseHex(DEFAULT_ONLINE_GRADIENT_START)!;
+  const e = parseHex(endHex) ?? parseHex(DEFAULT_ONLINE_GRADIENT_END)!;
+  const mid = mixRgb(s, e, 0.55);
+  const r = Math.round(mid[0]);
+  const g = Math.round(mid[1]);
+  const b = Math.round(mid[2]);
+  return {
+    gradStart: rgbToHex(s[0], s[1], s[2]),
+    gradEnd: rgbToHex(e[0], e[1], e[2]),
+    haloCore: `rgba(${r}, ${g}, ${b}, 0.28)`,
+    haloMid: `rgba(${r}, ${g}, ${b}, 0.095)`,
+    haloZero: `rgba(${r}, ${g}, ${b}, 0)`,
+    tongueCrease: "rgba(18, 32, 48, 0.20)",
+  };
+}
+
+function parseRgba(input: string): [number, number, number, number] | null {
+  const m = /rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)/i.exec(input);
+  if (!m) return null;
+  return [Number(m[1]), Number(m[2]), Number(m[3]), m[4] !== undefined ? Number(m[4]) : 1];
+}
+
+function mixRgbaString(a: string, b: string, t: number): string {
+  const pa = parseRgba(a);
+  const pb = parseRgba(b);
+  if (!pa || !pb) return t < 0.5 ? a : b;
+  const r = Math.round(pa[0] + (pb[0] - pa[0]) * t);
+  const g = Math.round(pa[1] + (pb[1] - pa[1]) * t);
+  const bl = Math.round(pa[2] + (pb[2] - pa[2]) * t);
+  const al = Number((pa[3] + (pb[3] - pa[3]) * t).toFixed(4));
+  return `rgba(${r}, ${g}, ${bl}, ${al})`;
+}
+
+/**
+ * Interpola suavemente a paleta facial unificada (olhos, boca, língua, iluminação e 3 pontinhos)
+ * entre a cor escolhida pelo usuário (offline) e a paleta Online Awareness (azul-bebê).
+ */
+export function blendOrganicFacePalettes(
+  offline: OrganicFacePalette,
+  online: OrganicFacePalette,
+  blend01: number,
+): OrganicFacePalette {
+  const t = clamp(blend01, 0, 1);
+  if (t <= 0.001) return offline;
+  if (t >= 0.999) return online;
+  const sA = parseHex(offline.gradStart) ?? [255, 248, 219];
+  const sB = parseHex(online.gradStart) ?? [224, 246, 255];
+  const eA = parseHex(offline.gradEnd) ?? [255, 240, 177];
+  const eB = parseHex(online.gradEnd) ?? [151, 211, 255];
+  const sMix = mixRgb(sA, sB, t);
+  const eMix = mixRgb(eA, eB, t);
+  return {
+    gradStart: rgbToHex(sMix[0], sMix[1], sMix[2]),
+    gradEnd: rgbToHex(eMix[0], eMix[1], eMix[2]),
+    haloCore: mixRgbaString(offline.haloCore, online.haloCore, t),
+    haloMid: mixRgbaString(offline.haloMid, online.haloMid, t),
+    haloZero: mixRgbaString(offline.haloZero, online.haloZero, t),
+    tongueCrease: mixRgbaString(offline.tongueCrease, online.tongueCrease, t),
+  };
+}
+
 export function sanitizeNixFaceConfig(raw?: Partial<NixFaceConfig> | null): NixFaceConfig {
   const s = raw && typeof raw === "object" ? raw : {};
   const freq: IdleGlanceFrequency =
@@ -209,6 +306,18 @@ export function sanitizeNixFaceConfig(raw?: Partial<NixFaceConfig> | null): NixF
     voiceMouthSyncEnabled: typeof s.voiceMouthSyncEnabled === "boolean"
       ? s.voiceMouthSyncEnabled
       : DEFAULT_NIX_FACE_CONFIG.voiceMouthSyncEnabled,
+    onlineAwarenessEnabled: typeof s.onlineAwarenessEnabled === "boolean"
+      ? s.onlineAwarenessEnabled
+      : DEFAULT_NIX_FACE_CONFIG.onlineAwarenessEnabled,
+    onlineColorStart: parseHex(s.onlineColorStart)
+      ? s.onlineColorStart!.trim()
+      : DEFAULT_NIX_FACE_CONFIG.onlineColorStart,
+    onlineColorEnd: parseHex(s.onlineColorEnd)
+      ? s.onlineColorEnd!.trim()
+      : DEFAULT_NIX_FACE_CONFIG.onlineColorEnd,
+    onlineTransitionMs: typeof s.onlineTransitionMs === "number" && Number.isFinite(s.onlineTransitionMs)
+      ? Math.round(clamp(s.onlineTransitionMs, 700, 1200))
+      : DEFAULT_NIX_FACE_CONFIG.onlineTransitionMs,
   };
 }
 
@@ -308,6 +417,9 @@ export interface ThinkingDotState {
 
 export interface OrganicFaceFrame {
   phase: OrganicFacePhase;
+  agentState: OrganicFaceAgentState;
+  /** Fator suave 0..1 entre cor facial do usuário (0) e cor Online Awareness azul-bebê (1). */
+  onlineBlend: number;
   stageOffsetX: number;
   stageOffsetY: number;
   stageScale: number;
@@ -321,6 +433,9 @@ export interface OrganicFaceFrame {
 
 export interface OrganicFaceSnapshot {
   readonly phase: OrganicFacePhase;
+  readonly agentState: OrganicFaceAgentState;
+  readonly onlineBlend: number;
+  readonly onlineActive: boolean;
   readonly activeTurnId: number | null;
   readonly discoveryTriggeredForTurn: boolean;
   readonly speaking: boolean;
@@ -335,6 +450,9 @@ export interface OrganicFaceSnapshot {
 export class NixOrganicFaceEngine {
   private config: NixFaceConfig;
   private phase: OrganicFacePhase = "rest";
+  private agentState: OrganicFaceAgentState = "idle";
+  private onlineActive = false;
+  private onlineProgress = 0; // progresso linear 0..1 suavizado via smoothstep para frame.onlineBlend
   private activeTurnId: number | null = null;
   private discoveryTriggeredForTurn = false;
   private phaseElapsedMs = 0;
@@ -401,6 +519,8 @@ export class NixOrganicFaceEngine {
   // Buffer de frame reutilizável (zero alocações no loop 60 FPS)
   private readonly frame: OrganicFaceFrame = {
     phase: "rest",
+    agentState: "idle",
+    onlineBlend: 0,
     stageOffsetX: 0,
     stageOffsetY: 0,
     stageScale: 1,
@@ -467,12 +587,111 @@ export class NixOrganicFaceEngine {
   getSnapshot(): OrganicFaceSnapshot {
     return {
       phase: this.phase,
+      agentState: this.agentState,
+      onlineBlend: this.frame.onlineBlend,
+      onlineActive: this.onlineActive,
       activeTurnId: this.activeTurnId,
       discoveryTriggeredForTurn: this.discoveryTriggeredForTurn,
       speaking: this.speaking,
       tongueOut: this.tongueOut.value,
       dotsOpacity: this.dotsAlpha.value,
     };
+  }
+
+  /**
+   * Controla diretamente o indicador Online Awareness com base em atividade REAL de internet
+   * (pesquisa web ou processamento em provedor online autorizado). Nunca reage apenas ao Wi-Fi.
+   */
+  setOnlineActivity(active: boolean): void {
+    this.onlineActive = Boolean(active);
+  }
+
+  /**
+   * Integra todos os 12 estados reais do NIX Device Agent / Internet Engine à física facial
+   * SEM reiniciar molas, posição ou velocidade.
+   */
+  setAgentState(
+    nextState: OrganicFaceAgentState,
+    options?: { readonly turnId?: number; readonly internetActive?: boolean },
+  ): void {
+    this.agentState = nextState;
+    if (options?.turnId !== undefined) {
+      if (this.activeTurnId !== options.turnId) {
+        this.activeTurnId = options.turnId;
+        this.discoveryTriggeredForTurn = false;
+      }
+    }
+
+    switch (nextState) {
+      case "idle":
+        this.onlineActive = false;
+        this.phase = "rest";
+        this.phaseElapsedMs = 0;
+        break;
+      case "listening":
+        this.onlineActive = Boolean(options?.internetActive);
+        this.phase = "rest";
+        this.phaseElapsedMs = 0;
+        break;
+      case "awaiting_permission":
+        // Regra estrita: aguardando autorização NÃO fica azul nem simula pesquisa/Thinking Mode
+        this.onlineActive = false;
+        this.phase = "rest";
+        this.phaseElapsedMs = 0;
+        break;
+      case "local_thinking":
+      case "device_query":
+        this.onlineActive = Boolean(options?.internetActive);
+        if (this.config.thinkingModeEnabled) {
+          this.phase = "thinking";
+          this.phaseElapsedMs = 0;
+        }
+        break;
+      case "internet_research":
+      case "cloud_processing":
+        this.onlineActive = true;
+        if (this.config.thinkingModeEnabled) {
+          this.phase = "thinking";
+          this.phaseElapsedMs = 0;
+        }
+        break;
+      case "discovery":
+        this.onlineActive = Boolean(options?.internetActive);
+        if (this.config.discoveryEnabled && !this.discoveryTriggeredForTurn) {
+          this.discoveryTriggeredForTurn = true;
+          this.phase = "discovery";
+          this.phaseElapsedMs = 0;
+          if (this.config.physicsEnabled) {
+            const boost = 28 * this.config.elasticityIntensity;
+            this.leftY.velocity -= boost;
+            this.rightY.velocity -= boost * 0.92;
+            this.mouthOpen.velocity += 6.5 * this.config.elasticityIntensity;
+          }
+        } else {
+          this.phase = "responding";
+          this.phaseElapsedMs = 0;
+        }
+        break;
+      case "responding":
+        this.onlineActive = Boolean(options?.internetActive);
+        this.phase = "responding";
+        this.phaseElapsedMs = 0;
+        break;
+      case "speaking":
+        this.onlineActive = Boolean(options?.internetActive);
+        this.phase = "rest";
+        this.phaseElapsedMs = 0;
+        break;
+      case "cancelled":
+      case "error":
+        // Erros e cancelamentos SEMPRE encerram o azul e restauram a expressão normal
+        this.onlineActive = false;
+        this.activeTurnId = null;
+        this.discoveryTriggeredForTurn = false;
+        this.phase = "rest";
+        this.phaseElapsedMs = 0;
+        break;
+    }
   }
 
   /**
@@ -530,6 +749,8 @@ export class NixOrganicFaceEngine {
   /** Estado G: resposta concluída — retorna suavemente ao repouso sem expressões aleatórias. */
   onResponseComplete(turnId: number): void {
     if (this.activeTurnId !== null && this.activeTurnId !== turnId) return;
+    this.onlineActive = false;
+    this.agentState = "idle";
     if (this.phase === "discovery" && this.phaseElapsedMs < DISCOVERY_DURATION_MS) {
       // Deixa a reação curta de descoberta finalizar naturalmente sem atrasar o texto
       return;
@@ -542,6 +763,8 @@ export class NixOrganicFaceEngine {
   /** Cancelamento: interrompe pensamento e retorna suavemente ao repouso sem simular descoberta. */
   onRequestCancelled(turnId?: number): void {
     if (turnId !== undefined && this.activeTurnId !== null && this.activeTurnId !== turnId) return;
+    this.onlineActive = false;
+    this.agentState = "cancelled";
     this.activeTurnId = null;
     this.discoveryTriggeredForTurn = false;
     this.phase = "rest";
@@ -551,6 +774,8 @@ export class NixOrganicFaceEngine {
   /** Erro: encerra indicador de pensamento imediatamente sem simular descoberta. */
   onRequestError(turnId?: number): void {
     if (turnId !== undefined && this.activeTurnId !== null && this.activeTurnId !== turnId) return;
+    this.onlineActive = false;
+    this.agentState = "error";
     this.activeTurnId = null;
     this.discoveryTriggeredForTurn = false;
     this.phase = "rest";
@@ -938,7 +1163,21 @@ export class NixOrganicFaceEngine {
     const mouthVelStretchX = clamp(Math.abs(this.mouthX.velocity) * 0.00045 * jiggle, 0, MAX_HORIZONTAL_STRETCH_DELTA);
     const mouthVelStretchY = clamp(Math.abs(this.mouthOpen.velocity) * 0.022 * jiggle, 0, MAX_HORIZONTAL_STRETCH_DELTA);
 
+    // 8. Transição suave de cor do NIX Online Awareness (700–1200 ms, smoothstep sem flashes)
+    const targetOnline = this.config.onlineAwarenessEnabled && this.onlineActive ? 1 : 0;
+    const durationSec = Math.max(0.7, Math.min(1.2, this.config.onlineTransitionMs / 1000));
+    const stepDelta = dt / durationSec;
+    if (this.onlineProgress < targetOnline) {
+      this.onlineProgress = Math.min(targetOnline, this.onlineProgress + stepDelta);
+    } else if (this.onlineProgress > targetOnline) {
+      this.onlineProgress = Math.max(targetOnline, this.onlineProgress - stepDelta);
+    }
+    const p = clamp(this.onlineProgress, 0, 1);
+    const smoothOnlineBlend = p * p * (3 - 2 * p);
+
     this.frame.phase = this.phase;
+    this.frame.agentState = this.agentState;
+    this.frame.onlineBlend = smoothOnlineBlend;
     this.frame.stageOffsetX = this.stageX.value;
     this.frame.stageOffsetY = this.stageY.value;
     this.frame.stageScale = clamp(this.stageScaleCh.value, 0.65, 1.15);

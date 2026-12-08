@@ -5,7 +5,13 @@ import { parseCssColorToHex } from "../nix-color-wheel";
 import { nixEyeColors, nixEyeSwatches, type NixEyeColor } from "../nix-eye-style";
 import { isNixHex, nixLookFonts, nixLookFrom, type NixLookColor } from "../nix-look";
 import { triggerOrganicFaceDemo, type NixFaceDemoCommand } from "../nix-face-demo-bridge";
-import type { IdleGlanceFrequency, NixFaceConfig } from "../nix-organic-face-physics";
+import {
+  DEFAULT_ONLINE_GRADIENT_END,
+  DEFAULT_ONLINE_GRADIENT_START,
+  DEFAULT_ONLINE_TRANSITION_MS,
+  type IdleGlanceFrequency,
+  type NixFaceConfig,
+} from "../nix-organic-face-physics";
 import type { AppearancePreference, createAppStore } from "../store";
 import { ActionButton, HorizontalValueSlider, SelectField, SwitchRow } from "./Controls";
 import { ActionIcon } from "./HomeIcons";
@@ -368,6 +374,74 @@ export function NixLookSettings(props: { store: ReturnType<typeof createAppStore
                 <SwitchRow testID="nix-face-voice-sync" variant="flat" label="Sincronizar boca com a voz"
                   checked={draft().face.voiceMouthSyncEnabled} disabled={busy()}
                   onChange={checked => updateFace({ voiceMouthSyncEnabled: checked })} />
+              </SettingsBlock>
+
+              {/* NIX Online Awareness — Indicação visual de atividade na internet */}
+              <SettingsBlock look={liveLook()}>
+                <Text class="text-xs font-bold text-muted-foreground pb-1">ONLINE AWARENESS (ATIVIDADE NA INTERNET)</Text>
+                <SwitchRow
+                  testID="nix-face-online-awareness"
+                  variant="flat"
+                  label="Indicação visual de atividade online"
+                  description="Transita suavemente olhos, boca, língua, brilho e 3 pontinhos para azul-bebê apenas durante consultas reais à internet."
+                  checked={draft().face.onlineAwarenessEnabled}
+                  disabled={busy()}
+                  onChange={checked => updateFace({ onlineAwarenessEnabled: checked })}
+                />
+                <SettingsRow inline={props.sideBySide} look={liveLook()} title="Cor do modo online" description={`${draft().face.onlineColorStart} → ${draft().face.onlineColorEnd}`}>
+                  <SelectField
+                    compact={true}
+                    testID="nix-face-online-color-preset"
+                    accessibilityLabel="Cor do modo online"
+                    value={`${draft().face.onlineColorStart}|${draft().face.onlineColorEnd}`}
+                    items={[
+                      { value: `${DEFAULT_ONLINE_GRADIENT_START}|${DEFAULT_ONLINE_GRADIENT_END}`, title: "Azul-bebê padrão" },
+                      { value: "#DFFAF6|#7CE5D8", title: "Turquesa suave" },
+                      { value: "#E8ECFF|#A5B8FF", title: "Índigo suave" },
+                      { value: "#E2F2FF|#7EC3FF", title: "Céu luminoso" },
+                    ]}
+                    onChange={(val) => {
+                      const [start, end] = val.split("|");
+                      if (start && end) updateFace({ onlineColorStart: start, onlineColorEnd: end });
+                    }}
+                  />
+                </SettingsRow>
+                <SettingsRow inline={props.sideBySide} look={liveLook()} title="Velocidade da transição" description={`${draft().face.onlineTransitionMs} ms`}>
+                  <HorizontalValueSlider
+                    testID="nix-face-online-transition-ms"
+                    accessibilityLabel="Velocidade da transição online"
+                    min={700}
+                    max={1200}
+                    step={50}
+                    value={draft().face.onlineTransitionMs}
+                    onChange={v => updateFace({ onlineTransitionMs: Math.round(v) })}
+                  />
+                </SettingsRow>
+                <View class="flex-row flex-wrap gap-2 pt-1">
+                  <ActionButton
+                    testID="nix-face-online-restore-default"
+                    compact={true}
+                    kind="quiet"
+                    label="Restaurar azul-bebê padrão"
+                    onPress={() =>
+                      updateFace({
+                        onlineColorStart: DEFAULT_ONLINE_GRADIENT_START,
+                        onlineColorEnd: DEFAULT_ONLINE_GRADIENT_END,
+                        onlineTransitionMs: DEFAULT_ONLINE_TRANSITION_MS,
+                      })
+                    }
+                  />
+                  <ActionButton
+                    testID="nix-face-online-preview"
+                    compact={true}
+                    kind="primary"
+                    label="Pré-visualizar transição"
+                    onPress={() => {
+                      store.backToFace();
+                      triggerOrganicFaceDemo("online_transition");
+                    }}
+                  />
+                </View>
               </SettingsBlock>
             </View>
           </If>
