@@ -240,7 +240,7 @@ export function NixQuickMenu(props: NixQuickMenuProps) {
     } else {
       if (audio().speaking) props.onInterruptOfflineSpeech();
       pttHolding.set(true);
-      dispatchLocalAudioCommand({ action: "startPushToTalk" });
+      dispatchLocalAudioCommand({ action: "startPushToTalk", micAllowed: true });
       nixAudioNotice.set("Fale agora e toque novamente para enviar ao NIX.");
     }
   };
@@ -271,7 +271,7 @@ export function NixQuickMenu(props: NixQuickMenuProps) {
     }
     nixLiveSessionActive.set(true);
     setNixConversationMode("continuous");
-    dispatchLocalAudioCommand({ action: "startListening" });
+    dispatchLocalAudioCommand({ action: "startListening", micAllowed: true });
     nixAudioNotice.set("NIX Live Local ativo — fale livremente (100% offline).");
     if (guard.shouldCollapseMenu) closeAll();
   };

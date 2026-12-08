@@ -510,7 +510,7 @@ function App() {
       setNixPrivacyControls({ micAllowed: true });
     }
     normalMicHolding.set(true);
-    dispatchLocalAudioCommand({ action: "startPushToTalk" });
+    dispatchLocalAudioCommand({ action: "startPushToTalk", micAllowed: true });
     showStageNotice(decision.notice);
   };
   let pendingNora: {

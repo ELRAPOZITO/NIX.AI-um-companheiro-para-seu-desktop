@@ -734,7 +734,9 @@ export function NixDeveloperDiagnosticsSection() {
                   mmprojFile: localAiStatus().mmprojFile,
                   visionSupported: localAiStatus().visionSupported,
                   sherpaJniAvailable: nixAudioStatus().sherpaBundled,
-                  llamaBundled: rawSnapshot()?.backendLlamaBundled !== false,
+                  llamaBundled:
+                    rawSnapshot()?.backendLlamaBundled !== false ||
+                    Boolean(localAiStatus().enabled || localAiStatus().visionActive || localAiStatus().mmprojFile),
                   availableRamMb: rawSnapshot()?.ramAvailMb ?? null,
                 });
               const summary = () => summarizeNeuralDiagnostics(items());

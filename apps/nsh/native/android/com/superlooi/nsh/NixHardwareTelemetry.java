@@ -441,7 +441,13 @@ public final class NixHardwareTelemetry extends View {
         out.put("backendVulkanAvailable", new File("/vendor/lib64/hw/vulkan.adreno.so").exists() || new File("/system/lib64/libvulkan.so").exists());
         out.put("backendHexagonRpcAvailable", new File("/vendor/lib64/libcdsprpc.so").exists() && new File("/dev/adsprpc-smd").exists());
         out.put("backendQnnHtpBundled", new File(nativeDir, "libQnnHtp.so").exists());
-        out.put("backendLlamaBundled", new File(nativeDir, "libnix_completion.so").exists());
+        out.put(
+            "backendLlamaBundled",
+            new File(nativeDir, "libnix_server.so").exists()
+                || new File(nativeDir, "libllama.so").exists()
+                || new File(nativeDir, "libmtmd.so").exists()
+                || new File(nativeDir, "libnix_completion.so").exists()
+        );
     }
 
     private static String readTrimmed(File file) {

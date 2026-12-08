@@ -315,9 +315,15 @@ public final class NixAudioPipeline extends View {
                     emitStatus();
                     break;
                 case "startListening":
+                    if (cmd.has("micAllowed")) {
+                        micAllowed = cmd.optBoolean("micAllowed", micAllowed);
+                    }
                     startCaptureInternal(false);
                     break;
                 case "startPushToTalk":
+                    if (cmd.has("micAllowed")) {
+                        micAllowed = cmd.optBoolean("micAllowed", micAllowed);
+                    }
                     startCaptureInternal(true);
                     break;
                 case "finishPushToTalk":
