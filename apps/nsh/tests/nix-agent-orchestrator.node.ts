@@ -70,7 +70,8 @@ describe("NIX Agent Orchestrator — Inteligência Local Conectada, Sem Fallback
     assert.equal(planAgentToolCalls("NIX, como está sua bateria?")[0]?.toolId, "device.battery");
     assert.equal(planAgentToolCalls("NIX, verifica quanto espaço livre você tem")[0]?.toolId, "device.storage");
     assert.equal(planAgentToolCalls("NIX, qual é a temperatura do seu processador?")[0]?.toolId, "device.thermal");
-    assert.equal(planAgentToolCalls("NIX, pesquisa uma notícia sobre espaço")[0]?.toolId, "internet.search");
+    assert.equal(planAgentToolCalls("NIX, pesquisa uma notícia sobre espaço")[0]?.toolId, "internet.news");
+    assert.equal(planAgentToolCalls("NIX, pesquise sobre Snapdragon 8 Gen 2")[0]?.toolId, "internet.search");
 
     const parsed = parseStructuredModelToolCall(
       'Vou consultar agora: <nix_tool_call>{"tool":"device.models","params":{},"reason":"listar modelos"}</nix_tool_call>',

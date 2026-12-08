@@ -166,7 +166,7 @@ export function buildPermissionHeadline(
   }
   switch (category) {
     case "internet":
-      return `${prefix}preciso acessar a internet para encontrar essa informação. Você permite?`;
+      return `${prefix}posso acessar a internet para verificar essa informação?`;
     case "files":
       return `${prefix}preciso consultar os arquivos autorizados para atender seu pedido. Você permite?`;
     case "device":
