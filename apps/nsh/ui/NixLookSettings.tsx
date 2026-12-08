@@ -425,11 +425,11 @@ export function NixLookSettings(props: { store: ReturnType<typeof createAppStore
                 <SwitchRow
                   testID="nix-look-show-conversation-bar"
                   variant="flat"
-                  label={localized("显示对话栏", "Show conversation bar", "Exibir barra de conversa")}
+                  label={localized("显示对话侧栏", "Show conversation panel", "Exibir painel de conversa")}
                   description={localized(
-                    "在主界面显示或隐藏文本输入框，不影响 AI 引擎或历史记录。",
-                    "Show or hide the text input bar on the main screen without disabling AI or clearing history.",
-                    "Ativa ou oculta a barra de texto na tela principal sem desativar a IA nem apagar o histórico.",
+                    "在主界面显示或隐藏紧凑侧边对话面板，不影响 AI 引擎或历史记录。",
+                    "Show or hide Compact Side Chat (left side in landscape, bottom in portrait) without disabling AI or clearing history.",
+                    "Ativa ou oculta o Compact Side Chat (lateral em paisagem, inferior em retrato) sem desativar a IA nem apagar o histórico.",
                   )}
                   checked={draft().showConversationBar}
                   disabled={busy()}

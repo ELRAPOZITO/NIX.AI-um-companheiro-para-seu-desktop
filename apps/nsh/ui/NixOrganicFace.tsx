@@ -64,9 +64,10 @@ export function drawOrganicFaceFrame(
 
   cx.clearRect(0, 0, width, height);
 
-  const unit = clamp(Math.min(width * 0.58, height * 0.58) / 142, 0.72, 1.90);
-  const faceCx = width * 0.5;
-  const faceCy = height * 0.455;
+  const baseUnit = clamp(Math.min(width * 0.58, height * 0.58) / 142, 0.72, 1.90);
+  const unit = baseUnit * clamp(frame.stageScale, 0.65, 1.15);
+  const faceCx = width * 0.5 + frame.stageOffsetX;
+  const faceCy = height * 0.455 + frame.stageOffsetY;
 
   const eyeW = ORGANIC_EYE_REF.width * unit * config.eyeScale;
   const eyeH = ORGANIC_EYE_REF.height * unit * config.eyeScale;
@@ -246,6 +247,9 @@ export interface NixOrganicFaceProps {
   readonly eyeColor?: NixEyeColor;
   readonly eyeTint?: string;
   readonly opening?: NixOpeningFrame;
+  readonly stageOffsetX?: number;
+  readonly stageOffsetY?: number;
+  readonly stageScale?: number;
 }
 
 /**
@@ -266,6 +270,14 @@ export function NixOrganicFace(props: NixOrganicFaceProps) {
 
   effect(() => {
     props.engine.setConfig(props.config);
+  });
+
+  effect(() => {
+    props.engine.setStageTarget(
+      props.stageOffsetX ?? 0,
+      props.stageOffsetY ?? 0,
+      props.stageScale ?? 1.0,
+    );
   });
 
   effect(() => {

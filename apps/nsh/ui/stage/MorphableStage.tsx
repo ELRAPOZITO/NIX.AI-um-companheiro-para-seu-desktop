@@ -62,10 +62,13 @@ import { ActionIcon } from "../HomeIcons";
 import { drawNixStageBackdrop, NixBrandBadge, nixStageAccent, nixStageInk, nixStageMuted, nixStageOutline, nixStagePill } from "../NixStageChrome";
 import { NixQuickMenu } from "../NixQuickMenu";
 import { NixOrganicFace } from "../NixOrganicFace";
-import { NixSoftGlowIcon, NixSoftGlowSurface, resolveSoftGlowPalette, useSoftGlowTransition } from "../NixSoftGlow";
+import { NixCompactSideChat } from "../NixCompactSideChat";
+import type { NixChatTurn } from "../NixChatView";
+import { NixSoftGlowIcon, NixSoftGlowSurface, resolveSoftGlowPalette } from "../NixSoftGlow";
 import type { NixResolvedTier } from "../../nix-intelligence-router";
 import type { NixCameraFacing } from "../../nix-local-vision";
 import { computeTopBarCornerInsets, type NormalMicPhase } from "../../nix-normal-mic";
+import { computeCompactChatLayout } from "../../nix-compact-chat";
 import type { NixFaceConfig, NixOrganicFaceEngine } from "../../nix-organic-face-physics";
 
 interface FaceComposer {
@@ -106,6 +109,7 @@ export interface MorphableStageProps {
   readonly wakeGuideDismissed: boolean;
   readonly responseText: string;
   readonly composer?: FaceComposer;
+  readonly chatTurns?: readonly NixChatTurn[];
   readonly showConversationBar?: boolean;
   readonly onToggleConversationBar?: () => void;
   readonly normalMicPhase?: NormalMicPhase;
@@ -765,6 +769,8 @@ export function MorphableStage(props: MorphableStageProps) {
 
   const showResponsePreview = () => {
     if (!props.responseText) return false;
+    // Quando o Compact Side Chat está aberto, a resposta aparece diretamente dentro do painel lateral (sem cobrir os olhos/boca)
+    if (showComposer()) return false;
     const stage = props.activeStage;
     if (stage && stage.presentation.active) {
       if (stage.presentation.hideDefaultDock) return false;
@@ -790,7 +796,20 @@ export function MorphableStage(props: MorphableStageProps) {
     !props.composeOpen &&
     Boolean(props.composer) &&
     Boolean(props.showConversationBar);
-  const composerAnim = useSoftGlowTransition(showComposer, 200);
+  const compactChatLayout = computed(() => {
+    const ws = windowSize();
+    const ins = effectiveInsets();
+    return computeCompactChatLayout({
+      width: ws.width,
+      height: ws.height,
+      open: showComposer(),
+      safeTop: ins.top,
+      safeBottom: ins.bottom,
+      safeLeft: topCornerLeft(),
+      safeRight: topCornerRight(),
+      keyboardHeight: keyboardFrame().height,
+    });
+  });
   const voiceButton = (floating: boolean, microphone = false) => (
     <LiveVoiceButton
       phase={props.voiceState.phase}
@@ -987,6 +1006,9 @@ export function MorphableStage(props: MorphableStageProps) {
             eyeColor={props.eyeColor}
             eyeTint={props.eyeTint}
             opening={props.opening}
+            stageOffsetX={compactChatLayout().faceOffsetX}
+            stageOffsetY={compactChatLayout().faceOffsetY}
+            stageScale={compactChatLayout().faceScale}
           />
         </If>
       </View>
@@ -1668,50 +1690,6 @@ export function MorphableStage(props: MorphableStageProps) {
             </If>
           </If>
 
-          <If when={composerAnim.mounted() ? props.composer : undefined}>
-            {(composer) => (
-              <View
-                testID="nix-conversation-bar"
-                class="w-full flex-row items-center gap-1.5 rounded-full border p-1.5 pl-3"
-                style={{
-                  ...nixStagePill,
-                  maxWidth: 540,
-                  opacity: composerAnim.progress(),
-                  transform: [{ translateY: (1 - composerAnim.progress()) * 14 }],
-                  pointerEvents: showComposer() ? "auto" : "none",
-                }}
-              >
-                <Input
-                  testID="message-input"
-                  accessibilityLabel={t("sendAMessageToLooi")}
-                  value={composer().draft}
-                  onChange={(event) => composer().onChange(event.value)}
-                  onSubmit={() => composer().onSend()}
-                  returnKeyType="send"
-                  maxLength={composer().maxLength ?? 8192}
-                  placeholder={composer().placeholder ?? localized("发送消息给 NIX", "Message NIX", "Mensagem para o NIX")}
-                  class="min-w-0 flex-1 h-11 rounded-2xl border border-transparent bg-transparent px-2 text-sm placeholder:text-stage-pill-muted focus:border-ring"
-                  style={{ color: nixStageInk }}
-                />
-                <If when={props.busy} else={
-                  <Button testID="send-message" accessibilityLabel={t("send")}
-                    disabled={!props.ready || !composer().draft.trim()}
-                    onPress={() => composer().onSend()}
-                    class="w-11 h-11 shrink-0 items-center justify-center rounded-full active:opacity-75 disabled:opacity-40"
-                    style={{ backgroundColor: nixStageAccent }}>
-                    <HomeHeaderIcon kind="send" />
-                  </Button>
-                }>
-                  <Button testID="nix-stop-message" accessibilityLabel={t("stopTask")}
-                    onPress={() => composer().onStop()}
-                    class="w-11 h-11 shrink-0 items-center justify-center rounded-full active:opacity-75"
-                    style={{ backgroundColor: nixStageAccent }}>
-                    <ActionIcon name="stop" color="#2c1a44" />
-                  </Button>
-                </If>
-              </View>
-            )}
-          </If>
           <If when={props.composeOpen}>
             <View
               class="w-full rounded-2xl border border-stage-pill-border bg-ask-bar-bg px-3 py-1.5 flex-row items-center gap-2"
@@ -1743,6 +1721,29 @@ export function MorphableStage(props: MorphableStageProps) {
           </If>
         </View>
       </View>
+
+      {/* Layer 48: NIX Compact Side Chat (lateral esquerdo em paisagem ~27%, inferior adaptativo em retrato) */}
+      <If when={Boolean(props.composer) && floatingChrome() && !props.agenda && !props.opening && !props.composeOpen}>
+        <View
+          class="absolute inset-0"
+          style={{ zIndex: 48, pointerEvents: "box-none" }}
+        >
+          <NixCompactSideChat
+            open={showComposer()}
+            layout={compactChatLayout()}
+            turns={props.chatTurns ?? []}
+            draft={props.composer!.draft}
+            ready={props.ready}
+            busy={props.busy}
+            maxLength={props.composer!.maxLength}
+            accentColor={props.themeAccent ?? props.eyeTint}
+            onChangeDraft={props.composer!.onChange}
+            onSend={props.composer!.onSend}
+            onStop={props.composer!.onStop}
+            onClose={() => props.onToggleConversationBar?.()}
+          />
+        </View>
+      </If>
 
       {/* Layer 55: Overlay independente do Menu Rápido minimalista (alinhado horizontalmente no canto superior esquerdo) */}
       <If when={Boolean(props.showLevelSelector && props.onSelectIntelligenceLevel) && floatingChrome() && !props.agenda && !props.opening}>

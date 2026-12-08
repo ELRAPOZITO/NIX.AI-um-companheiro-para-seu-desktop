@@ -57,6 +57,7 @@ import {
   hasInstalledWhisperPack,
 } from "./nix-normal-mic";
 import { NixOrganicFaceEngine } from "./nix-organic-face-physics";
+import { appendStreamChunk, sanitizeStreamDelta } from "./nix-compact-chat";
 import { registerOrganicFaceDemoRunner, type NixFaceDemoCommand } from "./nix-face-demo-bridge";
 import {
   buildVisionSystemAddendum,
@@ -1055,7 +1056,7 @@ function App() {
     if (!noraAvailable()) activeOnlineTurnId = id;
     try {
       const sent = noraAvailable() ? await store.sendLocal(() => askNora(id, text), cancelNora) : await store.send(text);
-      const response = store.message();
+      const response = sanitizeStreamDelta(store.message());
       streamingReplyText.set("");
       turns.update((previous) => previous.map((turn) => turn.id === id
         ? { ...turn, result: { text: response, ok: sent } }
@@ -1131,10 +1132,12 @@ function App() {
           onResult={completeNora}
           onToken={(event) => {
             if (!pendingNora || pendingNora.id !== event.id) return;
+            const cleanDelta = sanitizeStreamDelta(event.delta);
+            if (!cleanDelta) return;
             // Dispara Descoberta ("Tive uma ideia!") UMA única vez no primeiro trecho válido
-            organicFaceEngine.onFirstPresentableChunk(event.id, event.delta);
-            // Resposta progressiva em tempo real na interface (estilo ChatGPT)
-            const nextAccum = `${streamingReplyText()}${event.delta}`;
+            organicFaceEngine.onFirstPresentableChunk(event.id, cleanDelta);
+            // Resposta progressiva blindada (nunca concatena "null" ou "undefined")
+            const nextAccum = appendStreamChunk(streamingReplyText(), cleanDelta);
             streamingReplyText.set(nextAccum);
             turns.update((previous) =>
               previous.map((turn) =>
@@ -1152,7 +1155,7 @@ function App() {
               ttsReady: nixAudioStatus().ttsReady,
             });
             if (!ttsCheck.available) return;
-            const readySentences = streamingSentenceBuffer.push(event.delta);
+            const readySentences = streamingSentenceBuffer.push(cleanDelta);
             for (const sentence of readySentences) {
               const prepared = prepareSpeechSegment(sentence);
               if (!prepared) continue;
@@ -1296,6 +1299,7 @@ function App() {
           faceConfig={store.nixLook().face}
           statusText={store.status()}
           toastText={store.toast() || stageNotice()}
+          chatTurns={turns()}
           showConversationBar={store.nixLook().showConversationBar}
           onToggleConversationBar={handleToggleConversationBar}
           normalMicPhase={normalMicPhase()}

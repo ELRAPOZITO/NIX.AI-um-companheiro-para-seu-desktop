@@ -308,6 +308,9 @@ export interface ThinkingDotState {
 
 export interface OrganicFaceFrame {
   phase: OrganicFacePhase;
+  stageOffsetX: number;
+  stageOffsetY: number;
+  stageScale: number;
   leftEye: EyeRenderState;
   rightEye: EyeRenderState;
   mouth: MouthRenderState;
@@ -389,9 +392,18 @@ export class NixOrganicFaceEngine {
 
   private readonly dotsAlpha = createSpring(0);
 
+  // Posicionamento adaptativo do conjunto facial (ex.: Compact Side Chat aberto/fechado)
+  // Usa Spring Physics própria para deslizar suavemente olhos, boca, língua, brilho e 3 pontinhos juntos.
+  private readonly stageX = createSpring(0);
+  private readonly stageY = createSpring(0);
+  private readonly stageScaleCh = createSpring(1);
+
   // Buffer de frame reutilizável (zero alocações no loop 60 FPS)
   private readonly frame: OrganicFaceFrame = {
     phase: "rest",
+    stageOffsetX: 0,
+    stageOffsetY: 0,
+    stageScale: 1,
     leftEye: { x: 0, y: 0, scaleX: 1, scaleY: 1, tiltDeg: 0 },
     rightEye: { x: 0, y: 0, scaleX: 1, scaleY: 1, tiltDeg: 0 },
     mouth: { x: 0, y: 0, width: 1, openness: 0, curve: 0.08, asymmetry: 0, tiltDeg: 0, scaleX: 1, scaleY: 1 },
@@ -550,6 +562,28 @@ export class NixOrganicFaceEngine {
     this.speaking = Boolean(speaking);
     this.speakingRms = this.speaking ? clamp(rmsLevel, 0, 1) : 0;
     this.visemeHint = this.speaking ? viseme : "neutral";
+  }
+
+  /**
+   * Define o deslocamento e a escala adaptativos do conjunto facial inteiro (ex.: Compact Side Chat).
+   * Preserva todas as animações em andamento (piscadas, Thinking Mode 3.0, descoberta, fala)
+   * e aplica inércia/follow-through suave sem reinicializar o estado facial.
+   */
+  setStageTarget(offsetX: number, offsetY: number, scale = 1.0): void {
+    const nextX = Number.isFinite(offsetX) ? clamp(offsetX, -320, 320) : 0;
+    const nextY = Number.isFinite(offsetY) ? clamp(offsetY, -320, 320) : 0;
+    const nextScale = Number.isFinite(scale) ? clamp(scale, 0.65, 1.15) : 1.0;
+    const deltaX = nextX - this.stageX.target;
+    this.stageX.target = nextX;
+    this.stageY.target = nextY;
+    this.stageScaleCh.target = nextScale;
+    // Follow-through orgânico muito discreto nos olhos ao iniciar o deslocamento lateral
+    if (this.config.physicsEnabled && Math.abs(deltaX) > 12) {
+      const nudge = clamp(deltaX * 0.22 * this.config.jiggleIntensity, -26, 26);
+      this.leftX.velocity += nudge;
+      this.rightX.velocity += nudge * 0.88;
+      this.mouthX.velocity += nudge * 0.45;
+    }
   }
 
   /** Reação elástica curta ao toque direto do usuário (nunca disparada automaticamente). */
@@ -886,6 +920,9 @@ export class NixOrganicFaceEngine {
     stepSpringChannel(this.tongueTilt, ts * 0.9, td * 0.9, dt, phys);
 
     stepSpringChannel(this.dotsAlpha, 120, 18, dt, true);
+    stepSpringChannel(this.stageX, 132 * stiffScale, 16.5 * dampScale, dt, phys);
+    stepSpringChannel(this.stageY, 132 * stiffScale, 16.5 * dampScale, dt, phys);
+    stepSpringChannel(this.stageScaleCh, 140 * stiffScale, 17.5 * dampScale, dt, phys);
 
     // 7. Squash & Stretch + chacoalhadinha orgânica acoplada à velocidade (limites: <= 9% stretch, <= 5° tilt)
     const jiggle = phys ? this.config.jiggleIntensity : 0;
@@ -902,6 +939,9 @@ export class NixOrganicFaceEngine {
     const mouthVelStretchY = clamp(Math.abs(this.mouthOpen.velocity) * 0.022 * jiggle, 0, MAX_HORIZONTAL_STRETCH_DELTA);
 
     this.frame.phase = this.phase;
+    this.frame.stageOffsetX = this.stageX.value;
+    this.frame.stageOffsetY = this.stageY.value;
+    this.frame.stageScale = clamp(this.stageScaleCh.value, 0.65, 1.15);
 
     this.frame.leftEye.x = this.leftX.value;
     this.frame.leftEye.y = this.leftY.value;

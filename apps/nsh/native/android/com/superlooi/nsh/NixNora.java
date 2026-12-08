@@ -1131,11 +1131,11 @@ public final class NixNora extends View {
             throw new IOException("O motor local não retornou resposta.");
         }
         JSONObject messageObj = choices.getJSONObject(0).getJSONObject("message");
-        String content = messageObj.optString("content", "");
+        String content = optNonNullString(messageObj, "content");
         // Remove eventuais blocos internos de raciocínio (<think> do Qwen3 ou <|thought|> do Gemma 4)
         content = stripInternalThoughts(content);
         if (content.isEmpty()) {
-            content = messageObj.optString("reasoning_content", "").trim();
+            content = optNonNullString(messageObj, "reasoning_content").trim();
         }
         if (content.isEmpty()) throw new IOException("O motor retornou texto vazio.");
 
@@ -1194,8 +1194,8 @@ public final class NixNora extends View {
                 if (choices == null || choices.length() == 0) continue;
                 JSONObject delta = choices.getJSONObject(0).optJSONObject("delta");
                 if (delta == null) continue;
-                String piece = delta.optString("content", "");
-                String rPiece = delta.optString("reasoning_content", "");
+                String piece = optNonNullString(delta, "content");
+                String rPiece = optNonNullString(delta, "reasoning_content");
                 if (!rPiece.isEmpty()) reasoningFallback.append(rPiece);
                 if (piece.isEmpty()) continue;
 
@@ -1228,6 +1228,17 @@ public final class NixNora extends View {
         res.ttftMs = ttftMs;
         res.contextUsed = ctxUsed;
         return res;
+    }
+
+    /**
+     * Lê uma string JSON de forma segura no Android: ao contrário de `JSONObject.optString`,
+     * que converte `JSONObject.NULL` na string literal "null", este helper retorna "" para
+     * chaves ausentes, valores `null` ou metadados que não sejam String.
+     */
+    private static String optNonNullString(JSONObject obj, String key) {
+        if (obj == null || !obj.has(key) || obj.isNull(key)) return "";
+        Object val = obj.opt(key);
+        return (val instanceof String) ? (String) val : "";
     }
 
     private static String stripInternalThoughts(String content) {
