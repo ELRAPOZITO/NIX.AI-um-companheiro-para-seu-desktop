@@ -458,8 +458,36 @@ export function createNixDeviceAgentTools(
     },
   };
 
+  const dateTimeTool: NixToolDefinition = {
+    id: "device.datetime",
+    name: "Data e Hora Local",
+    description: "Consulta a data, dia da semana, hora atual e fuso horário do relógio do dispositivo (100% local).",
+    category: "device",
+    deviceSubcategory: "device_info",
+    sensitive: false,
+    readOnly: true,
+    parameters: {},
+    maxExecutionMs: 1500,
+    maxCallsPerTask: 3,
+    activityLabel: "Consultando data e hora…",
+    async execute() {
+      const now = new Date();
+      const pad = (n: number) => String(n).padStart(2, "0");
+      const weekdays = ["domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado"];
+      const dateStr = `${pad(now.getDate())}/${pad(now.getMonth() + 1)}/${now.getFullYear()}`;
+      const timeStr = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
+      const weekday = weekdays[now.getDay()];
+      return {
+        ok: true,
+        summary: `Agora são ${timeStr}, ${weekday}, ${dateStr} (relógio local do aparelho).`,
+        data: { iso: now.toISOString(), date: dateStr, time: timeStr, weekday },
+      };
+    },
+  };
+
   return [
     systemInfoTool,
+    dateTimeTool,
     batteryTool,
     thermalTool,
     computeTool,

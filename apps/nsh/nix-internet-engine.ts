@@ -32,6 +32,8 @@ export interface InternetSearchProviderInfo {
   readonly name: string;
   readonly requiresApiKey: boolean;
   readonly requiresCustomUrl?: boolean;
+  /** Diferencia busca web completa (preços, lançamentos, páginas atuais) de consulta enciclopédica básica. */
+  readonly isFullWebSearch: boolean;
   readonly costSummary: string;
   readonly limitsSummary: string;
   readonly endpoint: string;
@@ -41,17 +43,19 @@ export interface InternetSearchProviderInfo {
 export const INTERNET_SEARCH_PROVIDERS: readonly InternetSearchProviderInfo[] = [
   {
     id: "wikipedia_duckduckgo",
-    name: "Wikipedia + DuckDuckGo (Gratuito sem chave)",
+    name: "Wikipedia + DuckDuckGo (Básico gratuito)",
     requiresApiKey: false,
-    costSummary: "Gratuito ($0), sem cartão e sem API key",
+    isFullWebSearch: false,
+    costSummary: "Gratuito ($0), sem cartão e sem API key — indicado para referências gerais; limitado para preços e busca web completa",
     limitsSummary: "Respeita limites do Wikimedia REST Gateway (máx. 3 req simultâneas + User-Agent descritivo)",
     endpoint: "https://pt.wikipedia.org/w/rest.php/v1/search/page + https://api.duckduckgo.com/",
     licenseOrTerms: "CC BY-SA 4.0 (Wikipedia) / Uso público (DuckDuckGo Instant Answer)",
   },
   {
     id: "tavily",
-    name: "Tavily Search API",
+    name: "Tavily Search API (Busca Web Completa)",
     requiresApiKey: true,
+    isFullWebSearch: true,
     costSummary: "Plano Researcher gratuito: $0/mês (1.000 créditos/mês, sem cartão); pago a partir de $0,008/crédito",
     limitsSummary: "Até ~100 req/min no plano gratuito; 1 crédito (básica) ou 2 créditos (avançada)",
     endpoint: "https://api.tavily.com/search",
@@ -59,8 +63,9 @@ export const INTERNET_SEARCH_PROVIDERS: readonly InternetSearchProviderInfo[] = 
   },
   {
     id: "brave",
-    name: "Brave Search API",
+    name: "Brave Search API (Busca Web Completa)",
     requiresApiKey: true,
+    isFullWebSearch: true,
     costSummary: "$5 em créditos mensais grátis (~1.000 buscas/mês, cartão antifraude); $5 por 1.000 buscas",
     limitsSummary: "Até 50 req/s no plano Search",
     endpoint: "https://api.search.brave.com/res/v1/web/search",
@@ -68,9 +73,10 @@ export const INTERNET_SEARCH_PROVIDERS: readonly InternetSearchProviderInfo[] = 
   },
   {
     id: "searxng",
-    name: "SearXNG (Auto-hospedado)",
+    name: "SearXNG (Busca Web Auto-hospedada)",
     requiresApiKey: false,
     requiresCustomUrl: true,
+    isFullWebSearch: true,
     costSummary: "Gratuito (instância própria HTTPS configurada pelo usuário)",
     limitsSummary: "Definidos pela instância SearXNG do usuário",
     endpoint: "https://<sua-instancia>/search?format=json",
@@ -81,6 +87,8 @@ export const INTERNET_SEARCH_PROVIDERS: readonly InternetSearchProviderInfo[] = 
 export interface NixInternetEngineConfig {
   readonly provider: InternetSearchProviderId;
   readonly searxngBaseUrl?: string;
+  /** Cidade padrão configurada pelo usuário para previsão do tempo (sem usar GPS sem autorização). */
+  readonly defaultWeatherCity?: string;
   readonly maxResultsPerSearch: number;
   readonly maxPageChars: number;
   readonly maxRedirects: number;
@@ -91,12 +99,65 @@ export interface NixInternetEngineConfig {
 export const DEFAULT_INTERNET_ENGINE_CONFIG: NixInternetEngineConfig = {
   provider: "wikipedia_duckduckgo",
   searxngBaseUrl: "",
+  defaultWeatherCity: "",
   maxResultsPerSearch: 5,
   maxPageChars: 3200,
   maxRedirects: 3,
   timeoutMs: 10_000,
-  userAgent: "NIX.AI/1.18.18 (Android; local-assistant; +https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop)",
+  userAgent: "NIX.AI/1.18.19 (Android; local-assistant; +https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop)",
 };
+
+export interface WeatherDayForecast {
+  readonly date: string;
+  readonly condition: string;
+  readonly tempMinC: number | null;
+  readonly tempMaxC: number | null;
+  readonly rainProbabilityPercent: number | null;
+}
+
+export interface WeatherForecastResponse {
+  readonly ok: boolean;
+  readonly missingLocation?: boolean;
+  readonly city: string;
+  readonly region?: string;
+  readonly country?: string;
+  readonly temperatureC: number | null;
+  readonly apparentTempC: number | null;
+  readonly humidityPercent: number | null;
+  readonly windKmh: number | null;
+  readonly condition: string;
+  readonly rainProbabilityPercent: number | null;
+  readonly daily: readonly WeatherDayForecast[];
+  readonly updatedAt: string;
+  readonly source: string;
+  readonly sourceUrl: string;
+  readonly error?: string;
+}
+
+export interface NewsItem {
+  readonly title: string;
+  readonly url: string;
+  readonly publishedAt?: string;
+  readonly sourceName?: string;
+}
+
+export interface NewsFetchResponse {
+  readonly ok: boolean;
+  readonly topic: string;
+  readonly items: readonly NewsItem[];
+  readonly sources: readonly ToolSourceRef[];
+  readonly untrustedContext: string;
+  readonly error?: string;
+}
+
+export interface InternetConnectionTestResult {
+  readonly ok: boolean;
+  readonly latencyMs: number;
+  readonly weatherEndpointOk: boolean;
+  readonly searchProvider: InternetSearchProviderId;
+  readonly searchProviderReady: boolean;
+  readonly message: string;
+}
 
 export interface WebSearchResultItem {
   readonly title: string;
@@ -352,6 +413,248 @@ export class NixInternetEngine {
       timeoutMs: Math.max(2000, Math.min(20_000, patch.timeoutMs ?? this.config.timeoutMs)),
     };
     return this.getConfig();
+  }
+
+  /**
+   * Consulta previsão do tempo estruturada via Open-Meteo (gratuito não-comercial, sem API key, CC BY 4.0).
+   * Não acessa localização GPS sem autorização: usa cidade explícita ou `defaultWeatherCity` configurada.
+   */
+  async getWeather(cityInput?: string, signal?: AbortSignal): Promise<WeatherForecastResponse> {
+    const city = (cityInput || this.config.defaultWeatherCity || "").trim();
+    if (!city) {
+      return {
+        ok: false,
+        missingLocation: true,
+        city: "",
+        temperatureC: null,
+        apparentTempC: null,
+        humidityPercent: null,
+        windKmh: null,
+        condition: "indisponível",
+        rainProbabilityPercent: null,
+        daily: [],
+        updatedAt: new Date().toISOString(),
+        source: "Open-Meteo (CC BY 4.0)",
+        sourceUrl: "https://open-meteo.com/",
+        error: "Nenhuma cidade foi informada e nenhuma cidade padrão está configurada. Informe a cidade ou defina sua cidade padrão em Menu Rápido → Internet.",
+      };
+    }
+
+    try {
+      const geoUrl = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(city)}&count=1&language=pt&format=json`;
+      const geoResp = await safeFetchWithRedirects(geoUrl, {
+        headers: { Accept: "application/json", "User-Agent": this.config.userAgent },
+        maxRedirects: this.config.maxRedirects,
+        signal,
+        fetchImpl: this.fetchImpl,
+      });
+      if (!geoResp.ok) {
+        throw new Error(`Open-Meteo Geocoding retornou HTTP ${geoResp.status}.`);
+      }
+      const geoData = JSON.parse(geoResp.bodyText) as {
+        results?: Array<{ name?: string; admin1?: string; country?: string; latitude?: number; longitude?: number }>;
+      };
+      const place = geoData.results?.[0];
+      if (!place || typeof place.latitude !== "number" || typeof place.longitude !== "number") {
+        return {
+          ok: false,
+          city,
+          temperatureC: null,
+          apparentTempC: null,
+          humidityPercent: null,
+          windKmh: null,
+          condition: "indisponível",
+          rainProbabilityPercent: null,
+          daily: [],
+          updatedAt: new Date().toISOString(),
+          source: "Open-Meteo (CC BY 4.0)",
+          sourceUrl: "https://open-meteo.com/",
+          error: `Não encontrei a cidade "${city}" no serviço de previsão do tempo.`,
+        };
+      }
+
+      const forecastUrl =
+        `https://api.open-meteo.com/v1/forecast?latitude=${place.latitude}&longitude=${place.longitude}` +
+        `&current=temperature_2m,apparent_temperature,relative_humidity_2m,precipitation,weather_code,wind_speed_10m` +
+        `&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max` +
+        `&timezone=auto&forecast_days=5`;
+
+      const fcResp = await safeFetchWithRedirects(forecastUrl, {
+        headers: { Accept: "application/json", "User-Agent": this.config.userAgent },
+        maxRedirects: this.config.maxRedirects,
+        signal,
+        fetchImpl: this.fetchImpl,
+      });
+      if (!fcResp.ok) {
+        throw new Error(`Open-Meteo Forecast retornou HTTP ${fcResp.status}.`);
+      }
+      const fc = JSON.parse(fcResp.bodyText) as {
+        current?: {
+          time?: string;
+          temperature_2m?: number;
+          apparent_temperature?: number;
+          relative_humidity_2m?: number;
+          weather_code?: number;
+          wind_speed_10m?: number;
+        };
+        daily?: {
+          time?: string[];
+          weather_code?: number[];
+          temperature_2m_max?: number[];
+          temperature_2m_min?: number[];
+          precipitation_probability_max?: number[];
+        };
+      };
+
+      const daily: WeatherDayForecast[] = [];
+      const dates = fc.daily?.time ?? [];
+      for (let i = 0; i < dates.length; i++) {
+        daily.push({
+          date: dates[i],
+          condition: decodeWmoWeatherCode(fc.daily?.weather_code?.[i]),
+          tempMinC: typeof fc.daily?.temperature_2m_min?.[i] === "number" ? fc.daily!.temperature_2m_min![i] : null,
+          tempMaxC: typeof fc.daily?.temperature_2m_max?.[i] === "number" ? fc.daily!.temperature_2m_max![i] : null,
+          rainProbabilityPercent:
+            typeof fc.daily?.precipitation_probability_max?.[i] === "number"
+              ? fc.daily!.precipitation_probability_max![i]
+              : null,
+        });
+      }
+
+      return {
+        ok: true,
+        city: place.name || city,
+        region: place.admin1,
+        country: place.country,
+        temperatureC: typeof fc.current?.temperature_2m === "number" ? fc.current.temperature_2m : null,
+        apparentTempC: typeof fc.current?.apparent_temperature === "number" ? fc.current.apparent_temperature : null,
+        humidityPercent: typeof fc.current?.relative_humidity_2m === "number" ? fc.current.relative_humidity_2m : null,
+        windKmh: typeof fc.current?.wind_speed_10m === "number" ? fc.current.wind_speed_10m : null,
+        condition: decodeWmoWeatherCode(fc.current?.weather_code),
+        rainProbabilityPercent: daily[0]?.rainProbabilityPercent ?? null,
+        daily,
+        updatedAt: fc.current?.time || new Date().toISOString(),
+        source: "Open-Meteo (CC BY 4.0)",
+        sourceUrl: "https://open-meteo.com/",
+      };
+    } catch (caught) {
+      return {
+        ok: false,
+        city,
+        temperatureC: null,
+        apparentTempC: null,
+        humidityPercent: null,
+        windKmh: null,
+        condition: "indisponível",
+        rainProbabilityPercent: null,
+        daily: [],
+        updatedAt: new Date().toISOString(),
+        source: "Open-Meteo (CC BY 4.0)",
+        sourceUrl: "https://open-meteo.com/",
+        error: caught instanceof Error ? caught.message : String(caught),
+      };
+    }
+  }
+
+  /**
+   * Consulta manchetes recentes via RSS público PT-BR (gratuito, sem API key, independente do buscador genérico).
+   */
+  async fetchNews(topic?: string, signal?: AbortSignal): Promise<NewsFetchResponse> {
+    const cleanTopic = (topic ?? "").trim().slice(0, 140);
+    const rssUrl = cleanTopic
+      ? `https://news.google.com/rss/search?q=${encodeURIComponent(cleanTopic)}&hl=pt-BR&gl=BR&ceid=BR:pt-419`
+      : "https://news.google.com/rss?hl=pt-BR&gl=BR&ceid=BR:pt-419";
+
+    try {
+      const resp = await safeFetchWithRedirects(rssUrl, {
+        headers: { Accept: "application/rss+xml, application/xml, text/xml", "User-Agent": this.config.userAgent },
+        maxRedirects: this.config.maxRedirects,
+        signal,
+        fetchImpl: this.fetchImpl,
+      });
+      if (!resp.ok) {
+        throw new Error(`Feed de notícias retornou HTTP ${resp.status}.`);
+      }
+      const items = parseRssNewsItems(resp.bodyText, this.config.maxResultsPerSearch);
+      const sources: ToolSourceRef[] = items.map((it) => ({
+        title: it.title,
+        url: it.url,
+        domain: it.sourceName || safeHostname(it.url),
+      }));
+      const untrustedContext = items.length > 0
+        ? wrapUntrustedWebContent(
+            "Google News RSS PT-BR",
+            items.map((it) => ({
+              title: it.title,
+              url: it.url,
+              content: `${it.sourceName ? `Veículo: ${it.sourceName}. ` : ""}${it.publishedAt ? `Publicado: ${it.publishedAt}.` : ""}`,
+            })),
+          )
+        : "";
+      return {
+        ok: true,
+        topic: cleanTopic || "manchetes do dia (Brasil)",
+        items,
+        sources,
+        untrustedContext,
+      };
+    } catch (caught) {
+      return {
+        ok: false,
+        topic: cleanTopic || "manchetes do dia",
+        items: [],
+        sources: [],
+        untrustedContext: "",
+        error: caught instanceof Error ? caught.message : String(caught),
+      };
+    }
+  }
+
+  /** Testa conectividade real e prontidão do provedor selecionado + Open-Meteo sem enviar dados privados. */
+  async testConnection(signal?: AbortSignal): Promise<InternetConnectionTestResult> {
+    const started = Date.now();
+    try {
+      const checkWeather = await safeFetchWithRedirects(
+        "https://geocoding-api.open-meteo.com/v1/search?name=Sao+Paulo&count=1&language=pt&format=json",
+        {
+          headers: { Accept: "application/json", "User-Agent": this.config.userAgent },
+          maxRedirects: 2,
+          signal,
+          fetchImpl: this.fetchImpl,
+        },
+      );
+      const weatherOk = checkWeather.ok;
+      const prov = this.config.provider;
+      let providerReady = prov === "wikipedia_duckduckgo";
+      if (prov === "tavily" || prov === "brave") {
+        const key = await this.getApiKey(prov);
+        providerReady = Boolean(key && key.trim().length > 0);
+      } else if (prov === "searxng") {
+        providerReady = Boolean(this.config.searxngBaseUrl && validatePublicHttpUrl(this.config.searxngBaseUrl).ok);
+      }
+      const latencyMs = Date.now() - started;
+      return {
+        ok: weatherOk,
+        latencyMs,
+        weatherEndpointOk: weatherOk,
+        searchProvider: prov,
+        searchProviderReady: providerReady,
+        message: weatherOk
+          ? providerReady
+            ? `Conexão ativa (${latencyMs} ms). Clima (Open-Meteo), notícias e provedor '${prov}' prontos.`
+            : `Conexão ativa (${latencyMs} ms). Clima (Open-Meteo) e notícias prontos; provedor '${prov}' aguarda configuração de chave/URL.`
+          : `Sem resposta válida da rede (HTTP ${checkWeather.status}).`,
+      };
+    } catch (caught) {
+      return {
+        ok: false,
+        latencyMs: Date.now() - started,
+        weatherEndpointOk: false,
+        searchProvider: this.config.provider,
+        searchProviderReady: false,
+        message: `Falha na conexão: ${caught instanceof Error ? caught.message : String(caught)}`,
+      };
+    }
   }
 
   async search(query: string, signal?: AbortSignal): Promise<WebSearchResponse> {
@@ -727,12 +1030,21 @@ export function createNixInternetEngineTools(
           error: res.error,
         };
       }
+      const isBasicProvider = res.provider === "wikipedia_duckduckgo";
       if (res.results.length === 0) {
+        const setupHint = isBasicProvider
+          ? " O provedor básico gratuito (Wikipedia + DuckDuckGo Instant Answer) não cobre buscas comerciais/tempo real; configure Tavily (gratuito 1.000/mês sem cartão), Brave Search ou SearXNG em Menu Rápido → Internet para busca web completa."
+          : "";
         return {
           ok: true,
-          summary: `Nenhuma fonte verificável encontrada para "${q}". Informe claramente ao usuário que não foi possível confirmar a informação.`,
+          summary: `Nenhuma fonte verificável encontrada para "${q}" no provedor '${res.provider}'.${setupHint} Informe claramente ao usuário que não foi possível confirmar a informação.`,
           sources: [],
-          data: { provider: res.provider, resultsCount: 0, untrustedContext: "" },
+          data: {
+            provider: res.provider,
+            resultsCount: 0,
+            fullWebSearchNotConfigured: isBasicProvider,
+            untrustedContext: "",
+          },
         };
       }
       return {
@@ -742,8 +1054,118 @@ export function createNixInternetEngineTools(
         data: {
           provider: res.provider,
           resultsCount: res.results.length,
+          fullWebSearchNotConfigured: isBasicProvider,
           results: res.results,
           untrustedContext: res.untrustedContext,
+        },
+      };
+    },
+  };
+
+  const weatherTool: NixToolDefinition = {
+    id: "internet.weather",
+    name: "Previsão do Tempo (Open-Meteo)",
+    description: "Consulta temperatura atual, sensação, condições climáticas, probabilidade de chuva e previsão para os próximos dias via Open-Meteo (gratuito, sem chave).",
+    category: "internet",
+    sensitive: false,
+    readOnly: true,
+    parameters: {
+      city: { type: "string", description: "Nome da cidade (opcional se houver cidade padrão configurada)", required: false, maxLength: 100 },
+    },
+    maxExecutionMs: 12_000,
+    maxCallsPerTask: 2,
+    activityLabel: "Consultando previsão do tempo…",
+    describeOutgoingData: (params) => {
+      const c = String(params.city ?? engine.getConfig().defaultWeatherCity ?? "").trim();
+      return c
+        ? `Apenas o nome da cidade "${c}" será consultado na API pública Open-Meteo (sem GPS nem dados pessoais).`
+        : "Consulta à API pública Open-Meteo para previsão do tempo (sem GPS nem dados pessoais).";
+    },
+    async execute(params, ctx) {
+      const city = typeof params.city === "string" ? params.city : undefined;
+      const w = await engine.getWeather(city, ctx.signal);
+      if (!w.ok) {
+        return {
+          ok: false,
+          summary: w.error || "Não foi possível obter a previsão do tempo.",
+          error: w.error,
+          data: { missingLocation: Boolean(w.missingLocation), city: w.city },
+        };
+      }
+      const locLabel = [w.city, w.region, w.country].filter(Boolean).join(", ");
+      const todayRain = w.rainProbabilityPercent !== null ? `${w.rainProbabilityPercent}%` : "n/d";
+      const daysSummary = w.daily
+        .slice(0, 4)
+        .map(
+          (d) =>
+            `${d.date}: ${d.condition}, mín ${d.tempMinC ?? "?"}°C / máx ${d.tempMaxC ?? "?"}°C, chuva ${d.rainProbabilityPercent ?? "?"}%`,
+        )
+        .join(" | ");
+      return {
+        ok: true,
+        summary: `Previsão real para ${locLabel} (atualizado ${w.updatedAt}, fonte ${w.source}): agora ${w.temperatureC ?? "?"}°C (sensação ${w.apparentTempC ?? "?"}°C), ${w.condition}, chance de chuva hoje ${todayRain}. Próximos dias: ${daysSummary}.`,
+        sources: [{ title: `Open-Meteo — ${locLabel}`, url: w.sourceUrl, domain: "open-meteo.com" }],
+        data: {
+          city: w.city,
+          region: w.region,
+          country: w.country,
+          temperatureC: w.temperatureC,
+          apparentTempC: w.apparentTempC,
+          humidityPercent: w.humidityPercent,
+          windKmh: w.windKmh,
+          condition: w.condition,
+          rainProbabilityPercent: w.rainProbabilityPercent,
+          daily: w.daily,
+          updatedAt: w.updatedAt,
+          source: w.source,
+        },
+      };
+    },
+  };
+
+  const newsTool: NixToolDefinition = {
+    id: "internet.news",
+    name: "Notícias Atualizadas",
+    description: "Consulta manchetes recentes em português do Brasil via feed RSS público (gratuito, sem chave).",
+    category: "internet",
+    sensitive: false,
+    readOnly: true,
+    parameters: {
+      topic: { type: "string", description: "Assunto opcional das notícias", required: false, maxLength: 140 },
+    },
+    maxExecutionMs: 12_000,
+    maxCallsPerTask: 2,
+    activityLabel: "Consultando notícias recentes…",
+    describeOutgoingData: (params) =>
+      params.topic
+        ? `Consulta pública de manchetes sobre "${String(params.topic).slice(0, 80)}" via feed RSS público.`
+        : "Consulta pública das principais manchetes de hoje (PT-BR) via feed RSS público.",
+    async execute(params, ctx) {
+      const topic = typeof params.topic === "string" ? params.topic : undefined;
+      const n = await engine.fetchNews(topic, ctx.signal);
+      if (!n.ok) {
+        return {
+          ok: false,
+          summary: `Não foi possível consultar notícias agora: ${n.error ?? "erro de conexão"}.`,
+          error: n.error,
+        };
+      }
+      if (n.items.length === 0) {
+        return {
+          ok: true,
+          summary: `Nenhuma manchete encontrada para "${n.topic}".`,
+          sources: [],
+          data: { topic: n.topic, items: [] },
+        };
+      }
+      return {
+        ok: true,
+        summary: `Encontradas ${n.items.length} manchete(s) recentes sobre "${n.topic}".`,
+        sources: n.sources,
+        data: {
+          topic: n.topic,
+          items: n.items,
+          untrustedContext: n.untrustedContext,
         },
       };
     },
@@ -788,7 +1210,80 @@ export function createNixInternetEngineTools(
     },
   };
 
-  return [searchTool, fetchPageTool];
+  return [searchTool, fetchPageTool, weatherTool, newsTool];
+}
+
+function safeHostname(rawUrl: string): string {
+  try {
+    return new URL(rawUrl).hostname;
+  } catch {
+    return "web";
+  }
+}
+
+export function decodeWmoWeatherCode(code?: number): string {
+  switch (code) {
+    case 0: return "Céu limpo";
+    case 1: return "Predominantemente limpo";
+    case 2: return "Parcialmente nublado";
+    case 3: return "Nublado";
+    case 45:
+    case 48: return "Neblina";
+    case 51:
+    case 53:
+    case 55: return "Garoa";
+    case 61: return "Chuva leve";
+    case 63: return "Chuva moderada";
+    case 65: return "Chuva forte";
+    case 71:
+    case 73:
+    case 75: return "Neve";
+    case 80:
+    case 81:
+    case 82: return "Pancadas de chuva";
+    case 95:
+    case 96:
+    case 99: return "Tempestade com trovoadas";
+    default: return "Condição variável";
+  }
+}
+
+function decodeXmlEntities(s: string): string {
+  return s
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, "\"")
+    .replace(/&#39;/g, "'")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+export function parseRssNewsItems(xml: string, limit = 5): NewsItem[] {
+  const out: NewsItem[] = [];
+  const itemRegex = /<item>([\s\S]*?)<\/item>/gi;
+  let match: RegExpExecArray | null;
+  while ((match = itemRegex.exec(xml)) !== null && out.length < limit) {
+    const block = match[1];
+    const titleM = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(block);
+    const linkM = /<link[^>]*>([\s\S]*?)<\/link>/i.exec(block);
+    const pubM = /<pubDate[^>]*>([\s\S]*?)<\/pubDate>/i.exec(block);
+    const srcM = /<source[^>]*>([\s\S]*?)<\/source>/i.exec(block);
+    const title = titleM ? decodeXmlEntities(titleM[1]).slice(0, 180) : "";
+    const rawLink = linkM ? decodeXmlEntities(linkM[1]) : "";
+    if (!title || !rawLink) continue;
+    const valid = validatePublicHttpUrl(rawLink);
+    if (!valid.ok) continue;
+    out.push({
+      title,
+      url: valid.url.toString(),
+      publishedAt: pubM ? decodeXmlEntities(pubM[1]).slice(0, 64) : undefined,
+      sourceName: srcM ? decodeXmlEntities(srcM[1]).slice(0, 80) : undefined,
+    });
+  }
+  return out;
 }
 
 export function registerNixInternetEngineTools(
