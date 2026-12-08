@@ -129,6 +129,7 @@ export function nativePluginEnvironment(buildVariables = {}, targets = {}) {
     "native/android/com/superlooi/nsh/NixSketchPad.java",
     "native/android/com/superlooi/nsh/GoogleCredential.java",
     "native/android/com/superlooi/nsh/NixWelcomeSpeech.java",
+    "native/android/com/superlooi/nsh/NixAudioPipeline.java",
     "native/android/com/superlooi/nsh/NixNora.java",
     "native/android/com/superlooi/nsh/NixApkUpdate.java",
     "native/android/com/superlooi/nsh/MiotLoginDialog.java", "native/android/com/superlooi/nsh/CameraMedia.java", "native/android/com/superlooi/nsh/DeviceCameraBridge.java",
@@ -347,6 +348,7 @@ function applyAndroidPlugin(apk, sdk, tools) {
       join(app, "native/android/com/superlooi/nsh/NixSketchPad.java"),
       join(app, "native/android/com/superlooi/nsh/GoogleCredential.java"),
       join(app, "native/android/com/superlooi/nsh/NixWelcomeSpeech.java"),
+      join(app, "native/android/com/superlooi/nsh/NixAudioPipeline.java"),
       join(app, "native/android/com/superlooi/nsh/NixNora.java"),
       join(app, "native/android/com/superlooi/nsh/NixApkUpdate.java"),
     ]);

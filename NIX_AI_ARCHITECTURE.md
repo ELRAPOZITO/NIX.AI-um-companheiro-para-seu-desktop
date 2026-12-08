@@ -110,3 +110,18 @@ Validada empiricamente no SM-S918B com modelos de `0,6B` a `14B` (sem root e pre
      - Modelos de `2,5 – 4,3 GiB` com embeddings pesados no host (`Gemma 4 E4B`): `HTP0 -ngl 99 --no-host`.
      - Modelos densos `~4,4 – 5,5 GiB` (`Qwen3-8B Q4_0`): **offload parcial `HTP0 -ngl 24..28 --no-host`** (`~3,1 GiB` na NPU + restante na CPU Kryo, mantendo GPU Adreno 740 em `0%`).
    - **Otimização de KV Cache & Contexto Adaptativo:** `-fa on` + `-ctv q8_0` (reduzindo metade da RAM do cache V com `< 1%` de impacto no decode) e contexto adaptativo por nível (`1024 / 2048 / 3072`).
+
+
+---
+
+## 9. NIX Hearing & Voice Offline (Arquitetura Preparatória — `1.18.12-s23npu`, build `37`)
+
+Documentação técnica completa em [NIX_HEARING_VOICE_ARCHITECTURE.md](file:///home/nixdev/src/nix-s23-ai-engine/NIX_HEARING_VOICE_ARCHITECTURE.md).
+
+- **Reaproveitamento nativo sem bloat:** `libsherpa-onnx-c-api.so` (`v1.12.26`, `4,57 MB`) + `libonnxruntime.so` (`15,9 MB`) já empacotados e alinhados em 16 KB no APK, com suporte compilado a **Silero VAD**, **Sherpa KWS** (wake word configurável), **Whisper ONNX**, **Zipformer**, **Kokoro-82M INT8** e **Piper VITS**.
+- **Pipeline conversacional streaming + anti-eco (`5 camadas`):**
+  - `NixNora.java` passa a suportar `stream: true` (SSE `/v1/chat/completions`), emitindo tokens em tempo real para `StreamingSentenceBuffer` em [nix-hearing-voice.ts](file:///home/nixdev/src/nix-s23-ai-engine/apps/nsh/nix-hearing-voice.ts).
+  - [NixAudioPipeline.java](file:///home/nixdev/src/nix-s23-ai-engine/apps/nsh/native/android/com/superlooi/nsh/NixAudioPipeline.java) fornece captura `VOICE_COMMUNICATION` com `AcousticEchoCanceler` + `NoiseSuppressor` + `AGC`, RMS para animações do rosto e TTS 100% offline PT-BR com fila de frases e interrupção imediata (barge-in).
+  - `NixAudioEchoGuard` bloqueia eco durante/pós-fala (`450 ms`) e descarta auto-eco lexical, aceitando interrupção humana sustentada (`>= 280 ms`).
+- **Orquestrador de RAM multimodal (`planMultimodalMemoryBudget`):** em modo **Alta (`Gemma 4 E4B`)** força execução sequencial estrita (`Piper VITS ~125 MB` + STT sob demanda com descarregamento imediato), promove **Kokoro-82M INT8 (`~480 MB`)** em **Baixa/Média** (`MemAvailable >= 3,2 GiB`) e preserva a **GPU Adreno 740 em `0%` para IA**.
+- **Privacidade por padrão:** microfone e câmera iniciam bloqueados (`micAllowed = false`, `cameraAllowed = false`), com kill switches e indicadores discretos em [NixAudioPrivacyBar.tsx](file:///home/nixdev/src/nix-s23-ai-engine/apps/nsh/ui/NixAudioPrivacyBar.tsx), [NixVisionBar.tsx](file:///home/nixdev/src/nix-s23-ai-engine/apps/nsh/ui/NixVisionBar.tsx) e [NixDiagnosticsView.tsx](file:///home/nixdev/src/nix-s23-ai-engine/apps/nsh/ui/NixDiagnosticsView.tsx).

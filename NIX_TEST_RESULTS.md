@@ -155,3 +155,18 @@
   - `node --test` (`nix-intelligence-router.node.ts`, `nix-s23-power-thermal-ai.node.ts`, `nix-vision.node.ts`): **`19 / 19 PASS`** (`120 ms`).
   - `javac` (SDK 35), `esbuild`, `tsc --noEmit` (**zero erros** em todos os arquivos editados), `tsc --strict` e `test_plugin.py`: **PASS**.
 - **Testes intensivos no SM-S918B (incluindo download do `mmproj-gemma-4-E4B-it-Q8_0.gguf` e execução de [run-vision-suite.sh](file:///home/nixdev/src/nix-s23-ai-engine/scripts/s23/run-vision-suite.sh)):** **aguardando confirmação do Maicon** após instalação e validação do novo módulo de alimentação.
+
+
+---
+
+## 9. Verificação Automatizada — NIX Hearing & Voice Offline (`1.18.12-s23npu`, build `37`)
+
+> **Segurança elétrica mantida:** Todos os testes e compilações abaixo foram executados **exclusivamente no notebook (`ESTRELINHA`)**, sem estressar o SM-S918B antes da validação do novo módulo de alimentação. O APK anterior **`1.18.11-s23npu` (build `36`, NIX Vision Offline)** foi preservado intacto em `/home/nixdev/nix-build/s23-npu-exp/archive/NIX.AI-1.18.11-s23npu-build36.apk`.
+
+| Verificação | Resultado | Detalhes |
+| --- | --- | --- |
+| Testes unitários (`node --import tsx --test`) | **24 / 24 PASS** (`0` falhas) | 5 novos casos em [nix-hearing-voice.node.ts](file:///home/nixdev/src/nix-s23-ai-engine/apps/nsh/tests/nix-hearing-voice.node.ts) + 4 de visão + 7 de roteador/memória + 8 de energia/térmica/catálogo |
+| TypeScript (`tsc --noEmit -p apps/nsh/tsconfig.json`) | **PASS (0 erros)** | Todos os arquivos criados/alterados (`nix-hearing-voice.ts`, `nix-local-ai-state.ts`, `NixAudioPrivacyBar.tsx`, `NixVisionBar.tsx`, `MorphableStage.tsx`, `NixDiagnosticsView.tsx`, `App.tsx`) limpos |
+| Testes nativos Android (`test_plugin.py`, SDK 35) | **PASS** (`1 / 1 OK`) | Valida compilação `javac` + `d8` + merge do plugin Android |
+| Build APK ARM64 (`scripts/s23/build-s23-npu-apk.sh`) | **PASS (`665 MB`)** | `com.nixdesk.app.nora`, `versionCode=37`, `versionName=1.18.12-s23npu`, `apksigner` + `zipalign -P 16` OK; `libsherpa-onnx-c-api.so`, `libonnxruntime.so`, `libmtmd.so`, `libnix_server.so` e `libggml-htp-v73.so` verificados no pacote |
+| Testes em hardware SM-S918B | **Pendente (em pausa segura)** | Aguardando confirmação da instalação e validação do novo módulo de alimentação |

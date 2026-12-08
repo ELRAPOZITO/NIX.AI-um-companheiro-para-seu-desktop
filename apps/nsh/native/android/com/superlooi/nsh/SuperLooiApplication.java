@@ -88,6 +88,7 @@ public final class SuperLooiApplication extends Application {
                     NixSystemCompanion.registerComponent(value);
                     GoogleCredential.registerComponent(value);
                     NixWelcomeSpeech.registerComponent(value);
+                    NixAudioPipeline.registerComponent(value);
                     NixNora.registerComponent(value);
                     NixSketchPad.registerComponent(value);
                     NixApkUpdate.registerComponent(value);

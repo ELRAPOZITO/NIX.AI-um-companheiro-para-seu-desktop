@@ -84,3 +84,15 @@ Todos os checkouts anteriores em `/home/nixdev/src/*` e `C:\Users\foxne\Document
 - **Teto prático aprovado no S23 Ultra:** modelos até **`8B Q4_0` (`4,45 GiB`)** com **offload parcial na NPU Hexagon `HTP0` (`-ngl 24..28 --no-host 1`)**, Flash Attention (`-fa on`), KV Cache quantizado (`-ctv q8_0`) e carregamento dinâmico de 1 modelo por vez.
 - **Modelos de 12B (limítrofe), 14B (reprovado em teste real: `3,07 t/s` pp, `< 0,27 t/s` tg, `PSI full 31,8%`), 20B, 30B MoE e Muse Glimmer 30B:** **não aprovados** para o S23 Ultra; reservados para o PC principal futuro (Ryzen 5 5500 + 32 GB RAM + RX 5700 XT).
 - **Próximas otimizações de motor (sem root, preservando proteções):** integrar `-fa on`, `-ctv q8_0` e retry automático de offload parcial `-ngl 24 --no-host` no [NixNora.java](file:///home/nixdev/src/nix-s23-ai-engine/apps/nsh/native/android/com/superlooi/nsh/NixNora.java) quando `-ngl 99 --no-host` exceder o limite de `~3,3 GiB` de IOVA do Hexagon v73.
+
+
+---
+
+## 7. Marcos Concluídos — NIX Vision Offline (`1.18.11`) e Preparação NIX Hearing & Voice Offline (`1.18.12`)
+
+- **NIX Vision Offline (`1.18.11-s23npu`, build `36` — preservado em `/home/nixdev/nix-build/s23-npu-exp/archive/NIX.AI-1.18.11-s23npu-build36.apk`):** captura sob demanda (frontal/traseira) e galeria 100% offline via `libmtmd.so` (`-mm` / `-mmdev none` CPU Kryo + `HTP0 --no-host` LLM), troca temporária para `Gemma 4 E4B` preservando a conversa e filtro endurecido anti-vazamento de memórias para Qwen.
+- **NIX Hearing & Voice Offline — Preparação (`1.18.12-s23npu`, build `37`):**
+  - Confirmado que `libsherpa-onnx-c-api.so` (`v1.12.26`) + `libonnxruntime.so` já estão no APK com **Silero VAD + Sherpa KWS + Whisper ONNX + Zipformer + Kokoro-82M + Piper VITS**.
+  - Implementados [nix-hearing-voice.ts](file:///home/nixdev/src/nix-s23-ai-engine/apps/nsh/nix-hearing-voice.ts), [NixAudioPipeline.java](file:///home/nixdev/src/nix-s23-ai-engine/apps/nsh/native/android/com/superlooi/nsh/NixAudioPipeline.java), SSE streaming (`stream: true`) em [NixNora.java](file:///home/nixdev/src/nix-s23-ai-engine/apps/nsh/native/android/com/superlooi/nsh/NixNora.java), [NixAudioPrivacyBar.tsx](file:///home/nixdev/src/nix-s23-ai-engine/apps/nsh/ui/NixAudioPrivacyBar.tsx), kill switches padrão OFF (microfone e câmera) e card de diagnóstico multimodal em [NixDiagnosticsView.tsx](file:///home/nixdev/src/nix-s23-ai-engine/apps/nsh/ui/NixDiagnosticsView.tsx).
+  - Validado no notebook (`24 / 24` testes unitários PASS, `tsc` limpo, `test_plugin.py` PASS, APK `1.18.12-s23npu` compilado e verificado).
+  - **Próximo passo após validação do novo módulo de alimentação no S23 Ultra:** baixar pacotes neurais locais (`silero_vad`, `whisper-int8`, `piper-pt_BR`, `kokoro-int8`), acoplar o wrapper JNI fino sobre `libsherpa-onnx-c-api.so` e validar em campo com `Gemma 4 E4B` e `Qwen3-4B`.

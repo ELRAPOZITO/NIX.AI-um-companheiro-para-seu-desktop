@@ -8,6 +8,17 @@ import {
 } from "./nix-intelligence-router";
 import type { ThermalState } from "./nix-thermal-manager";
 import type { AttachedVisionImage, NixCameraFacing } from "./nix-local-vision";
+import {
+  clampVoiceProfile,
+  DEFAULT_HEARING_CONFIG,
+  DEFAULT_PRIVACY_CONTROLS,
+  DEFAULT_VOICE_PROFILE,
+  sanitizeWakeWordPhrase,
+  type NixAudioNativeStatus,
+  type NixHearingConfig,
+  type NixPrivacyControls,
+  type NixVoiceProfile,
+} from "./nix-hearing-voice";
 
 export interface LocalAiEngineStatus {
   enabled: boolean;
@@ -73,6 +84,9 @@ export interface SharedTelemetrySummary {
 const LEVEL_STORAGE_KEY = "nix-intelligence-level-v1";
 const RATINGS_STORAGE_KEY = "nix-model-ratings-0-10-v2";
 const TIER_OVERRIDES_STORAGE_KEY = "nix-tier-overrides-v1";
+const VOICE_PROFILE_STORAGE_KEY = "nix-voice-profile-v1";
+const HEARING_CONFIG_STORAGE_KEY = "nix-hearing-config-v1";
+const PRIVACY_CONTROLS_STORAGE_KEY = "nix-privacy-controls-v1";
 
 export const localAiStatus = signal<LocalAiEngineStatus>({
   enabled: false,
@@ -145,6 +159,30 @@ export const comparisonSession = signal<ComparisonSessionState>({
 
 export const savedModelRatings = signal<Record<string, number[]>>({});
 export const customTierOverrides = signal<Partial<Record<NixResolvedTier, string>>>({});
+export const nixVoiceProfile = signal<NixVoiceProfile>({ ...DEFAULT_VOICE_PROFILE });
+export const nixHearingConfig = signal<NixHearingConfig>({ ...DEFAULT_HEARING_CONFIG });
+export const nixPrivacyControls = signal<NixPrivacyControls>({ ...DEFAULT_PRIVACY_CONTROLS });
+export const nixAudioNotice = signal<string | null>(null);
+export const nixAudioStatus = signal<NixAudioNativeStatus>({
+  micPermission: "undetermined",
+  micActive: false,
+  listening: false,
+  speaking: false,
+  phase: "off",
+  audioLevel: 0,
+  aecAvailable: false,
+  aecActive: false,
+  nsAvailable: false,
+  nsActive: false,
+  ttsReady: false,
+  ttsEngineActive: "android-offline-tts",
+  ttsVoiceName: null,
+  sherpaBundled: false,
+  installedHearingModels: [],
+  installedVoiceModels: [],
+  lastTranscript: null,
+  lastError: null,
+});
 
 // Restaura nível escolhido, atribuições manuais de níveis e notas 0–10 salvas localmente
 void Promise.all([
@@ -169,6 +207,39 @@ void Promise.all([
     try {
       const parsed = JSON.parse(raw) as Record<string, number[]>;
       if (parsed && typeof parsed === "object") savedModelRatings.set(parsed);
+    } catch { }
+  }).catch(() => {}),
+  Storage.getItem(VOICE_PROFILE_STORAGE_KEY).then((raw) => {
+    if (!raw) return;
+    try {
+      const parsed = JSON.parse(raw) as Partial<NixVoiceProfile>;
+      if (parsed && typeof parsed === "object") nixVoiceProfile.set(clampVoiceProfile(parsed));
+    } catch { }
+  }).catch(() => {}),
+  Storage.getItem(HEARING_CONFIG_STORAGE_KEY).then((raw) => {
+    if (!raw) return;
+    try {
+      const parsed = JSON.parse(raw) as Partial<NixHearingConfig>;
+      if (parsed && typeof parsed === "object") {
+        nixHearingConfig.set({
+          ...DEFAULT_HEARING_CONFIG,
+          ...parsed,
+          wakeWordPhrase: sanitizeWakeWordPhrase(parsed.wakeWordPhrase ?? DEFAULT_HEARING_CONFIG.wakeWordPhrase),
+        });
+      }
+    } catch { }
+  }).catch(() => {}),
+  Storage.getItem(PRIVACY_CONTROLS_STORAGE_KEY).then((raw) => {
+    if (!raw) return;
+    try {
+      const parsed = JSON.parse(raw) as Partial<NixPrivacyControls>;
+      if (parsed && typeof parsed === "object") {
+        nixPrivacyControls.set({
+          micAllowed: Boolean(parsed.micAllowed),
+          cameraAllowed: Boolean(parsed.cameraAllowed),
+          offlineOnlyLocked: true,
+        });
+      }
     } catch { }
   }).catch(() => {}),
 ]).finally(() => {
@@ -209,6 +280,8 @@ export function recordComparisonRating(model: string, rating: number): void {
 }
 
 let controlSender: ((payload: Record<string, unknown>) => void) | null = null;
+let audioCommandSender: ((payload: Record<string, unknown>) => void) | null = null;
+let audioCommandSeq = 0;
 let directRunner: ((params: {
   prompt: string;
   model: string;
@@ -244,6 +317,77 @@ export function dispatchLocalAiControl(payload: Record<string, unknown>): boolea
   if (!controlSender) return false;
   controlSender({ ...payload, sequence: ++controlSeq });
   return true;
+}
+
+export function registerLocalAudioCommandSender(sender: ((payload: Record<string, unknown>) => void) | null): void {
+  audioCommandSender = sender;
+}
+
+export function dispatchLocalAudioCommand(payload: Record<string, unknown>): boolean {
+  if (!audioCommandSender) return false;
+  audioCommandSender({ ...payload, sequence: ++audioCommandSeq });
+  return true;
+}
+
+export function updateNixAudioStatus(patch: Partial<NixAudioNativeStatus>): void {
+  nixAudioStatus.update((prev) => ({
+    ...prev,
+    ...patch,
+    installedHearingModels: Array.isArray(patch.installedHearingModels)
+      ? [...patch.installedHearingModels]
+      : prev.installedHearingModels,
+    installedVoiceModels: Array.isArray(patch.installedVoiceModels)
+      ? [...patch.installedVoiceModels]
+      : prev.installedVoiceModels,
+  }));
+}
+
+export function setNixPrivacyControls(patch: Partial<Omit<NixPrivacyControls, "offlineOnlyLocked">>): void {
+  nixPrivacyControls.update((prev) => {
+    const next: NixPrivacyControls = {
+      micAllowed: patch.micAllowed !== undefined ? Boolean(patch.micAllowed) : prev.micAllowed,
+      cameraAllowed: patch.cameraAllowed !== undefined ? Boolean(patch.cameraAllowed) : prev.cameraAllowed,
+      offlineOnlyLocked: true,
+    };
+    void Storage.setItem(PRIVACY_CONTROLS_STORAGE_KEY, JSON.stringify(next)).catch(() => {});
+    dispatchLocalAudioCommand({ action: "setPrivacy", micAllowed: next.micAllowed });
+    return next;
+  });
+}
+
+export function updateNixVoiceProfile(patch: Partial<NixVoiceProfile>): void {
+  nixVoiceProfile.update((prev) => {
+    const next = clampVoiceProfile(patch, prev);
+    void Storage.setItem(VOICE_PROFILE_STORAGE_KEY, JSON.stringify(next)).catch(() => {});
+    dispatchLocalAudioCommand({
+      action: "configureVoice",
+      engine: next.engine,
+      voiceId: next.voiceId,
+      speed: next.speed,
+      pitch: next.pitch,
+      volume: next.volume,
+    });
+    return next;
+  });
+}
+
+export function updateNixHearingConfig(patch: Partial<NixHearingConfig>): void {
+  nixHearingConfig.update((prev) => {
+    const next: NixHearingConfig = {
+      ...prev,
+      ...patch,
+      wakeWordPhrase: patch.wakeWordPhrase !== undefined
+        ? sanitizeWakeWordPhrase(patch.wakeWordPhrase)
+        : prev.wakeWordPhrase,
+    };
+    void Storage.setItem(HEARING_CONFIG_STORAGE_KEY, JSON.stringify(next)).catch(() => {});
+    dispatchLocalAudioCommand({
+      action: "configureHearing",
+      vadSpeechThreshold: next.vadSpeechThreshold,
+      vadSilenceEndMs: next.vadSilenceEndMs,
+    });
+    return next;
+  });
 }
 
 export function updateLocalAiStatus(patch: Partial<LocalAiEngineStatus>): void {

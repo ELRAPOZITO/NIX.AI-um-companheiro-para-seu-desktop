@@ -1039,10 +1039,11 @@ public final class NixNora extends View {
             messages.put(new JSONObject().put("role", "user").put("content", userText));
         }
 
+        boolean streamMode = req.packet.optBoolean("stream", false);
         body.put("messages", messages);
         body.put("max_tokens", req.packet.optInt("maxTokens", 256));
         body.put("temperature", req.packet.optDouble("temperature", 0.35));
-        body.put("stream", false);
+        body.put("stream", streamMode);
         // Suporte opcional ao modo de raciocínio (padrão false para chat direto e ágil)
         boolean enableThinking = req.packet.optBoolean("enableThinking", false);
         JSONObject templateKwargs = new JSONObject();
@@ -1066,12 +1067,18 @@ public final class NixNora extends View {
         if (req.cancelled) throw new InterruptedException();
         int code = conn.getResponseCode();
         InputStream stream = (code >= 200 && code < 300) ? conn.getInputStream() : conn.getErrorStream();
+        if (code < 200 || code >= 300) {
+            String errBody = readAll(stream);
+            conn.disconnect();
+            throw new IOException("HTTP " + code + " do motor local: " + errBody);
+        }
+
+        if (streamMode) {
+            return readStreamingCompletion(req, conn, stream, modelName, backendId, backendLabel, fbReason);
+        }
+
         String responseText = readAll(stream);
         conn.disconnect();
-
-        if (code < 200 || code >= 300) {
-            throw new IOException("HTTP " + code + " do motor local: " + responseText);
-        }
 
         JSONObject json = new JSONObject(responseText);
         JSONArray choices = json.optJSONArray("choices");
@@ -1081,10 +1088,7 @@ public final class NixNora extends View {
         JSONObject messageObj = choices.getJSONObject(0).getJSONObject("message");
         String content = messageObj.optString("content", "");
         // Remove eventuais blocos internos de raciocínio (<think> do Qwen3 ou <|thought|> do Gemma 4)
-        content = content
-            .replaceAll("(?s)<think>.*?</think>\\s*", "")
-            .replaceAll("(?s)<\\|thought\\|>.*?<thought\\|>\\s*", "")
-            .trim();
+        content = stripInternalThoughts(content);
         if (content.isEmpty()) {
             content = messageObj.optString("reasoning_content", "").trim();
         }
@@ -1105,6 +1109,88 @@ public final class NixNora extends View {
             if (pn + gn > 0) res.contextUsed = pn + gn;
         }
         return res;
+    }
+
+    private InferenceResult readStreamingCompletion(
+            Request req,
+            HttpURLConnection conn,
+            InputStream stream,
+            String modelName,
+            String backendId,
+            String backendLabel,
+            String fbReason
+    ) throws Exception {
+        StringBuilder fullContent = new StringBuilder();
+        StringBuilder reasoningFallback = new StringBuilder();
+        long startMs = SystemClock.elapsedRealtime();
+        Double ttftMs = null;
+        Double tps = null;
+        Integer ctxUsed = null;
+        boolean insideThink = false;
+
+        try (BufferedReader br = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = br.readLine()) != null) {
+                if (req.cancelled) throw new InterruptedException();
+                String trimmed = line.trim();
+                if (!trimmed.startsWith("data:")) continue;
+                String data = trimmed.substring(5).trim();
+                if (data.isEmpty() || "[DONE]".equals(data)) break;
+                JSONObject chunk = new JSONObject(data);
+                JSONObject timings = chunk.optJSONObject("timings");
+                if (timings != null) {
+                    if (timings.has("predicted_per_second")) tps = timings.optDouble("predicted_per_second");
+                    if (timings.has("prompt_ms")) ttftMs = timings.optDouble("prompt_ms");
+                    int pn = timings.optInt("prompt_n", 0);
+                    int gn = timings.optInt("predicted_n", 0);
+                    if (pn + gn > 0) ctxUsed = pn + gn;
+                }
+                JSONArray choices = chunk.optJSONArray("choices");
+                if (choices == null || choices.length() == 0) continue;
+                JSONObject delta = choices.getJSONObject(0).optJSONObject("delta");
+                if (delta == null) continue;
+                String piece = delta.optString("content", "");
+                String rPiece = delta.optString("reasoning_content", "");
+                if (!rPiece.isEmpty()) reasoningFallback.append(rPiece);
+                if (piece.isEmpty()) continue;
+
+                fullContent.append(piece);
+                if (piece.contains("<think>") || piece.contains("<|thought|>")) insideThink = true;
+                if (!insideThink) {
+                    if (ttftMs == null) ttftMs = (double) (SystemClock.elapsedRealtime() - startMs);
+                    Map<String, Object> ev = new HashMap<>();
+                    ev.put("id", req.id);
+                    ev.put("delta", piece);
+                    send("token", ev);
+                }
+                if (piece.contains("</think>") || piece.contains("<thought|>")) insideThink = false;
+            }
+        } finally {
+            conn.disconnect();
+        }
+
+        String content = stripInternalThoughts(fullContent.toString());
+        if (content.isEmpty()) content = reasoningFallback.toString().trim();
+        if (content.isEmpty()) throw new IOException("O motor retornou texto vazio em modo streaming.");
+
+        InferenceResult res = new InferenceResult();
+        res.answer = content;
+        res.model = modelName;
+        res.backendId = backendId;
+        res.backendLabel = backendLabel;
+        res.fallbackReason = fbReason;
+        res.tokensPerSecond = tps;
+        res.ttftMs = ttftMs;
+        res.contextUsed = ctxUsed;
+        return res;
+    }
+
+    private static String stripInternalThoughts(String content) {
+        if (content == null) return "";
+        return content
+            .replaceAll("(?s)<think>.*?</think>\\s*", "")
+            .replaceAll("(?s)<\\|thought\\|>.*?<thought\\|>\\s*", "")
+            .trim();
     }
 
     private static String readAll(InputStream in) throws IOException {

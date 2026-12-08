@@ -10,12 +10,19 @@ import { nixOpeningDuration, sampleNixOpening } from "./nix-eye-style";
 import {
   attachedVisionImage,
   customTierOverrides,
+  dispatchLocalAudioCommand,
   formatLocalModelBadge,
   intelligenceStorageReady,
   lastModelSwitchAtMs,
   localAiStatus,
+  nixAudioNotice,
+  nixAudioStatus,
+  nixHearingConfig,
+  nixPrivacyControls,
+  nixVoiceProfile,
   registerLocalAiControlSender,
   registerLocalAiDirectRunner,
+  registerLocalAudioCommandSender,
   resolvedIntelligenceTier,
   routerNotice,
   selectedIntelligenceLevel,
@@ -23,11 +30,17 @@ import {
   sharedTelemetrySummary,
   updateLocalAiMetrics,
   updateLocalAiStatus,
+  updateNixAudioStatus,
   visionCameraBusy,
   visionNotice,
   visionPendingSwitchReturnTier,
   type LocalAiEngineStatus,
 } from "./nix-local-ai-state";
+import {
+  NixAudioEchoGuard,
+  StreamingSentenceBuffer,
+  type NixAudioNativeStatus,
+} from "./nix-hearing-voice";
 import {
   buildVisionSystemAddendum,
   planVisionExecution,
@@ -111,8 +124,21 @@ const Nora = nativeComponent<
       label?: string;
       error?: string;
     };
+    token: {
+      id: number;
+      delta: string;
+    };
   }
->("nix.Nora", { props: ["request"], events: ["available", "status", "result", "visionImage"] });
+>("nix.Nora", { props: ["request"], events: ["available", "status", "result", "visionImage", "token"] });
+const AudioPipeline = nativeComponent<
+  { command: string },
+  {
+    status: Partial<NixAudioNativeStatus>;
+    audioLevel: { level: number; phase: string };
+    vad: { kind: string; vadProbability: number; rms: number; aecActive: boolean; timestampMs: number };
+    tts: { kind: string; utteranceId: string; timestampMs: number };
+  }
+>("nix.AudioPipeline", { props: ["command"], events: ["status", "audioLevel", "vad", "tts"] });
 
 function App() {
   const missingCutout = signal({ left: 0, right: 0 });
@@ -185,6 +211,19 @@ function App() {
   let nextTurnId = 0;
   const noraAvailable = signal(false);
   const noraRequest = signal("");
+  const audioCommand = signal("");
+  const streamingSentenceBuffer = new StreamingSentenceBuffer();
+  const audioEchoGuard = new NixAudioEchoGuard();
+  registerLocalAudioCommandSender((payload) => {
+    audioCommand.set(JSON.stringify(payload));
+  });
+  const handleInterruptOfflineSpeech = () => {
+    streamingSentenceBuffer.reset();
+    audioEchoGuard.onBargeInAcknowledged(Date.now());
+    dispatchLocalAudioCommand({ action: "stopSpeaking" });
+    cancelNora(false);
+    nixAudioNotice.set("Fala interrompida (barge-in).");
+  };
   let pendingNora: {
     id: number;
     resolve: (res: {
@@ -329,6 +368,10 @@ function App() {
   };
 
   const handleCaptureVisionPhoto = (facing: NixCameraFacing) => {
+    if (!nixPrivacyControls().cameraAllowed) {
+      visionNotice.set("Câmera bloqueada pela privacidade. Autorize no controle Visão ou Voz & Privacidade.");
+      return;
+    }
     if (visionCameraBusy() || store.busy()) return;
     visionCameraBusy.set(true);
     visionNotice.set(facing === "back" ? "Capturando foto (câmera traseira)…" : "Capturando foto (câmera frontal)…");
@@ -394,6 +437,23 @@ function App() {
     attachedVisionImage.set(null);
     visionNotice.set(null);
   };
+
+  let audioPrefsSynced = false;
+  effect(() => {
+    if (audioPrefsSynced || !intelligenceStorageReady() || platform.os !== "android") return;
+    audioPrefsSynced = true;
+    const priv = nixPrivacyControls();
+    const vp = nixVoiceProfile();
+    dispatchLocalAudioCommand({ action: "setPrivacy", micAllowed: priv.micAllowed });
+    dispatchLocalAudioCommand({
+      action: "configureVoice",
+      engine: vp.engine,
+      voiceId: vp.voiceId,
+      speed: vp.speed,
+      pitch: vp.pitch,
+      volume: vp.volume,
+    });
+  });
 
   // Ao reiniciar o app, restaura o nível salvo e carrega efetivamente o modelo correspondente na NPU
   effect(() => {
@@ -479,9 +539,23 @@ function App() {
       visionNotice.set(null);
     }
 
+    const streamForVoice = nixVoiceProfile().speakResponsesAutomatically;
+    if (streamForVoice) {
+      streamingSentenceBuffer.reset();
+      dispatchLocalAudioCommand({ action: "stopSpeaking" });
+    }
     pendingNora = {
       id,
-      resolve: (res) => resolve(res.answer),
+      resolve: (res) => {
+        if (streamForVoice) {
+          const tail = streamingSentenceBuffer.flush();
+          for (const sentence of tail) {
+            audioEchoGuard.onTtsStarted(sentence, Date.now());
+            dispatchLocalAudioCommand({ action: "speak", text: sentence, queue: true });
+          }
+        }
+        resolve(res.answer);
+      },
       reject,
     };
     noraRequest.set(JSON.stringify({
@@ -491,6 +565,7 @@ function App() {
       systemPrompt,
       model: targetModelForReq,
       imageDataUrl: pendingImg ? pendingImg.dataUrl : undefined,
+      stream: streamForVoice,
       maxTokens: pendingImg ? TIER_BUDGETS.alta.maxTokens : decision.budget.maxTokens,
       contextLimit: pendingImg ? TIER_BUDGETS.alta.contextLimit : decision.budget.contextLimit,
       temperature: pendingImg ? 0.25 : decision.budget.temperature,
@@ -691,6 +766,15 @@ function App() {
             }
           }}
           onResult={completeNora}
+          onToken={(event) => {
+            if (!pendingNora || pendingNora.id !== event.id) return;
+            if (!nixVoiceProfile().speakResponsesAutomatically) return;
+            const readySentences = streamingSentenceBuffer.push(event.delta);
+            for (const sentence of readySentences) {
+              audioEchoGuard.onTtsStarted(sentence, Date.now());
+              dispatchLocalAudioCommand({ action: "speak", text: sentence, queue: true });
+            }
+          }}
           onVisionImage={(event) => {
             if (event.dataUrl) {
               attachedVisionImage.set({
@@ -708,6 +792,35 @@ function App() {
         <WelcomeSpeech caption={store.welcomeVisible() ? JSON.stringify({ text: welcomeCaption(), locale: store.effectiveLocale() }) : ""}
           style={{ position: "absolute", top: 0, left: 0, width: 1, height: 1, opacity: 0, pointerEvents: "none" }}
           onInstallation={event => store.markFreshInstall(event.fresh)} />
+        <AudioPipeline
+          command={audioCommand()}
+          onStatus={(event) => {
+            updateNixAudioStatus(event);
+          }}
+          onAudioLevel={(event) => {
+            updateNixAudioStatus({ audioLevel: event.level });
+          }}
+          onVad={(event) => {
+            const evalRes = audioEchoGuard.evaluateAudioFrame({
+              nowMs: event.timestampMs || Date.now(),
+              vadProbability: event.vadProbability,
+              micRms: event.rms,
+              hardwareAecActive: event.aecActive,
+              normalVadThreshold: nixHearingConfig().vadSpeechThreshold,
+            });
+            if (evalRes.action === "trigger_barge_in" && nixHearingConfig().bargeInEnabled) {
+              handleInterruptOfflineSpeech();
+            }
+          }}
+          onTts={(event) => {
+            if (event.kind === "done" || event.kind === "error") {
+              audioEchoGuard.onTtsEnded(event.timestampMs || Date.now());
+            } else if (event.kind === "interrupted") {
+              audioEchoGuard.onBargeInAcknowledged(event.timestampMs || Date.now());
+            }
+          }}
+          style={{ position: "absolute", top: 0, left: 0, width: 1, height: 1, opacity: 0, pointerEvents: "none" }}
+        />
       </If>
       <If when={store.welcomeVisible()}>
         <NixWelcomeView store={store} cutoutInsets={missingCutout()} onCaption={text => welcomeCaption.set(text)} />
@@ -755,7 +868,7 @@ function App() {
           statusText={store.status()}
           toastText={store.toast()}
           voiceState={store.voiceState()}
-          voiceAudioLevel={store.voiceAudioLevel()}
+          voiceAudioLevel={Math.max(store.voiceAudioLevel(), nixAudioStatus().audioLevel)}
           voiceProviderLabel={store.voiceProviderLabel()}
           wakeGuideDismissed={store.wakeGuideDismissed()}
           responseText={responseText()}
@@ -768,6 +881,7 @@ function App() {
           onClearVisionImage={handleClearVisionImage}
           onSwitchToMultimodalTemp={handleSwitchToMultimodalTemp}
           onRestoreVisionPreviousTier={handleRestoreVisionPreviousTier}
+          onInterruptOfflineSpeech={handleInterruptOfflineSpeech}
           composer={{
             draft: draft(),
             placeholder: noraAvailable()

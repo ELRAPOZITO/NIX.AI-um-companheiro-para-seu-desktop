@@ -4,6 +4,8 @@ import { planVisionExecution, type NixCameraFacing } from "../nix-local-vision";
 import {
   attachedVisionImage,
   localAiStatus,
+  nixPrivacyControls,
+  setNixPrivacyControls,
   visionCameraBusy,
   visionCameraFacing,
   visionNotice,
@@ -132,10 +134,27 @@ export function NixVisionBar(props: NixVisionBarProps) {
           </View>
 
           {/* Ações sob demanda: Capturar foto / Galeria */}
+          <If when={!nixPrivacyControls().cameraAllowed}>
+            <View class="rounded-xl border p-2 gap-1.5" style={{ borderColor: nixStageOutline, backgroundColor: "rgba(255, 255, 255, 0.04)" }}>
+              <Text class="text-xs" style={{ color: nixStageMuted }}>
+                Câmera bloqueada pela privacidade (padrão desligada).
+              </Text>
+              <Button
+                testID="nix-vision-allow-camera"
+                onPress={() => setNixPrivacyControls({ cameraAllowed: true })}
+                class="min-h-8 px-2.5 rounded-lg border items-center justify-center active:opacity-75"
+                style={{ backgroundColor: "rgba(255, 169, 77, 0.16)", borderColor: "#ffa94d" }}
+              >
+                <Text class="text-xs font-semibold" style={{ color: "#ffd8a8" }}>
+                  Autorizar câmera (100% offline)
+                </Text>
+              </Button>
+            </View>
+          </If>
           <View class="flex-row gap-1.5">
             <Button
               testID="nix-vision-capture"
-              disabled={props.busy || camBusy() || st().switching}
+              disabled={props.busy || camBusy() || st().switching || !nixPrivacyControls().cameraAllowed}
               onPress={() => props.onCapturePhoto(facing())}
               class="flex-1 min-h-9 px-2.5 rounded-xl border items-center justify-center active:opacity-75 disabled:opacity-50"
               style={{

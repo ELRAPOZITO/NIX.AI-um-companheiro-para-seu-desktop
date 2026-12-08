@@ -62,6 +62,7 @@ import { ActionIcon } from "../HomeIcons";
 import { drawNixStageBackdrop, NixBrandBadge, nixStageAccent, nixStageInk, nixStageMuted, nixStageOutline, nixStagePill } from "../NixStageChrome";
 import { NixLevelSelector } from "../NixLevelSelector";
 import { NixVisionBar } from "../NixVisionBar";
+import { NixAudioPrivacyBar } from "../NixAudioPrivacyBar";
 import type { NixResolvedTier } from "../../nix-intelligence-router";
 import type { NixCameraFacing } from "../../nix-local-vision";
 
@@ -109,6 +110,7 @@ export interface MorphableStageProps {
   readonly onClearVisionImage?: () => void;
   readonly onSwitchToMultimodalTemp?: (modelName: string) => void;
   readonly onRestoreVisionPreviousTier?: () => void;
+  readonly onInterruptOfflineSpeech?: () => void;
   readonly composeOpen?: boolean;
   readonly composeDraft?: string;
   readonly activeStage: ActiveStageLeaseView | null;
@@ -1491,6 +1493,12 @@ export function MorphableStage(props: MorphableStageProps) {
                   onClearImage={props.onClearVisionImage!}
                   onSwitchToMultimodalTemp={props.onSwitchToMultimodalTemp!}
                   onRestorePreviousTier={props.onRestoreVisionPreviousTier!}
+                />
+              </If>
+              <If when={Boolean(props.onInterruptOfflineSpeech)}>
+                <NixAudioPrivacyBar
+                  busy={props.busy}
+                  onInterruptSpeaking={props.onInterruptOfflineSpeech!}
                 />
               </If>
             </View>

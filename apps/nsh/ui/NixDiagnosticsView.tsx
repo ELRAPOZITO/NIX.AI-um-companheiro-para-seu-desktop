@@ -14,16 +14,26 @@ import {
   comparisonSession,
   customTierOverrides,
   dispatchLocalAiControl,
+  dispatchLocalAudioCommand,
   getLocalAiDirectRunner,
   localAiMetrics,
   localAiStatus,
+  nixAudioStatus,
+  nixHearingConfig,
+  nixPrivacyControls,
+  nixVoiceProfile,
   recordComparisonRating,
+  resolvedIntelligenceTier,
   savedModelRatings,
   selectedIntelligenceLevel,
   setCustomTierOverride,
+  setNixPrivacyControls,
   sharedTelemetrySummary,
+  updateNixHearingConfig,
+  updateNixVoiceProfile,
   type ComparisonResultEntry,
 } from "../nix-local-ai-state";
+import { planMultimodalMemoryBudget } from "../nix-hearing-voice";
 import { NixPowerManager, type BatteryTelemetryInput } from "../nix-power-manager";
 import { evaluateThermalPolicy } from "../nix-thermal-manager";
 import { ActionButton, SwitchRow, TextField } from "./Controls";
@@ -545,6 +555,83 @@ export function NixDeveloperDiagnosticsSection() {
                 </View>
               </View>
             </If>
+          </SettingsCard>
+          <SettingsCard icon="sparkle" title="NIX Hearing & Voice (100% Offline · Preparação)">
+            <Text class="text-xs font-semibold text-foreground">
+              {`Privacidade (kill switches): Mic ${nixPrivacyControls().micAllowed ? "LIBERADO" : "DESLIGADO"} · Câmera ${nixPrivacyControls().cameraAllowed ? "LIBERADA" : "DESLIGADA"} · 0 nuvem`}
+            </Text>
+            <Text class="text-xs text-muted-foreground">
+              {`Runtime Sherpa-ONNX (APK): ${nixAudioStatus().sherpaBundled ? "libsherpa-onnx-c-api.so v1.12.26 (pronto)" : "pendente"} · Pacotes neurais: audição ${nixAudioStatus().installedHearingModels.length}, voz ${nixAudioStatus().installedVoiceModels.length}`}
+            </Text>
+            <Text class="text-xs text-muted-foreground">
+              {`AEC / Supressão de ruído (DSP): AEC ${nixAudioStatus().aecAvailable ? (nixAudioStatus().aecActive ? "ATIVO" : "disponível") : "indisponível"} · NS ${nixAudioStatus().nsAvailable ? (nixAudioStatus().nsActive ? "ATIVO" : "disponível") : "indisponível"}`}
+            </Text>
+            <Text class="text-xs text-muted-foreground">
+              {`Voz (TTS): ${nixVoiceProfile().engine} · ${nixVoiceProfile().speed.toFixed(2)}x · tom ${nixVoiceProfile().pitch.toFixed(2)} · vol ${Math.round(nixVoiceProfile().volume * 100)}%`}
+            </Text>
+            <Text class="text-xs text-muted-foreground">
+              {`Audição (STT / VAD / Wake): ${nixHearingConfig().sttEngine} · Wake "${nixHearingConfig().wakeWordPhrase}" (${nixHearingConfig().wakeWordEnabled ? "ON" : "OFF"}) · fim fala ${nixHearingConfig().vadSilenceEndMs} ms`}
+            </Text>
+            <Text testID="nix-diag-audio-ram-plan" class="text-xs font-semibold text-foreground">
+              {(() => {
+                const plan = planMultimodalMemoryBudget({
+                  activeTier: resolvedIntelligenceTier(),
+                  activeModel: localAiStatus().activeModel,
+                  ramAvailMb: sharedTelemetrySummary().ramAvailMb,
+                  visionActive: localAiStatus().visionActive,
+                  preferredTts: nixVoiceProfile().engine,
+                  preferredStt: nixHearingConfig().sttEngine,
+                  micAllowed: nixPrivacyControls().micAllowed,
+                  wakeWordEnabled: nixHearingConfig().wakeWordEnabled,
+                  cameraAllowed: nixPrivacyControls().cameraAllowed,
+                });
+                return `Orçamento Multimodal (RAM): ${plan.executionMode === "sequential_strict" ? "Sequencial estrito" : "Coexistente"} · TTS ${plan.selectedTtsEngine} · ~${plan.estimatedAudioOverheadMb} MB · Adreno 740 0% IA`;
+              })()}
+            </Text>
+            <View class="flex-row flex-wrap gap-2 pt-2">
+              <ActionButton
+                testID="nix-diag-mic-killswitch"
+                compact={true}
+                kind={nixPrivacyControls().micAllowed ? "danger" : "quiet"}
+                label={nixPrivacyControls().micAllowed ? "Bloquear microfone" : "Liberar microfone"}
+                onPress={() => setNixPrivacyControls({ micAllowed: !nixPrivacyControls().micAllowed })}
+              />
+              <ActionButton
+                testID="nix-diag-cam-killswitch"
+                compact={true}
+                kind={nixPrivacyControls().cameraAllowed ? "danger" : "quiet"}
+                label={nixPrivacyControls().cameraAllowed ? "Bloquear câmera" : "Liberar câmera"}
+                onPress={() => setNixPrivacyControls({ cameraAllowed: !nixPrivacyControls().cameraAllowed })}
+              />
+              <ActionButton
+                testID="nix-diag-voice-test"
+                compact={true}
+                kind="quiet"
+                label="Testar TTS offline"
+                onPress={() => dispatchLocalAudioCommand({
+                  action: "speak",
+                  queue: false,
+                  text: "Diagnóstico de voz local do NIX funcionando totalmente offline.",
+                })}
+              />
+              <ActionButton
+                testID="nix-diag-voice-pitch"
+                compact={true}
+                kind="quiet"
+                label={`Tom: ${nixVoiceProfile().pitch.toFixed(2)}`}
+                onPress={() => {
+                  const nextPitch = nixVoiceProfile().pitch >= 1.14 ? 0.90 : nixVoiceProfile().pitch + 0.08;
+                  updateNixVoiceProfile({ pitch: nextPitch });
+                }}
+              />
+              <ActionButton
+                testID="nix-diag-bargein-toggle"
+                compact={true}
+                kind="quiet"
+                label={`Barge-in: ${nixHearingConfig().bargeInEnabled ? "ON" : "OFF"}`}
+                onPress={() => updateNixHearingConfig({ bargeInEnabled: !nixHearingConfig().bargeInEnabled })}
+              />
+            </View>
           </SettingsCard>
           <SettingsCard icon="sparkle" title="Comparação de Modelos (Lado a Lado · Notas 0 a 10)">
             <Text class="text-xs text-muted-foreground">
