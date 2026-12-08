@@ -20,7 +20,9 @@ import { RetainedPage } from "./RetainedPage";
 import { NixSettingsEyes, SettingsBlock, SettingsCompanionCard, SettingsRow, settingsPanelTint } from "./SettingsControls";
 import { createUpdateCheck, NixUpdateSettings } from "./NixUpdateSettings";
 import { NixDeveloperDiagnosticsSection } from "./NixDiagnosticsView";
+import { NixAgentSettingsView } from "./NixAgentSettingsView";
 import { NixVoiceSettings } from "./NixVoiceSettings";
+import { localAiStatus } from "../nix-local-ai-state";
 import { nixEyeSwatches } from "../nix-eye-style";
 
 const approvalOptions = [
@@ -72,6 +74,9 @@ const categories: ReadonlyArray<{
   { id: "nix_voice", icon: "sparkle", label: () => localized("NIX 语音", "NIX Voice", "Voz do NIX"),
     description: () => localized("离线语音身份、语速、音调和对话模式", "Offline voice identity, speed, pitch and conversation modes", "Identidade vocal offline, motores, amostra, velocidade, tom e modos"),
     searchTerms: () => "Voz do NIX Piper Kokoro offline velocidade tom volume amostra push to talk wake word continuo silencioso microfone" },
+  { id: "nix_agent", icon: "sliders", label: () => localized("人工智能", "Artificial Intelligence", "Inteligência Artificial"),
+    description: () => localized("访问权限、联网搜索与活动记录", "Access permissions, web search and activity log", "Permissões de acesso, pesquisa na internet e atividades do NIX"),
+    searchTerms: () => "Permissoes de acesso internet dispositivo arquivos compartilhamento nao acessar perguntar sempre acesso a tudo pesquisa provedor tavily brave wikipedia duckduckgo searxng atividades historico agente" },
   { id: "interactions", icon: "sparkle", label: () => localized("互动", "Interactions", "Interações"),
     description: () => localized("性格、天气、提醒、通知、动作和相机", "Personality, weather, reminders, notifications, movement and camera", "Personalidade, clima, lembretes, notificações, movimento e câmera"),
     searchTerms: () => [
@@ -421,6 +426,15 @@ export function SettingsSpaceView(props: {
           <RetainedPage active={category() === "nix_voice" && !hasQuery()}>
             <Scroll testID="nix-settings-nix-voice-scroll" class="flex-1" contentClass="gap-2.5 pb-2">
               <NixVoiceSettings store={store} />
+            </Scroll>
+          </RetainedPage>
+
+          <RetainedPage active={category() === "nix_agent" && !hasQuery()}>
+            <Scroll testID="nix-settings-nix-agent-scroll" class="flex-1" contentClass="gap-2.5 pb-2">
+              <NixAgentSettingsView
+                onlineModelActive={Boolean(store.activeModel()) && !localAiStatus().enabled}
+                onSelectLocalModel={() => store.openSpace("models")}
+              />
             </Scroll>
           </RetainedPage>
 

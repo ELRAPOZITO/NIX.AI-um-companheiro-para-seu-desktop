@@ -59,6 +59,21 @@ import {
 import { NixOrganicFaceEngine } from "./nix-organic-face-physics";
 import { appendStreamChunk, sanitizeStreamDelta } from "./nix-compact-chat";
 import { registerOrganicFaceDemoRunner, type NixFaceDemoCommand } from "./nix-face-demo-bridge";
+import { planAgentToolCalls, runNixAgentTurn } from "./nix-agent-orchestrator";
+import {
+  beginAgentTaskAbortController,
+  cancelActiveAgentTask,
+  endAgentTaskAbortController,
+  hydrateNixAgentRuntime,
+  nixLiveActivityBanner,
+  nixOperationalMode,
+  nixPendingPermissionPrompt,
+  nixPermissionManager,
+  nixToolRegistry,
+  requestUserPermissionInteractive,
+  respondToPermissionPrompt,
+} from "./nix-agent-runtime";
+import { NixPermissionPrompt } from "./ui/NixPermissionPrompt";
 import {
   buildVisionSystemAddendum,
   planVisionExecution,
@@ -232,6 +247,7 @@ function App() {
   const noraAvailable = signal(false);
   const noraRequest = signal("");
   const organicFaceEngine = new NixOrganicFaceEngine(store.nixLook().face);
+  void hydrateNixAgentRuntime();
   const streamingReplyText = signal("");
   const demoSpeechRms = signal(0);
   const demoSpeechActive = signal(false);
@@ -335,6 +351,15 @@ function App() {
           demoSpeechRms.set(env);
         }, 32);
       });
+      return;
+    }
+    if (command === "online_transition") {
+      const demoId = ++demoTurnSeq;
+      organicFaceEngine.onRequestCancelled();
+      showStageNotice("Demo simulada: transição Online Awareness (azul-bebê → descoberta → cor original).");
+      schedule(450, () => organicFaceEngine.setAgentState("internet_research", { turnId: demoId, internetActive: true }));
+      schedule(3200, () => organicFaceEngine.setAgentState("discovery", { turnId: demoId, internetActive: false }));
+      schedule(4100, () => organicFaceEngine.setAgentState("idle", { turnId: demoId, internetActive: false }));
       return;
     }
     // full_sequence: Repouso -> Thinking 3.0 -> Descoberta -> Resposta progressiva simulada -> Repouso
@@ -1052,8 +1077,72 @@ function App() {
     turns.update((previous) => [...previous, { id, prompt: text }]);
     draft.set("");
     // Estado C -> D: Thinking Mode 3.0 ativado exclusivamente após envio real da solicitação
+    const plannedTools = planAgentToolCalls(text);
+    if (plannedTools.length > 0) {
+      const abortCtrl = beginAgentTaskAbortController();
+      const taskId = `turn-${id}`;
+      try {
+        const agentResult = await runNixAgentTurn({
+          taskId,
+          userPrompt: text,
+          userName: store.nixProfile().name || undefined,
+          localModelAvailable: noraAvailable(),
+          cloudModelConfigured: Boolean(activeModel()),
+          cloudModelExplicitlySelected: !noraAvailable() && Boolean(activeModel()),
+          registry: nixToolRegistry,
+          permissions: nixPermissionManager,
+          promptUser: requestUserPermissionInteractive,
+          signal: abortCtrl.signal,
+          onEvent: (ev) => {
+            nixOperationalMode.set(ev.operationalMode);
+            nixLiveActivityBanner.set(ev.activityText);
+            organicFaceEngine.setAgentState(ev.phase, {
+              turnId: id,
+              internetActive: ev.internetActive,
+            });
+          },
+          invokeLocalModel: async (groundedPrompt) => {
+            const ok = await store.sendLocal(() => askNora(id, groundedPrompt), cancelNora);
+            if (!ok) throw new Error(store.message() || "Falha na inferência local.");
+            return sanitizeStreamDelta(store.message());
+          },
+          invokeCloudModel: activeModel()
+            ? async (groundedPrompt) => {
+                const ok = await store.send(groundedPrompt);
+                if (!ok) throw new Error(store.message() || "Falha no provedor online.");
+                return sanitizeStreamDelta(store.message());
+              }
+            : undefined,
+        });
+        streamingReplyText.set("");
+        turns.update((previous) =>
+          previous.map((turn) =>
+            turn.id === id
+              ? { ...turn, result: { text: agentResult.text, ok: agentResult.ok } }
+              : turn,
+          ),
+        );
+        if (agentResult.ok && agentResult.text && speakThisTurn) {
+          speakNormalResponseText(agentResult.text);
+        }
+      } finally {
+        endAgentTaskAbortController(abortCtrl);
+        nixOperationalMode.set("offline");
+        normalVoiceTurnBusy.set(false);
+        speakNormalTurn.set(false);
+      }
+      return;
+    }
+
     organicFaceEngine.onRequestSent(id);
-    if (!noraAvailable()) activeOnlineTurnId = id;
+    if (!noraAvailable()) {
+      activeOnlineTurnId = id;
+      nixOperationalMode.set("online");
+      organicFaceEngine.setOnlineActivity(true);
+    } else {
+      nixOperationalMode.set("offline");
+      organicFaceEngine.setOnlineActivity(false);
+    }
     try {
       const sent = noraAvailable() ? await store.sendLocal(() => askNora(id, text), cancelNora) : await store.send(text);
       const response = sanitizeStreamDelta(store.message());
@@ -1074,7 +1163,11 @@ function App() {
       streamingReplyText.set("");
       organicFaceEngine.onRequestError(id);
     } finally {
-      if (activeOnlineTurnId === id) activeOnlineTurnId = null;
+      if (activeOnlineTurnId === id) {
+        activeOnlineTurnId = null;
+        nixOperationalMode.set("offline");
+        organicFaceEngine.setOnlineActivity(false);
+      }
       normalVoiceTurnBusy.set(false);
       speakNormalTurn.set(false);
     }
@@ -1301,6 +1394,7 @@ function App() {
           toastText={store.toast() || stageNotice()}
           chatTurns={turns()}
           showConversationBar={store.nixLook().showConversationBar}
+          activityBanner={nixLiveActivityBanner()}
           onToggleConversationBar={handleToggleConversationBar}
           normalMicPhase={normalMicPhase()}
           onPressNormalMic={handleNormalMicPress}
@@ -1335,6 +1429,7 @@ function App() {
             onChange: value => draft.set(value),
             onSend: sendFromFace,
             onStop: () => {
+              cancelActiveAgentTask();
               organicFaceEngine.onRequestCancelled();
               void store.stop();
             },
@@ -1457,6 +1552,10 @@ function App() {
       </If>
 
       {/* Global View Response Modal */}
+      <NixPermissionPrompt
+        prompt={nixPendingPermissionPrompt()}
+        onRespond={respondToPermissionPrompt}
+      />
       <Panel
         open={responseOpen()}
         title={t("looisReply")}

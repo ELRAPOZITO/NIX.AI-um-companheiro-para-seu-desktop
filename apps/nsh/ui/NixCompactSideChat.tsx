@@ -13,6 +13,7 @@ export interface NixCompactSideChatProps {
   readonly draft: string;
   readonly ready: boolean;
   readonly busy: boolean;
+  readonly activityBanner?: string | null;
   readonly maxLength?: number;
   readonly accentColor?: string;
   readonly onChangeDraft: (value: string) => void;
@@ -188,6 +189,23 @@ export function NixCompactSideChat(props: NixCompactSideChatProps) {
                 </Each>
               </If>
             </Scroll>
+
+            {/* Indicador discreto de atividade exclusivamente dentro do Compact Side Chat */}
+            <If when={Boolean(props.activityBanner)}>
+              <View
+                testID="nix-chat-activity-banner"
+                class="shrink-0 px-3.5 py-1.5"
+                style={{
+                  backgroundColor: "rgba(151, 211, 255, 0.10)",
+                  borderTopWidth: 1,
+                  borderTopColor: "rgba(151, 211, 255, 0.18)",
+                }}
+              >
+                <Text class="text-[11px] font-medium" style={{ color: "#CFEAFF" }}>
+                  {props.activityBanner}
+                </Text>
+              </View>
+            </If>
 
             {/* Barra compacta de digitação na base do próprio painel lateral (sem NIX Live) */}
             <View

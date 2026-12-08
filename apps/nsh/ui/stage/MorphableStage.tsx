@@ -113,6 +113,7 @@ export interface MorphableStageProps {
   readonly composer?: FaceComposer;
   readonly chatTurns?: readonly NixChatTurn[];
   readonly showConversationBar?: boolean;
+  readonly activityBanner?: string | null;
   readonly onToggleConversationBar?: () => void;
   readonly normalMicPhase?: NormalMicPhase;
   readonly onPressNormalMic?: () => void;
@@ -1720,6 +1721,7 @@ export function MorphableStage(props: MorphableStageProps) {
             draft={props.composer!.draft}
             ready={props.ready}
             busy={props.busy}
+            activityBanner={props.activityBanner}
             maxLength={props.composer!.maxLength}
             accentColor={props.themeAccent ?? props.eyeTint}
             onChangeDraft={props.composer!.onChange}

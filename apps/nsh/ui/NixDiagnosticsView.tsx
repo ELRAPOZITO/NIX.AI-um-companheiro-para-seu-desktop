@@ -40,6 +40,7 @@ import {
 } from "../nix-neural-diagnostics";
 import { planMultimodalMemoryBudget } from "../nix-hearing-voice";
 import { NixPowerManager, type BatteryTelemetryInput } from "../nix-power-manager";
+import { updateAgentHardwareSnapshot } from "../nix-agent-runtime";
 import { evaluateThermalPolicy } from "../nix-thermal-manager";
 import { ActionButton, SwitchRow, TextField } from "./Controls";
 import { SettingsCard } from "./SettingsControls";
@@ -282,6 +283,7 @@ export function NixDeveloperDiagnosticsSection() {
 
   const handleSnapshot = (snap: NativeHardwareTelemetrySnapshot) => {
     rawSnapshot.set(snap);
+    updateAgentHardwareSnapshot(snap);
     const power = powerManager.ingest({
       timestampMs: snap.timestampMs ?? Date.now(),
       androidPercent: snap.androidBatteryPercent ?? null,
