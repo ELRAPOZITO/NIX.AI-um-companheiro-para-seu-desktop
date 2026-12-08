@@ -722,6 +722,7 @@ export function NixDeveloperDiagnosticsSection() {
             </If>
           </SettingsCard>
           <SettingsCard
+            icon="sparkle"
             title="Componentes Neurais (Audição, Voz e Visão)"
             description="Status real dos 10 componentes offline (Whisper Base INT8, Silero VAD v5, Sherpa KWS, Piper Faber/Cadu, Kokoro INT8 + vozes Dora/Alex/Santa e mmproj Gemma 4 E4B)."
           >
@@ -733,7 +734,7 @@ export function NixDeveloperDiagnosticsSection() {
                   mmprojFile: localAiStatus().mmprojFile,
                   visionSupported: localAiStatus().visionSupported,
                   sherpaJniAvailable: nixAudioStatus().sherpaBundled,
-                  llamaBundled: rawSnapshot().backendLlamaBundled !== false,
+                  llamaBundled: rawSnapshot()?.backendLlamaBundled !== false,
                   powerModuleValidated: false,
                 });
               const summary = () => summarizeNeuralDiagnostics(items());

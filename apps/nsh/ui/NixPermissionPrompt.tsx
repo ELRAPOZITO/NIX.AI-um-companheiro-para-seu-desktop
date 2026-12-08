@@ -4,7 +4,7 @@
  * Funciona integralmente com o Compact Side Chat aberto OU fechado,
  * sem nunca reabrir automaticamente o painel de conversa.
  */
-import { If, Text, View } from "nsh";
+import { Text, View } from "nsh";
 import { Button } from "nsh/base";
 import type {
   PendingPermissionPrompt,

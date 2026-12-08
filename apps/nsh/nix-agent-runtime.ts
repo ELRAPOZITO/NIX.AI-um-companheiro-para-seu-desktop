@@ -64,7 +64,7 @@ export const nixInternetEngine = new NixInternetEngine({
     const cached = inMemorySearchKeys.get(provider);
     if (cached) return cached;
     try {
-      const stored = await Storage.get(`${SEARCH_KEY_PREFIX}${provider}`);
+      const stored = await Storage.getItem(`${SEARCH_KEY_PREFIX}${provider}`);
       if (stored && stored.trim()) {
         inMemorySearchKeys.set(provider, stored.trim());
         return stored.trim();
@@ -83,12 +83,12 @@ nixToolRegistry.addActivityObserver((record) => {
 
 nixPermissionManager.subscribe((policy) => {
   nixPermissionPolicy.set(policy);
-  void Storage.set(PERMISSIONS_STORAGE_KEY, nixPermissionManager.serialize()).catch(() => {});
+  void Storage.setItem(PERMISSIONS_STORAGE_KEY, nixPermissionManager.serialize()).catch(() => {});
 });
 
 nixActivityLog.subscribe((entries) => {
   nixActivityEntries.set(entries);
-  void Storage.set(ACTIVITY_STORAGE_KEY, nixActivityLog.serialize()).catch(() => {});
+  void Storage.setItem(ACTIVITY_STORAGE_KEY, nixActivityLog.serialize()).catch(() => {});
 });
 
 // Registra ferramentas do NIX Device Agent e NIX Internet Engine
@@ -115,9 +115,9 @@ export async function hydrateNixAgentRuntime(): Promise<void> {
   runtimeHydrated = true;
   try {
     const [permJson, actJson, netJson] = await Promise.all([
-      Storage.get(PERMISSIONS_STORAGE_KEY),
-      Storage.get(ACTIVITY_STORAGE_KEY),
-      Storage.get(INTERNET_CONFIG_STORAGE_KEY),
+      Storage.getItem(PERMISSIONS_STORAGE_KEY),
+      Storage.getItem(ACTIVITY_STORAGE_KEY),
+      Storage.getItem(INTERNET_CONFIG_STORAGE_KEY),
     ]);
     if (permJson) nixPermissionManager.loadFromJson(permJson);
     if (actJson) nixActivityLog.loadFromJson(actJson);
@@ -156,7 +156,7 @@ export function clearNixActivityHistory(): void {
 export function updateInternetSearchConfig(patch: Partial<NixInternetEngineConfig>): void {
   const next = nixInternetEngine.updateConfig(patch);
   nixInternetConfig.set(next);
-  void Storage.set(INTERNET_CONFIG_STORAGE_KEY, JSON.stringify(next)).catch(() => {});
+  void Storage.setItem(INTERNET_CONFIG_STORAGE_KEY, JSON.stringify(next)).catch(() => {});
 }
 
 export async function saveSearchProviderApiKey(
@@ -166,11 +166,11 @@ export async function saveSearchProviderApiKey(
   const clean = apiKey.trim();
   if (!clean) {
     inMemorySearchKeys.delete(provider);
-    await Storage.remove(`${SEARCH_KEY_PREFIX}${provider}`).catch(() => {});
+    await Storage.removeItem(`${SEARCH_KEY_PREFIX}${provider}`).catch(() => {});
     return;
   }
   inMemorySearchKeys.set(provider, clean);
-  await Storage.set(`${SEARCH_KEY_PREFIX}${provider}`, clean).catch(() => {});
+  await Storage.setItem(`${SEARCH_KEY_PREFIX}${provider}`, clean).catch(() => {});
 }
 
 export function requestUserPermissionInteractive(

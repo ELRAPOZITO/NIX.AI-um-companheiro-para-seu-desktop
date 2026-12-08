@@ -4,7 +4,7 @@
  * 2. Motor de pesquisa na internet (NIX Internet Engine — independente do provedor de IA)
  * 3. Atividades do NIX (registro transparente, higienizado e limpável)
  */
-import { Each, If, signal, Text, View } from "nsh";
+import { signal, Text, View } from "nsh";
 import { Input } from "nsh/base";
 import {
   formatPermissionGrantLabel,
@@ -109,6 +109,7 @@ export function NixAgentSettingsView(props: {
 
       <If when={activeTab() === "search"}>
         <SettingsCard
+          icon="cloud"
           title="NIX Internet Engine — Provedor de Pesquisa"
           description="Independente do modelo de IA: permite pesquisar na internet mantendo o raciocínio nos modelos locais (Qwen3 / Gemma 4) sem cobranças automáticas."
         >
@@ -159,7 +160,7 @@ export function NixAgentSettingsView(props: {
                   placeholder="Cole sua API key (salva localmente sem exibir em logs)"
                   autoCapitalize="none"
                   autoCorrect={false}
-                  secureTextEntry={true}
+                  masked={true}
                   onChange={(ev) => apiKeyDraft.set(ev.value)}
                   class="h-10 rounded-xl border border-input bg-muted px-3 text-sm text-foreground"
                 />
@@ -192,6 +193,7 @@ export function NixAgentSettingsView(props: {
 
       <If when={activeTab() === "activity"}>
         <SettingsCard
+          icon="sparkle"
           title="Atividades do NIX"
           description="Registro transparente de ferramentas, permissões, sites consultados e modo de processamento (local ou online). Credenciais nunca são gravadas."
         >

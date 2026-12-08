@@ -432,7 +432,7 @@ export function SettingsSpaceView(props: {
           <RetainedPage active={category() === "nix_agent" && !hasQuery()}>
             <Scroll testID="nix-settings-nix-agent-scroll" class="flex-1" contentClass="gap-2.5 pb-2">
               <NixAgentSettingsView
-                onlineModelActive={Boolean(store.activeModel()) && !localAiStatus().enabled}
+                onlineModelActive={Boolean(store.llm().active) && !localAiStatus().enabled}
                 onSelectLocalModel={() => store.openSpace("models")}
               />
             </Scroll>

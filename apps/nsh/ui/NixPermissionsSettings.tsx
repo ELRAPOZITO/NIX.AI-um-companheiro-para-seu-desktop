@@ -8,7 +8,7 @@
  * - Compartilhamento externo (Não acessar / Perguntar sempre / Acesso a tudo)
  * Além de revogar todas as autorizações ou interromper tarefas em execução.
  */
-import { Each, If, Text, View } from "nsh";
+import { Text, View } from "nsh";
 import {
   ALL_DEVICE_DATA_CATEGORIES,
   permissionCategoryLabel,
@@ -54,6 +54,7 @@ export function NixPermissionsSettings(props: {
     <View class="gap-3">
       <If when={props.policy.internet === "deny" && Boolean(props.onlineModelActive)}>
         <SettingsCard
+          icon="sliders"
           title="Incompatibilidade com modelo online ativo"
           description="O acesso à internet está definido como 'Não acessar', mas há um modelo em nuvem selecionado. Selecione um modelo local para operar 100% offline."
         >
@@ -69,6 +70,7 @@ export function NixPermissionsSettings(props: {
       </If>
 
       <SettingsCard
+        icon="sliders"
         title="Permissões de acesso do NIX"
         description="Defina o nível de autonomia para cada categoria. O padrão seguro é 'Perguntar sempre'. O modelo de IA não pode alterar essas permissões."
       >
@@ -119,6 +121,7 @@ export function NixPermissionsSettings(props: {
       </SettingsCard>
 
       <SettingsCard
+        icon="sliders"
         title="Categorias de dados do dispositivo"
         description="Escolha individualmente quais dados do aparelho o NIX Device Agent pode consultar quando autorizado."
       >
