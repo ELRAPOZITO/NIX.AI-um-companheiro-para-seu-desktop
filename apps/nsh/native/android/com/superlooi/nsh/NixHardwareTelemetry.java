@@ -230,7 +230,7 @@ public final class NixHardwareTelemetry extends View {
             else if (caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) transport = "ethernet";
             out.put("networkConnected", hasInternet);
             out.put("networkTransport", transport);
-        } catch (SecurityException | RuntimeException ignored) {
+        } catch (RuntimeException ignored) {
             out.put("networkConnected", null);
             out.put("networkTransport", null);
         }
