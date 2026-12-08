@@ -215,7 +215,7 @@ export function useSoftGlowTransition(visible: () => boolean, durationMs = 210) 
   };
 }
 
-export type SoftGlowIconKind = "grid" | "chat" | "send" | "sliders" | "level" | "vision" | "voice" | "live" | "chevron" | "back";
+export type SoftGlowIconKind = "grid" | "chat" | "send" | "sliders" | "level" | "vision" | "voice" | "live" | "internet" | "chevron" | "back";
 
 export function NixSoftGlowIcon(props: {
   kind: SoftGlowIconKind;
@@ -307,6 +307,34 @@ export function NixSoftGlowIcon(props: {
           cx.lineTo(11.1, 12.9);
           cx.stroke();
           cx.restore();
+        } else if (props.kind === "internet") {
+          // Globo minimalista, delicado e arredondado (consistente com os ícones fofinhos do NIX)
+          cx.lineWidth = 1.5;
+          cx.beginPath();
+          cx.arc(12, 12, 8.2, 0, Math.PI * 2);
+          cx.save();
+          cx.globalAlpha = props.glow ? 0.14 : 0.07;
+          cx.fill();
+          cx.restore();
+          cx.stroke();
+
+          // Meridiano central suave (duas curvas quadráticas formando elipse delicada)
+          cx.beginPath();
+          cx.moveTo(12, 3.8);
+          cx.quadraticCurveTo(16.2, 12, 12, 20.2);
+          cx.moveTo(12, 3.8);
+          cx.quadraticCurveTo(7.8, 12, 12, 20.2);
+          cx.stroke();
+
+          // Linha do equador e paralelos sutis
+          cx.beginPath();
+          cx.moveTo(4.0, 12);
+          cx.lineTo(20.0, 12);
+          cx.moveTo(5.6, 8.2);
+          cx.quadraticCurveTo(12, 9.6, 18.4, 8.2);
+          cx.moveTo(5.6, 15.8);
+          cx.quadraticCurveTo(12, 14.4, 18.4, 15.8);
+          cx.stroke();
         } else if (props.kind === "sliders") {
           cx.beginPath();
           cx.moveTo(4, 7); cx.lineTo(9, 7);

@@ -16,6 +16,7 @@ import {
   nixActivityEntries,
   nixAgentTaskActive,
   nixInternetConfig,
+  nixInternetEngine,
   nixOperationalMode,
   nixPermissionPolicy,
   revokeAllUserPermissions,
@@ -51,7 +52,21 @@ export function NixAgentSettingsView(props: {
 }) {
   const apiKeyDraft = signal("");
   const keyNotice = signal("");
+  const connNotice = signal("");
+  const connBusy = signal(false);
   const activeTab = signal<"permissions" | "search" | "activity">("permissions");
+
+  const runConnTest = async () => {
+    if (connBusy()) return;
+    connBusy.set(true);
+    connNotice.set("Testando conexão…");
+    try {
+      const res = await nixInternetEngine.testConnection();
+      connNotice.set(res.message);
+    } finally {
+      connBusy.set(false);
+    }
+  };
 
   const currentProviderInfo = () =>
     INTERNET_SEARCH_PROVIDERS.find((p) => p.id === nixInternetConfig().provider) ??
@@ -134,6 +149,32 @@ export function NixAgentSettingsView(props: {
               <Text class="text-xs text-muted-foreground">{`Limites: ${currentProviderInfo().limitsSummary}`}</Text>
               <Text class="text-xs text-muted-foreground">{`Endpoint: ${currentProviderInfo().endpoint}`}</Text>
               <Text class="text-xs text-muted-foreground">{`Licença/Termos: ${currentProviderInfo().licenseOrTerms}`}</Text>
+              <Text class="text-xs text-muted-foreground">
+                Ferramentas especializadas gratuitas sem chave: Previsão do Tempo (Open-Meteo, CC BY 4.0) e Notícias PT-BR (RSS público).
+              </Text>
+            </View>
+
+            <View class="gap-1.5">
+              <Text class="text-xs font-medium text-foreground">Cidade padrão para previsão do tempo (sem GPS)</Text>
+              <Input
+                value={nixInternetConfig().defaultWeatherCity ?? ""}
+                placeholder="Ex.: São Paulo, Rio de Janeiro, Curitiba…"
+                onChange={(ev) => updateInternetSearchConfig({ defaultWeatherCity: ev.value })}
+                class="h-10 rounded-xl border border-input bg-muted px-3 text-sm text-foreground"
+              />
+            </View>
+
+            <View class="flex-row flex-wrap items-center gap-2">
+              <ActionButton
+                compact={true}
+                kind="quiet"
+                disabled={connBusy()}
+                label={connBusy() ? "Testando conexão…" : "Testar conexão"}
+                onPress={() => void runConnTest()}
+              />
+              <If when={Boolean(connNotice())}>
+                <Text class="text-xs text-muted-foreground">{connNotice()}</Text>
+              </If>
             </View>
 
             <If when={Boolean(currentProviderInfo().requiresCustomUrl)}>

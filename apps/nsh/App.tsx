@@ -59,21 +59,30 @@ import {
 import { NixOrganicFaceEngine } from "./nix-organic-face-physics";
 import { appendStreamChunk, sanitizeStreamDelta } from "./nix-compact-chat";
 import { registerOrganicFaceDemoRunner, type NixFaceDemoCommand } from "./nix-face-demo-bridge";
-import { planAgentToolCalls, runNixAgentTurn } from "./nix-agent-orchestrator";
+import {
+  planAgentToolCalls,
+  runNixAgentTurn,
+  type ConversationContextTurn,
+} from "./nix-agent-orchestrator";
 import {
   beginAgentTaskAbortController,
   cancelActiveAgentTask,
   endAgentTaskAbortController,
   hydrateNixAgentRuntime,
+  nixInternetConfig,
   nixLiveActivityBanner,
   nixOperationalMode,
   nixPendingPermissionPrompt,
   nixPermissionManager,
+  nixPermissionPolicy,
   nixToolRegistry,
   requestUserPermissionInteractive,
   respondToPermissionPrompt,
+  updateAgentHardwareSnapshot,
 } from "./nix-agent-runtime";
+import { INTERNET_SEARCH_PROVIDERS } from "./nix-internet-engine";
 import { NixPermissionPrompt } from "./ui/NixPermissionPrompt";
+import type { NativeHardwareTelemetrySnapshot } from "./ui/NixDiagnosticsView";
 import {
   buildVisionSystemAddendum,
   planVisionExecution,
@@ -104,6 +113,10 @@ const MotionSensor = nativeComponent<Record<never, never>, { sample: MotionSampl
 const BatteryMonitor = nativeComponent<Record<never, never>, { change: NixBatterySample }>(
   "nix.BatteryMonitor", { props: [], events: ["change"] },
 );
+const LiveHardwareTelemetry = nativeComponent<
+  { intervalMs: number; refresh: number },
+  { snapshot: NativeHardwareTelemetrySnapshot }
+>("nix.HardwareTelemetry", { props: ["intervalMs", "refresh"], events: ["snapshot"] });
 const SystemCompanion = nativeComponent<
   { config: string; command: string },
   {
@@ -243,6 +256,7 @@ function App() {
   });
   const faceVisible = () => store.activeSpace() === "face" && !store.welcomeVisible() && !compose() && !sketchOpen();
   const turns = signal<NixChatTurn[]>([]);
+  const recentAgentTurns: ConversationContextTurn[] = [];
   let nextTurnId = 0;
   const noraAvailable = signal(false);
   const noraRequest = signal("");
@@ -749,7 +763,7 @@ function App() {
     const tier: NixResolvedTier = saved === "baixa" || saved === "alta" ? saved : "media";
     switchToTier(tier, false);
   });
-  const askNora = (id: number, text: string) => new Promise<string>((resolve, reject) => {
+  const askNora = (id: number, text: string, options?: { readonly bypassDirectShortcut?: boolean }) => new Promise<string>((resolve, reject) => {
     const st = localAiStatus();
     const telem = sharedTelemetrySummary();
     const decision = routeIntelligenceRequest(
@@ -790,7 +804,7 @@ function App() {
       }
     }
 
-    if (decision.directAnswer && !pendingImg) {
+    if (decision.directAnswer && !pendingImg && !options?.bypassDirectShortcut) {
       organicFaceEngine.onFirstPresentableChunk(id, decision.directAnswer);
       if (shouldSpeakCurrentTurn()) {
         speakNormalResponseText(decision.directAnswer);
@@ -804,6 +818,9 @@ function App() {
       .map((turn) => ({ user: turn.prompt, assistant: turn.result!.text }));
     const effectiveTier: NixResolvedTier = pendingImg ? "alta" : decision.resolvedTier;
     const history = reconstructConversationContext(rawTurns, effectiveTier);
+    const permPol = nixPermissionPolicy();
+    const netCfg = nixInternetConfig();
+    const provInfo = INTERNET_SEARCH_PROVIDERS.find((p) => p.id === netCfg.provider) ?? INTERNET_SEARCH_PROVIDERS[0];
     const baseSystemPrompt = buildUniversalNixSystemPrompt({
       nixName: store.nixLook().name,
       personality: store.nixPersonality(),
@@ -811,6 +828,17 @@ function App() {
       currentPrompt: text,
       memoryNote: store.nixJournal.memory().note,
       tier: effectiveTier,
+      capabilities: {
+        internetLevel: permPol.internet,
+        deviceLevel: permPol.device,
+        filesLevel: permPol.files,
+        searchProviderLabel: provInfo.name,
+        fullWebSearchReady: provInfo.isFullWebSearch,
+        weatherToolReady: true,
+        newsToolReady: true,
+        defaultWeatherCity: netCfg.defaultWeatherCity,
+        includeToolCallSyntax: !pendingImg,
+      },
     });
     const systemPrompt = pendingImg
       ? `${baseSystemPrompt}\n\n${buildVisionSystemAddendum()}`
@@ -1076,15 +1104,17 @@ function App() {
     streamingReplyText.set("");
     turns.update((previous) => [...previous, { id, prompt: text }]);
     draft.set("");
-    // Estado C -> D: Thinking Mode 3.0 ativado exclusivamente após envio real da solicitação
-    const plannedTools = planAgentToolCalls(text);
-    if (plannedTools.length > 0) {
+    // NIX Smart Automatic Routing: TODAS as mensagens (digitadas ou por microfone, exceto visão direta anexada)
+    // passam pelo Agent Orchestrator com contexto da conversa, ferramentas especializadas e permissões reais.
+    void planAgentToolCalls;
+    if (!attachedVisionImage()) {
       const abortCtrl = beginAgentTaskAbortController();
       const taskId = `turn-${id}`;
       try {
         const agentResult = await runNixAgentTurn({
           taskId,
           userPrompt: text,
+          recentTurns: recentAgentTurns.slice(-6),
           userName: store.nixProfile().name || undefined,
           localModelAvailable: noraAvailable(),
           cloudModelConfigured: Boolean(activeModel()),
@@ -1102,7 +1132,10 @@ function App() {
             });
           },
           invokeLocalModel: async (groundedPrompt) => {
-            const ok = await store.sendLocal(() => askNora(id, groundedPrompt), cancelNora);
+            const ok = await store.sendLocal(
+              () => askNora(id, groundedPrompt, { bypassDirectShortcut: true }),
+              cancelNora,
+            );
             if (!ok) throw new Error(store.message() || "Falha na inferência local.");
             return sanitizeStreamDelta(store.message());
           },
@@ -1122,6 +1155,14 @@ function App() {
               : turn,
           ),
         );
+        if (agentResult.ok) {
+          recentAgentTurns.push({
+            user: text,
+            assistant: agentResult.text.slice(0, 320),
+            toolsUsed: agentResult.toolResults.map((r) => r.toolId),
+          });
+          if (recentAgentTurns.length > 10) recentAgentTurns.shift();
+        }
         if (agentResult.ok && agentResult.text && speakThisTurn) {
           speakNormalResponseText(agentResult.text);
         }
@@ -1420,6 +1461,11 @@ function App() {
             store.openSpace("settings");
             store.openSettingsSection("nix_voice");
           }}
+          onOpenInternetSettings={() => {
+            faceToolsOpen.set(false);
+            store.openSpace("settings");
+            store.openSettingsSection("nix_agent");
+          }}
           composer={{
             draft: draft(),
             placeholder: noraAvailable()
@@ -1486,7 +1532,19 @@ function App() {
       </If>
       <If when={platform.os === "android" && store.ready() && lifecycle() === "active"}>
         <BatteryMonitor style={{ position: "absolute", top: 0, left: 0, width: 1, height: 1, opacity: 0, pointerEvents: "none" }}
-          onChange={(sample) => store.receiveNixBattery(sample)} />
+          onChange={(sample) => {
+            store.receiveNixBattery(sample);
+            updateAgentHardwareSnapshot({
+              androidBatteryPercent: typeof sample.level === "number" ? sample.level : undefined,
+              batteryCharging: Boolean(sample.charging),
+            });
+          }} />
+        <LiveHardwareTelemetry
+          intervalMs={15000}
+          refresh={0}
+          onSnapshot={(snap) => updateAgentHardwareSnapshot(snap)}
+          style={{ position: "absolute", top: 0, left: 0, width: 1, height: 1, opacity: 0, pointerEvents: "none" }}
+        />
       </If>
       <If when={motionActive()}>
         <MotionSensor style={{ position: "absolute", top: 0, left: 0, width: 1, height: 1, opacity: 0, pointerEvents: "none" }}

@@ -1,5 +1,17 @@
 import { Scroll, signal, Text, View, windowSize } from "nsh";
-import { Button } from "nsh/base";
+import { Button, Input } from "nsh/base";
+import {
+  INTERNET_SEARCH_PROVIDERS,
+  type InternetSearchProviderId,
+} from "../nix-internet-engine";
+import {
+  nixInternetConfig,
+  nixInternetEngine,
+  nixPermissionPolicy,
+  setUserPermissionLevel,
+  updateInternetSearchConfig,
+} from "../nix-agent-runtime";
+import type { PermissionAccessLevel } from "../nix-permission-manager";
 import type { VoiceState } from "../runtime/voice";
 import {
   formatBackendShort,
@@ -55,7 +67,7 @@ import {
   useSoftGlowTransition,
 } from "./NixSoftGlow";
 
-type QuickSubmenu = null | "nivel" | "visao" | "voz" | "live";
+type QuickSubmenu = null | "nivel" | "visao" | "voz" | "live" | "internet";
 
 const TIER_ITEMS: readonly { id: NixResolvedTier; label: string; hint: string }[] = [
   { id: "baixa", label: "Baixa", hint: "Qwen3 0.6B · instantâneo" },
@@ -85,6 +97,7 @@ export interface NixQuickMenuProps {
   readonly onStartOnlineLive: () => void;
   readonly onToggleOnlineLive: () => void;
   readonly onOpenVoiceSettings?: () => void;
+  readonly onOpenInternetSettings?: () => void;
 }
 
 /**
@@ -98,7 +111,33 @@ export function NixQuickMenu(props: NixQuickMenuProps) {
   const open = signal(false);
   const submenu = signal<QuickSubmenu>(null);
   const pttHolding = signal(false);
+  const cityDraft = signal(nixInternetConfig().defaultWeatherCity ?? "");
+  const connTestStatus = signal<string | null>(null);
+  const connTesting = signal(false);
   const anim = useSoftGlowTransition(() => open(), 210);
+
+  const internetLevel = () => nixPermissionPolicy().internet;
+  const internetBadge = () => {
+    const lvl = internetLevel();
+    if (lvl === "deny") return "Off";
+    if (lvl === "allow_all") return "Tudo";
+    return "Perguntar";
+  };
+  const activeSearchProviderInfo = () =>
+    INTERNET_SEARCH_PROVIDERS.find((p) => p.id === nixInternetConfig().provider) ??
+    INTERNET_SEARCH_PROVIDERS[0];
+
+  const runQuickConnectionTest = async () => {
+    if (connTesting()) return;
+    connTesting.set(true);
+    connTestStatus.set("Testando conexão…");
+    try {
+      const res = await nixInternetEngine.testConnection();
+      connTestStatus.set(res.message);
+    } finally {
+      connTesting.set(false);
+    }
+  };
 
   const palette = () => resolveSoftGlowPalette(props.accentColor);
   const st = () => localAiStatus();
@@ -436,9 +475,13 @@ export function NixQuickMenu(props: NixQuickMenuProps) {
             maxHeight={maxPanelHeight()}
             radius={18}
           >
-            {/* MENU PRINCIPAL: 4 opções limpas (Nível, Visão, Voz, Live) */}
+            {/* MENU PRINCIPAL: 5 opções limpas (Nível, Visão, Voz, Live, Internet) */}
             <If when={submenu() === null}>
-              <View class="py-1.5">
+              <Scroll
+                class="w-full"
+                style={{ maxHeight: maxPanelHeight() }}
+                contentClass="py-1.5"
+              >
                 <NixSoftGlowMenuItem
                   testID="nix-menu-item-nivel"
                   icon="level"
@@ -478,7 +521,20 @@ export function NixQuickMenu(props: NixQuickMenuProps) {
                   palette={palette()}
                   onPress={() => submenu.set("live")}
                 />
-              </View>
+                <NixSoftGlowDivider palette={palette()} />
+                <NixSoftGlowMenuItem
+                  testID="nix-menu-item-internet"
+                  icon="internet"
+                  label="Internet"
+                  badge={internetBadge()}
+                  active={internetLevel() === "allow_all"}
+                  palette={palette()}
+                  onPress={() => {
+                    cityDraft.set(nixInternetConfig().defaultWeatherCity ?? "");
+                    submenu.set("internet");
+                  }}
+                />
+              </Scroll>
             </If>
 
             {/* SUBMENU 1: NÍVEL (cabeçalho fixo + rolagem vertical garantida) */}
@@ -961,6 +1017,136 @@ export function NixQuickMenu(props: NixQuickMenuProps) {
                     }}
                   />
                 </If>
+                </Scroll>
+              </View>
+            </If>
+
+            {/* SUBMENU 5: INTERNET (mesma fonte de verdade de Configurações -> Inteligência Artificial) */}
+            <If when={submenu() === "internet"}>
+              <View style={{ height: maxPanelHeight(), pointerEvents: "auto" }} class="flex-col">
+                <Button
+                  testID="nix-submenu-back"
+                  onPress={() => submenu.set(null)}
+                  class="shrink-0 flex-row items-center justify-between px-3 py-2.5 active:opacity-75"
+                >
+                  <View class="flex-row items-center gap-1.5">
+                    <NixSoftGlowIcon kind="back" color={palette().highlightHex} size={16} />
+                    <Text class="text-xs font-bold" style={{ color: palette().textHex }}>Internet do NIX</Text>
+                  </View>
+                  <Text class="text-[11px]" style={{ color: palette().mutedHex }}>{internetBadge()}</Text>
+                </Button>
+                <NixSoftGlowDivider palette={palette()} />
+                <Scroll class="flex-1 min-h-0" contentClass="p-2.5 gap-2.5">
+                  <View class="gap-1">
+                    <Text class="text-[11px] font-semibold" style={{ color: palette().mutedHex }}>
+                      ACESSO À INTERNET
+                    </Text>
+                    <View class="gap-1.5">
+                      {(
+                        [
+                          { id: "deny", label: "Não acessar" },
+                          { id: "ask", label: "Perguntar sempre" },
+                          { id: "allow_all", label: "Acesso a tudo" },
+                        ] as const satisfies readonly { id: PermissionAccessLevel; label: string }[]
+                      ).map((opt) => (
+                        <NixSoftGlowChipButton
+                          testID={`nix-quick-internet-${opt.id}`}
+                          label={opt.label}
+                          active={internetLevel() === opt.id}
+                          palette={palette()}
+                          onPress={() => setUserPermissionLevel("internet", opt.id)}
+                        />
+                      ))}
+                    </View>
+                  </View>
+
+                  <NixSoftGlowDivider palette={palette()} />
+
+                  <View class="gap-1">
+                    <Text class="text-[11px] font-semibold" style={{ color: palette().mutedHex }}>
+                      PROVEDOR DE PESQUISA ATIVO
+                    </Text>
+                    <Text class="text-xs" style={{ color: palette().textHex }}>
+                      {activeSearchProviderInfo().name}
+                    </Text>
+                    <Text class="text-[11px]" style={{ color: palette().mutedHex }}>
+                      {activeSearchProviderInfo().isFullWebSearch
+                        ? "Busca web completa (além de Clima Open-Meteo e Notícias RSS)."
+                        : "Clima (Open-Meteo) e Notícias já funcionam grátis; para preços/busca web completa configure Tavily, Brave ou SearXNG."}
+                    </Text>
+                    <View class="flex-row flex-wrap gap-1 pt-0.5">
+                      {INTERNET_SEARCH_PROVIDERS.map((p) => (
+                        <NixSoftGlowChipButton
+                          testID={`nix-quick-provider-${p.id}`}
+                          label={p.id === "wikipedia_duckduckgo" ? "Básico" : p.id === "tavily" ? "Tavily" : p.id === "brave" ? "Brave" : "SearXNG"}
+                          active={nixInternetConfig().provider === p.id}
+                          palette={palette()}
+                          onPress={() => updateInternetSearchConfig({ provider: p.id as InternetSearchProviderId })}
+                        />
+                      ))}
+                    </View>
+                  </View>
+
+                  <NixSoftGlowDivider palette={palette()} />
+
+                  <View class="gap-1">
+                    <Text class="text-[11px] font-semibold" style={{ color: palette().mutedHex }}>
+                      CIDADE PADRÃO (PREVISÃO DO TEMPO)
+                    </Text>
+                    <Input
+                      testID="nix-quick-weather-city"
+                      value={cityDraft()}
+                      placeholder="Ex.: São Paulo, Curitiba…"
+                      onChange={(ev) => cityDraft.set(ev.value)}
+                      class="h-9 rounded-xl border px-2.5 text-xs"
+                      style={{
+                        color: palette().textHex,
+                        borderColor: "rgba(242, 237, 255, 0.16)",
+                        backgroundColor: "rgba(12, 10, 20, 0.72)",
+                      }}
+                    />
+                    <NixSoftGlowChipButton
+                      testID="nix-quick-save-city"
+                      label={nixInternetConfig().defaultWeatherCity ? `Salvar cidade (atual: ${nixInternetConfig().defaultWeatherCity})` : "Salvar cidade padrão"}
+                      palette={palette()}
+                      onPress={() => {
+                        updateInternetSearchConfig({ defaultWeatherCity: cityDraft().trim() });
+                        connTestStatus.set(
+                          cityDraft().trim()
+                            ? `Cidade padrão salva: ${cityDraft().trim()}.`
+                            : "Cidade padrão limpa.",
+                        );
+                      }}
+                    />
+                  </View>
+
+                  <NixSoftGlowDivider palette={palette()} />
+
+                  <View class="gap-1.5">
+                    <NixSoftGlowChipButton
+                      testID="nix-quick-test-connection"
+                      label={connTesting() ? "Testando conexão…" : "Testar conexão"}
+                      disabled={connTesting()}
+                      palette={palette()}
+                      onPress={() => void runQuickConnectionTest()}
+                    />
+                    <If when={Boolean(connTestStatus())}>
+                      <Text class="text-[11px]" style={{ color: palette().highlightHex }}>
+                        {connTestStatus()}
+                      </Text>
+                    </If>
+                    <If when={Boolean(props.onOpenInternetSettings)}>
+                      <NixSoftGlowChipButton
+                        testID="nix-quick-open-advanced-internet"
+                        label="Configurar provedor / Avançado…"
+                        palette={palette()}
+                        onPress={() => {
+                          closeAll();
+                          props.onOpenInternetSettings?.();
+                        }}
+                      />
+                    </If>
+                  </View>
                 </Scroll>
               </View>
             </If>

@@ -130,6 +130,7 @@ export interface MorphableStageProps {
   readonly onStartOnlineLive?: () => void;
   readonly onlineLiveKeyConfigured?: boolean;
   readonly onOpenVoiceSettings?: () => void;
+  readonly onOpenInternetSettings?: () => void;
   readonly composeOpen?: boolean;
   readonly composeDraft?: string;
   readonly activeStage: ActiveStageLeaseView | null;
@@ -1760,6 +1761,7 @@ export function MorphableStage(props: MorphableStageProps) {
             onlineLiveKeyConfigured={props.onlineLiveKeyConfigured}
             onToggleOnlineLive={props.onToggleVoice}
             onOpenVoiceSettings={props.onOpenVoiceSettings}
+            onOpenInternetSettings={props.onOpenInternetSettings}
           />
         </View>
       </If>
