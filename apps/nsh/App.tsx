@@ -56,6 +56,7 @@ import {
   hasInstalledWhisperPack,
 } from "./nix-normal-mic";
 import { NixOrganicFaceEngine } from "./nix-organic-face-physics";
+import { registerOrganicFaceDemoRunner, type NixFaceDemoCommand } from "./nix-face-demo-bridge";
 import {
   buildVisionSystemAddendum,
   planVisionExecution,
@@ -230,15 +231,30 @@ function App() {
   const noraRequest = signal("");
   const organicFaceEngine = new NixOrganicFaceEngine(store.nixLook().face);
   const streamingReplyText = signal("");
+  const demoSpeechRms = signal(0);
+  const demoSpeechActive = signal(false);
   let activeOnlineTurnId: number | null = null;
+  let demoTimers: ReturnType<typeof setTimeout>[] = [];
+  let demoSpeechInterval: ReturnType<typeof setInterval> | null = null;
+  let demoTurnSeq = 900_000;
+  const clearOrganicFaceDemo = () => {
+    for (const timer of demoTimers) clearTimeout(timer);
+    demoTimers = [];
+    if (demoSpeechInterval !== null) {
+      clearInterval(demoSpeechInterval);
+      demoSpeechInterval = null;
+    }
+    demoSpeechActive.set(false);
+    demoSpeechRms.set(0);
+  };
   effect(() => {
     organicFaceEngine.setConfig(store.nixLook().face);
   });
   effect(() => {
     const audio = nixAudioStatus();
     const voice = store.voiceState();
-    const isSpeaking = audio.speaking || voice.phase === "speaking";
-    const rms = isSpeaking ? Math.max(store.voiceAudioLevel(), audio.audioLevel) : 0;
+    const isSpeaking = audio.speaking || voice.phase === "speaking" || demoSpeechActive();
+    const rms = isSpeaking ? Math.max(store.voiceAudioLevel(), audio.audioLevel, demoSpeechRms()) : 0;
     organicFaceEngine.setSpeakingAudio(isSpeaking, rms);
   });
   effect(() => {
@@ -247,6 +263,100 @@ function App() {
     if (msg) {
       organicFaceEngine.onFirstPresentableChunk(activeOnlineTurnId, msg);
     }
+  });
+  registerOrganicFaceDemoRunner((command: NixFaceDemoCommand) => {
+    clearOrganicFaceDemo();
+    streamingReplyText.set("");
+    const schedule = (ms: number, fn: () => void) => {
+      demoTimers.push(setTimeout(fn, ms));
+    };
+    if (command === "rest") {
+      organicFaceEngine.onRequestCancelled();
+      showStageNotice("Demo: retorno suave ao repouso natural.");
+      return;
+    }
+    if (command === "blink") {
+      organicFaceEngine.onRequestCancelled();
+      showStageNotice("Demo: piscada natural.");
+      schedule(380, () => organicFaceEngine.triggerBlinkNow());
+      schedule(1450, () => organicFaceEngine.triggerBlinkNow());
+      return;
+    }
+    if (command === "glance") {
+      organicFaceEngine.onRequestCancelled();
+      showStageNotice("Demo: olhar ocasional retornando ao centro.");
+      schedule(350, () => organicFaceEngine.triggerGlanceNow(1));
+      schedule(2600, () => organicFaceEngine.triggerGlanceNow(-1));
+      return;
+    }
+    if (command === "jiggle") {
+      organicFaceEngine.onRequestCancelled();
+      showStageNotice("Demo: física orgânica e chacoalhadinha.");
+      schedule(320, () => {
+        organicFaceEngine.triggerGlanceNow(1);
+        organicFaceEngine.triggerTouchReaction(1);
+      });
+      schedule(1050, () => {
+        organicFaceEngine.triggerGlanceNow(-1);
+        organicFaceEngine.triggerTouchReaction(-1);
+      });
+      return;
+    }
+    if (command === "thinking") {
+      const demoId = ++demoTurnSeq;
+      showStageNotice("Demo: Thinking Mode 3.0 (linguinha + 3 pontinhos).");
+      schedule(260, () => organicFaceEngine.onRequestSent(demoId));
+      schedule(6500, () => organicFaceEngine.onRequestCancelled(demoId));
+      return;
+    }
+    if (command === "discovery") {
+      const demoId = ++demoTurnSeq;
+      showStageNotice('Demo: expressão "Tive uma ideia!"');
+      schedule(220, () => organicFaceEngine.onRequestSent(demoId));
+      schedule(1050, () => organicFaceEngine.onFirstPresentableChunk(demoId, "Tive uma ideia!"));
+      schedule(2000, () => organicFaceEngine.onResponseComplete(demoId));
+      return;
+    }
+    if (command === "speech") {
+      organicFaceEngine.onRequestCancelled();
+      showStageNotice("Demo: boca sincronizada com fala (RMS simulado).");
+      schedule(280, () => {
+        demoSpeechActive.set(true);
+        const started = Date.now();
+        demoSpeechInterval = setInterval(() => {
+          const t = (Date.now() - started) / 1000;
+          if (t >= 4.2) {
+            clearOrganicFaceDemo();
+            return;
+          }
+          const env = Math.max(0.08, Math.min(0.88, 0.42 + 0.32 * Math.sin(t * 11.5) + 0.18 * Math.sin(t * 21.0)));
+          demoSpeechRms.set(env);
+        }, 32);
+      });
+      return;
+    }
+    // full_sequence: Repouso -> Thinking 3.0 -> Descoberta -> Resposta progressiva simulada -> Repouso
+    const demoId = ++demoTurnSeq;
+    organicFaceEngine.onRequestCancelled();
+    showStageNotice("Demo completa: Repouso → Thinking 3.0 → Descoberta → Streaming.");
+    schedule(750, () => organicFaceEngine.onRequestSent(demoId));
+    schedule(3600, () => {
+      organicFaceEngine.onFirstPresentableChunk(demoId, "Pronto!");
+    });
+    const simWords = "Pronto! Essa é uma demonstração simulada do NIX Organic Face Physics, Thinking Mode 3.0 e resposta progressiva sem acionar a IA.".split(" ");
+    let acc = "";
+    simWords.forEach((word, idx) => {
+      schedule(3850 + idx * 105, () => {
+        acc = acc ? `${acc} ${word}` : word;
+        streamingReplyText.set(acc);
+      });
+    });
+    schedule(3850 + simWords.length * 105 + 450, () => {
+      organicFaceEngine.onResponseComplete(demoId);
+    });
+    schedule(3850 + simWords.length * 105 + 2800, () => {
+      streamingReplyText.set("");
+    });
   });
   const audioCommand = signal("");
   const normalMicHolding = signal(false);

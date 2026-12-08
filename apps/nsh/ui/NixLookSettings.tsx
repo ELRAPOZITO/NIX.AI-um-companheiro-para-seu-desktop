@@ -4,6 +4,7 @@ import { localized, t, type AppLocale, type LanguagePreference } from "../i18n";
 import { parseCssColorToHex } from "../nix-color-wheel";
 import { nixEyeColors, nixEyeSwatches, type NixEyeColor } from "../nix-eye-style";
 import { isNixHex, nixLookFonts, nixLookFrom, type NixLookColor } from "../nix-look";
+import { triggerOrganicFaceDemo, type NixFaceDemoCommand } from "../nix-face-demo-bridge";
 import type { IdleGlanceFrequency, NixFaceConfig } from "../nix-organic-face-physics";
 import type { AppearancePreference, createAppStore } from "../store";
 import { ActionButton, HorizontalValueSlider, SelectField, SwitchRow } from "./Controls";
@@ -127,6 +128,10 @@ export function NixLookSettings(props: { store: ReturnType<typeof createAppStore
     { value: "rarely", title: "Raramente" },
     { value: "occasionally", title: "Ocasionalmente" },
   ];
+  const runFaceDemo = (cmd: NixFaceDemoCommand) => {
+    store.backToFace();
+    triggerOrganicFaceDemo(cmd);
+  };
   const restore = () => void save(async () => {
     if (!await store.setNixLook(nixLookFrom())) return false;
     const outcomes = await Promise.all([store.setAppearance("system"), store.setNixEyeColor("original")]);
@@ -251,6 +256,32 @@ export function NixLookSettings(props: { store: ReturnType<typeof createAppStore
         <View class={props.sideBySide ? "flex-1 min-w-0 gap-2.5" : "gap-2.5"}>
           <If when={tab() === "face"}>
             <View class="gap-2.5">
+              {/* Modo de demonstração temporário (simulado, sem acionar o motor de IA) */}
+              <SettingsBlock look={liveLook()}>
+                <Text class="text-xs font-bold text-muted-foreground pb-1">MODO DE DEMONSTRAÇÃO (TEMPORÁRIO · SEM IA)</Text>
+                <Text class="text-xs text-muted-foreground pb-2">
+                  Testa individualmente cada animação ou a sequência completa com resposta simulada direto na tela principal, sem executar inferência.
+                </Text>
+                <View class="flex-row flex-wrap gap-1.5">
+                  <ActionButton testID="nix-demo-full-seq" compact={true} kind="primary"
+                    label="▶ Sequência completa" onPress={() => runFaceDemo("full_sequence")} />
+                  <ActionButton testID="nix-demo-blink" compact={true}
+                    label="Piscada natural" onPress={() => runFaceDemo("blink")} />
+                  <ActionButton testID="nix-demo-glance" compact={true}
+                    label="Olhar p/ lado" onPress={() => runFaceDemo("glance")} />
+                  <ActionButton testID="nix-demo-jiggle" compact={true}
+                    label="Física e chacoalhadinha" onPress={() => runFaceDemo("jiggle")} />
+                  <ActionButton testID="nix-demo-thinking" compact={true}
+                    label="Thinking 3.0 + linguinha" onPress={() => runFaceDemo("thinking")} />
+                  <ActionButton testID="nix-demo-discovery" compact={true}
+                    label="Tive uma ideia!" onPress={() => runFaceDemo("discovery")} />
+                  <ActionButton testID="nix-demo-speech" compact={true}
+                    label="Boca falando (RMS)" onPress={() => runFaceDemo("speech")} />
+                  <ActionButton testID="nix-demo-rest" compact={true}
+                    label="Repouso" onPress={() => runFaceDemo("rest")} />
+                </View>
+              </SettingsBlock>
+
               {/* Aparência facial */}
               <SettingsBlock look={liveLook()}>
                 <Text class="text-xs font-bold text-muted-foreground pb-1">APARÊNCIA FACIAL</Text>
