@@ -75,6 +75,9 @@ public final class NixAudioPipeline extends View {
             inst.stopCaptureInternal();
             inst.stopSpeakingInternal(false);
             inst.emitStatus();
+        } else {
+            // Ao voltar para primeiro plano, reescaneia pacotes locais de audição/voz automaticamente
+            inst.emitStatus();
         }
     }
 

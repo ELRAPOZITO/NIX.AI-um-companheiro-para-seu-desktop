@@ -90,6 +90,9 @@ const VOICE_PROFILE_STORAGE_KEY = "nix-voice-profile-v1";
 const HEARING_CONFIG_STORAGE_KEY = "nix-hearing-config-v1";
 const PRIVACY_CONTROLS_STORAGE_KEY = "nix-privacy-controls-v1";
 const CONVERSATION_MODE_STORAGE_KEY = "nix-conversation-mode-v1";
+const LIVE_BACKEND_STORAGE_KEY = "nix-live-backend-v1";
+
+export type NixLiveBackendMode = "local" | "online";
 
 export const localAiStatus = signal<LocalAiEngineStatus>({
   enabled: false,
@@ -166,6 +169,7 @@ export const nixVoiceProfile = signal<NixVoiceProfile>({ ...DEFAULT_VOICE_PROFIL
 export const nixHearingConfig = signal<NixHearingConfig>({ ...DEFAULT_HEARING_CONFIG });
 export const nixPrivacyControls = signal<NixPrivacyControls>({ ...DEFAULT_PRIVACY_CONTROLS });
 export const nixConversationMode = signal<NixConversationMode>("text");
+export const nixLiveBackendMode = signal<NixLiveBackendMode>("local");
 export const nixAudioNotice = signal<string | null>(null);
 export const nixAudioStatus = signal<NixAudioNativeStatus>({
   micPermission: "undetermined",
@@ -255,6 +259,11 @@ void Promise.all([
   Storage.getItem(CONVERSATION_MODE_STORAGE_KEY).then((raw) => {
     if (raw === "text" || raw === "push_to_talk" || raw === "wake_word" || raw === "continuous" || raw === "silent") {
       nixConversationMode.set(raw);
+    }
+  }).catch(() => {}),
+  Storage.getItem(LIVE_BACKEND_STORAGE_KEY).then((raw) => {
+    if (raw === "local" || raw === "online") {
+      nixLiveBackendMode.set(raw);
     }
   }).catch(() => {}),
 ]).finally(() => {
@@ -390,6 +399,11 @@ export function setNixConversationMode(mode: NixConversationMode): { ok: boolean
   void Storage.setItem(CONVERSATION_MODE_STORAGE_KEY, mode).catch(() => {});
   dispatchLocalAudioCommand({ action: "setMode", mode });
   return { ok: true, reason: null };
+}
+
+export function setNixLiveBackendMode(mode: NixLiveBackendMode): void {
+  nixLiveBackendMode.set(mode);
+  void Storage.setItem(LIVE_BACKEND_STORAGE_KEY, mode).catch(() => {});
 }
 
 export function updateNixVoiceProfile(patch: Partial<NixVoiceProfile>): void {

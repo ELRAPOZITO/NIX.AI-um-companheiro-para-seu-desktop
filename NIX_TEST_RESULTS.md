@@ -204,3 +204,13 @@
   - `AUD-04`: limpeza de processo órfão `libnix_server.so` na inicialização + recuperação automática única após crash inesperado em [NixNora.java](file:///home/nixdev/src/nix-s23-ai-engine/apps/nsh/native/android/com/superlooi/nsh/NixNora.java).
 - **Preservação:** commit `299bc7e` intacto no histórico Git; APKs arquivados em `/home/nixdev/nix-build/s23-npu-exp/archive/` (`1.18.11-build36`, `1.18.12-build37` e `1.18.13-build38-rc1`).
 - **Hardware SM-S918B:** continua em pausa segura até confirmação do Maicon sobre instalação e validação do novo módulo de alimentação.
+
+
+---
+
+## 12. Atualização `1.18.14-s23npu` (build `39`) — NIX Soft Glow, Menu Unificado, NIX Live e Pacote Multimodal Completo
+
+- **Testes automatizados no notebook:** `28 / 28` unitários **PASS** (incluindo [nix-soft-glow.node.ts](file:///home/nixdev/src/nix-s23-ai-engine/apps/nsh/tests/nix-soft-glow.node.ts)), `tsc --noEmit` limpo em todos os arquivos tocados e `test_plugin.py` (SDK 35) **PASS**.
+- **Pacotes multimodais verificados no notebook (`PACKS_MANIFEST.json`, `7` pacotes totais):** `silero_vad_v5`, `sherpa_kws` (ARPAbet PT-BR), `whisper_base_int8`, `piper faber/cadu`, `kokoro-int8-multi-lang-v1_0` e **`mmproj-gemma-4-E4B-it-Q8_0.gguf` (`533 MB`, cabeçalho `GGUF` + SHA-256 validados)**.
+- **Preservação de APKs:** `1.18.13-s23npu` endurecido (commit `619c925`) arquivado em `/home/nixdev/nix-build/s23-npu-exp/archive/NIX.AI-1.18.13-s23npu-build38-hardened.apk` junto às versões `1.18.11`, `1.18.12` e `1.18.13-rc1`.
+- **Segurança elétrica:** `1.18.14-s23npu` compilado no notebook; envio dos pacotes multimodais ao S23 Ultra permanece protegido por `NIX_POWER_MODULE_VALIDATED=1` até confirmação do novo módulo de alimentação.

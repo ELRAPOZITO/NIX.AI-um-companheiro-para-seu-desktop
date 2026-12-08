@@ -60,9 +60,8 @@ import { NixScene } from "../NixScene";
 import { NixAgendaView, type NixAgendaViewProps } from "../NixAgendaView";
 import { ActionIcon } from "../HomeIcons";
 import { drawNixStageBackdrop, NixBrandBadge, nixStageAccent, nixStageInk, nixStageMuted, nixStageOutline, nixStagePill } from "../NixStageChrome";
-import { NixLevelSelector } from "../NixLevelSelector";
-import { NixVisionBar } from "../NixVisionBar";
-import { NixAudioPrivacyBar } from "../NixAudioPrivacyBar";
+import { NixQuickMenu } from "../NixQuickMenu";
+import { NixSoftGlowSurface, resolveSoftGlowPalette } from "../NixSoftGlow";
 import type { NixResolvedTier } from "../../nix-intelligence-router";
 import type { NixCameraFacing } from "../../nix-local-vision";
 
@@ -89,6 +88,7 @@ export interface MorphableStageProps {
   readonly nixMotionGaze?: NixGaze;
   readonly eyeColor?: NixEyeColor;
   readonly eyeTint?: string;
+  readonly themeAccent?: string;
   readonly background?: string;
   readonly companionName?: string;
   readonly opening?: NixOpeningFrame;
@@ -111,6 +111,7 @@ export interface MorphableStageProps {
   readonly onSwitchToMultimodalTemp?: (modelName: string) => void;
   readonly onRestoreVisionPreviousTier?: () => void;
   readonly onInterruptOfflineSpeech?: () => void;
+  readonly onOpenVoiceSettings?: () => void;
   readonly composeOpen?: boolean;
   readonly composeDraft?: string;
   readonly activeStage: ActiveStageLeaseView | null;
@@ -1478,29 +1479,24 @@ export function MorphableStage(props: MorphableStageProps) {
           </View>
 
           <If when={Boolean(props.showLevelSelector && props.onSelectIntelligenceLevel) && floatingChrome() && !props.agenda && !props.opening}>
-            <View class="self-start gap-1.5" style={{ pointerEvents: "box-none" }}>
-              <NixLevelSelector
+            <View class="self-start" style={{ pointerEvents: "box-none" }}>
+              <NixQuickMenu
                 busy={props.busy}
+                accentColor={props.themeAccent ?? props.eyeTint}
+                voiceState={props.voiceState}
+                voiceProviderLabel={props.voiceProviderLabel}
                 onSelectLevel={props.onSelectIntelligenceLevel!}
                 onRollbackPrevious={props.onRollbackIntelligenceModel}
+                onCapturePhoto={props.onCaptureVisionPhoto ?? (() => {})}
+                onPickGalleryImage={props.onPickGalleryImage ?? (() => {})}
+                onAskVision={props.onAskVision ?? (() => {})}
+                onClearImage={props.onClearVisionImage ?? (() => {})}
+                onSwitchToMultimodalTemp={props.onSwitchToMultimodalTemp ?? (() => {})}
+                onRestorePreviousTier={props.onRestoreVisionPreviousTier ?? (() => {})}
+                onInterruptOfflineSpeech={props.onInterruptOfflineSpeech ?? (() => {})}
+                onToggleOnlineLive={props.onToggleVoice}
+                onOpenVoiceSettings={props.onOpenVoiceSettings}
               />
-              <If when={Boolean(props.onCaptureVisionPhoto && props.onPickGalleryImage && props.onAskVision && props.onClearVisionImage && props.onSwitchToMultimodalTemp && props.onRestoreVisionPreviousTier)}>
-                <NixVisionBar
-                  busy={props.busy}
-                  onCapturePhoto={props.onCaptureVisionPhoto!}
-                  onPickGalleryImage={props.onPickGalleryImage!}
-                  onAskVision={props.onAskVision!}
-                  onClearImage={props.onClearVisionImage!}
-                  onSwitchToMultimodalTemp={props.onSwitchToMultimodalTemp!}
-                  onRestorePreviousTier={props.onRestoreVisionPreviousTier!}
-                />
-              </If>
-              <If when={Boolean(props.onInterruptOfflineSpeech)}>
-                <NixAudioPrivacyBar
-                  busy={props.busy}
-                  onInterruptSpeaking={props.onInterruptOfflineSpeech!}
-                />
-              </If>
             </View>
           </If>
 
@@ -1545,10 +1541,17 @@ export function MorphableStage(props: MorphableStageProps) {
               </Text>
             </If>
             <If when={props.toolsOpen || (voiceActive() && !showComposer())}>
-              <View testID="nix-face-dock" class="flex-row flex-wrap items-center justify-center gap-2 rounded-full border p-1.5"
-                style={{ ...nixStagePill, pointerEvents: "box-none" }}>
-                {faceControls(true)}
-              </View>
+              <NixSoftGlowSurface
+                testID="nix-face-dock"
+                palette={resolveSoftGlowPalette(props.themeAccent ?? props.eyeTint)}
+                radius={24}
+                inset={5}
+                intensity={0.95}
+              >
+                <View class="flex-row flex-wrap items-center justify-center gap-2 p-1.5" style={{ pointerEvents: "box-none" }}>
+                  {faceControls(true)}
+                </View>
+              </NixSoftGlowSurface>
             </If>
           </If>
 

@@ -915,6 +915,7 @@ function App() {
           } : undefined}
           eyeColor={store.nixEyeColor()}
           eyeTint={store.nixLook().colors.eyes}
+          themeAccent={store.nixLook().colors.accent}
           background={store.nixLook().colors.background}
           companionName={store.nixLook().name}
           opening={opening()}
@@ -948,6 +949,11 @@ function App() {
           onSwitchToMultimodalTemp={handleSwitchToMultimodalTemp}
           onRestoreVisionPreviousTier={handleRestoreVisionPreviousTier}
           onInterruptOfflineSpeech={handleInterruptOfflineSpeech}
+          onOpenVoiceSettings={() => {
+            faceToolsOpen.set(false);
+            store.openSpace("settings");
+            store.openSettingsSection("nix_voice");
+          }}
           composer={{
             draft: draft(),
             placeholder: noraAvailable()

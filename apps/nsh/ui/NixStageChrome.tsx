@@ -1,11 +1,11 @@
 import { Text, View, type CanvasRenderingContext2D } from "nsh";
 
-export const nixStageInk = "#fbf3ff";
-export const nixStageAccent = "#dec7ff";
-export const nixStageMuted = "#d5c6e1";
-export const nixStageOutline = "rgba(219, 191, 242, 0.21)";
+export const nixStageInk = "#F2EDFF";
+export const nixStageAccent = "#B89CFF";
+export const nixStageMuted = "#A79DBB";
+export const nixStageOutline = "rgba(184, 156, 255, 0.24)";
 export const nixStagePill = {
-  backgroundColor: "rgba(48, 38, 62, 0.92)",
+  backgroundColor: "rgba(21, 19, 33, 0.90)",
   borderColor: nixStageOutline,
 };
 
