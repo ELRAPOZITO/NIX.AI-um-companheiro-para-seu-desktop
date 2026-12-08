@@ -16,7 +16,6 @@ import type { VoiceState } from "../runtime/voice";
 import {
   formatBackendShort,
   resolveModelForTier,
-  TIER_BUDGETS,
   type NixResolvedTier,
 } from "../nix-intelligence-router";
 import { planVisionExecution, type NixCameraFacing } from "../nix-local-vision";
@@ -58,6 +57,16 @@ import {
   visionPendingSwitchReturnTier,
 } from "../nix-local-ai-state";
 import {
+  NIX_MENU_SETTINGS_BORDER,
+  NIX_MENU_SETTINGS_CARD,
+  NIX_MENU_SETTINGS_FG,
+  NIX_MENU_SETTINGS_INPUT_BG,
+  NIX_MENU_SETTINGS_INPUT_BORDER,
+  NIX_MENU_SETTINGS_MUTED,
+  NIX_MENU_SETTINGS_SELECTED_BG,
+  NIX_MENU_SETTINGS_SELECTED_BORDER,
+  NIX_MENU_SETTINGS_SUBTLE,
+  NIX_MENU_SETTINGS_SURFACE,
   NixSoftGlowChipButton,
   NixSoftGlowDivider,
   NixSoftGlowIcon,
@@ -70,9 +79,9 @@ import {
 type QuickSubmenu = null | "nivel" | "visao" | "voz" | "live" | "internet";
 
 const TIER_ITEMS: readonly { id: NixResolvedTier; label: string; hint: string }[] = [
-  { id: "baixa", label: "Baixa", hint: "Qwen3 0.6B · instantâneo" },
-  { id: "media", label: "Média", hint: "Qwen3 4B · equilibrado" },
-  { id: "alta", label: "Alta", hint: "Gemma 4 E4B · multimodal" },
+  { id: "baixa", label: "Baixo", hint: "Qwen3 0.6B · instantâneo" },
+  { id: "media", label: "Médio", hint: "Qwen3 4B · equilibrado" },
+  { id: "alta", label: "Alto", hint: "Gemma 4 E4B · multimodal" },
 ];
 
 export interface NixQuickMenuProps {
@@ -101,11 +110,12 @@ export interface NixQuickMenuProps {
 }
 
 /**
- * Menu unificado NIX Soft Glow (canto superior esquerdo):
- * - Substitui os controles empilhados por um único botão compacto de ajustes deslizantes (sliders).
- * - Abre um menu flutuante translúcido com iluminação assimétrica no canto inferior esquerdo e 4 opções:
- *   Nível, Visão, Voz e Live (IA Local + IA Online).
- * - Começa recolhido, fecha ao tocar fora, funciona em retrato e paisagem e preserva 100% dos olhos/animações.
+ * NIX Compact Unified Quick Menu (canto superior esquerdo):
+ * - Mantém o layout flutuante compacto (Ícone -> Categoria -> Valor selecionado -> ›),
+ *   sem nunca virar barra lateral grande nem deslocar o rosto do NIX.
+ * - Adota a mesma identidade visual das Configurações (#1f1a2d, borda #3d344f, raio 16px,
+ *   destaque ativo na cor de acento e valores inativos em cinza neutro), sem Soft Glow.
+ * - Categorias: Nível, Visão, Voz, Live e Internet.
  */
 export function NixQuickMenu(props: NixQuickMenuProps) {
   const open = signal(false);
@@ -119,8 +129,8 @@ export function NixQuickMenu(props: NixQuickMenuProps) {
   const internetLevel = () => nixPermissionPolicy().internet;
   const internetBadge = () => {
     const lvl = internetLevel();
-    if (lvl === "deny") return "Off";
-    if (lvl === "allow_all") return "Tudo";
+    if (lvl === "deny") return "OFF";
+    if (lvl === "allow_all") return "Automático";
     return "Perguntar";
   };
   const activeSearchProviderInfo = () =>
@@ -181,7 +191,9 @@ export function NixQuickMenu(props: NixQuickMenuProps) {
   const activeTierLabel = () => {
     const sel = selectedIntelligenceLevel();
     const tier: NixResolvedTier = sel === "baixa" || sel === "alta" ? sel : "media";
-    return TIER_BUDGETS[tier].labelPt;
+    if (tier === "baixa") return "Baixo";
+    if (tier === "alta") return "Alto";
+    return "Médio";
   };
 
   const statusDotColor = () => {
@@ -300,11 +312,13 @@ export function NixQuickMenu(props: NixQuickMenuProps) {
     return Math.max(176, Math.min(390, available));
   };
 
+  const maxSubmenuScrollHeight = () => Math.max(120, maxPanelHeight() - 44);
+
   const panelWidth = () => {
     const w = windowSize().width - (props.safeLeft ?? 16) - (props.safeRight ?? 16);
     const isSub = submenu() !== null;
-    const desired = isSub ? 276 : 220;
-    return Math.min(desired, Math.max(196, w - 16));
+    const desired = isSub ? 268 : 214;
+    return Math.min(desired, Math.max(192, w - 16));
   };
 
   const shortModel = (name: string | null) => {
@@ -363,14 +377,14 @@ export function NixQuickMenu(props: NixQuickMenuProps) {
           onPress={toggleMenu}
           class="w-11 h-11 rounded-full border items-center justify-center active:opacity-75"
           style={{
-            backgroundColor: open() ? "rgba(32, 28, 48, 0.96)" : "rgba(21, 19, 33, 0.88)",
-            borderColor: open() ? "rgba(242, 237, 255, 0.28)" : "rgba(242, 237, 255, 0.16)",
+            backgroundColor: open() ? NIX_MENU_SETTINGS_SELECTED_BG : NIX_MENU_SETTINGS_SURFACE,
+            borderColor: open() ? NIX_MENU_SETTINGS_SELECTED_BORDER : NIX_MENU_SETTINGS_BORDER,
             pointerEvents: "auto",
           }}
         >
           <NixSoftGlowIcon
             kind="grid"
-            color={open() ? palette().highlightHex : palette().textHex}
+            color={open() ? palette().highlightHex : NIX_MENU_SETTINGS_FG}
             size={18}
           />
           <If when={anyLiveActive() || camBusy() || st().switching}>
@@ -473,20 +487,21 @@ export function NixQuickMenu(props: NixQuickMenuProps) {
             palette={palette()}
             width={panelWidth()}
             maxHeight={maxPanelHeight()}
-            radius={18}
+            radius={16}
           >
-            {/* MENU PRINCIPAL: 5 opções limpas (Nível, Visão, Voz, Live, Internet) */}
+            {/* MENU PRINCIPAL: 5 opções compactas (Nível, Visão, Voz, Live, Internet) */}
             <If when={submenu() === null}>
               <Scroll
                 class="w-full"
                 style={{ maxHeight: maxPanelHeight() }}
-                contentClass="py-1.5"
+                contentClass="py-1"
               >
                 <NixSoftGlowMenuItem
                   testID="nix-menu-item-nivel"
                   icon="level"
                   label="Nível"
                   badge={st().switching ? "…" : activeTierLabel()}
+                  badgeHighlight={true}
                   active={st().switching}
                   palette={palette()}
                   onPress={() => submenu.set("nivel")}
@@ -496,7 +511,8 @@ export function NixQuickMenu(props: NixQuickMenuProps) {
                   testID="nix-menu-item-visao"
                   icon="vision"
                   label="Visão"
-                  badge={camBusy() ? "Ativa" : img() ? "Pronta" : st().visionActive ? "Offline" : "Off"}
+                  badge={camBusy() ? "Ativa" : img() ? "Pronta" : st().visionActive ? "Offline" : "OFF"}
+                  badgeHighlight={camBusy() || Boolean(img()) || st().visionActive}
                   active={Boolean(img()) || camBusy()}
                   palette={palette()}
                   onPress={() => submenu.set("visao")}
@@ -507,6 +523,7 @@ export function NixQuickMenu(props: NixQuickMenuProps) {
                   icon="voice"
                   label="Voz"
                   badge={CONVERSATION_MODE_CATALOG.find((m) => m.id === mode())?.shortLabel ?? "Texto"}
+                  badgeHighlight={mode() !== "text" && mode() !== "silent"}
                   active={audio().listening || audio().speaking}
                   palette={palette()}
                   onPress={() => submenu.set("voz")}
@@ -517,6 +534,7 @@ export function NixQuickMenu(props: NixQuickMenuProps) {
                   icon="live"
                   label="Live"
                   badge={anyLiveActive() ? "Ativo" : liveBackend() === "local" ? "Local" : "Online"}
+                  badgeHighlight={anyLiveActive()}
                   active={anyLiveActive()}
                   palette={palette()}
                   onPress={() => submenu.set("live")}
@@ -527,6 +545,7 @@ export function NixQuickMenu(props: NixQuickMenuProps) {
                   icon="internet"
                   label="Internet"
                   badge={internetBadge()}
+                  badgeHighlight={internetLevel() !== "deny"}
                   active={internetLevel() === "allow_all"}
                   palette={palette()}
                   onPress={() => {
@@ -537,9 +556,9 @@ export function NixQuickMenu(props: NixQuickMenuProps) {
               </Scroll>
             </If>
 
-            {/* SUBMENU 1: NÍVEL (cabeçalho fixo + rolagem vertical garantida) */}
+            {/* SUBMENU 1: NÍVEL (altura adaptada ao conteúdo + rolagem se necessário) */}
             <If when={submenu() === "nivel"}>
-              <View style={{ height: maxPanelHeight(), pointerEvents: "auto" }} class="flex-col">
+              <View style={{ maxHeight: maxPanelHeight(), pointerEvents: "auto" }} class="flex-col">
                 <Button
                   testID="nix-submenu-back"
                   onPress={() => submenu.set(null)}
@@ -547,19 +566,19 @@ export function NixQuickMenu(props: NixQuickMenuProps) {
                 >
                   <View class="flex-row items-center gap-1.5">
                     <NixSoftGlowIcon kind="back" color={palette().highlightHex} size={16} />
-                    <Text class="text-xs font-bold" style={{ color: palette().textHex }}>Nível do NIX</Text>
+                    <Text class="text-xs font-bold" style={{ color: NIX_MENU_SETTINGS_FG }}>Nível do NIX</Text>
                   </View>
-                  <Text class="text-xs" style={{ color: palette().mutedHex }}>
+                  <Text class="text-xs" style={{ color: NIX_MENU_SETTINGS_SUBTLE }}>
                     {formatBackendShort(st().activeBackendLabel ?? st().activeBackend)}
                   </Text>
                 </Button>
                 <NixSoftGlowDivider palette={palette()} />
                 <Scroll
                   testID="nix-submenu-scroll-nivel"
-                  class="flex-1 min-h-0"
+                  class="w-full"
                   scrollbar={true}
-                  style={{ flex: 1, minHeight: 0 }}
-                  contentClass="p-3 pt-2.5 pb-4 gap-2"
+                  style={{ maxHeight: maxSubmenuScrollHeight() }}
+                  contentClass="p-3 pt-2.5 pb-3 gap-2"
                 >
 
                 <Each of={TIER_ITEMS} key={(t) => t.id}>{(item) => {
@@ -575,15 +594,15 @@ export function NixQuickMenu(props: NixQuickMenuProps) {
                       }}
                       class="rounded-xl border px-3 py-2 flex-row items-center justify-between active:opacity-80 disabled:opacity-45"
                       style={{
-                        backgroundColor: sel() ? palette().activeFillRgba : "rgba(242, 237, 255, 0.035)",
-                        borderColor: sel() ? palette().activeBorderRgba : "rgba(242, 237, 255, 0.07)",
+                        backgroundColor: sel() ? NIX_MENU_SETTINGS_SELECTED_BG : NIX_MENU_SETTINGS_CARD,
+                        borderColor: sel() ? palette().activeBorderRgba : NIX_MENU_SETTINGS_BORDER,
                       }}
                     >
                       <View class="gap-0.5 shrink min-w-0">
-                        <Text class="text-xs font-semibold" style={{ color: sel() ? palette().highlightHex : palette().textHex }}>
+                        <Text class="text-xs font-semibold" style={{ color: sel() ? palette().highlightHex : NIX_MENU_SETTINGS_FG }}>
                           {item().label}
                         </Text>
-                        <Text class="text-xs" style={{ color: palette().mutedHex, numberOfLines: 1 }}>
+                        <Text class="text-xs" style={{ color: NIX_MENU_SETTINGS_MUTED, numberOfLines: 1 }}>
                           {resolvedModel().model ? shortModel(resolvedModel().model) : item().hint}
                         </Text>
                       </View>
@@ -617,9 +636,9 @@ export function NixQuickMenu(props: NixQuickMenuProps) {
               </View>
             </If>
 
-            {/* SUBMENU 2: VISÃO (cabeçalho fixo + rolagem vertical garantida) */}
+            {/* SUBMENU 2: VISÃO (altura adaptada ao conteúdo + rolagem vertical) */}
             <If when={submenu() === "visao"}>
-              <View style={{ height: maxPanelHeight(), pointerEvents: "auto" }} class="flex-col">
+              <View style={{ maxHeight: maxPanelHeight(), pointerEvents: "auto" }} class="flex-col">
                 <Button
                   testID="nix-submenu-back"
                   onPress={() => submenu.set(null)}
@@ -627,24 +646,24 @@ export function NixQuickMenu(props: NixQuickMenuProps) {
                 >
                   <View class="flex-row items-center gap-1.5">
                     <NixSoftGlowIcon kind="back" color={palette().highlightHex} size={16} />
-                    <Text class="text-xs font-bold" style={{ color: palette().textHex }}>NIX Vision (Offline)</Text>
+                    <Text class="text-xs font-bold" style={{ color: NIX_MENU_SETTINGS_FG }}>NIX Vision (Offline)</Text>
                   </View>
-                  <Text class="text-xs" style={{ color: camBusy() ? "#ff8787" : palette().mutedHex }}>
+                  <Text class="text-xs" style={{ color: camBusy() ? "#ff8787" : NIX_MENU_SETTINGS_SUBTLE }}>
                     {camBusy() ? "câmera ativa" : "câmera off"}
                   </Text>
                 </Button>
                 <NixSoftGlowDivider palette={palette()} />
                 <Scroll
                   testID="nix-submenu-scroll-visao"
-                  class="flex-1 min-h-0"
+                  class="w-full"
                   scrollbar={true}
-                  style={{ flex: 1, minHeight: 0 }}
-                  contentClass="p-3 pt-2.5 pb-4 gap-2"
+                  style={{ maxHeight: maxSubmenuScrollHeight() }}
+                  contentClass="p-3 pt-2.5 pb-3.5 gap-2"
                 >
 
                 <If when={!privacy().cameraAllowed}>
-                  <View class="gap-1.5 rounded-xl p-2" style={{ backgroundColor: "rgba(242, 237, 255, 0.04)" }}>
-                    <Text class="text-xs" style={{ color: palette().mutedHex }}>
+                  <View class="gap-1.5 rounded-xl border p-2" style={{ backgroundColor: NIX_MENU_SETTINGS_CARD, borderColor: NIX_MENU_SETTINGS_BORDER }}>
+                    <Text class="text-xs" style={{ color: NIX_MENU_SETTINGS_MUTED }}>
                       Câmera desligada por padrão (privacidade 100% offline).
                     </Text>
                     <NixSoftGlowChipButton
@@ -785,9 +804,9 @@ export function NixQuickMenu(props: NixQuickMenuProps) {
               </View>
             </If>
 
-            {/* SUBMENU 3: VOZ (cabeçalho fixo + rolagem vertical garantida) */}
+            {/* SUBMENU 3: VOZ (altura adaptada ao conteúdo + rolagem vertical) */}
             <If when={submenu() === "voz"}>
-              <View style={{ height: maxPanelHeight(), pointerEvents: "auto" }} class="flex-col">
+              <View style={{ maxHeight: maxPanelHeight(), pointerEvents: "auto" }} class="flex-col">
                 <Button
                   testID="nix-submenu-back"
                   onPress={() => submenu.set(null)}
@@ -795,19 +814,19 @@ export function NixQuickMenu(props: NixQuickMenuProps) {
                 >
                   <View class="flex-row items-center gap-1.5">
                     <NixSoftGlowIcon kind="back" color={palette().highlightHex} size={16} />
-                    <Text class="text-xs font-bold" style={{ color: palette().textHex }}>Voz & Modos (Offline)</Text>
+                    <Text class="text-xs font-bold" style={{ color: NIX_MENU_SETTINGS_FG }}>Voz & Modos (Offline)</Text>
                   </View>
-                  <Text class="text-xs" style={{ color: palette().mutedHex }}>
+                  <Text class="text-xs" style={{ color: NIX_MENU_SETTINGS_SUBTLE }}>
                     {audio().jniLoaded ? "JNI OK" : "Offline"}
                   </Text>
                 </Button>
                 <NixSoftGlowDivider palette={palette()} />
                 <Scroll
                   testID="nix-submenu-scroll-voz"
-                  class="flex-1 min-h-0"
+                  class="w-full"
                   scrollbar={true}
-                  style={{ flex: 1, minHeight: 0 }}
-                  contentClass="p-3 pt-2.5 pb-4 gap-2"
+                  style={{ maxHeight: maxSubmenuScrollHeight() }}
+                  contentClass="p-3 pt-2.5 pb-3.5 gap-2"
                 >
 
                 <View class="flex-row flex-wrap gap-1.5">
@@ -897,9 +916,9 @@ export function NixQuickMenu(props: NixQuickMenuProps) {
               </View>
             </If>
 
-            {/* SUBMENU 4: NIX LIVE (cabeçalho fixo + rolagem vertical garantida) */}
+            {/* SUBMENU 4: NIX LIVE (altura adaptada ao conteúdo + rolagem vertical) */}
             <If when={submenu() === "live"}>
-              <View style={{ height: maxPanelHeight(), pointerEvents: "auto" }} class="flex-col">
+              <View style={{ maxHeight: maxPanelHeight(), pointerEvents: "auto" }} class="flex-col">
                 <Button
                   testID="nix-submenu-back"
                   onPress={() => submenu.set(null)}
@@ -907,19 +926,19 @@ export function NixQuickMenu(props: NixQuickMenuProps) {
                 >
                   <View class="flex-row items-center gap-1.5">
                     <NixSoftGlowIcon kind="back" color={palette().highlightHex} size={16} />
-                    <Text class="text-xs font-bold" style={{ color: palette().textHex }}>NIX Live</Text>
+                    <Text class="text-xs font-bold" style={{ color: NIX_MENU_SETTINGS_FG }}>NIX Live</Text>
                   </View>
-                  <Text class="text-xs" style={{ color: anyLiveActive() ? "#63e6be" : palette().mutedHex }}>
+                  <Text class="text-xs" style={{ color: anyLiveActive() ? "#63e6be" : NIX_MENU_SETTINGS_SUBTLE }}>
                     {anyLiveActive() ? "ao vivo" : "em espera"}
                   </Text>
                 </Button>
                 <NixSoftGlowDivider palette={palette()} />
                 <Scroll
                   testID="nix-submenu-scroll-live"
-                  class="flex-1 min-h-0"
+                  class="w-full"
                   scrollbar={true}
-                  style={{ flex: 1, minHeight: 0 }}
-                  contentClass="p-3 pt-2.5 pb-4 gap-2"
+                  style={{ maxHeight: maxSubmenuScrollHeight() }}
+                  contentClass="p-3 pt-2.5 pb-3.5 gap-2"
                 >
 
                 <Text class="text-xs" style={{ color: palette().mutedHex }}>
@@ -1023,7 +1042,7 @@ export function NixQuickMenu(props: NixQuickMenuProps) {
 
             {/* SUBMENU 5: INTERNET (mesma fonte de verdade de Configurações -> Inteligência Artificial) */}
             <If when={submenu() === "internet"}>
-              <View style={{ height: maxPanelHeight(), pointerEvents: "auto" }} class="flex-col">
+              <View style={{ maxHeight: maxPanelHeight(), pointerEvents: "auto" }} class="flex-col">
                 <Button
                   testID="nix-submenu-back"
                   onPress={() => submenu.set(null)}
@@ -1031,14 +1050,25 @@ export function NixQuickMenu(props: NixQuickMenuProps) {
                 >
                   <View class="flex-row items-center gap-1.5">
                     <NixSoftGlowIcon kind="back" color={palette().highlightHex} size={16} />
-                    <Text class="text-xs font-bold" style={{ color: palette().textHex }}>Internet do NIX</Text>
+                    <Text class="text-xs font-bold" style={{ color: NIX_MENU_SETTINGS_FG }}>Internet do NIX</Text>
                   </View>
-                  <Text class="text-[11px]" style={{ color: palette().mutedHex }}>{internetBadge()}</Text>
+                  <Text
+                    class="text-[11px] font-medium"
+                    style={{ color: internetLevel() !== "deny" ? palette().highlightHex : NIX_MENU_SETTINGS_SUBTLE }}
+                  >
+                    {internetBadge()}
+                  </Text>
                 </Button>
                 <NixSoftGlowDivider palette={palette()} />
-                <Scroll class="flex-1 min-h-0" contentClass="p-2.5 gap-2.5">
+                <Scroll
+                  testID="nix-submenu-scroll-internet"
+                  class="w-full"
+                  scrollbar={true}
+                  style={{ maxHeight: maxSubmenuScrollHeight() }}
+                  contentClass="p-3 pt-2.5 pb-3.5 gap-2.5"
+                >
                   <View class="gap-1">
-                    <Text class="text-[11px] font-semibold" style={{ color: palette().mutedHex }}>
+                    <Text class="text-[11px] font-semibold" style={{ color: NIX_MENU_SETTINGS_SUBTLE }}>
                       ACESSO À INTERNET
                     </Text>
                     <View class="gap-1.5">
@@ -1063,13 +1093,13 @@ export function NixQuickMenu(props: NixQuickMenuProps) {
                   <NixSoftGlowDivider palette={palette()} />
 
                   <View class="gap-1">
-                    <Text class="text-[11px] font-semibold" style={{ color: palette().mutedHex }}>
+                    <Text class="text-[11px] font-semibold" style={{ color: NIX_MENU_SETTINGS_SUBTLE }}>
                       PROVEDOR DE PESQUISA ATIVO
                     </Text>
-                    <Text class="text-xs" style={{ color: palette().textHex }}>
+                    <Text class="text-xs font-medium" style={{ color: NIX_MENU_SETTINGS_FG }}>
                       {activeSearchProviderInfo().name}
                     </Text>
-                    <Text class="text-[11px]" style={{ color: palette().mutedHex }}>
+                    <Text class="text-[11px]" style={{ color: NIX_MENU_SETTINGS_MUTED }}>
                       {activeSearchProviderInfo().isFullWebSearch
                         ? "Busca web completa (além de Clima Open-Meteo e Notícias RSS)."
                         : "Clima (Open-Meteo) e Notícias já funcionam grátis; para preços/busca web completa configure Tavily, Brave ou SearXNG."}
@@ -1090,7 +1120,7 @@ export function NixQuickMenu(props: NixQuickMenuProps) {
                   <NixSoftGlowDivider palette={palette()} />
 
                   <View class="gap-1">
-                    <Text class="text-[11px] font-semibold" style={{ color: palette().mutedHex }}>
+                    <Text class="text-[11px] font-semibold" style={{ color: NIX_MENU_SETTINGS_SUBTLE }}>
                       CIDADE PADRÃO (PREVISÃO DO TEMPO)
                     </Text>
                     <Input
@@ -1098,11 +1128,11 @@ export function NixQuickMenu(props: NixQuickMenuProps) {
                       value={cityDraft()}
                       placeholder="Ex.: São Paulo, Curitiba…"
                       onChange={(ev) => cityDraft.set(ev.value)}
-                      class="h-9 rounded-xl border px-2.5 text-xs"
+                      class="h-9 rounded-xl border px-2.5 text-xs placeholder:text-stage-pill-muted"
                       style={{
-                        color: palette().textHex,
-                        borderColor: "rgba(242, 237, 255, 0.16)",
-                        backgroundColor: "rgba(12, 10, 20, 0.72)",
+                        color: NIX_MENU_SETTINGS_FG,
+                        borderColor: NIX_MENU_SETTINGS_INPUT_BORDER,
+                        backgroundColor: NIX_MENU_SETTINGS_INPUT_BG,
                       }}
                     />
                     <NixSoftGlowChipButton

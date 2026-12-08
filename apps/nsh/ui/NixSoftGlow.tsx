@@ -450,8 +450,26 @@ export function NixSoftGlowIcon(props: {
 }
 
 /**
- * Superfície minimalista discreta para menus flutuantes do NIX:
- * fundo escuro limpo com contorno suave, sem brilho externo, sem halo animado e sem vazamentos.
+ * Tokens visuais compartilhados com a tela de Configurações (modo escuro) para
+ * unificar o Compact Quick Menu à mesma identidade visual do NIX sem perder
+ * o formato compacto flutuante nem reintroduzir Soft Glow.
+ */
+export const NIX_MENU_SETTINGS_SURFACE = "#1f1a2d";
+export const NIX_MENU_SETTINGS_CARD = "#242032";
+export const NIX_MENU_SETTINGS_INPUT_BG = "#171521";
+export const NIX_MENU_SETTINGS_BORDER = "#3d344f";
+export const NIX_MENU_SETTINGS_INPUT_BORDER = "#6a597e";
+export const NIX_MENU_SETTINGS_DIVIDER = "rgba(61, 52, 79, 0.58)";
+export const NIX_MENU_SETTINGS_SELECTED_BG = "#3c2c53";
+export const NIX_MENU_SETTINGS_SELECTED_BORDER = "#9b76c6";
+export const NIX_MENU_SETTINGS_FG = "#fbf5ff";
+export const NIX_MENU_SETTINGS_MUTED = "#c5b8d6";
+export const NIX_MENU_SETTINGS_SUBTLE = "#ad9cbd";
+
+/**
+ * Superfície minimalista compacta para menus flutuantes do NIX:
+ * adota exatamente a paleta, borda e arredondamento das Configurações (#1f1a2d / #3d344f / 16px),
+ * sem brilho externo (sem NIX Soft Glow) e sem transparência excessiva que vaze texto atrás.
  */
 export function NixSoftGlowSurface(props: {
   palette: SoftGlowPalette;
@@ -463,7 +481,7 @@ export function NixSoftGlowSurface(props: {
   testID?: string;
   children: JSX.Element;
 }) {
-  const radius = props.radius ?? 18;
+  const radius = props.radius ?? 16;
   return (
     <View
       testID={props.testID}
@@ -473,8 +491,8 @@ export function NixSoftGlowSurface(props: {
         maxHeight: props.maxHeight,
         borderRadius: radius,
         borderWidth: 1,
-        borderColor: "rgba(242, 237, 255, 0.13)",
-        backgroundColor: "rgba(21, 19, 33, 0.94)",
+        borderColor: NIX_MENU_SETTINGS_BORDER,
+        backgroundColor: NIX_MENU_SETTINGS_SURFACE,
         overflow: "hidden",
         pointerEvents: "auto",
       }}
@@ -484,13 +502,13 @@ export function NixSoftGlowSurface(props: {
   );
 }
 
-export function NixSoftGlowDivider(props: { palette: SoftGlowPalette }) {
+export function NixSoftGlowDivider(_props: { palette: SoftGlowPalette }) {
   return (
     <View
       style={{
         height: 1,
-        marginHorizontal: 14,
-        backgroundColor: props.palette.dividerRgba,
+        marginHorizontal: 12,
+        backgroundColor: NIX_MENU_SETTINGS_DIVIDER,
       }}
     />
   );
@@ -501,43 +519,45 @@ export function NixSoftGlowMenuItem(props: {
   icon: SoftGlowIconKind;
   label: string;
   badge?: string;
+  badgeHighlight?: boolean;
   active?: boolean;
   expanded?: boolean;
   palette: SoftGlowPalette;
   onPress: () => void;
 }) {
+  const highlightBadge = props.active || props.badgeHighlight;
   return (
     <Button
       testID={props.testID}
       accessibilityLabel={props.label}
       onPress={props.onPress}
-      class="min-h-11 px-3.5 py-2 flex-row items-center justify-between gap-2.5 active:opacity-80"
+      class="min-h-10 mx-1.5 my-0.5 px-2.5 py-1.5 rounded-xl flex-row items-center justify-between gap-2 active:opacity-80"
       style={{
-        backgroundColor: props.active ? props.palette.activeFillRgba : "transparent",
+        backgroundColor: props.active ? NIX_MENU_SETTINGS_SELECTED_BG : "transparent",
       }}
     >
-      <View class="flex-row items-center gap-3 min-w-0 shrink">
+      <View class="flex-row items-center gap-2.5 min-w-0 shrink">
         <NixSoftGlowIcon
           kind={props.icon}
-          color={props.active ? props.palette.highlightHex : props.palette.textHex}
-          size={18}
+          color={props.active ? props.palette.highlightHex : NIX_MENU_SETTINGS_FG}
+          size={17}
         />
         <Text
           class="text-sm font-medium"
           style={{
-            color: props.active ? props.palette.highlightHex : props.palette.textHex,
+            color: props.active ? props.palette.highlightHex : NIX_MENU_SETTINGS_FG,
             numberOfLines: 1,
           }}
         >
           {props.label}
         </Text>
       </View>
-      <View class="flex-row items-center gap-1.5 shrink-0">
+      <View class="flex-row items-center gap-1 shrink-0">
         <If when={Boolean(props.badge)}>
           <Text
-            class="text-xs"
+            class="text-xs font-medium"
             style={{
-              color: props.active ? props.palette.highlightHex : props.palette.mutedHex,
+              color: highlightBadge ? props.palette.highlightHex : NIX_MENU_SETTINGS_SUBTLE,
               numberOfLines: 1,
             }}
           >
@@ -546,8 +566,8 @@ export function NixSoftGlowMenuItem(props: {
         </If>
         <NixSoftGlowIcon
           kind="chevron"
-          color={props.active ? props.palette.highlightHex : props.palette.mutedHex}
-          size={14}
+          color={props.active ? props.palette.highlightHex : NIX_MENU_SETTINGS_SUBTLE}
+          size={13}
           rotated={props.expanded}
         />
       </View>
@@ -567,18 +587,18 @@ export function NixSoftGlowChipButton(props: {
   const bg = props.danger
     ? "rgba(255, 107, 107, 0.16)"
     : props.active
-      ? props.palette.activeFillRgba
-      : "rgba(242, 237, 255, 0.04)";
+      ? NIX_MENU_SETTINGS_SELECTED_BG
+      : NIX_MENU_SETTINGS_CARD;
   const border = props.danger
     ? "rgba(255, 135, 135, 0.50)"
     : props.active
       ? props.palette.activeBorderRgba
-      : "rgba(242, 237, 255, 0.08)";
+      : NIX_MENU_SETTINGS_BORDER;
   const fg = props.danger
     ? "#ffa8a8"
     : props.active
       ? props.palette.highlightHex
-      : props.palette.textHex;
+      : NIX_MENU_SETTINGS_FG;
 
   return (
     <Button

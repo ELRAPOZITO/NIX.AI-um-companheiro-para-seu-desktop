@@ -8,7 +8,6 @@
  * - Exibe seção compacta de Fontes consultadas quando presente na resposta.
  */
 import { Clipboard, openUrl, signal, Text, View } from "nsh";
-import { Button } from "nsh/base";
 import {
   NIX_LINK_COLOR,
   parseRichMessage,
@@ -73,8 +72,9 @@ export function NixRichMessageText(props: {
                     </Text>
                   ) : null
                 ) : (
-                  <Button
+                  <View
                     testID="nix-interactive-link"
+                    role="button"
                     accessibilityLabel={`Abrir link ${seg.label} (${seg.domain}) no navegador`}
                     onPress={() => handleOpenLink(seg.url)}
                     onLongPress={() => handleCopyLink(seg.url)}
@@ -90,7 +90,7 @@ export function NixRichMessageText(props: {
                     >
                       {`${seg.label} ↗`}
                     </Text>
-                  </Button>
+                  </View>
                 ),
               )}
             </View>
@@ -112,8 +112,9 @@ export function NixRichMessageText(props: {
           </Text>
           <View class="gap-1">
             {parsed().sources.map((src) => (
-              <Button
+              <View
                 testID="nix-source-link"
+                role="button"
                 accessibilityLabel={`Abrir fonte ${src.title} em ${src.domain}`}
                 onPress={() => handleOpenLink(src.url)}
                 onLongPress={() => handleCopyLink(src.url)}
@@ -141,7 +142,7 @@ export function NixRichMessageText(props: {
                     ↗
                   </Text>
                 </View>
-              </Button>
+              </View>
             ))}
           </View>
         </View>
