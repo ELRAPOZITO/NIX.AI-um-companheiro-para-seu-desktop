@@ -353,6 +353,7 @@ function applyAndroidPlugin(apk, sdk, tools) {
       join(app, "native/android/com/superlooi/nsh/NixAudioPipeline.java"),
       join(app, "native/android/com/superlooi/nsh/NixNora.java"),
       join(app, "native/android/com/superlooi/nsh/NixApkUpdate.java"),
+      join(app, "native/android/com/superlooi/nsh/NixDisplayMode.java"),
     ]);
     run(join(tools, "d8"), [
       "--lib",
