@@ -37,7 +37,11 @@ export async function buildRuntime(options: { release?: boolean; debugTelemetry?
   await writeGenerated(resolve(root, "generated/nix-release.ts"),
     `export default ${JSON.stringify({ id, edition, editionName, version, versionCode, commit, repoUrl, updateManifest: updateManifest || null,
       googleHomeEnabled: Boolean(options.release && process.env.NIX_GOOGLE_HOME_SDK) })};\n`);
-  const googleServices = await readFile(resolve(root, "google-services.json"), "utf8").catch((error) => {
+  const explicitGoogleServicesPath = process.env.NIX_GOOGLE_SERVICES_JSON?.trim();
+  const googleServicesPath = explicitGoogleServicesPath
+    ? resolve(explicitGoogleServicesPath)
+    : resolve(root, "google-services.json");
+  const googleServices = await readFile(googleServicesPath, "utf8").catch((error) => {
     if (error.code === "ENOENT") return "";
     throw error;
   });
@@ -46,14 +50,33 @@ export async function buildRuntime(options: { release?: boolean; debugTelemetry?
     const config = JSON.parse(googleServices);
     const findClient = (pkg: string) => config.client?.find((entry: any) =>
       entry.client_info?.android_client_info?.package_name === pkg);
-    const client = findClient(id) ?? findClient("com.nixdesk.app");
+    const exactClient = findClient(id);
+    const client = exactClient ?? findClient("com.nixdesk.app");
     const webClient = client?.oauth_client?.find((entry: any) => entry.client_type === 3)
       ?? config.client?.flatMap((entry: any) => entry.oauth_client ?? []).find((entry: any) => entry.client_type === 3);
     const projectId = config.project_info?.project_id;
     const apiKey = client?.api_key?.[0]?.current_key;
     if (!projectId || !apiKey || !webClient?.client_id)
       throw new Error(`O google-services.json precisa incluir o pacote ${id} (ou com.nixdesk.app) e o cliente OAuth da Web (client_type 3).`);
-    firebaseConfig = { projectId, apiKey, webClientId: webClient.client_id };
+    const registeredSha1s: string[] = Array.from(new Set(
+      (exactClient?.oauth_client ?? [])
+        .filter((entry: any) => entry.client_type === 1 && typeof entry.android_info?.certificate_hash === "string")
+        .map((entry: any) => String(entry.android_info.certificate_hash).replace(/[^0-9a-fA-F]/g, "").toLowerCase())
+        .filter(Boolean),
+    ));
+    firebaseConfig = {
+      projectId,
+      apiKey,
+      webClientId: webClient.client_id,
+      configuredPackageId: id,
+      exactPackageRegistered: Boolean(exactClient),
+      registeredSha1s,
+    };
+    console.log(
+      `[nix-google-auth] Firebase project=${projectId} package=${id} exactRegistered=${Boolean(exactClient)} androidSha1Count=${registeredSha1s.length}`,
+    );
+  } else {
+    console.log(`[nix-google-auth] google-services.json ausente (${googleServicesPath}); login Google ficará aguardando configuração.`);
   }
   await writeGenerated(resolve(root, "generated/firebase-config.ts"),
     `export default ${JSON.stringify(firebaseConfig)} as import("../runtime/google-backup").FirebaseConfig | null;\n`);

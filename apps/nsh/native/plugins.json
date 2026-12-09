@@ -5,6 +5,7 @@
     "application": "com.superlooi.nsh.SuperLooiApplication",
     "allowBackup": false,
     "permissions": [
+      "android.permission.ACCESS_NETWORK_STATE",
       "android.permission.CAMERA",
       "android.permission.RECORD_AUDIO",
       "android.permission.MODIFY_AUDIO_SETTINGS",

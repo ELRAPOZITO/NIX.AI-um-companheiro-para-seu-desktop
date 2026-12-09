@@ -42,6 +42,10 @@ import { planMultimodalMemoryBudget } from "../nix-hearing-voice";
 import { NixPowerManager, type BatteryTelemetryInput } from "../nix-power-manager";
 import { updateAgentHardwareSnapshot } from "../nix-agent-runtime";
 import { evaluateThermalPolicy } from "../nix-thermal-manager";
+import firebase from "../generated/firebase-config";
+import release from "../generated/nix-release";
+import { evaluateGoogleAuthDiagnostics, type GoogleAuthPreflightProbe } from "../nix-google-auth";
+import { GoogleCredential } from "./NixGoogleAccountSettings";
 import { ActionButton, SwitchRow, TextField } from "./Controls";
 import { SettingsCard } from "./SettingsControls";
 
@@ -246,6 +250,7 @@ export function NixDeveloperDiagnosticsSection() {
   const enabled = signal(false);
   const refreshTick = signal(0);
   const rawSnapshot = signal<NativeHardwareTelemetrySnapshot | null>(null);
+  const authProbe = signal<GoogleAuthPreflightProbe | null>(null);
   const powerManager = new NixPowerManager();
   const brain = new NixBrainOrchestrator();
   const lastPower = signal<ReturnType<NixPowerManager["ingest"]> | null>(null);
@@ -755,6 +760,39 @@ export function NixDeveloperDiagnosticsSection() {
                       <Text class="text-[11px] text-muted-foreground">{item().detail}</Text>
                     </View>
                   )}</Each>
+                </View>
+              );
+            })()}
+          </SettingsCard>
+          <SettingsCard
+            icon="person"
+            title="Autenticação Google (Credential Manager)"
+            description="Estado técnico da configuração OAuth/Firebase e certificado de assinatura desta edição (sem exibir tokens ou segredos)."
+          >
+            {(() => {
+              const report = () =>
+                evaluateGoogleAuthDiagnostics(firebase, authProbe(), {
+                  isAndroid: platform.os === "android",
+                  fallbackPackageName: release.id,
+                });
+              return (
+                <View class="gap-1">
+                  <If when={platform.os === "android"}>
+                    <GoogleCredential
+                      action="probe"
+                      style={{ width: 1, height: 1, opacity: 0 }}
+                      onProbe={(p) => authProbe.set(p)}
+                    />
+                  </If>
+                  <Text class="text-xs font-semibold text-foreground">{report().readinessLabelPt}</Text>
+                  <Text class="text-[11px] text-muted-foreground">{`Pacote: ${report().packageName ?? "—"} · Firebase: ${report().projectId ?? "Não configurado"} · Web Client ID: ${report().webClientIdMasked ?? "Ausente"}`}</Text>
+                  <Text class="text-[11px] text-muted-foreground">{`App Android no google-services.json: ${report().exactPackageRegistered ? "Registrado" : "Pendente"} · Play Services: ${report().gmsAvailable === true ? `Ativo (${report().gmsVersionName || "OK"})` : report().gmsAvailable === false ? "Indisponível" : "—"}`}</Text>
+                  <If when={Boolean(report().signingCertSha1)}>
+                    <Text class="text-[11px] text-muted-foreground">{`SHA-1: ${report().signingCertSha1} (${report().signingCertMatched === true ? "compatível" : "não registrado no OAuth"})`}</Text>
+                  </If>
+                  <If when={Boolean(report().signingCertSha256)}>
+                    <Text class="text-[11px] text-muted-foreground">{`SHA-256: ${report().signingCertSha256}`}</Text>
+                  </If>
                 </View>
               );
             })()}

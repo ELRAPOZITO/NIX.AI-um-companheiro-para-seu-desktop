@@ -94,7 +94,8 @@ import {
 } from "./nix-notifications";
 import { nixProfileContext, nixProfileFrom, type NixProfile } from "./nix-profile";
 import { nixLookFrom, type NixLook } from "./nix-look";
-import { googlePhotoUrl, type FirebaseSession } from "./runtime/google-backup";
+import { googlePhotoUrl, refreshGoogleSession, type FirebaseSession } from "./runtime/google-backup";
+import { isSessionExpiredOrRevokedError } from "./nix-google-auth";
 import firebase from "./generated/firebase-config";
 import release from "./generated/nix-release";
 import { centeredNixGaze, NixMotion, type MotionSample } from "./nix-motion";
@@ -484,6 +485,7 @@ export function createAppStore(workspaceWidth: () => number = () => windowSize()
   const welcomeFresh = signal(false);
   const welcomeVisible = computed(() => ready() && welcomeFresh() && !welcomeComplete());
   const googleSession = signal<FirebaseSession | null>(null);
+  const googleSessionExpired = signal(false);
   const nixProfile = signal<NixProfile>({});
   const nixProfileUseInGemini = signal(false);
   const nixProfileSyncError = signal("");
@@ -505,6 +507,7 @@ export function createAppStore(workspaceWidth: () => number = () => windowSize()
     if (current && firebase) {
       const { uid, name, email, photoUrl, refreshToken } = current;
       vault.set("nix-google", JSON.stringify({ uid, name, email, photoUrl, refreshToken, projectId: firebase.projectId }));
+      googleSessionExpired.set(false);
     } else {
       vault.remove("nix-google");
     }
@@ -2573,8 +2576,30 @@ export function createAppStore(workspaceWidth: () => number = () => windowSize()
       try {
         const saved = firebase && JSON.parse(vault.get("nix-google") || "null");
         if (firebase && saved?.projectId === firebase.projectId && typeof saved.uid === "string" && typeof saved.refreshToken === "string") {
-          googleSession.set({ uid: saved.uid, name: saved.name || "Google", email: saved.email,
-            photoUrl: googlePhotoUrl(saved.photoUrl), refreshToken: saved.refreshToken, idToken: "", expiresAt: 0 });
+          const restored: FirebaseSession = {
+            uid: saved.uid,
+            name: saved.name || "Google",
+            email: saved.email,
+            photoUrl: googlePhotoUrl(saved.photoUrl),
+            refreshToken: saved.refreshToken,
+            idToken: "",
+            expiresAt: 0,
+          };
+          googleSession.set(restored);
+          const cfg = firebase;
+          void refreshGoogleSession(cfg, restored)
+            .then((refreshed) => {
+              if (!alive || googleSession()?.uid !== restored.uid) return;
+              if (refreshed !== restored) setGoogleSession(refreshed);
+            })
+            .catch((err) => {
+              if (!alive || googleSession()?.uid !== restored.uid) return;
+              const msg = err instanceof Error ? err.message : String(err);
+              if (isSessionExpiredOrRevokedError(msg)) {
+                setGoogleSession(null);
+                googleSessionExpired.set(true);
+              }
+            });
         }
         restoreLocalProfile(vault, googleSession()?.uid);
       } catch { nixProfile.set({}); }
@@ -3178,6 +3203,7 @@ export function createAppStore(workspaceWidth: () => number = () => windowSize()
     welcomeVisible,
     markFreshInstall(fresh: boolean) { welcomeFresh.set(fresh); },
     googleSession,
+    googleSessionExpired,
     setGoogleSession,
     nixProfile,
     nixProfileUseInGemini,

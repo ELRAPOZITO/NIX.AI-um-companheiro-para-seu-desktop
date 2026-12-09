@@ -7,6 +7,12 @@ export interface FirebaseConfig {
   projectId: string;
   apiKey: string;
   webClientId: string;
+  /** Package ID Android empacotado nesta edição (ex.: com.nixdesk.app.nora ou .universal). */
+  configuredPackageId?: string;
+  /** True quando o google-services.json possui um app Android registrado exatamente para configuredPackageId. */
+  exactPackageRegistered?: boolean;
+  /** Impressões SHA-1 (hex minúsculo sem ':') registradas no cliente Android OAuth desta variante. */
+  registeredSha1s?: readonly string[];
 }
 
 export interface NixPreferences {

@@ -5,6 +5,7 @@ import { localized } from "../i18n";
 import { nixCustomEyePalette, nixEyePalette, nixEyeSwatches, nixFaceEyeDiameter, nixFaceEyeGap, nixOpeningDuration, sampleNixOpening } from "../nix-eye-style";
 import { nixProfileFrom, type NixProfile, type NixProfileField } from "../nix-profile";
 import { cloudNixProfileWithSession, refreshGoogleSession, sanitizeGoogleDetail, signInWithGoogle, type FirebaseSession } from "../runtime/google-backup";
+import { classifyGoogleAuthError } from "../nix-google-auth";
 import type { createAppStore } from "../store";
 import { LoadingIndicator, SelectField, SwitchRow } from "./Controls";
 import { GoogleCredential } from "./NixGoogleAccountSettings";
@@ -409,15 +410,14 @@ export function NixWelcomeView(props: {
         </Scroll>
       </View>
       <If when={choosing() && firebase}>
-        <GoogleCredential clientId={firebase?.webClientId ?? ""} style={{ width: 1, height: 1, opacity: 0 }}
+        <GoogleCredential action="signin" clientId={firebase?.webClientId ?? ""} style={{ width: 1, height: 1, opacity: 0 }}
           onResult={result => {
             if (!choosing()) return;
             choosing.set(false);
             if (result.token) void enterGoogle(result.token);
             else if (result.error !== "cancelled") {
-              error.set(result.error === "unsupported"
-                ? localized("此版本的 Google 登录需要 Android 14。", "Google sign-in needs Android 14 in this version.", "O login com Google precisa do Android 14 nesta versão.")
-                : `${localized("无法打开 Google 登录。", "Google sign-in was unavailable.", "Não foi possível entrar com Google.")}${result.error ? ` [stage=google.credential code=${sanitizeGoogleDetail(result.error)}]` : ""}`);
+              const classified = classifyGoogleAuthError(result.error, result.detail, { firebaseConfig: firebase });
+              error.set(localized(classified.userMessageZh, classified.userMessageEn, classified.userMessagePt));
             }
           }} />
       </If>

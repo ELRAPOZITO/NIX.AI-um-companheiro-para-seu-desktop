@@ -6,8 +6,8 @@ set -euo pipefail
 
 EDITION=""
 OUT_DIR=""
-VERSION_BASE="${NIX_RELEASE_VERSION:-1.18.22}"
-BUILD_NUMBER="${NIX_RELEASE_BUILD:-52}"
+VERSION_BASE="${NIX_RELEASE_VERSION:-1.18.23}"
+BUILD_NUMBER="${NIX_RELEASE_BUILD:-53}"
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -84,6 +84,13 @@ cd "$REPO_ROOT"
 EXTRA_SIGN_ARGS=()
 if [ -n "${NIX_KEYSTORE_PATH:-}" ] && [ -f "${NIX_KEYSTORE_PATH}" ]; then
   EXTRA_SIGN_ARGS+=(--keystore "$NIX_KEYSTORE_PATH")
+fi
+if [ -n "${NIX_GOOGLE_SERVICES_JSON:-}" ] && [ -f "${NIX_GOOGLE_SERVICES_JSON}" ]; then
+  echo "Usando configuração Firebase externa: ${NIX_GOOGLE_SERVICES_JSON}"
+elif [ -f "$REPO_ROOT/apps/nsh/google-services.json" ]; then
+  echo "Usando apps/nsh/google-services.json local (fora do Git)"
+else
+  echo "Aviso: google-services.json ausente; login Google ficará em modo de diagnóstico até configuração."
 fi
 
 pnpm --filter @super-looi/nsh exec node --import tsx scripts/nsh.ts package \
