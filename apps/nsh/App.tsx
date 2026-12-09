@@ -62,6 +62,25 @@ import { NixOrganicFaceEngine } from "./nix-organic-face-physics";
 import { appendStreamChunk, sanitizeStreamDelta } from "./nix-compact-chat";
 import { registerOrganicFaceDemoRunner, type NixFaceDemoCommand } from "./nix-face-demo-bridge";
 import {
+  analyzeSocialContext,
+  resolvePersonalitySamplingParams,
+  type SocialContextAnalysis,
+} from "./nix-personality-engine";
+import {
+  CONTEXTUAL_EXPRESSION_CATALOG,
+  inferResponseExpressionFromClause,
+  NixExpressiveStreamFilter,
+  stripExpressiveControlTags,
+} from "./nix-contextual-expressions";
+import {
+  hydrateNixPersonalityRuntime,
+  nixConversationalMemory,
+  nixExpressionCoordinator,
+  nixExpressionSettings,
+  nixPersonalityConfig,
+  registerContextualExpressionPreviewHandler,
+} from "./nix-personality-runtime";
+import {
   planAgentToolCalls,
   runNixAgentTurn,
   type ConversationContextTurn,
@@ -284,6 +303,20 @@ function App() {
   const noraInferenceBusy = signal(false);
   const organicFaceEngine = new NixOrganicFaceEngine(store.nixLook().face);
   void hydrateNixAgentRuntime();
+  void hydrateNixPersonalityRuntime();
+  const expressiveStreamFilter = new NixExpressiveStreamFilter();
+  let activeTurnSocialContext: SocialContextAnalysis | null = null;
+  let activeTurnModelTagSeen = false;
+  let activeTurnClauseBuffer = "";
+  let activeTurnIsVoice = false;
+  registerContextualExpressionPreviewHandler((type) => {
+    clearOrganicFaceDemo();
+    const cmd = nixExpressionCoordinator.buildPreviewCommand(type);
+    const label = CONTEXTUAL_EXPRESSION_CATALOG[type].labelPt;
+    store.openSpace("face");
+    organicFaceEngine.applyContextualExpression(cmd);
+    showStageNotice(`Prévia expressiva: ${label}`);
+  });
   const streamingReplyText = signal("");
   const demoSpeechRms = signal(0);
   const demoSpeechActive = signal(false);
@@ -930,10 +963,31 @@ function App() {
       .filter((turn) => turn.result?.ok)
       .map((turn) => ({ user: turn.prompt, assistant: turn.result!.text }));
     const effectiveTier: NixResolvedTier = pendingImg ? "alta" : decision.resolvedTier;
+    const personalityCfg = nixPersonalityConfig();
+    const socialCtx =
+      activeTurnSocialContext ?? analyzeSocialContext(text, rawTurns.slice(-6), personalityCfg);
+    const sampling = resolvePersonalitySamplingParams({
+      modelName: decision.selectedModel ?? st.activeModel,
+      tier: effectiveTier,
+      social: socialCtx,
+      personality: personalityCfg,
+      hasToolResults: Boolean(options?.bypassDirectShortcut && text.includes("Resultados reais")),
+      hasVisionImage: Boolean(pendingImg),
+    });
     const history = reconstructConversationContext(rawTurns, effectiveTier);
+    const olderTurns = rawTurns.length > history.length
+      ? rawTurns.slice(0, rawTurns.length - history.length)
+      : [];
+    const rollingSummary = nixConversationalMemory.updateRollingSummary(olderTurns);
+    const convMemories = nixConversationalMemory.retrieveRelevant(
+      text,
+      socialCtx,
+      effectiveTier === "baixa" ? 1 : 2,
+    );
     const permPol = nixPermissionPolicy();
     const netCfg = nixInternetConfig();
     const provInfo = INTERNET_SEARCH_PROVIDERS.find((p) => p.id === netCfg.provider) ?? INTERNET_SEARCH_PROVIDERS[0];
+    const exprCfg = nixExpressionSettings();
     const baseSystemPrompt = buildUniversalNixSystemPrompt({
       nixName: store.nixLook().name,
       personality: store.nixPersonality(),
@@ -941,6 +995,11 @@ function App() {
       currentPrompt: text,
       memoryNote: store.nixJournal.memory().note,
       tier: effectiveTier,
+      organicPersonality: personalityCfg,
+      socialContext: socialCtx,
+      conversationalMemories: convMemories,
+      rollingSummary,
+      includeExpressiveTagGuide: !pendingImg && exprCfg.enabled && exprCfg.expressiveEnabled,
       capabilities: {
         internetLevel: permPol.internet,
         deviceLevel: permPol.device,
@@ -1002,11 +1061,17 @@ function App() {
         unloadTtsWhenIdle: memPlan.unloadTtsWhenIdle,
       });
     }
+    expressiveStreamFilter.reset();
+    activeTurnModelTagSeen = false;
+    activeTurnClauseBuffer = "";
     noraInferenceBusy.set(true);
     pendingNora = {
       id,
       resolve: (res) => {
+        const flushedTail = expressiveStreamFilter.flush();
+        const cleanFinalAnswer = stripExpressiveControlTags(res.answer);
         if (canStreamTts) {
+          if (flushedTail) streamingSentenceBuffer.push(flushedTail);
           const tail = streamingSentenceBuffer.flush();
           for (const sentence of tail) {
             const prepared = prepareSpeechSegment(sentence);
@@ -1020,7 +1085,7 @@ function App() {
             });
           }
         }
-        resolve(res.answer);
+        resolve(cleanFinalAnswer);
       },
       reject,
     };
@@ -1028,15 +1093,19 @@ function App() {
       id,
       text,
       history,
+      historyTurns: sampling.historyTurns,
       systemPrompt,
       model: targetModelForReq,
       imageDataUrl: pendingImg ? pendingImg.dataUrl : undefined,
       // Streaming sempre ativo no motor local para entrega progressiva (ChatGPT-style)
       // e disparo imediato da Descoberta ("Tive uma ideia!") no primeiro trecho válido.
       stream: true,
-      maxTokens: pendingImg ? TIER_BUDGETS.alta.maxTokens : decision.budget.maxTokens,
+      maxTokens: sampling.maxTokens,
       contextLimit: pendingImg ? TIER_BUDGETS.alta.contextLimit : decision.budget.contextLimit,
-      temperature: pendingImg ? 0.25 : decision.budget.temperature,
+      temperature: sampling.temperature,
+      topP: sampling.topP,
+      topK: sampling.topK,
+      repeatPenalty: sampling.repeatPenalty,
     }));
   });
   const cancelNora = (background: boolean) => {
@@ -1218,6 +1287,20 @@ function App() {
     streamingReplyText.set("");
     turns.update((previous) => [...previous, { id, prompt: text }]);
     draft.set("");
+
+    // NIX Organic Personality Engine 1.0: interpreta contexto social (<1 ms, zero inferência extra)
+    // e dispara reação facial receptiva contextual quando houver evidência suficiente.
+    activeTurnIsVoice = speakThisTurn;
+    const socialNow = analyzeSocialContext(text, recentAgentTurns.slice(-6), nixPersonalityConfig());
+    activeTurnSocialContext = socialNow;
+    const receptiveCmd = nixExpressionCoordinator.decideReceptiveExpression({
+      social: socialNow,
+      turnId: id,
+      activeModel: localAiStatus().activeModel,
+    });
+    if (receptiveCmd) {
+      organicFaceEngine.applyContextualExpression(receptiveCmd);
+    }
     // NIX Smart Automatic Routing: TODAS as mensagens (digitadas ou por microfone, exceto visão direta anexada)
     // passam pelo Agent Orchestrator com contexto da conversa, ferramentas especializadas e permissões reais.
     void planAgentToolCalls;
@@ -1251,7 +1334,7 @@ function App() {
               cancelNora,
             );
             if (!ok) throw new Error(store.message() || "Falha na inferência local.");
-            return sanitizeStreamDelta(store.message());
+            return stripExpressiveControlTags(sanitizeStreamDelta(store.message()));
           },
           invokeCloudModel: activeModel()
             ? async (groundedPrompt) => {
@@ -1380,11 +1463,31 @@ function App() {
           onResult={completeNora}
           onToken={(event) => {
             if (!pendingNora || pendingNora.id !== event.id) return;
-            const cleanDelta = sanitizeStreamDelta(event.delta);
+            const rawDelta = sanitizeStreamDelta(event.delta);
+            if (!rawDelta) return;
+            // Separa estritamente metadados expressivos ([[nix_expr:...]]) do texto visível/falado
+            const filtered = expressiveStreamFilter.push(rawDelta);
+            for (const expr of filtered.expressions) {
+              activeTurnModelTagSeen = true;
+              if (activeTurnSocialContext) {
+                const cmd = nixExpressionCoordinator.decideResponseExpression({
+                  rawType: expr.type,
+                  rawIntensity: expr.intensity,
+                  rawDurationMs: expr.durationMs,
+                  source: "model_tag",
+                  social: activeTurnSocialContext,
+                  isVoiceTurn: activeTurnIsVoice,
+                  turnId: event.id,
+                  activeModel: localAiStatus().activeModel,
+                });
+                if (cmd) organicFaceEngine.applyContextualExpression(cmd);
+              }
+            }
+            const cleanDelta = filtered.cleanText;
             if (!cleanDelta) return;
             // Dispara Descoberta ("Tive uma ideia!") UMA única vez no primeiro trecho válido
             organicFaceEngine.onFirstPresentableChunk(event.id, cleanDelta);
-            // Resposta progressiva blindada (nunca concatena "null" ou "undefined")
+            // Resposta progressiva blindada (nunca concatena "null" ou metadados expressivos)
             const nextAccum = appendStreamChunk(streamingReplyText(), cleanDelta);
             streamingReplyText.set(nextAccum);
             turns.update((previous) =>
@@ -1394,6 +1497,29 @@ function App() {
                   : turn,
               ),
             );
+            // Fallback contextual por cláusula completa (para modelos menores que não emitem [[nix_expr:...]])
+            if (!activeTurnModelTagSeen && activeTurnSocialContext) {
+              activeTurnClauseBuffer += cleanDelta;
+              if (/[.!?\n]/.test(cleanDelta) && activeTurnClauseBuffer.trim().length >= 12) {
+                const inferred = inferResponseExpressionFromClause(
+                  activeTurnClauseBuffer,
+                  activeTurnSocialContext,
+                );
+                activeTurnClauseBuffer = "";
+                if (inferred) {
+                  const cmd = nixExpressionCoordinator.decideResponseExpression({
+                    rawType: inferred.type,
+                    rawIntensity: inferred.intensity,
+                    source: "clause_analyzer",
+                    social: activeTurnSocialContext,
+                    isVoiceTurn: activeTurnIsVoice,
+                    turnId: event.id,
+                    activeModel: localAiStatus().activeModel,
+                  });
+                  if (cmd) organicFaceEngine.applyContextualExpression(cmd);
+                }
+              }
+            }
             if (!shouldSpeakCurrentTurn()) return;
             const voicePacksTok = detectInstalledVoicePacks(nixAudioStatus().installedVoiceModels);
             const ttsCheck = checkOfflineTtsAvailability({

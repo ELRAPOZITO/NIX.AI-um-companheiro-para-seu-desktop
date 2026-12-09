@@ -13,6 +13,11 @@ import {
   type NixActivityFlags,
   type UserInteractionSource,
 } from "./nix-inactivity-controller";
+import {
+  CONTEXTUAL_EXPRESSION_CATALOG,
+  type ContextualExpressionType,
+  type ValidatedExpressionCommand,
+} from "./nix-contextual-expressions";
 
 export type { NixActivityFlags, UserInteractionSource } from "./nix-inactivity-controller";
 
@@ -528,6 +533,8 @@ export interface OrganicFaceSnapshot {
   readonly tongueOut: number;
   readonly dotsOpacity: number;
   readonly zzzOpacity: number;
+  readonly contextualExpression: ContextualExpressionType;
+  readonly contextualExpressionWeight: number;
 }
 
 /**
@@ -716,6 +723,11 @@ export class NixOrganicFaceEngine {
   private discoveryTriggeredForTurn = false;
   private phaseElapsedMs = 0;
   private clockSec = 0;
+
+  // Canal de Expressões Contextuais (NIX Contextual Expression Engine 1.0)
+  private activeContextualExpr: ValidatedExpressionCommand | null = null;
+  private contextualExprElapsedMs = 0;
+  private contextualExprWeight = 0;
 
   // Fala (lip-sync RMS + gancho para fonemas)
   private speaking = false;
@@ -1013,7 +1025,44 @@ export class NixOrganicFaceEngine {
       tongueOut: this.tongueOut.value,
       dotsOpacity: this.dotsAlpha.value,
       zzzOpacity: this.frame.zzzOpacity,
+      contextualExpression: this.activeContextualExpr?.type ?? "neutral",
+      contextualExpressionWeight: Number(this.contextualExprWeight.toFixed(3)),
     };
+  }
+
+  /**
+   * Aplica uma expressão contextual validada (receptiva, expressiva ou prévia)
+   * sem reiniciar molas, sem alterar cor facial e sem disputar boca durante fala real.
+   */
+  applyContextualExpression(cmd: ValidatedExpressionCommand | null): void {
+    if (!cmd || cmd.type === "neutral") {
+      this.activeContextualExpr = null;
+      this.contextualExprElapsedMs = 0;
+      return;
+    }
+    if (this.sleepPhase !== "awake" && cmd.role !== "preview") {
+      // Não dispara expressões sociais aleatórias enquanto dorme
+      return;
+    }
+    if (cmd.role === "preview" && this.sleepPhase !== "awake") {
+      this.sleepPreviewPhase = null;
+      this.sleepPhase = "awake";
+      this.sleepPhaseElapsedSec = 0;
+    }
+    this.activeContextualExpr = cmd;
+    this.contextualExprElapsedMs = 0;
+    const spec = CONTEXTUAL_EXPRESSION_CATALOG[cmd.type];
+    if (this.config.physicsEnabled && spec.impulseY !== 0 && this.phase !== "thinking") {
+      const impulse = spec.impulseY * clamp(cmd.intensity, 0.2, 1.0) * this.config.elasticityIntensity;
+      this.leftY.velocity += impulse;
+      this.rightY.velocity += impulse * 0.94;
+    }
+  }
+
+  /** Interrompe suavemente qualquer expressão contextual em andamento sem resetar molas. */
+  clearContextualExpression(): void {
+    this.activeContextualExpr = null;
+    this.contextualExprElapsedMs = 0;
   }
 
   /**
@@ -1258,6 +1307,8 @@ export class NixOrganicFaceEngine {
     this.agentState = "cancelled";
     this.activeTurnId = null;
     this.discoveryTriggeredForTurn = false;
+    this.activeContextualExpr = null;
+    this.contextualExprElapsedMs = 0;
     this.phase = "rest";
     this.phaseElapsedMs = 0;
     this.inactivity.setActivityFlags({
@@ -1282,6 +1333,8 @@ export class NixOrganicFaceEngine {
     this.agentState = "error";
     this.activeTurnId = null;
     this.discoveryTriggeredForTurn = false;
+    this.activeContextualExpr = null;
+    this.contextualExprElapsedMs = 0;
     this.phase = "rest";
     this.phaseElapsedMs = 0;
     this.inactivity.setActivityFlags({
@@ -1789,6 +1842,96 @@ export class NixOrganicFaceEngine {
       for (let i = 0; i < 3; i++) {
         this.frame.zzz[i].opacity = 0;
       }
+    }
+
+    // 3D. Composição de Expressões Contextuais (NIX Contextual Expression Engine 1.0)
+    // Nunca substitui Sleeping Mode, Thinking Mode 3.0 (linguinha/pontinhos) nem Discovery,
+    // e jamais disputa o controle da boca com o RMS real de áudio (Etapa 4 abaixo).
+    if (this.activeContextualExpr && this.sleepPhase === "awake") {
+      this.contextualExprElapsedMs += dt * 1000;
+      const cmd = this.activeContextualExpr;
+      const totalMs = Math.max(450, cmd.durationMs);
+      if (this.contextualExprElapsedMs >= totalMs) {
+        this.activeContextualExpr = null;
+        this.contextualExprElapsedMs = 0;
+      } else {
+        const attackMs = Math.min(150, totalMs * 0.2);
+        const releaseMs = Math.min(280, totalMs * 0.3);
+        let env = 1.0;
+        if (this.contextualExprElapsedMs < attackMs) {
+          const u = this.contextualExprElapsedMs / attackMs;
+          env = u * u * (3 - 2 * u);
+        } else if (this.contextualExprElapsedMs > totalMs - releaseMs) {
+          const u = (totalMs - this.contextualExprElapsedMs) / releaseMs;
+          env = clamp(u * u * (3 - 2 * u), 0, 1);
+        }
+
+        // Prioridade de canais operacionais:
+        // - Discovery domina durante seu pop curto (~740ms)
+        // - Thinking Mode 3.0 permite apenas reação receptiva sutil nos olhos (jamais toca linguinha/pontinhos)
+        const opGain =
+          this.phase === "discovery"
+            ? 0.0
+            : this.phase === "thinking"
+              ? cmd.role === "receptive"
+                ? 0.34
+                : 0.0
+              : 1.0;
+
+        const targetW = env * clamp(cmd.intensity, 0.15, 1.0) * opGain;
+        const blendRate = 1 - Math.exp(-dt * 18);
+        this.contextualExprWeight += (targetW - this.contextualExprWeight) * blendRate;
+
+        if (this.contextualExprWeight > 0.005) {
+          const spec = CONTEXTUAL_EXPRESSION_CATALOG[cmd.type];
+          const w = this.contextualExprWeight;
+          const flip = cmd.mirrorFlip ? -1 : 1;
+          const lSrc = cmd.mirrorFlip ? spec.rightEye : spec.leftEye;
+          const rSrc = cmd.mirrorFlip ? spec.leftEye : spec.rightEye;
+
+          const jiggleY =
+            spec.jiggleFreqHz > 0
+              ? Math.sin((this.contextualExprElapsedMs / 1000) * Math.PI * 2 * spec.jiggleFreqHz) *
+                spec.jiggleAmpY *
+                w *
+                this.config.jiggleIntensity
+              : 0;
+          const jiggleX =
+            spec.jiggleFreqHz > 0
+              ? Math.cos((this.contextualExprElapsedMs / 1000) * Math.PI * 2 * spec.jiggleFreqHz * 0.7) *
+                spec.jiggleAmpX *
+                w *
+                flip *
+                this.config.jiggleIntensity
+              : 0;
+
+          targetLeftX += (lSrc.dx * flip) * w + jiggleX;
+          targetLeftY += lSrc.dy * w + jiggleY;
+          targetLeftSx = clamp(targetLeftSx + lSrc.scaleX * w, 0.88, 1.12);
+          targetLeftSy = clamp(targetLeftSy + lSrc.scaleY * w, 0.56, 1.16);
+          targetLeftTilt += (lSrc.tiltDeg * flip + cmd.tiltJitterDeg) * w;
+
+          targetRightX += (rSrc.dx * flip) * w + jiggleX * 0.92;
+          targetRightY += rSrc.dy * w + jiggleY * 0.94;
+          targetRightSx = clamp(targetRightSx + rSrc.scaleX * w, 0.88, 1.12);
+          targetRightSy = clamp(targetRightSy + rSrc.scaleY * w, 0.56, 1.16);
+          targetRightTilt += (rSrc.tiltDeg * flip + cmd.tiltJitterDeg) * w;
+
+          // Boca: aplica deformação sutil na pílula SOMENTE quando não está em Thinking nem em fala real
+          if (this.phase !== "thinking" && !this.speaking) {
+            targetMouthX += (spec.mouth.dx * flip) * w + jiggleX * 0.35;
+            targetMouthY += spec.mouth.dy * w + jiggleY * 0.4;
+            targetMouthW = clamp(targetMouthW + spec.mouth.widthDelta * w, 0.72, 1.24);
+            targetMouthOpen = clamp(targetMouthOpen + spec.mouth.openDelta * w, 0, 0.52);
+            targetMouthCurve += spec.mouth.curveDelta * w;
+            targetMouthAsym += (spec.mouth.asymDelta * flip) * w;
+            targetMouthTilt += (spec.mouth.tiltDeg * flip) * w;
+          }
+        }
+      }
+    } else if (this.contextualExprWeight > 0.001) {
+      this.contextualExprWeight *= Math.exp(-dt * 14);
+      if (this.contextualExprWeight < 0.002) this.contextualExprWeight = 0;
     }
 
     // 4. Boca sincronizada com a voz real (RMS) — sempre recolhe a língua durante a fala
