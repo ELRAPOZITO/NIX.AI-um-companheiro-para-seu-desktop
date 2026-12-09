@@ -1,4 +1,4 @@
-<img width="3840" height="1920" alt="NIX-AI-capa-4K" src="https://github.com/user-attachments/assets/5e9ae9b3-dbd3-400f-ab50-958525f8bced" />
+<img width="7680" height="4320" alt="NIX-AI-Ambient-Glow-8K-Nitido" src="https://github.com/user-attachments/assets/fecdbaf9-51e9-4b63-88ff-618c2bab7ce2" />
 
 
 
@@ -44,7 +44,7 @@ O NIX.AI é distribuído em **duas edições independentes compiladas a partir d
 ---
 
 ## Destaques do NIX.AI 1.19.0
-<img width="3840" height="1920" alt="NIX-AI-piscadinha-4K" src="https://github.com/user-attachments/assets/c428e819-9662-479d-a457-8771fa834979" />
+<img width="7680" height="4320" alt="NIX-Kawaii-8K-UHD" src="https://github.com/user-attachments/assets/3f0f8a48-efbb-4b93-b553-39e0a786cfa2" />
 
 - **NIX Unified Face Identity:** geometria facial única e consistente em todas as telas — boas-vindas, tela principal, Configurações e personalização — com olhos retangulares arredondados (`58×90`), boca em formato de pílula horizontal (`26×5,2`) e paleta creme (`#FFF8DB → #FFF0B1`).
 - **Expressões orgânicas vivas:** **Organic Face Physics**, **Thinking Mode 3.0** (linguinha + 3 pontinhos), **Thinking & Discovery** ("Tive uma ideia!"), **Online Awareness** (azul-bebê `#E0F6FF → #97D3FF` apenas durante consultas reais à internet) e **Organic Sleeping Mode 1.0** (respiração suave na pílula + `Zzz` flutuantes + despertar orgânico).
