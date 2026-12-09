@@ -1,0 +1,69 @@
+name: "📱 Compatibilidade de Dispositivo / Device Compatibility Report"
+description: "Informe como o NIX.AI NPU ou Universal rodou no seu aparelho Android para ajudar o COMPATIBILITY.md"
+title: "[Compatibilidade] "
+labels: ["compatibility", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        > 📋 **Programa de Compatibilidade Comunitária:** relatos da comunidade ajudam outros usuários a escolherem entre **NIX.AI NPU** e **NIX.AI Universal**.
+        > *Nota:* relatos comunitários são diferenciados da validação oficial em silício no [COMPATIBILITY.md](https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop/blob/experimental/s23-ultra-ai-engine/COMPATIBILITY.md). Nunca inclua IMEI, número de série ou IP.
+
+  - type: dropdown
+    id: edition
+    attributes:
+      label: "Edição testada / Edition tested"
+      options:
+        - "NIX.AI NPU (com.nixdesk.app.nora)"
+        - "NIX.AI Universal (com.nixdesk.app.nora.universal)"
+    validations:
+      required: true
+
+  - type: input
+    id: device
+    attributes:
+      label: "Fabricante e modelo exato / Manufacturer & exact model"
+      placeholder: "Ex.: Motorola Edge 40 (XT2303-2)"
+    validations:
+      required: true
+
+  - type: input
+    id: chipset
+    attributes:
+      label: "Processador / Chipset (SoC)"
+      placeholder: "Ex.: MediaTek Dimensity 8020 / Exynos 2400 / Snapdragon 8 Gen 3"
+    validations:
+      required: true
+
+  - type: input
+    id: android_ram
+    attributes:
+      label: "Android e RAM física (sem RAM Plus) / Android version & physical RAM"
+      placeholder: "Ex.: Android 14 · 8 GB RAM física"
+
+  - type: dropdown
+    id: outcome
+    attributes:
+      label: "Resultado geral / Overall outcome"
+      options:
+        - "Funcionou normalmente / Worked normally"
+        - "Funcionou parcialmente / Partially worked"
+        - "Apresentou problemas / Had issues"
+        - "Não conseguiu iniciar / Failed to start"
+        - "Modelo não conseguiu carregar / Failed to load GGUF"
+        - "NPU incompatível / NPU incompatible"
+        - "Ainda não testado / Not tested yet"
+    validations:
+      required: true
+
+  - type: input
+    id: model_backend
+    attributes:
+      label: "Modelo GGUF e backend ativo exibido em Sobre / Active model & backend"
+      placeholder: "Ex.: Qwen3-4B-Instruct-2507-Q4_0 · CPU ARM64"
+
+  - type: textarea
+    id: module_details
+    attributes:
+      label: "Detalhes de inferência, voz, audição, visão e desempenho / Notes"
+      placeholder: "Descreva como funcionaram chat, Whisper, Piper/Kokoro, visão, velocidade e eventuais erros."

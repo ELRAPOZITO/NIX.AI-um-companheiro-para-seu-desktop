@@ -1,5 +1,15 @@
 # Histórico de versões do NIX
 
+## 1.19.2 · build 56 · NIX Feedback Center 1.0 — Community & Support (Test Build)
+
+- **NIX Feedback Center 1.0 (NPU & Universal):**
+  - Nova categoria **Configurações → Feedback e suporte** ([NixFeedbackCenterView.tsx](apps/nsh/ui/NixFeedbackCenterView.tsx)) com apresentação usando o rosto oficial do NIX (`UNIFIED_FACE_GEOMETRY`, zero inferência de IA).
+  - Formulários estruturados para **Relatar um bug** (15 categorias), **Sugerir uma funcionalidade** (9 áreas), **Enviar feedback geral** (avaliação opcional 1–5 estrelas e por aspecto) e **Programa de Compatibilidade Comunitária** (diferenciando relatos comunitários de validação oficial em silício).
+  - **Coleta técnica opcional somente leitura** e **Privacidade absoluta** ([nix-feedback-center.ts](apps/nsh/nix-feedback-center.ts)): remoção individual de campos técnicos, sanitização automática de e-mails, tokens, IPs, caminhos e IMEI, prévia obrigatória antes de compartilhar e zero envio automático.
+  - **Funcionamento 100% offline** com rascunhos locais ([nix-feedback-runtime.ts](apps/nsh/nix-feedback-runtime.ts)), cópia formatada, compartilhamento nativo no Android (`Intent.ACTION_SEND`) e seletor manual de captura via SAF (`NixNora.java`) sem pedir acesso amplo à galeria.
+  - **Problemas conhecidos** (lista oficial local + atualização opcional cacheada da API pública do GitHub) e links oficiais filtrados em **Acompanhar relatos**.
+  - Templates oficiais em `.github/ISSUE_TEMPLATE/` (`bug-report.yml`, `feature-request.yml`, `general-feedback.yml`, `device-compatibility.yml`, `config.yml`), labels de triagem no repositório e documentação atualizada (`README.md`, `README.en.md`, `PRIVACY.md`).
+
 ## 1.19.1 · build 55 · NIX Organic Personality Engine 1.0 (Test Build)
 
 - **NIX Organic Personality Engine 1.0:**

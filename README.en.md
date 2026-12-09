@@ -63,6 +63,20 @@ Both editions share the exact same visual identity, organic face physics, Thinki
 
 ---
 
+## Feedback & Contributions (`NIX Feedback Center 1.0`)
+
+Contribute directly inside the app under **Settings → Feedback & support**, or via the official GitHub Issue templates:
+
+- **Report a Bug:** [`bug-report.yml`](https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop/issues/new?template=bug-report.yml)
+- **Suggest a Feature:** [`feature-request.yml`](https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop/issues/new?template=feature-request.yml)
+- **General Feedback:** [`general-feedback.yml`](https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop/issues/new?template=general-feedback.yml)
+- **Report Device Compatibility:** [`device-compatibility.yml`](https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop/issues/new?template=device-compatibility.yml) *(community reports are always distinguished from verified silicon tests in [COMPATIBILITY.md](./COMPATIBILITY.md))*
+- **Track Known Issues & Fixes:** [Confirmed issues](https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop/issues?q=is%3Aissue+is%3Aopen+label%3Aconfirmed) · [Fixed issues](https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop/issues?q=is%3Aissue+label%3Afixed)
+
+Nothing is ever sent automatically — drafts work 100% offline, technical details are opt-in/read-only per field, and you always review the full preview first. See [PRIVACY.md](./PRIVACY.md).
+
+---
+
 ## Documentation, Privacy & Licenses
 
 - [COMPATIBILITY.md](./COMPATIBILITY.md) — Hardware matrix & community report guide

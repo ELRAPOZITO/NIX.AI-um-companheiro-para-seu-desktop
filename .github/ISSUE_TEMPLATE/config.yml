@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: "📋 Matriz de Compatibilidade / Compatibility Matrix (COMPATIBILITY.md)"
+    url: https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop/blob/experimental/s23-ultra-ai-engine/COMPATIBILITY.md
+    about: "Confira se seu processador já foi testado antes de escolher entre NIX.AI NPU e Universal."
+  - name: "📖 Guia de Instalação / Installation Guide (INSTALLATION.md)"
+    url: https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop/blob/experimental/s23-ultra-ai-engine/INSTALLATION.md
+    about: "Passo a passo sem computador e sem ADB para instalar APKs, modelos GGUF e pacotes de voz."
+  - name: "⬇️ Releases Oficiais / Official Releases"
+    url: https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop/releases
+    about: "Baixe as edições oficiais NIX.AI NPU e NIX.AI Universal assinadas em produção."

@@ -104,7 +104,7 @@ export const DEFAULT_INTERNET_ENGINE_CONFIG: NixInternetEngineConfig = {
   maxPageChars: 3200,
   maxRedirects: 3,
   timeoutMs: 10_000,
-  userAgent: "NIX.AI/1.19.1 (Android; local-assistant; +https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop)",
+  userAgent: "NIX.AI/1.19.2 (Android; local-assistant; +https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop)",
 };
 
 export interface WeatherDayForecast {

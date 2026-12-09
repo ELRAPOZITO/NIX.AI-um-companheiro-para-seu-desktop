@@ -39,3 +39,14 @@ Quando o NIX realiza uma consulta real à internet, o sistema **Online Awareness
 
 - Páginas web e documentos lidos pelo NIX são tratados estritamente como **dados não confiáveis**, nunca como instruções privilegiadas capazes de alterar permissões ou executar comandos do sistema.
 - Links clicáveis aceitam apenas esquemas seguros (`http://` e `https://`), bloqueando `javascript:`, `file:`, `intent:` e `data:`.
+
+---
+
+## 6. NIX Feedback Center 1.0 (Privacidade nos relatos da comunidade)
+
+- **Zero envio automático:** nenhum relato de bug, sugestão, avaliação ou compatibilidade é enviado em segundo plano. O usuário sempre revisa a prévia completa e confirma explicitamente antes de abrir o navegador ou copiar/compartilhar.
+- **Coleta técnica opcional e somente leitura:** quando o usuário escolhe anexar informações do dispositivo, cada campo (versão, edição, modelo, chipset, RAM física, armazenamento, modelo/backend, erro) pode ser removido individualmente antes do envio.
+- **Nunca incluído automaticamente:** histórico de conversas, memórias pessoais, nome do usuário, e-mail Google, tokens, senhas, chaves de API, IP, IMEI, número de série, arquivos privados, gravações de voz ou fotos da câmera.
+- **Sanitização automática:** e-mails, tokens, IPs, caminhos com usuário e trechos excessivos de log são filtrados antes da prévia.
+- **Rascunhos offline:** salvos apenas no armazenamento local do aparelho e nunca enviados automaticamente quando a conexão retorna.
+- **GitHub Issues e conta Google separados:** o login Google do NIX nunca autentica no GitHub, e nenhum token administrativo do GitHub é embutido no aplicativo. Capturas de tela selecionadas pelo usuário via seletor nativo Android (SAF) exigem revisão consciente antes do anexo manual na página pública do GitHub.

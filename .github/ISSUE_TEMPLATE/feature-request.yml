@@ -1,0 +1,49 @@
+name: "💡 Sugerir Funcionalidade / Feature Request"
+description: "Sugira uma melhoria para personalidade, expressões, vozes, modelos, ferramentas ou interface"
+title: "[Sugestão] "
+labels: ["enhancement", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        > ℹ️ Obrigado por contribuir! Este formulário ajuda a priorizar novas evoluções do NIX.AI. Lembre-se de não incluir dados confidenciais.
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: "Área da sugestão / Feature area"
+      options:
+        - "Personalidade / Personality"
+        - "Novas expressões / Facial expressions"
+        - "Vozes / Voices & TTS"
+        - "Modelos locais / Local AI models"
+        - "Aparência / Appearance & themes"
+        - "Ferramentas / Device & Internet tools"
+        - "Acessibilidade / Accessibility"
+        - "Compatibilidade / Hardware compatibility"
+        - "Novas funcionalidades / General feature"
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: "Descrição da ideia / Feature description"
+      placeholder: "Explique sua sugestão com clareza."
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: "Qual problema ela resolveria? / Problem it solves (opcional)"
+
+  - type: textarea
+    id: desired_behavior
+    attributes:
+      label: "Como você gostaria que funcionasse? / How should it work? (opcional)"
+
+  - type: textarea
+    id: benefits
+    attributes:
+      label: "Benefícios esperados / Expected benefits (opcional)"

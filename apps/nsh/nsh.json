@@ -2,8 +2,8 @@
   "name": "NIX.AI",
   "id": "com.nixdesk.app",
   "icon": "../../assets/brand/nix-app-icon.png",
-  "version": "1.19.1",
-  "build": 55,
+  "version": "1.19.2",
+  "build": 56,
   "rust": ".",
   "capabilities": {
     "statusBar": true,

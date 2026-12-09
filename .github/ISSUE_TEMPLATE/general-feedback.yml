@@ -1,0 +1,37 @@
+name: "💬 Feedback Geral / General Feedback"
+description: "Compartilhe sua avaliação sincera sobre conversas, voz, personalidade, expressões e usabilidade"
+title: "[Feedback] "
+labels: ["feedback"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        > ⚠️ Não é obrigatório dar nota alta! Críticas construtivas e elogios sinceros são igualmente bem-vindos. Não compartilhe conversas privadas ou dados pessoais.
+
+  - type: dropdown
+    id: overall_stars
+    attributes:
+      label: "Avaliação geral opcional / Optional overall rating"
+      options:
+        - "Não informar"
+        - "★★★★★ (5/5)"
+        - "★★★★☆ (4/5)"
+        - "★★★☆☆ (3/5)"
+        - "★★☆☆☆ (2/5)"
+        - "★☆☆☆☆ (1/5)"
+
+  - type: textarea
+    id: liked_most
+    attributes:
+      label: "O que você mais gostou? / What did you like most?"
+
+  - type: textarea
+    id: can_improve
+    attributes:
+      label: "O que podemos melhorar? / What can we improve?"
+
+  - type: input
+    id: edition_version
+    attributes:
+      label: "Edição e versão testada / Tested edition & version (opcional)"
+      placeholder: "Ex.: NIX.AI Universal 1.19.2"

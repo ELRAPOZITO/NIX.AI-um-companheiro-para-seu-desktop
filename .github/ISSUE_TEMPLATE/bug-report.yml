@@ -1,0 +1,88 @@
+name: "🐛 Relatar um Bug / Bug Report"
+description: "Informe um problema encontrado no NIX.AI NPU ou NIX.AI Universal"
+title: "[Bug] "
+labels: ["bug", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        > ⚠️ **Privacidade / Privacy Notice:** As issues publicadas no GitHub são **públicas**.
+        > **Nunca** inclua histórico pessoal de conversas, memórias privadas, e-mails, senhas, tokens, chaves de API, IP, IMEI, número de série ou capturas contendo notificações confidenciais.
+
+  - type: dropdown
+    id: edition
+    attributes:
+      label: "Edição instalada / Installed edition"
+      options:
+        - "NIX.AI NPU (com.nixdesk.app.nora)"
+        - "NIX.AI Universal (com.nixdesk.app.nora.universal)"
+        - "Ambas / Both"
+    validations:
+      required: true
+
+  - type: input
+    id: app_version
+    attributes:
+      label: "Versão e build / App version & build (em Configurações → Sobre)"
+      placeholder: "Ex.: 1.19.2 (build 56)"
+    validations:
+      required: false
+
+  - type: dropdown
+    id: category
+    attributes:
+      label: "Funcionalidade afetada / Affected area"
+      options:
+        - "Inicialização / Startup"
+        - "Inteligência artificial / Local AI"
+        - "Memória / Memory"
+        - "Personalidade / Personality"
+        - "Expressões faciais / Facial expressions"
+        - "Reconhecimento de voz / Speech recognition (Whisper/VAD/KWS)"
+        - "Síntese de voz / Text-to-speech (Piper/Kokoro)"
+        - "Visão / Local vision"
+        - "Pesquisa na internet / Internet Engine"
+        - "Login Google / Google Sign-In"
+        - "Download de modelos / Model downloader"
+        - "Compatibilidade NPU / NPU compatibility"
+        - "Desempenho / Performance"
+        - "Interface / UI & UX"
+        - "Outros / Other"
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: "Descrição do problema / Bug description"
+      placeholder: "Descreva com suas palavras o que aconteceu."
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: "Passos para reproduzir / Steps to reproduce (opcional)"
+      placeholder: "1. Abri o app... 2. Toquei em..."
+
+  - type: textarea
+    id: expected_vs_observed
+    attributes:
+      label: "Comportamento esperado vs. observado / Expected vs. observed behavior (opcional)"
+
+  - type: dropdown
+    id: frequency_severity
+    attributes:
+      label: "Frequência / Frequency"
+      options:
+        - "Sempre / Always"
+        - "Frequentemente / Often"
+        - "Ocasionalmente / Sometimes"
+        - "Aconteceu uma vez / Once"
+
+  - type: textarea
+    id: technical_info
+    attributes:
+      label: "Informações técnicas opcionais / Optional technical context (sem dados pessoais)"
+      description: "Você pode copiar apenas as informações técnicas seguras geradas pelo NIX Feedback Center."
+      placeholder: "Aparelho, chipset, RAM física, Android, modelo GGUF, backend ativo, erro relevante..."

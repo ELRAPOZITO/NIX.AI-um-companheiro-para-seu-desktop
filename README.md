@@ -94,6 +94,20 @@ Guia completo passo a passo em [INSTALLATION.md](./INSTALLATION.md).
 
 ---
 
+## Feedback e contribuições (`NIX Feedback Center 1.0`)
+
+Você pode contribuir diretamente pelo próprio aplicativo em **Configurações → Feedback e suporte** ou pelos templates oficiais do GitHub Issues:
+
+- **Relatar um bug:** use o formulário do app ou abra [Relatar um Bug (bug-report.yml)](https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop/issues/new?template=bug-report.yml).
+- **Sugerir uma funcionalidade:** compartilhe ideias para personalidade, expressões, vozes, modelos ou ferramentas em [Sugerir Funcionalidade (feature-request.yml)](https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop/issues/new?template=feature-request.yml).
+- **Enviar feedback geral:** avalie sua experiência em [Feedback Geral (general-feedback.yml)](https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop/issues/new?template=general-feedback.yml).
+- **Informar compatibilidade do seu celular:** ajude a expandir a matriz de aparelhos em [Compatibilidade de Dispositivo (device-compatibility.yml)](https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop/issues/new?template=device-compatibility.yml). *(Relatos comunitários são sempre diferenciados de testes oficiais em [COMPATIBILITY.md](./COMPATIBILITY.md).)*
+- **Consultar problemas conhecidos e acompanhar correções:** veja os [problemas confirmados](https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop/issues?q=is%3Aissue+is%3Aopen+label%3Aconfirmed) e as [correções aplicadas](https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop/issues?q=is%3Aissue+label%3Afixed) ou acompanhe pela aba **Problemas conhecidos / Acompanhar relatos** no app.
+
+> Nenhum dado é enviado automaticamente: você revisa tudo antes de abrir o navegador ou copiar/compartilhar o relato offline sem precisar de conta GitHub para rascunhar. Veja detalhes em [PRIVACY.md](./PRIVACY.md).
+
+---
+
 ## Origem do projeto, Documentação e Licenças
 
 Este projeto deriva da base open-source [Super-LOOI](https://github.com/GrinZero/super-looi) (licença GPL-3.0), com o código do aplicativo Android em `apps/nsh`.
