@@ -1,8 +1,9 @@
-import { Canvas, computed, effect, Keyboard, keyboardFrame, lifecycle, reduceMotion, safeAreaInsets, Scroll, signal, Text, token, View, windowSize } from "nsh";
+import { Canvas, effect, Keyboard, keyboardFrame, lifecycle, reduceMotion, safeAreaInsets, Scroll, signal, Text, token, View, windowSize } from "nsh";
 import { Button, Input } from "nsh/base";
 import firebase from "../generated/firebase-config";
 import { localized } from "../i18n";
-import { nixCustomEyePalette, nixEyePalette, nixEyeSwatches, nixFaceEyeDiameter, nixFaceEyeGap, nixOpeningDuration, sampleNixOpening } from "../nix-eye-style";
+import { nixOpeningDuration, sampleNixOpening } from "../nix-eye-style";
+import { createPresentationFaceEngine } from "../nix-unified-face-identity";
 import { nixProfileFrom, type NixProfile, type NixProfileField } from "../nix-profile";
 import { cloudNixProfileWithSession, refreshGoogleSession, sanitizeGoogleDetail, signInWithGoogle, type FirebaseSession } from "../runtime/google-backup";
 import { classifyGoogleAuthError } from "../nix-google-auth";
@@ -10,7 +11,8 @@ import type { createAppStore } from "../store";
 import { LoadingIndicator, SelectField, SwitchRow } from "./Controls";
 import { GoogleCredential } from "./NixGoogleAccountSettings";
 import { ActionIcon, type ActionIconName } from "./HomeIcons";
-import { drawNixStageBackdrop, NixBrandBadge, nixStageInk, nixStageOutline, nixStagePill } from "./NixStageChrome";
+import { NixOrganicFace } from "./NixOrganicFace";
+import { drawNixStageBackdrop, NixBrandBadge, nixStageInk, nixStagePill } from "./NixStageChrome";
 
 const questions: ReadonlyArray<{ key: NixProfileField; label: () => string }> = [
   { key: "name", label: () => localized("你叫什么名字？", "What should I call you?", "Como você se chama?") },
@@ -70,15 +72,19 @@ export function NixWelcomeView(props: {
   const finishing = signal(false);
   const error = signal("");
   const elapsed = signal(0);
-  const blend = signal(0);
-  const reaction = signal(0);
   const editing = signal(false);
   const landscape = signal(windowSize().width > windowSize().height);
   let previousWidth = windowSize().width;
   let elapsedSoFar = 0;
-  let currentBlend = 0;
-  const stagger = 115;
-  const frame = (index: number) => sampleNixOpening(reduceMotion() ? nixOpeningDuration : elapsed() - index * stagger);
+  // Motor facial leve compartilhado (NIX Unified Face Identity): zero IA/áudio inicializado na apresentação.
+  const presentationEngine = createPresentationFaceEngine(store.nixLook().face);
+  const presentationFaceConfig = () => ({
+    ...store.nixLook().face,
+    showMouth: true,
+    sleepModeEnabled: false,
+    onlineAwarenessEnabled: false,
+  });
+  const openingFrame = () => sampleNixOpening(reduceMotion() ? nixOpeningDuration : elapsed());
   const link = () => step() >= questions.length;
   const question = () => questions[step()];
   const insets = safeAreaInsets();
@@ -86,17 +92,7 @@ export function NixWelcomeView(props: {
   const right = () => insets().right + (props.cutoutInsets?.right ?? 0);
   const width = () => Math.max(0, windowSize().width - left() - right());
   const wide = () => landscape() && width() >= 530;
-  const eye = () => nixFaceEyeDiameter(width());
-  const available = () => Math.max(0, width() - (wide() ? 42 : 28)) / (wide() ? 2 : 1);
-  const iris = computed(() => {
-    const custom = store.nixLook().colors.eyes;
-    const selected = store.nixEyeColor();
-    return (custom ? nixCustomEyePalette(custom) : undefined) ?? (selected === "original"
-      ? { core: nixEyeSwatches.original, haloCore: "rgba(224, 209, 180, 0.28)" }
-      : nixEyePalette(selected));
-  });
   const introReady = () => step() >= 0 || reduceMotion() || elapsed() >= 650;
-  const mix = (from: number, toward: number) => from + (toward - from) * blend();
   const headline = () => finishing()
     ? localized("欢迎。", "Welcome in.", "Prazer em te conhecer!")
     : question()?.label() ?? (link()
@@ -119,42 +115,20 @@ export function NixWelcomeView(props: {
   });
 
   effect(() => {
-    if (reduceMotion() || lifecycle() !== "active" || elapsedSoFar >= nixOpeningDuration + stagger) return;
+    if (reduceMotion() || lifecycle() !== "active" || elapsedSoFar >= nixOpeningDuration) return;
     const began = Date.now();
     const from = elapsedSoFar;
     const timer = setInterval(() => {
-      elapsedSoFar = Math.min(nixOpeningDuration + stagger, from + Date.now() - began);
+      elapsedSoFar = Math.min(nixOpeningDuration, from + Date.now() - began);
       elapsed.set(elapsedSoFar);
-      if (elapsedSoFar >= nixOpeningDuration + stagger) clearInterval(timer);
+      if (elapsedSoFar >= nixOpeningDuration) clearInterval(timer);
     }, 24);
     return () => clearInterval(timer);
   });
   effect(() => {
-    const target = link() && !finishing() ? 1 : 0;
-    const from = currentBlend;
-    if (target === from || reduceMotion()) {
-      currentBlend = target;
-      blend.set(target);
-      return;
-    }
-    const began = Date.now();
-    const timer = setInterval(() => {
-      const progress = Math.min(1, (Date.now() - began) / 580);
-      currentBlend = from + (target - from) * progress * progress * (3 - 2 * progress);
-      blend.set(currentBlend);
-      if (progress === 1) clearInterval(timer);
-    }, 24);
-    return () => clearInterval(timer);
-  });
-  effect(() => {
-    if (!question() || reduceMotion() || lifecycle() !== "active") { reaction.set(0); return; }
-    const began = Date.now();
-    const timer = setInterval(() => {
-      const progress = Math.min(1, (Date.now() - began) / 670);
-      reaction.set(Math.sin(progress * Math.PI));
-      if (progress === 1) clearInterval(timer);
-    }, 24);
-    return () => clearInterval(timer);
+    if (!question() || reduceMotion() || lifecycle() !== "active") return;
+    // Reação elástica discreta usando a física oficial do NIX ao avançar cada pergunta
+    presentationEngine.triggerTouchReaction(step() % 2 === 0 ? -1 : 1);
   });
   effect(() => {
     props.onCaption(!muted() && lifecycle() === "active" ? question()?.label() ?? "" : "");
@@ -244,8 +218,8 @@ export function NixWelcomeView(props: {
   };
 
   return (
-    <View testID="nix-first-access" class="flex-1 relative overflow-hidden rounded-3xl border"
-      style={{ backgroundColor: "#1a1625", borderColor: nixStageOutline }}>
+    <View testID="nix-first-access" class="flex-1 relative overflow-hidden"
+      style={{ backgroundColor: store.nixLook().colors.background || "#1a1625" }}>
       <Canvas class="absolute inset-0" style={{ pointerEvents: "none" }}
         draw={(cx, size) => drawNixStageBackdrop(cx, size, store.nixLook().colors.background, true)} />
       <View class="flex-1 min-h-0" style={{
@@ -266,75 +240,29 @@ export function NixWelcomeView(props: {
 
         <Scroll testID="nix-welcome-scroll" class="flex-1" contentClass="grow px-0.5 py-2">
           <View class={wide() ? "grow flex-row items-center gap-3.5" : "grow items-center gap-2"}>
-            <View testID="nix-welcome-eyes" class={wide() ? "flex-1 min-w-0 items-center justify-center" : "grow w-full items-center justify-center"}
-              style={{ minHeight: keyboardFrame().height > 0 ? Math.max(118, eye() + 12) : wide()
-                ? 220 : Math.min(322, Math.max(158, Math.min(width() * .78, windowSize().height * .46))) }}>
-              <View class="flex-row items-center justify-center"
-                style={{ gap: mix(nixFaceEyeGap(width()) * Math.max(.38, frame(0).spacing), 12), opacity: choosing() ? .5 : 1 }}>
-                <Each of={[0, 1]} key={value => value}>{index => {
-                  const profile = () => index() === 0;
-                  const shapeWidth = () => mix(eye(), Math.min(profile() ? 228 : 260, available() * (profile() ? .43 : .51)));
-                  const shapeHeight = () => mix(eye(), profile() ? 128 : 52);
-                  const eyeDrift = () => reaction() * (step() % 2 === 0 ? -5 : 4) * (profile() ? 1 : .68);
-                  const haloSize = () => eye() * 2.04;
-                  const orb = () => {
-                    const original = iris().core.match(/\d+/g)?.map(Number) ?? [224, 209, 180];
-                    return "rgb(" + [255, 250, 245].map((channel, i) => Math.round(mix(original[i], channel))).join(",") + ")";
-                  };
-                  return (
-                    <View class="relative items-center justify-center"
-                      style={{
-                        width: shapeWidth(), height: shapeHeight(), opacity: frame(index()).opacity,
-                        transform: [
-                          { translateY: eyeDrift() }, { scale: frame(index()).scale }, { scaleY: 1 - frame(index()).blink * .83 },
-                        ],
-                      }}>
-                      <Canvas class="absolute" style={{
-                        pointerEvents: "none", opacity: 1 - blend(), width: haloSize(), height: haloSize(),
-                        left: (shapeWidth() - haloSize()) / 2, top: (shapeHeight() - haloSize()) / 2,
-                      }} draw={(cx, { width: w, height: h }) => {
-                        cx.clearRect(0, 0, w, h);
-                        if (w < 2 || h < 2) return;
-                        const halo = cx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
-                        halo.addColorStop(.29, iris().haloCore);
-                        halo.addColorStop(1, "rgba(0,0,0,0)");
-                        cx.fillStyle = halo;
-                        cx.fillRect(0, 0, w, h);
-                      }} />
-                      <View class="absolute inset-0 items-center justify-center overflow-hidden"
-                        style={{ borderRadius: mix(eye() / 2, profile() ? 18 : 26), backgroundColor: orb() }}>
-                        <If when={link() && !finishing() && blend() >= .86}>
-                          <If when={profile()} else={
-                            <If when={firebase !== null} else={
-                              <Text class="px-1 text-center text-xs font-medium" style={{ color: "#675a73" }}>
-                                {localized("Google 登录不可用", "Google sign-in unavailable", "Login Google indisponível")}
-                              </Text>
-                            }>
-                              <Button testID="nix-welcome-google" onPress={openGoogle} disabled={choosing() || busy()}
-                                class="w-full h-full min-h-11 flex-row items-center justify-center gap-1 px-2 active:opacity-75 disabled:opacity-50 focus:border-ring">
-                                <ActionIcon name="person" color="#71469c" size={14} />
-                                <Text class="shrink text-center text-xs font-bold" style={{ color: "#2c223a" }}>
-                                  {localized("Google 登录", "Sign in with Google", "Entrar com Google")}
-                                </Text>
-                              </Button>
-                            </If>
-                          }>
-                            <View class="w-full items-center gap-1 px-1.5">
-                              <View class="w-9 h-9 items-center justify-center rounded-full" style={{ backgroundColor: "#f0e5fc" }}>
-                                <ActionIcon name="person" color="#71469c" size={18} />
-                              </View>
-                              <Text class="text-xs" style={{ color: "#675a73" }}>{localized("我的资料", "My profile", "Meu perfil")}</Text>
-                              <Text class="text-center text-base font-bold" style={{ color: "#2c223a", numberOfLines: 1 }}>
-                                {details().name?.trim() || localized("你的资料", "Your profile", "Seu perfil")}
-                              </Text>
-                            </View>
-                          </If>
-                        </If>
-                      </View>
-                    </View>
-                  );
-                }}</Each>
-              </View>
+            <View
+              testID="nix-welcome-eyes"
+              class={wide() ? "flex-1 min-w-0 items-center justify-center" : "grow w-full items-center justify-center"}
+              style={{
+                height: keyboardFrame().height > 0
+                  ? 132
+                  : wide()
+                    ? Math.max(220, Math.min(340, windowSize().height * 0.62))
+                    : Math.min(280, Math.max(176, windowSize().height * 0.34)),
+                opacity: choosing() ? 0.6 : 1,
+              }}
+            >
+              <NixOrganicFace
+                testID="nix-welcome-organic-face"
+                active={lifecycle() === "active"}
+                engine={presentationEngine}
+                config={presentationFaceConfig()}
+                eyeColor={store.nixEyeColor()}
+                eyeTint={store.nixLook().colors.eyes}
+                opening={openingFrame()}
+                stageScale={finishing() ? 1.04 : 1.0}
+                fitToContainer={true}
+              />
             </View>
 
             <If when={introReady()}>
@@ -394,9 +322,17 @@ export function NixWelcomeView(props: {
                       <WelcomeAction testID="nix-welcome-skip" palette={welcomePalette()} label={localized("跳过", "Skip", "Pular")} onPress={() => next(true)} />
                     </If>
                     <If when={!link()} else={
-                      <WelcomeAction testID="nix-welcome-local" palette={welcomePalette()} disabled={busy() || choosing()}
-                        label={localized("仅在此设备上继续", "Continue on this device", "Continuar neste aparelho")}
-                        onPress={() => void complete()} />
+                      <View class="flex-row flex-wrap gap-2">
+                        <If when={firebase !== null}>
+                          <WelcomeAction testID="nix-welcome-google" palette={welcomePalette()} primary={true} icon="person"
+                            disabled={busy() || choosing()}
+                            label={localized("使用 Google 登录", "Sign in with Google", "Entrar com o Google")}
+                            onPress={() => openGoogle()} />
+                        </If>
+                        <WelcomeAction testID="nix-welcome-local" palette={welcomePalette()} disabled={busy() || choosing()}
+                          label={localized("仅在此设备上继续", "Continue on this device", "Continuar neste aparelho")}
+                          onPress={() => void complete()} />
+                      </View>
                     }>
                       <WelcomeAction testID="nix-welcome-next" palette={welcomePalette()} primary={true} icon="move_right"
                         label={step() < 0 ? localized("开始", "Let's start", "Vamos começar") : localized("继续", "Continue", "Continuar")}

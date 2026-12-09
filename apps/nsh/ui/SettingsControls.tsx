@@ -3,6 +3,10 @@ import { Button } from "nsh/base";
 import { ActionIcon, type ActionIconName } from "./HomeIcons";
 import { managementDescription, managementLabel } from "./ManagementSurfaces";
 import { isNixHex, type NixLook } from "../nix-look";
+import {
+  computeProportionalFaceMetrics,
+  resolveUnifiedFacePalette,
+} from "../nix-unified-face-identity";
 
 export function settingsPanelTint(color?: string) {
   if (!isNixHex(color)) return undefined;
@@ -44,15 +48,79 @@ export function SettingsRow(props: {
 }
 
 export function NixSettingsEyes(props: { small?: boolean; color: string; closed?: boolean }) {
-  const diameter = () => props.small ? 7 : 21;
-  const eyeStyle = () => ({ width: diameter(), height: props.closed ? 3 : diameter(), backgroundColor: props.color });
+  const boxW = () => (props.small ? 43 : 96);
+  const boxH = () => (props.small ? 43 : 62);
+  const metrics = () =>
+    computeProportionalFaceMetrics(boxW(), boxH(), {
+      includeMouth: !props.small,
+      paddingRatio: props.small ? 0.62 : 0.72,
+    });
+  const palette = () => resolveUnifiedFacePalette(undefined, isNixHex(props.color) ? props.color : undefined);
   return (
-    <View class="shrink-0 flex-row items-center justify-center" style={{
-      width: props.small ? 43 : 91, height: props.small ? 43 : 58,
-      gap: props.small ? 5 : 15, backgroundColor: "#211d2c", borderRadius: props.small ? 15 : 14,
-    }}>
-      <View class="rounded-full" style={eyeStyle()} />
-      <View class="rounded-full" style={eyeStyle()} />
+    <View
+      testID="nix-unified-mini-face"
+      class="shrink-0 overflow-hidden"
+      style={{
+        width: boxW(),
+        height: boxH(),
+        backgroundColor: "#211d2c",
+        borderRadius: props.small ? 15 : 14,
+      }}
+    >
+      <Canvas
+        style={{ width: boxW(), height: boxH() }}
+        draw={(cx, size) => {
+          const { width, height } = size;
+          cx.clearRect(0, 0, width, height);
+          if (width < 4 || height < 4) return;
+          const m = metrics();
+          const pal = palette();
+          const showMouth = !props.small;
+          const cxMid = width * 0.5;
+          const eyeCy = showMouth ? height * 0.41 : height * 0.5;
+          const halfDist = m.eyeCenterDistance * 0.5;
+          const eyeW = m.eyeWidth;
+          const eyeH = props.closed ? Math.max(2.2, eyeW * 0.18) : m.eyeHeight;
+          const eyeR = Math.min(m.eyeRadius, eyeW * 0.5, eyeH * 0.5);
+
+          const drawRounded = (x: number, y: number, w: number, h: number, r: number) => {
+            const rad = Math.max(0, Math.min(r, w * 0.5, h * 0.5));
+            cx.beginPath();
+            cx.moveTo(x + rad, y);
+            cx.lineTo(x + w - rad, y);
+            cx.quadraticCurveTo(x + w, y, x + w, y + rad);
+            cx.lineTo(x + w, y + h - rad);
+            cx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+            cx.lineTo(x + rad, y + h);
+            cx.quadraticCurveTo(x, y + h, x, y + h - rad);
+            cx.lineTo(x, y + rad);
+            cx.quadraticCurveTo(x, y, x + rad, y);
+            cx.closePath();
+          };
+
+          const makeGrad = (yTop: number, yBot: number) => {
+            const g = cx.createLinearGradient(0, yTop, 0, Math.max(yTop + 1, yBot));
+            g.addColorStop(0, pal.gradStart);
+            g.addColorStop(1, pal.gradEnd);
+            return g;
+          };
+
+          for (const ex of [cxMid - halfDist, cxMid + halfDist]) {
+            drawRounded(ex - eyeW * 0.5, eyeCy - eyeH * 0.5, eyeW, eyeH, eyeR);
+            cx.fillStyle = makeGrad(eyeCy - eyeH * 0.5, eyeCy + eyeH * 0.5);
+            cx.fill();
+          }
+
+          if (showMouth) {
+            const mouthY = eyeCy + m.eyeHeight * 0.5 + m.mouthOffsetBelowEyes;
+            const mw = m.mouthWidth;
+            const mh = Math.max(2.0, m.mouthHeight);
+            drawRounded(cxMid - mw * 0.5, mouthY - mh * 0.5, mw, mh, mh * 0.5);
+            cx.fillStyle = makeGrad(mouthY - mh * 0.5, mouthY + mh * 0.5);
+            cx.fill();
+          }
+        }}
+      />
     </View>
   );
 }
