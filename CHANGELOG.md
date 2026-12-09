@@ -1,5 +1,14 @@
 # Histórico de versões do NIX
 
+## 1.19.1 · build 55 · NIX Organic Personality Engine 1.0 (Test Build)
+
+- **NIX Organic Personality Engine 1.0:**
+  - Novo módulo [nix-personality-engine.ts](apps/nsh/nix-personality-engine.ts) com 5 perfis reais (*NIX Original*, *NIX Brincalhão*, *NIX Assistente*, *NIX Tranquilo*, *NIX Personalizado*), escalas 0–100, interpretação determinística de contexto social (<1 ms, zero inferência extra), continuidade de brincadeiras multi-turno, suspensão automática de humor em situações sérias/desabafos e parâmetros de geração (`temperature`, `top_p`, `top_k`, `repeat_penalty`, `historyTurns`) adaptados aos 4 modelos locais (`Qwen3-0.6B`, `Qwen3-4B`, `Gemma 4 E4B`, `Qwen3-8B`).
+  - **NIX Conversational Memory** em 4 camadas (imediata, tópico/resumo de conversa longa, persistente e referências humorísticas opcionais), 100% local e gerenciável pelo usuário.
+  - **NIX Contextual Expression Engine 1.0** ([nix-contextual-expressions.ts](apps/nsh/nix-contextual-expressions.ts)): catálogo de 10 expressões contextuais parametrizadas, variações naturais controladas, limitador anti-spam, filtro de streaming blindado (`NixExpressiveStreamFilter`) impedindo qualquer vazamento de metadados no chat ou TTS, e integração orgânica ao `NixOrganicFaceEngine` preservando integralmente a geometria oficial (`58×90` + pílula `26×5,2`), Thinking Mode 3.0, Discovery, Online Awareness, Sleeping Mode e lip-sync RMS.
+  - **Voz & TTS natural:** `cleanTextForSpeech()` atualizado para remover tags expressivas, blocos longos de risadas (`KKKKKK`), emojis e símbolos Markdown sem perder o humor falado; `NixNora.java` atualizado para suportar `top_p`, `top_k`, `repeat_penalty` e até 8 turnos de contexto.
+  - **Configurações dedicadas:** nova aba **Configurações → Inteligência Artificial → Personalidade** ([NixPersonalitySettings.tsx](apps/nsh/ui/NixPersonalitySettings.tsx)) e seção **Expressões contextuais** com prévias ao vivo e modo de diagnóstico em **Configurações → Aparência → Rosto e Física**.
+
 ## 1.19.0 · build 54 · NIX Unified Face Identity & Public Release Evolution
 
 - **NIX Unified Face Identity (fonte única de verdade visual):**

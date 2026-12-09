@@ -372,7 +372,7 @@ final class NixModelDownloader {
                 conn.setInstanceFollowRedirects(false);
                 conn.setConnectTimeout(20_000);
                 conn.setReadTimeout(45_000);
-                conn.setRequestProperty("User-Agent", "NIX.AI-Android/1.19.0");
+                conn.setRequestProperty("User-Agent", "NIX.AI-Android/1.19.1");
                 if (rangeStart > 0) {
                     conn.setRequestProperty("Range", "bytes=" + rangeStart + "-");
                 }
