@@ -83,7 +83,10 @@ trap 'rm -rf "$TMP_OUT"; cleanup' EXIT
 cd "$REPO_ROOT"
 EXTRA_SIGN_ARGS=()
 if [ -n "${NIX_KEYSTORE_PATH:-}" ] && [ -f "${NIX_KEYSTORE_PATH}" ]; then
-  EXTRA_SIGN_ARGS+=(--keystore "$NIX_KEYSTORE_PATH")
+  EXTRA_SIGN_ARGS+=(--keystore "$NIX_KEYSTORE_PATH" --key-alias "${NIX_KEY_ALIAS:-nix-release}")
+  if [ -n "${NIX_KEYSTORE_PASS:-}" ] && [ -z "${NSH_KEYSTORE_PASSWORD:-}" ]; then
+    export NSH_KEYSTORE_PASSWORD="$NIX_KEYSTORE_PASS"
+  fi
 fi
 if [ -n "${NIX_GOOGLE_SERVICES_JSON:-}" ] && [ -f "${NIX_GOOGLE_SERVICES_JSON}" ]; then
   echo "Usando configuração Firebase externa: ${NIX_GOOGLE_SERVICES_JSON}"
