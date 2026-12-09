@@ -13,13 +13,13 @@ import {
   computeOriginalPillMouthBreathGeometry,
   computeSafeZzzAnchor,
   NixOrganicFaceEngine,
-  ORGANIC_EYE_REF,
   resolveOnlineAwarenessPalette,
   resolveOrganicFacePalette,
   type NixFaceConfig,
   type OrganicFaceFrame,
   type OrganicFacePalette,
 } from "../nix-organic-face-physics";
+import { UNIFIED_FACE_GEOMETRY } from "../nix-unified-face-identity";
 
 function clamp(v: number, min: number, max: number): number {
   return v < min ? min : v > max ? max : v;
@@ -70,6 +70,8 @@ export interface OrganicFaceSafeLayout {
   readonly leftObstacleWidth?: number;
   readonly topChromeInset?: number;
   readonly rightSafeInset?: number;
+  /** Quando true (ex.: painel de boas-vindas), calcula escala proporcional para caber no contêiner. */
+  readonly fitToContainer?: boolean;
 }
 
 /**
@@ -95,16 +97,25 @@ export function drawOrganicFaceFrame(
 
   cx.clearRect(0, 0, width, height);
 
-  const baseUnit = clamp(Math.min(width * 0.58, height * 0.58) / 142, 0.72, 1.90);
+  const baseUnit = safeLayout?.fitToContainer
+    ? clamp(Math.min(width / 235, height / 195), 0.42, 1.85)
+    : clamp(Math.min(width * 0.58, height * 0.58) / UNIFIED_FACE_GEOMETRY.stageScaleDivisor, 0.72, 1.90);
   const breathScale = frame.sleepBreath > 0.001 ? clamp(frame.sleepFaceBreathScale, 0.96, 1.04) : 1;
   const unit = baseUnit * clamp(frame.stageScale, 0.65, 1.15) * breathScale;
   const faceCx = width * 0.5 + frame.stageOffsetX;
-  const faceCy = height * 0.455 + frame.stageOffsetY + (frame.sleepBreath > 0.001 ? frame.sleepFaceBreathY * baseUnit : 0);
+  const faceCy =
+    height * (safeLayout?.fitToContainer ? 0.43 : UNIFIED_FACE_GEOMETRY.faceCenterYRatio) +
+    frame.stageOffsetY +
+    (frame.sleepBreath > 0.001 ? frame.sleepFaceBreathY * baseUnit : 0);
 
-  const eyeW = ORGANIC_EYE_REF.width * unit * config.eyeScale;
-  const eyeH = ORGANIC_EYE_REF.height * unit * config.eyeScale;
-  const eyeR = ORGANIC_EYE_REF.radius * unit * config.eyeScale;
-  const halfDist = (ORGANIC_EYE_REF.centerDistance * 0.5) * unit * config.eyeSpacingScale * Math.max(0.92, Math.sqrt(config.eyeScale));
+  const eyeW = UNIFIED_FACE_GEOMETRY.eyeWidth * unit * config.eyeScale;
+  const eyeH = UNIFIED_FACE_GEOMETRY.eyeHeight * unit * config.eyeScale;
+  const eyeR = UNIFIED_FACE_GEOMETRY.eyeRadius * unit * config.eyeScale;
+  const halfDist =
+    (UNIFIED_FACE_GEOMETRY.eyeCenterDistance * 0.5) *
+    unit *
+    config.eyeSpacingScale *
+    Math.max(0.92, Math.sqrt(config.eyeScale));
   const openSquash = opening ? Math.max(0.08, 1 - opening.blink * 0.92) : 1;
 
   const makeFaceGrad = (yTop: number, yBottom: number) => {
@@ -153,14 +164,14 @@ export function drawOrganicFaceFrame(
   drawEye(faceCx + halfDist, faceCy, frame.rightEye);
 
   // 2. Boquinha + Linguinha (paleta facial unificada)
-  const mouthBaseY = faceCy + eyeH * 0.5 + 24 * unit;
+  const mouthBaseY = faceCy + eyeH * 0.5 + UNIFIED_FACE_GEOMETRY.mouthOffsetBelowEyes * unit;
   const mx = faceCx + frame.mouth.x * unit;
   const my = mouthBaseY + frame.mouth.y * unit;
 
   if (config.showMouth) {
     const m = frame.mouth;
-    const mw = 26 * unit * m.width * m.scaleX;
-    const strokeThick = Math.max(3.2, 5.2 * unit);
+    const mw = UNIFIED_FACE_GEOMETRY.mouthWidth * unit * m.width * m.scaleX;
+    const strokeThick = Math.max(2.6, UNIFIED_FACE_GEOMETRY.mouthThickness * unit);
 
     // 2A. Linguinha delicada saindo pelo canto direito da boca no Thinking Mode 3.0
     //     EXATAMENTE a mesma cor e o mesmo gradiente dos olhos e da boca!
@@ -343,6 +354,8 @@ export interface NixOrganicFaceProps {
   readonly leftObstacleWidth?: number;
   readonly topChromeInset?: number;
   readonly rightSafeInset?: number;
+  readonly fitToContainer?: boolean;
+  readonly testID?: string;
 }
 
 /**
@@ -405,7 +418,7 @@ export function NixOrganicFace(props: NixOrganicFaceProps) {
 
   return (
     <Canvas
-      testID="looi-face"
+      testID={props.testID ?? "looi-face"}
       accessibilityLabel="Rosto orgânico do NIX"
       style={{ flex: 1, width: "100%", height: "100%" }}
       draw={(cx, size) => {
@@ -420,6 +433,7 @@ export function NixOrganicFace(props: NixOrganicFaceProps) {
           leftObstacleWidth: props.leftObstacleWidth,
           topChromeInset: props.topChromeInset,
           rightSafeInset: props.rightSafeInset,
+          fitToContainer: props.fitToContainer,
         });
       }}
     />
