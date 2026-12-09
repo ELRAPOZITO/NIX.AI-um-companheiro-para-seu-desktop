@@ -1,5 +1,16 @@
 # Histórico de versões do NIX
 
+## 1.18.23 · build 53 · NIX Google Account Integration 1.0 & Dual Edition Release
+
+- **NIX Google Account Integration 1.0 (NPU & Universal):**
+  - Upgrade completo da ponte nativa Android Credential Manager (`GoogleCredential.java`) com suporte a `signin`, `clear` (`ClearCredentialStateRequest` ao sair ou trocar de conta) e `probe` diagnóstico (Android SDK, Google Play Services, conectividade de rede e impressões SHA-1/SHA-256 do certificado do APK).
+  - Novo módulo [nix-google-auth.ts](apps/nsh/nix-google-auth.ts) com classificação específica de erros (offline, Google Play Services ausente, Android < 14, cancelamento, divergência de certificado/SHA-1, OAuth não configurado, sessão expirada/revogada, timeout) — substituindo definitivamente a mensagem genérica anterior.
+  - Remoção de sincronização automática ao fazer login: entrar com Google agora solicita apenas identificação básica, preserva privacidade local-first e mantém backup em nuvem estritamente manual e opt-in.
+  - Experiência renovada em **Configurações → Conta**: *Entrar com o Google*, *Continuar sem conta*, perfil conectado (foto, nome, e-mail e estado), *Trocar de conta*, *Sair da conta* (preservando todos os dados locais) e *Diagnóstico de autenticação* (sem expor tokens ou segredos), espelhado em **Configurações → Avançado → Diagnóstico**.
+  - Renovação segura de sessão em segundo plano com tratamento de expiração/revogação sem perder dados locais e sem deslogar em reinicializações offline.
+  - Script de pré-verificação OAuth/SHA-1 [scripts/release/check-google-auth.sh](scripts/release/check-google-auth.sh) e suporte a `NIX_GOOGLE_SERVICES_JSON` nas duas edições.
+- **Documentação pública atualizada:** `README.md`, `README.en.md`, `INSTALLATION.md`, `PRIVACY.md`, `RELEASE_NOTES.md`, `docs/GOOGLE_AUTH_SETUP.md` e `GITHUB_RELEASE_HANDOFF.md`.
+
 ## 1.18.22 · build 52 · Dual Edition Experimental (NPU & Universal)
 
 - **Duas edições a partir de uma única base de código:** **NIX.AI NPU** (`com.nixdesk.app.nora`, Qualcomm Hexagon HTP v73 + OpenCL + CPU) e **NIX.AI Universal** (`com.nixdesk.app.nora.universal`, CPU ARM64 multi-ISA `armv8.0`–`armv9.2` sem dependências Qualcomm/Hexagon/OpenCL), podendo coexistir lado a lado no mesmo aparelho.

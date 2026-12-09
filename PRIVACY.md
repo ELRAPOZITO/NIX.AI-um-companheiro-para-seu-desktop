@@ -26,7 +26,16 @@ Quando o NIX realiza uma consulta real à internet, o sistema **Online Awareness
 - **Edição NPU (`com.nixdesk.app.nora`)** e **Edição Universal (`com.nixdesk.app.nora.universal`)** possuem diretórios de armazenamento, bancos locais e permissões completamente separados. Nenhum dado é compartilhado entre as duas instalações.
 - Os APKs públicos distribuídos no GitHub **não contêm** conversas, memórias, credenciais, IPs privados ou configurações pessoais de desenvolvimento.
 
-## 4. Proteção contra conteúdo externo malicioso
+## 4. Conta Google opcional (`NIX Google Account Integration 1.0`)
+
+- O login com Google é **estritamente opcional** e utiliza o **Android Credential Manager** (*Sign in with Google*) integrado ao Firebase Authentication.
+- Durante a autenticação, o aplicativo solicita **apenas dados básicos de identificação** (`openid`, `email`, `profile`: nome, e-mail e foto de perfil).
+- O NIX **não solicita** acesso automático a Gmail, Google Drive, Google Fotos, Contatos ou Google Agenda.
+- Conectar uma conta **não ativa sincronização automática em nuvem**, **não envia conversas, memórias ou arquivos pessoais** para a conta Google e **não concede acesso gratuito à API do Gemini**. Qualquer backup de preferências ou perfil na tela **Conta** ocorre somente quando o usuário aciona manualmente os botões correspondentes.
+- O aplicativo **nunca armazena senhas do Google** e **nunca registra tokens ou credenciais em logs**. A sessão é armazenada localmente no cofre seguro do Android (`CredentialVault`) e pode ser encerrada a qualquer momento em **Configurações → Conta → Sair da conta**, preservando todos os dados locais.
+- Cada usuário conecta sua própria conta; os APKs distribuídos no GitHub nunca incluem sessões, tokens ou contas pessoais do desenvolvedor.
+
+## 5. Proteção contra conteúdo externo malicioso
 
 - Páginas web e documentos lidos pelo NIX são tratados estritamente como **dados não confiáveis**, nunca como instruções privilegiadas capazes de alterar permissões ou executar comandos do sistema.
 - Links clicáveis aceitam apenas esquemas seguros (`http://` e `https://`), bloqueando `javascript:`, `file:`, `intent:` e `data:`.

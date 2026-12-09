@@ -40,6 +40,7 @@ Full installation instructions are available in [INSTALLATION.md](./INSTALLATION
   - **8 GB+:** `Qwen3-4B-Instruct-2507-Q4_0` (~2.2 GB).
   - **12 GB+:** `Gemma 4 E4B IT Q4_0` (~4.3 GB) and `Qwen3-8B-Q4_0` (~4.5 GB).
 - **Models & Multimodal Packs:** GGUF models are **not** bundled inside the APKs. Optional offline hearing (Whisper Base INT8, Silero VAD v5, Sherpa KWS), voice (Piper, Kokoro), and vision (`mmproj`) packs run independently of the NPU.
+- **Optional Google Sign-In (`NIX Google Account Integration 1.0`):** You may optionally connect a Google account under **Settings → Account** via Android Credential Manager (*Sign in with Google*) for basic profile identity (name, email, avatar) and **manual** opt-in preference backup. Signing in is never mandatory, never enables automatic cloud sync of conversations or memories, and does not grant free Gemini API usage. All local features work 100% offline without an account.
 
 ---
 

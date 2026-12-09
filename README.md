@@ -48,8 +48,8 @@ As duas edições possuem **exatamente a mesma aparência, animações e funcion
 1. **Descubra o processador do seu celular:** abra *Configurações → Sobre o telefone* (ou use **CPU-Z** / **AIDA64**) e identifique o SoC/chipset exato.
 2. **Consulte a tabela de compatibilidade:** veja [COMPATIBILITY.md](./COMPATIBILITY.md). Nem todo Snapdragon é automaticamente compatível com Hexagon HTP v73, e aceleradores Exynos, MediaTek Dimensity/Helio e Google Tensor **não** usam o backend Qualcomm Hexagon.
 3. **Escolha a edição:**
-   - Compatibilidade confirmada com Hexagon HTP v73 → **NIX.AI NPU** (`NIX-AI-1.18.22-NPU-arm64.apk`).
-   - Sem compatibilidade confirmada ou na dúvida → **NIX.AI Universal** (`NIX-AI-1.18.22-Universal-arm64.apk`).
+   - Compatibilidade confirmada com Hexagon HTP v73 → **NIX.AI NPU** (`NIX-AI-1.18.23-NPU-arm64.apk`).
+   - Sem compatibilidade confirmada ou na dúvida → **NIX.AI Universal** (`NIX-AI-1.18.23-Universal-arm64.apk`).
 
 Consulte o guia passo a passo completo em [INSTALLATION.md](./INSTALLATION.md).
 
@@ -70,6 +70,7 @@ Consulte o guia passo a passo completo em [INSTALLATION.md](./INSTALLATION.md).
 
 - Os **modelos GGUF não são embutidos nos APKs** para respeitar licenças e evitar downloads desnecessários. O assistente inicial e o gerenciador recomendam o modelo adequado à RAM física real do seu celular.
 - Os pacotes opcionais de **audição (Whisper Base INT8 / Silero VAD v5 / Sherpa KWS)**, **voz (Piper / Kokoro)** e **visão (`mmproj`)** funcionam 100% offline sem exigir NPU.
+- **Conta Google opcional (`NIX Google Account Integration 1.0`):** você pode conectar uma conta Google em **Configurações → Conta** usando Android Credential Manager (*Sign in with Google*) apenas para identificação básica (nome, e-mail e foto) e backup **manual** opcional. O login não é obrigatório, não ativa sincronização automática de conversas/memórias e não concede acesso gratuito à API do Gemini — todos os recursos locais continuam disponíveis sem login.
 - Leia nossa política em [PRIVACY.md](./PRIVACY.md) e todas as licenças em [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md).
 
 ---

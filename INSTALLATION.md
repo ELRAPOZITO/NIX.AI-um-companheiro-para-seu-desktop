@@ -40,8 +40,8 @@ Verifique a lista atualizada em [COMPATIBILITY.md](./COMPATIBILITY.md):
 
 ## Passo 3 — Escolha a edição
 
-- Se o seu dispositivo possuir **compatibilidade confirmada** com o backend NPU → baixe **NIX.AI NPU** (`NIX-AI-1.18.22-NPU-arm64.apk`).
-- Se o seu dispositivo **não** possuir compatibilidade confirmada (ou em caso de dúvida) → baixe **NIX.AI Universal** (`NIX-AI-1.18.22-Universal-arm64.apk`), desde que atenda aos requisitos mínimos (Android 8.0+, ARM64, 4 GB+ de RAM física).
+- Se o seu dispositivo possuir **compatibilidade confirmada** com o backend NPU → baixe **NIX.AI NPU** (`NIX-AI-1.18.23-NPU-arm64.apk`).
+- Se o seu dispositivo **não** possuir compatibilidade confirmada (ou em caso de dúvida) → baixe **NIX.AI Universal** (`NIX-AI-1.18.23-Universal-arm64.apk`), desde que atenda aos requisitos mínimos (Android 8.0+, ARM64, 4 GB+ de RAM física).
 
 ---
 
@@ -85,6 +85,21 @@ Os modelos de linguagem (`.gguf`) **não vêm embutidos nos APKs** para respeita
 - **Visão (`models/`):** `mmproj-gemma-4-E4B-it-Q8_0.gguf` (para uso com Gemma 4 E4B).
 
 Você pode verificar a integridade e o reconhecimento de todos os componentes em **Configurações → Avançado → Diagnóstico** ou em **Configurações → Sobre**.
+
+---
+
+## Passo 6 — Conectar sua conta Google (opcional)
+
+O NIX.AI funciona **100% offline sem conta Google**. Caso deseje conectar sua conta (Android 14+ com Google Play Services):
+
+1. Abra **Configurações → Conta**.
+2. Toque em **Entrar com o Google** (ou em **Continuar sem conta** para manter o modo totalmente local).
+3. Selecione sua conta Google no seletor oficial do Android (*Credential Manager*).
+4. Após confirmar, seu nome, e-mail e foto de perfil aparecerão com o estado **Conectado com Google**.
+5. A qualquer momento você pode **Trocar de conta** ou **Sair da conta** — seus modelos locais, conversas, memórias e configurações permanecem preservados no aparelho.
+6. Em caso de erro (sem internet, Play Services ausente, sessão expirada ou configuração OAuth), toque em **Diagnóstico de autenticação** na própria tela de Conta para ver o motivo técnico sem expor credenciais.
+
+> **Importante:** o login Google solicita apenas identificação básica (`openid`, `email`, `profile`), **não** ativa sincronização automática em nuvem e **não** concede acesso gratuito à API do Gemini.
 
 ---
 
