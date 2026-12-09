@@ -46,3 +46,18 @@ O Google Home tem uma integração Android própria. [NixGoogleHome.kt](apps/nsh
 ## Atualizações Android
 
 O [painel de atualização](apps/nsh/ui/NixUpdateSettings.tsx) informa a versão instalada e consulta o índice público HTTPS. O [componente de instalação](apps/nsh/native/android/com/superlooi/nsh/NixApkUpdate.java) baixa o APK da variante instalada, confere tamanho, SHA-256, pacote e código de versão e prepara a sessão Android. O sistema verifica a assinatura e pede confirmação. O seletor local continua disponível. O GitHub atualiza o índice depois de verificar os arquivos de uma release autorizada. Consulte [Atualizações Android](docs/android-updates.md).
+
+## NIX Unified Face Identity (`1.19.0+`)
+
+A partir da versão `1.19.0` (build `54`), toda representação do rosto do NIX deriva de uma **única fonte de verdade** em [nix-unified-face-identity.ts](apps/nsh/nix-unified-face-identity.ts):
+
+- **Geometria canônica (`UNIFIED_FACE_GEOMETRY`):** olhos retangulares verticais arredondados (`58×90`, raio `19`, distância entre centros `102`, vão `44`), boquinha original em formato de pílula horizontal (`26×5,2`, afastamento `24`) e paleta padrão creme (`#FFF8DB → #FFF0B1`).
+- **Renderizador unificado:** [NixOrganicFace.tsx](apps/nsh/ui/NixOrganicFace.tsx) lê diretamente `UNIFIED_FACE_GEOMETRY` e é reutilizado tanto no palco principal (`MorphableStage.tsx`, com `NixOrganicFacePhysics`, Thinking Mode 3.0, Online Awareness e Organic Sleeping Mode 1.0) quanto na tela de boas-vindas ([NixWelcomeView.tsx](apps/nsh/ui/NixWelcomeView.tsx), em modo leve `createPresentationFaceEngine()` sem inicializar motores neurais).
+- **Prévias em Configurações:** [SettingsControls.tsx](apps/nsh/ui/SettingsControls.tsx) (`NixSettingsEyes`) renderiza em Canvas/Skia usando `computeProportionalFaceMetrics()` e `resolveUnifiedFacePalette()`, garantindo consistência visual entre cabeçalho, cartão de aparência e seletor de cores.
+
+## Arquitetura Dual Edition, Downloads Nativos e Conta Google
+
+- **Base única, dois APKs:** [scripts/release/build-edition.sh](scripts/release/build-edition.sh) e [scripts/release/build-official-release.sh](scripts/release/build-official-release.sh) empacotam **NIX.AI NPU** (`com.nixdesk.app.nora`, Qualcomm Hexagon HTP v73 + OpenCL + CPU ARM64) e **NIX.AI Universal** (`com.nixdesk.app.nora.universal`, CPU ARM64 multi-ISA sem bibliotecas Hexagon/OpenCL) a partir do mesmo código-fonte.
+- **Gerenciador de modelos nativo:** [NixModelDownloader.java](apps/nsh/native/android/com/superlooi/nsh/NixModelDownloader.java) realiza download HTTPS direto no celular com progresso, cancelamento, validação de cabeçalho GGUF/SHA-256 e descompactação `.tar.bz2` via Apache Commons Compress — eliminando necessidade de PC ou ADB para o usuário final.
+- **Agente local e permissões:** `nix-agent-orchestrator.ts`, `nix-smart-router.ts`, `nix-internet-engine.ts`, `nix-device-agent.ts` e `nix-permission-manager.ts` separam decisão do modelo, política de permissão (*Não acessar*, *Perguntar sempre*, *Acesso a tudo*) e execução segura.
+- **Autenticação Google opcional:** [GoogleCredential.java](apps/nsh/native/android/com/superlooi/nsh/GoogleCredential.java) e [nix-google-auth.ts](apps/nsh/nix-google-auth.ts) integram o Android Credential Manager (*Sign in with Google*) apenas para identificação básica e backup manual opt-in, sem obrigar conta para uso offline.

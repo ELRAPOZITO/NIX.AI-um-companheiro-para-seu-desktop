@@ -1,5 +1,16 @@
 # Histórico de versões do NIX
 
+## 1.19.0 · build 54 · NIX Unified Face Identity & Public Release Evolution
+
+- **NIX Unified Face Identity (fonte única de verdade visual):**
+  - Novo módulo canônico [nix-unified-face-identity.ts](apps/nsh/nix-unified-face-identity.ts) centralizando `UNIFIED_FACE_GEOMETRY` (olhos retangulares verticais arredondados `58×90`, raio `19`, distância entre centros `102`, boca original em formato de pílula horizontal `26×5,2`), `computeProportionalFaceMetrics()`, `resolveUnifiedFacePalette()` (`#FFF8DB → #FFF0B1`) e `createPresentationFaceEngine()`.
+  - `NixOrganicFace.tsx` passa a consumir diretamente `UNIFIED_FACE_GEOMETRY` e aceita `fitToContainer` para escalonamento proporcional consistente em qualquer tela.
+  - Remoção completa dos olhos circulares legados em `NixWelcomeView.tsx` (agora renderizando o `NixOrganicFace` real com piscadas naturais e reação delicada de mola ao avançar o onboarding, sem inicializar motores neurais pesados) e em `SettingsControls.tsx` (`NixSettingsEyes` no cabeçalho de Configurações, cartão de Aparência e seletor de cores, renderizando via Canvas/Skia com a geometria proporcional oficial e boca em pílula).
+  - Suíte automatizada [nix-unified-face-identity.node.ts](apps/nsh/tests/nix-unified-face-identity.node.ts) com guardas de regressão impedindo o retorno de olhos circulares.
+- **Consolidação Pública Dual Edition (`1.19.0`, build `54`):**
+  - Versionamento sincronizado (`1.19.0-npu` e `1.19.0-universal`, build `54`), mantendo a assinatura oficial de produção (`CN=NIX.AI Official Release`) para atualização direta sem perda de dados sobre a `1.18.23`.
+  - Promoção da versão `1.19.0` como lançamento principal (`Latest`) no GitHub com documentação bilíngue atualizada (`README.md`, `README.en.md`, `ARCHITECTURE.md`, `COMPATIBILITY.md`, `INSTALLATION.md`, `RELEASE_NOTES.md`).
+
 ## 1.18.23 · build 53 · NIX Google Account Integration 1.0 & Dual Edition Release
 
 - **NIX Google Account Integration 1.0 (NPU & Universal):**

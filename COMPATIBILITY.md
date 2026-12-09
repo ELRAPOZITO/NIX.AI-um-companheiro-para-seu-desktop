@@ -20,7 +20,7 @@ Esta tabela diferencia rigorosamente **dispositivos testados em silício real** 
 
 | Fabricante | Modelo do dispositivo | Chipset / SoC | NPU / Acelerador | Versão do backend | Compatibilidade NPU | Compatibilidade Universal | Estado de validação | Observações |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| **Samsung** | **Galaxy S23 Ultra (`SM-S918B`)** | Snapdragon 8 Gen 2 (`SM8550`) | Qualcomm Hexagon HTP v73 | `llama.cpp b13045` (`libggml-hexagon.so` + `libggml-htp-v73.so`) | **Testado e funcional** | Compatibilidade teórica | **Dispositivo de referência** | Validado em silício com `Qwen3-0.6B-Q8_0`, `Qwen3-4B-Q4_0`, `Gemma 4 E4B Q4_0` (+ `mmproj`), `Qwen3-8B-Q4_0` (híbrido NPU+CPU respeitando teto IOVA ~3,3 GiB), 7 pacotes neurais de áudio/voz/visão, True Fullscreen, Compact Side Chat, Quick Menu e Sleeping Mode. |
+| **Samsung** | **Galaxy S23 Ultra (`SM-S918B`)** | Snapdragon 8 Gen 2 (`SM8550`) | Qualcomm Hexagon HTP v73 | `llama.cpp b13045` (`libggml-hexagon.so` + `libggml-htp-v73.so`) | **Testado e funcional** | **Testado e funcional** (coexistência lado a lado) | **Dispositivo de referência** | Validado em silício com `Qwen3-0.6B-Q8_0`, `Qwen3-4B-Q4_0`, `Gemma 4 E4B Q4_0` (+ `mmproj`), `Qwen3-8B-Q4_0` (híbrido NPU+CPU respeitando teto IOVA ~3,3 GiB), pacotes neurais de áudio/voz/visão, NIX Unified Face Identity, True Fullscreen, Compact Side Chat, Quick Menu e Sleeping Mode. |
 | Samsung / Outros | Aparelhos com Snapdragon 8 Gen 2 (`SM8550`) | Snapdragon 8 Gen 2 | Qualcomm Hexagon HTP v73 | `llama.cpp b13045` HTP v73 | Compatibilidade teórica | Compatibilidade teórica | Não testado | Mesmo SoC do S23 Ultra, porém políticas SELinux/driver FastRPC variam por fabricante. |
 | Qualcomm (geração mais recente) | Aparelhos com Snapdragon 8 Gen 3 (`SM8650`, HTP v75) / 8 Elite (`SM8750`, HTP v79) | Snapdragon 8 Gen 3 / 8 Elite | Hexagon HTP v75 / v79 | Runtime atual empacota apenas `libggml-htp-v73.so` | **Compatibilidade parcial / Não garantida** | Compatibilidade teórica | Não testado | **Não presuma compatibilidade NPU** apenas por ser um Snapdragon mais novo: o binário atual inclui apenas o skel `htp-v73`. Se HTP0 não inicializar, o app faz fallback para CPU ou recomenda a edição Universal. |
 | Samsung | Linha Galaxy com Exynos (ex.: Exynos 2200/2400/1480) | Samsung Exynos | NPU Samsung | Não usa Qualcomm Hexagon | **Incompatível** | Compatibilidade teórica | Não testado | Utilize **NIX.AI Universal** (CPU ARM64 multi-ISA). |
@@ -52,7 +52,7 @@ Quer ajudar a expandir esta tabela? Abra uma *Issue* no repositório oficial inf
 
 ```text
 Edição testada: [NIX.AI NPU / NIX.AI Universal]
-Versão e build: 1.18.22 (build 52)
+Versão e build: 1.19.0 (build 54)
 Fabricante e modelo: [ex.: Motorola Edge 40]
 Chipset / SoC: [ex.: MediaTek Dimensity 8020]
 Android / ABI: [ex.: Android 14 / arm64-v8a]
