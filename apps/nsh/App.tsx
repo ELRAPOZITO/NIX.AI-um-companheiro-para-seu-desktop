@@ -265,6 +265,7 @@ function App() {
   let nextTurnId = 0;
   const noraAvailable = signal(false);
   const noraRequest = signal("");
+  const noraInferenceBusy = signal(false);
   const organicFaceEngine = new NixOrganicFaceEngine(store.nixLook().face);
   void hydrateNixAgentRuntime();
   const streamingReplyText = signal("");
@@ -304,7 +305,7 @@ function App() {
       listening: audio.listening || audio.micActive || voice.phase === "listening",
       recording: normalMicHolding() || audio.micActive,
       transcribing: audio.phase === "transcribing",
-      processing: store.busy() || normalVoiceTurnBusy() || Boolean(noraRequest()),
+      processing: store.busy() || normalVoiceTurnBusy() || noraInferenceBusy(),
       speaking: isSpeaking,
       liveActive: liveOnline || liveLocal,
       analyzingMedia: visionCameraBusy(),
@@ -405,7 +406,7 @@ function App() {
       command === "sleep_full"
     ) {
       // Prévia visual isolada: nunca interrompe atividades reais de IA, áudio ou ferramentas
-      if (store.busy() || normalVoiceTurnBusy() || Boolean(noraRequest())) {
+      if (store.busy() || normalVoiceTurnBusy() || noraInferenceBusy()) {
         showStageNotice("Atividade em andamento — prévia de sono disponível em repouso.");
         return;
       }
@@ -636,6 +637,7 @@ function App() {
     const pending = pendingNora;
     if (!pending || pending.id !== res.id) return;
     pendingNora = undefined;
+    noraInferenceBusy.set(false);
     if (res.answer) {
       pending.resolve({
         answer: res.answer,
@@ -657,6 +659,7 @@ function App() {
   registerLocalAiDirectRunner((params) => new Promise((resolve, reject) => {
     const id = ++nextCompareReqId;
     pendingNora = { id, resolve, reject };
+    noraInferenceBusy.set(true);
     noraRequest.set(JSON.stringify({
       id,
       text: params.prompt,
@@ -956,6 +959,7 @@ function App() {
         unloadTtsWhenIdle: memPlan.unloadTtsWhenIdle,
       });
     }
+    noraInferenceBusy.set(true);
     pendingNora = {
       id,
       resolve: (res) => {
