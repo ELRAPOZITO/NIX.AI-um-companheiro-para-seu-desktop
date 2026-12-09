@@ -5,6 +5,11 @@
 # - Gera backup verificado fora do repositório e exporta apenas o certificado público + SHA-1/SHA-256.
 set -euo pipefail
 
+PAUSE_AT_END=0
+if [ "${1:-}" = "--pause" ]; then
+  PAUSE_AT_END=1
+fi
+
 KEYSTORE_DIR="${NIX_SIGNING_DIR:-$HOME/.config/nix-signing}"
 BACKUP_DIR="${NIX_SIGNING_BACKUP_DIR:-$HOME/nix-signing-backup}"
 KEYSTORE_PATH="$KEYSTORE_DIR/nix-release.p12"
@@ -165,3 +170,7 @@ echo ""
 echo "PRÓXIMO PASSO DE SEGURANÇA:"
 echo "  Copie '$BACKUP_FILE' para uma mídia externa / cofre criptografado"
 echo "  e salve a senha separadamente no seu gerenciador de senhas."
+if [ "$PAUSE_AT_END" -eq 1 ]; then
+  echo ""
+  read -r -p "Pressione Enter para fechar esta janela..." _ || true
+fi
