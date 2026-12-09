@@ -21,6 +21,7 @@ import { NixSettingsEyes, SettingsBlock, SettingsCompanionCard, SettingsRow, set
 import { createUpdateCheck, NixUpdateSettings } from "./NixUpdateSettings";
 import { NixDeveloperDiagnosticsSection } from "./NixDiagnosticsView";
 import { NixAboutSettings } from "./NixAboutSettings";
+import { NixFeedbackCenterView } from "./NixFeedbackCenterView";
 import { NixOfflineDownloadsCard } from "./NixOfflineDownloadsCard";
 import { openOnboardingWizard } from "../nix-onboarding";
 import { NixAgentSettingsView } from "./NixAgentSettingsView";
@@ -97,6 +98,9 @@ const categories: ReadonlyArray<{
   { id: "account", icon: "person", label: () => localized("Google 账号", "Google Account", "Conta Google"),
     description: () => localized("Google 登录、备份、Google Home 与 Google 日历", "Google sign-in, backup, Google Home and Calendar", "Login Google, backup, Google Home e Google Agenda"),
     searchTerms: () => `${preferencesBackupLabel()} Google Home ${t("nixGoogleCalendarTitle")} ${localized("保存 恢复 日历 同步 家庭", "Save Restore Calendar Sync Home", "Salvar restaurar agenda calendário sincronizar casa")}` },
+  { id: "feedback", icon: "message", label: () => localized("反馈与支持", "Feedback & support", "Feedback e suporte"),
+    description: () => localized("错误报告、功能建议、兼容性与已知问题", "Bug reports, suggestions, compatibility and known issues", "Relatar bugs, sugerir ideias, compatibilidade e problemas conhecidos"),
+    searchTerms: () => "feedback suporte bug relatar erro sugestao funcionalidade compatibilidade github issues rascunhos problemas conhecidos" },
   { id: "updates", icon: "download", label: () => localized("更新", "Updates", "Atualizações"),
     description: () => localized("APK 和 Play 商店", "APK and Play Store", "Instalação de APK e Play Store"),
     searchTerms: () => localized("版本 安装", "Version Install", "Versão Instalar Nova atualização") },
@@ -481,6 +485,12 @@ export function SettingsSpaceView(props: {
             <Scroll testID="nix-settings-account-scroll" class="flex-1" contentClass="gap-2.5 pb-2">
               <NixGoogleAccountSettings store={store} />
               <NixGoogleCalendarSettings store={store} />
+            </Scroll>
+          </RetainedPage>
+
+          <RetainedPage active={category() === "feedback" && !hasQuery()}>
+            <Scroll testID="nix-settings-feedback-scroll" class="flex-1" contentClass="gap-2.5 pb-2">
+              <NixFeedbackCenterView store={store} />
             </Scroll>
           </RetainedPage>
 

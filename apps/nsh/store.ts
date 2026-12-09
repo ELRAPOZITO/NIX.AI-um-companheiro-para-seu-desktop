@@ -173,7 +173,7 @@ export type AppSpace =
 export type HomeSubView = "devices" | "services" | "video_login";
 
 export type AppearancePreference = "system" | "light" | "dark";
-export type SettingsSection = "appearance" | "nix_voice" | "nix_agent" | "interactions" | "account" | "advanced" | "updates" | "about";
+export type SettingsSection = "appearance" | "nix_voice" | "nix_agent" | "interactions" | "account" | "feedback" | "advanced" | "updates" | "about";
 export type ManagementRoot = "connections" | "companion" | "settings";
 
 export function managementRootFor(space: AppSpace): ManagementRoot {
