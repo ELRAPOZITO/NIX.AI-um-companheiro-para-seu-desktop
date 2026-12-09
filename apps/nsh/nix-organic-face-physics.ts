@@ -531,6 +531,54 @@ export interface OrganicFaceSnapshot {
 }
 
 /**
+ * Geometria exata da boquinha original em formato de pílula horizontal durante a respiração do sono:
+ * - Em repouso (`sleepBreath = 0`): largura = `mw + strokeThick` (~31.2 * unit), altura = `strokeThick` (~5.2 * unit),
+ *   cantos totalmente arredondados (`radius = height * 0.5`) — idêntica pixel a pixel à pílula em repouso.
+ * - Na inspiração (`sleepBreath -> 1`): altura aumenta suavemente e largura retrai discretamente (~11%),
+ *   preservando sempre proporção horizontal de pílula (`width >= height * 1.9`, NUNCA círculo/elipse).
+ */
+export interface OriginalPillMouthGeometry {
+  readonly restWidth: number;
+  readonly restHeight: number;
+  readonly width: number;
+  readonly height: number;
+  readonly radius: number;
+  readonly aspectRatio: number;
+}
+
+export function computeOriginalPillMouthBreathGeometry(
+  unit: number,
+  mouthWidthFactor: number,
+  mouthScaleX: number,
+  sleepBreath01: number,
+  breathIntensity = 1.0,
+): OriginalPillMouthGeometry {
+  const mw = 26 * unit * mouthWidthFactor * mouthScaleX;
+  const strokeThick = Math.max(3.2, 5.2 * unit);
+  const restWidth = mw + strokeThick;
+  const restHeight = strokeThick;
+  const b = clamp(sleepBreath01, 0, 1);
+  const intensity = clamp(breathIntensity, 0.30, 1.50);
+  const amt = Math.min(b * intensity, 1.35);
+
+  const rawWidth = restWidth * (1 - 0.11 * amt);
+  const rawHeight = restHeight + 5.4 * unit * amt;
+  // Garante invariante obrigatório: permanece sempre pílula horizontal arredondada (nunca círculo)
+  const height = Math.min(rawHeight, rawWidth * 0.52);
+  const width = Math.max(rawWidth, height * 1.92);
+  const radius = Math.min(width * 0.5, height * 0.5);
+
+  return {
+    restWidth,
+    restHeight,
+    width,
+    height,
+    radius,
+    aspectRatio: width / Math.max(1e-4, height),
+  };
+}
+
+/**
  * Curva orgânica de respiração durante o sono (ciclo 0..1 -> intensidade 0..1):
  * - 0.00..0.42: inspiração suave e progressiva (smoothstep assimétrico)
  * - 0.42..0.52: pausa suave no topo da inspiração

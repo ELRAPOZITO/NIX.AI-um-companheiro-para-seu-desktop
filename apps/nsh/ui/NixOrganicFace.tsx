@@ -10,6 +10,7 @@ import {
 import type { NixEyeColor, NixOpeningFrame } from "../nix-eye-style";
 import {
   blendOrganicFacePalettes,
+  computeOriginalPillMouthBreathGeometry,
   NixOrganicFaceEngine,
   ORGANIC_EYE_REF,
   resolveOnlineAwarenessPalette,
@@ -67,9 +68,10 @@ export function drawOrganicFaceFrame(
   cx.clearRect(0, 0, width, height);
 
   const baseUnit = clamp(Math.min(width * 0.58, height * 0.58) / 142, 0.72, 1.90);
-  const unit = baseUnit * clamp(frame.stageScale, 0.65, 1.15);
+  const breathScale = frame.sleepBreath > 0.001 ? clamp(frame.sleepFaceBreathScale, 0.96, 1.04) : 1;
+  const unit = baseUnit * clamp(frame.stageScale, 0.65, 1.15) * breathScale;
   const faceCx = width * 0.5 + frame.stageOffsetX;
-  const faceCy = height * 0.455 + frame.stageOffsetY;
+  const faceCy = height * 0.455 + frame.stageOffsetY + (frame.sleepBreath > 0.001 ? frame.sleepFaceBreathY * baseUnit : 0);
 
   const eyeW = ORGANIC_EYE_REF.width * unit * config.eyeScale;
   const eyeH = ORGANIC_EYE_REF.height * unit * config.eyeScale;
@@ -185,7 +187,20 @@ export function drawOrganicFaceFrame(
       cx.rotate((m.tiltDeg * Math.PI) / 180);
     }
 
-    if (m.openness < 0.14) {
+    if (m.openness < 0.14 && frame.sleepBreath > 0.005) {
+      // Respiração orgânica durante o sono usando EXATAMENTE a mesma pílula horizontal original:
+      // aumenta suavemente a altura, reduz discretamente a largura e mantém extremidades arredondadas.
+      const pill = computeOriginalPillMouthBreathGeometry(
+        unit,
+        m.width,
+        m.scaleX,
+        frame.sleepBreath,
+        config.sleepBreathIntensity,
+      );
+      traceRoundedRect(cx, -pill.width * 0.5, -pill.height * 0.5, pill.width, pill.height, pill.radius);
+      cx.fillStyle = makeFaceGrad(-pill.height * 0.5, pill.height * 0.5);
+      cx.fill();
+    } else if (m.openness < 0.14) {
       // Linha pequena, arredondada e praticamente neutra com curvatura muito discreta
       const halfW = mw * 0.5;
       const sag = m.curve * 7.0 * unit;
