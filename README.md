@@ -1,34 +1,72 @@
-<img width="1672" height="941" alt="Olhos Luminosos NIX AI" src="https://github.com/user-attachments/assets/268c0cde-1d10-427e-a051-90f1df6bffe2" />
+![NIX.AI](assets/brand/nix-pre-alpha-banner.png)
 
-O NIX.AI é um companheiro de mesa para Android. Em retrato ou paisagem, o celular exibe um rosto animado que reage a toques e movimentos. Você pode conversar pelo microfone, receber respostas em voz ou texto e marcar eventos em uma miniagenda. Basta o telefone para usar o NIX.
+# NIX.AI — Companheiro de Inteligência Artificial Local para Android
 
-Este projeto deriva do [Super-LOOI](https://github.com/GrinZero/super-looi) e usa a licença GPL-3.0. A base do aplicativo fica em `apps/nsh`. Veja também o [contexto do projeto](CONTEXT.md).
+> 🚀 **Lançamento Principal (`Latest`):** **`NIX.AI 1.19.0 — Public Beta`** (`build 54`) · [Ver Release Oficial (`Latest`)](https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop/releases/latest) · [Notas da versão (`RELEASE_NOTES.md`)](https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop/releases/download/v1.19.0/RELEASE_NOTES.md)
 
-## NIX.AI pré-alpha
+O **NIX.AI** é um companheiro de mesa e assistente de inteligência artificial **prioritariamente local (*local-first*)** para Android. Com **identidade facial unificada** (*NIX Unified Face Identity*), física orgânica de molas, conversação por texto e voz 100% offline, visão artificial local, pesquisa inteligente na internet controlada por permissões e ferramentas nativas do dispositivo, o NIX funciona sem exigir conta obrigatória nem APIs pagas.
 
-| Item | Valor |
-| --- | --- |
-| APK Android | [NIX.AI-1.18.5-arm64.apk](https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop/releases/download/v1.18.5/NIX.AI-1.18.5-arm64.apk) |
-| Versão Android | `1.18.5`, build `30` |
-| Arquitetura | `arm64-v8a` |
+Este projeto deriva do [Super-LOOI](https://github.com/GrinZero/super-looi) sob licença **GPL-3.0**. A base do aplicativo fica em `apps/nsh`. Veja também o [contexto do projeto](CONTEXT.md).
 
-Quem já instalou a versão distribuída pelo GitHub pode buscar a nova versão em **Configurações → Atualizações**. O APK mantém o identificador e a assinatura desse canal. [Atualizações Android](docs/android-updates.md)
+---
 
-Os APKs assinados e as notas estão nas [Releases do NIX.AI](https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop/releases).
+## Downloads oficiais — NIX.AI v1.19.0 (Public Beta)
 
-## O que dá para testar
+O NIX.AI é distribuído em **duas edições independentes compiladas a partir da mesma base de código**, assinadas com o certificado oficial de produção (`CN=NIX.AI Official Release`). As duas edições têm exatamente o mesmo visual e funcionalidades e podem até coexistir instaladas lado a lado no mesmo aparelho:
 
-- **Primeiro acesso e aparência.** Na primeira instalação, o NIX se apresenta com voz, texto e uma animação dos olhos. Você pode preencher um perfil opcional e escolher as cores, a tipografia e o nome exibido em **Configurações → Aparência**.
-- **Conversa e tarefas.** Use o campo na parte inferior da tela do NIX para escrever ao modelo ativo. O microfone na mesma barra abre uma sessão com o provedor configurado em **Configurações → Conexões → Voz**. Ative **Configurações → Interações → Responder por texto** para ler as respostas às perguntas feitas em voz. O reconhecimento local da palavra de ativação usa **Nix**.
-- **Miniagenda.** Diga **Nix, marcar na agenda** ou segure a engrenagem no rosto e toque no ícone da agenda. Escolha o dia, escreva o nome e salve o evento no aparelho. O NIX comemora com confetes após salvar.
-- **Interações.** Os olhos variam o ritmo das piscadas, do olhar e das reações ao toque e ao repouso. Durante a conversa, o Gemini Live pode solicitar uma expressão escolhida pelo NIX no aparelho. O app também oferece personalidades, cores de olhos, relógio em espera, reações ao movimento, memória de texto e o jogo Prisma.
-- **Câmera e S Pen.** O NIX pode tirar selfie ou foto traseira, guardar fotos no álbum local e receber um desenho no Android. Recursos de análise por Gemini usam a chave configurada pelo usuário.
-- **Conta Google.** O APK com Firebase permite salvar e restaurar preferências de idioma, tema, personalidade e reação ao movimento. O novo perfil de primeiro acesso fica disponível no aparelho. A sincronização desse perfil depende da publicação das regras no Firebase.
-- **Casa inteligente.** O NIX mantém os caminhos Xiaomi Home e Home Assistant. Na variante com o SDK do Google Home, é possível conceder acesso a uma casa e listar os dispositivos compartilhados com seus cômodos. O controle de lâmpadas e telas por essa integração, inclusive por voz, ainda está pendente. Veja [Google Home no NIX](docs/google-home-android.md).
+| Edição | APK Android ARM64 | Pacote Android | Para quem é |
+| --- | --- | --- | --- |
+| **NIX.AI NPU** | [⬇️ Baixar NIX-AI-1.19.0-NPU-arm64.apk](https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop/releases/download/v1.19.0/NIX-AI-1.19.0-NPU-arm64.apk) | `com.nixdesk.app.nora` | Celulares com compatibilidade confirmada com **Qualcomm Hexagon HTP v73** (referência testada: Galaxy S23 Ultra / Snapdragon 8 Gen 2). |
+| **NIX.AI Universal** | [⬇️ Baixar NIX-AI-1.19.0-Universal-arm64.apk](https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop/releases/download/v1.19.0/NIX-AI-1.19.0-Universal-arm64.apk) | `com.nixdesk.app.nora.universal` | Demais celulares Android ARM64 (Exynos, MediaTek, Google Tensor, outros Snapdragon) ou quando a compatibilidade NPU for desconhecida. |
+
+- **Verificação de integridade:** [`SHA256SUMS.txt`](https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop/releases/download/v1.19.0/SHA256SUMS.txt)
+- **Guia de compatibilidade:** [`COMPATIBILITY.md`](https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop/releases/download/v1.19.0/COMPATIBILITY.md)
+- **Guia completo de instalação:** [`INSTALLATION.md`](https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop/releases/download/v1.19.0/INSTALLATION.md)
+
+---
+
+## Capturas reais (Samsung Galaxy S23 Ultra)
+
+| Tela principal (True Fullscreen) | Compact Side Chat (~35%) | Menu Rápido Unificado | Organic Sleeping Mode (pílula + Zzz) |
+| :---: | :---: | :---: | :---: |
+| ![Acordado](docs/screenshots/nix-awake-fullscreen.png) | ![Chat Lateral](docs/screenshots/nix-compact-side-chat.png) | ![Menu Rápido](docs/screenshots/nix-quick-menu.png) | ![Dormindo](docs/screenshots/nix-sleeping-mode.png) |
+
+---
+
+## Qual versão do NIX.AI devo baixar? (Meu celular tem uma NPU compatível?)
+
+1. **Descubra o processador do seu celular:** abra *Configurações → Sobre o telefone* (ou use **CPU-Z** / **AIDA64**) e confirme o modelo do chipset/SoC e a arquitetura **ARM64 (`arm64-v8a` / `aarch64`)**.
+2. **Nem todo Snapdragon ou NPU é compatível com a edição NPU:** o backend atual usa **Qualcomm Hexagon HTP v73** (validado em silício no Samsung Galaxy S23 Ultra / Snapdragon 8 Gen 2). Processadores **Samsung Exynos**, **MediaTek Dimensity/Helio** e **Google Tensor** não utilizam Qualcomm Hexagon.
+3. **Na dúvida, baixe `NIX.AI Universal`** — ela executa em CPU ARM64 multi-ISA otimizada sem depender de bibliotecas Qualcomm e mantém 100% da aparência e recursos do NIX.
+
+---
+
+## Destaques do NIX.AI 1.19.0
+
+- **NIX Unified Face Identity:** geometria facial única e consistente em todas as telas — boas-vindas, tela principal, Configurações e personalização — com olhos retangulares arredondados (`58×90`), boca em formato de pílula horizontal (`26×5,2`) e paleta creme (`#FFF8DB → #FFF0B1`).
+- **Expressões orgânicas vivas:** **Organic Face Physics**, **Thinking Mode 3.0** (linguinha + 3 pontinhos), **Thinking & Discovery** ("Tive uma ideia!"), **Online Awareness** (azul-bebê `#E0F6FF → #97D3FF` apenas durante consultas reais à internet) e **Organic Sleeping Mode 1.0** (respiração suave na pílula + `Zzz` flutuantes + despertar orgânico).
+- **IA local offline (GGUF) com download direto no app:** suporte a `Qwen3-0.6B-Q8_0` (4 GB+ RAM), `Qwen3-4B-Instruct-2507-Q4_0` (8 GB+ RAM), `Gemma 4 E4B IT Q4_0` e `Qwen3-8B-Q4_0` (12 GB+ RAM) via `llama.cpp`, sem precisar de PC ou ADB.
+- **Audição, voz e visão offline:** download em um toque no app de **Whisper Base INT8 (PT-BR)**, **Silero VAD v5**, **Sherpa ONNX KWS** (`"NIX"`), **Piper (Faber / Cadu)**, **Kokoro INT8 (Dora / Alex / Santa)** e projetor visual `mmproj`.
+- **NIX Device Agent, Smart Automatic Routing & Permission Manager:** roteamento automático entre resposta local, previsão do tempo (Open-Meteo), notícias, busca web configurável e dados oficiais do dispositivo (sem root), com permissões granulares (*Não acessar*, *Perguntar sempre* padrão, *Acesso a tudo*).
+- **Conta Google opcional:** login nativo via Android Credential Manager em **Configurações → Conta** apenas para identificação básica (`openid`, `email`, `profile`) e backup manual opcional — nunca obrigatório para uso offline.
+- **Miniagenda, câmera, S Pen e casa inteligente:** mantém a miniagenda local, câmera/álbum, personalidades, memória local e integrações opcionais (Gemini Live, Xiaomi Home, Home Assistant e módulo opcional Google Home — veja [Google Home no NIX](docs/google-home-android.md)).
+
+---
+
+## Instalação rápida (sem computador, sem ADB)
+
+1. Baixe `NIX-AI-1.19.0-NPU-arm64.apk` ou `NIX-AI-1.19.0-Universal-arm64.apk` nos links acima (requisitos mínimos: Android 8.0+, ARM64, 4 GB+ de RAM física excluindo RAM Plus).
+2. Toque no APK para instalar (autorize temporariamente a instalação por fontes desconhecidas e **desative novamente** após instalar; nunca desative o Google Play Protect).
+3. Abra o NIX.AI, conclua o **Assistente Inicial** e toque em **Baixar** no modelo GGUF recomendado e nos pacotes opcionais de audição/voz diretamente dentro do aplicativo.
+4. Configure as permissões de internet/dispositivo, conecte opcionalmente sua conta Google em **Configurações → Conta** e comece a conversar.
+
+*(Quem já utiliza a `1.18.23` oficial pode instalar a `1.19.0` diretamente por cima sem desinstalar — todos os modelos, memórias, histórico e sessão Google permanecem intactos.)*
+
+---
 
 ## Desenvolvimento
 
-Use Node.js 24.9 ou superior, pnpm 9.15.9, Rust e as ferramentas do Android. O script usa NSH 0.5.0 na revisão `f4d68f7`. O [README original do Super-LOOI](README.upstream.md) descreve as dependências da base. O [guia do Google Home](docs/google-home-android.md) cobre o SDK opcional e o registro OAuth.
+O desenvolvimento ativo do motor Android Dual Edition (`1.19.0`) acontece na branch [`experimental/s23-ultra-ai-engine`](https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop/tree/experimental/s23-ultra-ai-engine). Para compilar a base do monorepo localmente, use Node.js 24.9+, pnpm 9.15.9, Rust e Android SDK/NDK. O [README original do Super-LOOI](README.upstream.md) descreve as dependências da base e o [guia do Google Home](docs/google-home-android.md) cobre o SDK opcional.
 
 ```sh
 pnpm install --frozen-lockfile
@@ -37,14 +75,14 @@ pnpm --filter @super-looi/nsh exec node --import tsx scripts/nsh.ts check
 pnpm --filter @super-looi/nsh exec node --import tsx scripts/nsh.ts package --target android --abi arm64-v8a
 ```
 
-O identificador e a versão do empacotamento vêm de [nsh.json](apps/nsh/nsh.json). O arquivo versionado usa o identificador do NIX. Para um APK que conviva com ele, use o identificador do NIX Teste na cópia de compilação.
-
 ## Documentação e licença
 
+- [Releases oficiais no GitHub (`v1.19.0 Latest`)](https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop/releases)
 - [Arquitetura do NIX](ARCHITECTURE.md)
 - [Instruções para trabalhar no projeto](AGENTS.md)
 - [Instalação das ferramentas, compilação e assinatura](SETUP.md)
 - [Histórico de versões](CHANGELOG.md)
 - [Contexto do projeto](CONTEXT.md)
 - [Próximos passos](ROADMAP.md)
+- [Atualizações Android](docs/android-updates.md)
 - [Licença GPL-3.0](LICENSE) e [licenças dos componentes distribuídos](LICENSES/)
