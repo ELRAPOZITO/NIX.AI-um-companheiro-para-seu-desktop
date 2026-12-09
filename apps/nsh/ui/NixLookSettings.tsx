@@ -6,6 +6,21 @@ import { nixEyeColors, nixEyeSwatches, type NixEyeColor } from "../nix-eye-style
 import { isNixHex, nixLookFonts, nixLookFrom, type NixLookColor } from "../nix-look";
 import { triggerOrganicFaceDemo, type NixFaceDemoCommand } from "../nix-face-demo-bridge";
 import {
+  AUTHORIZED_CONTEXTUAL_EXPRESSIONS,
+  CONTEXTUAL_EXPRESSION_CATALOG,
+  EXPRESSIVITY_LEVEL_PRESETS,
+  type ExpressivityLevel,
+} from "../nix-contextual-expressions";
+import {
+  nixExpressionCoordinator,
+  nixExpressionDiagnostics,
+  nixExpressionSettings,
+  resetNixExpressionSettings,
+  selectNixExpressivityLevel,
+  triggerContextualExpressionPreview,
+  updateNixExpressionSettings,
+} from "../nix-personality-runtime";
+import {
   DEFAULT_ONLINE_GRADIENT_END,
   DEFAULT_ONLINE_GRADIENT_START,
   DEFAULT_ONLINE_TRANSITION_MS,
@@ -624,6 +639,195 @@ export function NixLookSettings(props: { store: ReturnType<typeof createAppStore
                     onPress={() => runFaceDemo("sleep_wakeup")}
                   />
                 </View>
+              </SettingsBlock>
+
+              {/* NIX Contextual Expression Engine 1.0 */}
+              <SettingsBlock look={liveLook()}>
+                <Text class="text-xs font-bold text-muted-foreground pb-1">
+                  EXPRESSÕES CONTEXTUAIS (PERSONALIDADE NO ROSTO)
+                </Text>
+                <SwitchRow
+                  testID="nix-ctx-expr-enabled"
+                  variant="flat"
+                  label="Ativar expressões contextuais"
+                  description="Permite que os olhos e a pílula original expressem o significado da conversa (sem alterar a geometria oficial nem criar emoções aleatórias)."
+                  checked={nixExpressionSettings().enabled}
+                  disabled={busy()}
+                  onChange={(enabled) => updateNixExpressionSettings({ enabled })}
+                />
+                <SettingsRow
+                  inline={props.sideBySide}
+                  look={liveLook()}
+                  title="Nível de expressividade"
+                  description={EXPRESSIVITY_LEVEL_PRESETS[nixExpressionSettings().level].summary}
+                >
+                  <View class="flex-row flex-wrap gap-1.5">
+                    <Each of={["discreet", "natural", "expressive"] as ExpressivityLevel[]}>{(lvl) => (
+                      <ActionButton
+                        testID={`nix-ctx-expr-level-${lvl()}`}
+                        compact={true}
+                        kind={nixExpressionSettings().level === lvl() ? "primary" : "quiet"}
+                        label={EXPRESSIVITY_LEVEL_PRESETS[lvl()].label}
+                        onPress={() => selectNixExpressivityLevel(lvl())}
+                      />
+                    )}</Each>
+                  </View>
+                </SettingsRow>
+                <SettingsRow
+                  inline={props.sideBySide}
+                  look={liveLook()}
+                  title="Intensidade geral"
+                  description={`${nixExpressionSettings().intensity}%`}
+                >
+                  <HorizontalValueSlider
+                    testID="nix-ctx-expr-intensity"
+                    accessibilityLabel="Intensidade geral das expressões contextuais"
+                    min={20}
+                    max={100}
+                    step={5}
+                    value={nixExpressionSettings().intensity}
+                    onChange={(v) => updateNixExpressionSettings({ intensity: Math.round(v) })}
+                  />
+                </SettingsRow>
+                <SettingsRow
+                  inline={props.sideBySide}
+                  look={liveLook()}
+                  title="Frequência de expressões"
+                  description={`${nixExpressionSettings().frequency}%`}
+                >
+                  <HorizontalValueSlider
+                    testID="nix-ctx-expr-frequency"
+                    accessibilityLabel="Frequência de expressões contextuais"
+                    min={10}
+                    max={100}
+                    step={5}
+                    value={nixExpressionSettings().frequency}
+                    onChange={(v) => updateNixExpressionSettings({ frequency: Math.round(v) })}
+                  />
+                </SettingsRow>
+                <SettingsRow
+                  inline={props.sideBySide}
+                  look={liveLook()}
+                  title="Espontaneidade facial"
+                  description={`${nixExpressionSettings().spontaneity}% (variações naturais controladas)`}
+                >
+                  <HorizontalValueSlider
+                    testID="nix-ctx-expr-spontaneity"
+                    accessibilityLabel="Espontaneidade facial"
+                    min={0}
+                    max={100}
+                    step={5}
+                    value={nixExpressionSettings().spontaneity}
+                    onChange={(v) => updateNixExpressionSettings({ spontaneity: Math.round(v) })}
+                  />
+                </SettingsRow>
+                <SwitchRow
+                  testID="nix-ctx-expr-receptive"
+                  variant="flat"
+                  label="Reações às mensagens recebidas"
+                  description="Reage suavemente ao sentido do que você disse antes/durante o início da resposta."
+                  checked={nixExpressionSettings().receptiveEnabled}
+                  disabled={!nixExpressionSettings().enabled}
+                  onChange={(receptiveEnabled) => updateNixExpressionSettings({ receptiveEnabled })}
+                />
+                <SwitchRow
+                  testID="nix-ctx-expr-expressive"
+                  variant="flat"
+                  label="Expressões durante as próprias respostas"
+                  description="Acompanha visualmente o tom do que o NIX está respondendo."
+                  checked={nixExpressionSettings().expressiveEnabled}
+                  disabled={!nixExpressionSettings().enabled}
+                  onChange={(expressiveEnabled) => updateNixExpressionSettings({ expressiveEnabled })}
+                />
+                <SwitchRow
+                  testID="nix-ctx-expr-voice"
+                  variant="flat"
+                  label="Expressões durante conversação por voz"
+                  description="Mantém os olhos expressivos enquanto a boca acompanha o áudio real."
+                  checked={nixExpressionSettings().voiceExpressionsEnabled}
+                  disabled={!nixExpressionSettings().enabled}
+                  onChange={(voiceExpressionsEnabled) =>
+                    updateNixExpressionSettings({ voiceExpressionsEnabled })
+                  }
+                />
+                <SwitchRow
+                  testID="nix-ctx-expr-serious"
+                  variant="flat"
+                  label="Reduzir movimentos em conversas sérias"
+                  description="Prioriza expressão calma/atenciosa em desabafos e assuntos sérios."
+                  checked={nixExpressionSettings().reduceInSeriousMode}
+                  disabled={!nixExpressionSettings().enabled}
+                  onChange={(reduceInSeriousMode) =>
+                    updateNixExpressionSettings({ reduceInSeriousMode })
+                  }
+                />
+                <SwitchRow
+                  testID="nix-ctx-expr-diag"
+                  variant="flat"
+                  label="Modo de diagnóstico expressivo (desenvolvimento)"
+                  description="Registra apenas tipo, intensidade, origem e motivo de fallback (nunca grava conversas privadas)."
+                  checked={nixExpressionSettings().diagnosticsEnabled}
+                  onChange={(diagnosticsEnabled) =>
+                    updateNixExpressionSettings({ diagnosticsEnabled })
+                  }
+                />
+
+                <Text class="text-xs font-semibold text-muted-foreground pt-2 pb-1">
+                  PRÉVIA DAS EXPRESSÕES (GEOMETRIA OFICIAL DO NIX)
+                </Text>
+                <View class="flex-row flex-wrap gap-1.5">
+                  <Each of={AUTHORIZED_CONTEXTUAL_EXPRESSIONS}>{(exprType) => (
+                    <ActionButton
+                      testID={`nix-ctx-preview-${exprType()}`}
+                      compact={true}
+                      kind={exprType() === "neutral" ? "quiet" : "primary"}
+                      label={CONTEXTUAL_EXPRESSION_CATALOG[exprType()].labelPt}
+                      onPress={() => triggerContextualExpressionPreview(exprType())}
+                    />
+                  )}</Each>
+                </View>
+
+                <View class="flex-row flex-wrap gap-2 pt-2">
+                  <ActionButton
+                    testID="nix-ctx-expr-reset"
+                    compact={true}
+                    kind="quiet"
+                    label="Restaurar expressões padrão"
+                    onPress={() => resetNixExpressionSettings()}
+                  />
+                </View>
+
+                <If when={nixExpressionSettings().diagnosticsEnabled}>
+                  <View class="rounded-xl border border-border p-2.5 gap-1 mt-2">
+                    <View class="flex-row items-center justify-between">
+                      <Text class="text-xs font-semibold text-foreground">
+                        Diagnóstico Expressivo (recente)
+                      </Text>
+                      <ActionButton
+                        compact={true}
+                        kind="quiet"
+                        label="Limpar"
+                        onPress={() => nixExpressionCoordinator.clearDiagnostics()}
+                      />
+                    </View>
+                    <If
+                      when={nixExpressionDiagnostics().length > 0}
+                      else={
+                        <Text class="text-xs text-muted-foreground">
+                          Nenhum evento expressivo registrado ainda nesta sessão.
+                        </Text>
+                      }
+                    >
+                      <View class="gap-1">
+                        <Each of={nixExpressionDiagnostics().slice(0, 6)}>{(d) => (
+                          <Text class="text-[11px] text-muted-foreground">
+                            {`[${d().operationalState}] rec=${d().receptiveType ?? "-"} resp=${d().responseType ?? "-"} · int=${d().intensity} · ${d().durationMs}ms · src=${d().source}${d().fallbackReason ? ` · fallback=${d().fallbackReason}` : ""}`}
+                          </Text>
+                        )}</Each>
+                      </View>
+                    </If>
+                  </View>
+                </If>
               </SettingsBlock>
             </View>
           </If>

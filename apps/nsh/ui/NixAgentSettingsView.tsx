@@ -32,6 +32,7 @@ import {
 import { permissionCategoryLabel } from "../nix-permission-manager";
 import { ActionButton } from "./Controls";
 import { NixPermissionsSettings } from "./NixPermissionsSettings";
+import { NixPersonalitySettings } from "./NixPersonalitySettings";
 import { SettingsCard } from "./SettingsControls";
 
 function formatShortTime(ts: number): string {
@@ -54,7 +55,7 @@ export function NixAgentSettingsView(props: {
   const keyNotice = signal("");
   const connNotice = signal("");
   const connBusy = signal(false);
-  const activeTab = signal<"permissions" | "search" | "activity">("permissions");
+  const activeTab = signal<"permissions" | "personality" | "search" | "activity">("permissions");
 
   const runConnTest = async () => {
     if (connBusy()) return;
@@ -90,6 +91,13 @@ export function NixAgentSettingsView(props: {
           onPress={() => activeTab.set("permissions")}
         />
         <ActionButton
+          testID="nix-agent-tab-personality"
+          compact={true}
+          kind={activeTab() === "personality" ? "primary" : "quiet"}
+          label="Personalidade"
+          onPress={() => activeTab.set("personality")}
+        />
+        <ActionButton
           testID="nix-agent-tab-search"
           compact={true}
           kind={activeTab() === "search" ? "primary" : "quiet"}
@@ -120,6 +128,10 @@ export function NixAgentSettingsView(props: {
           onCancelActiveTasks={cancelActiveAgentTask}
           hasActiveTasks={nixAgentTaskActive()}
         />
+      </If>
+
+      <If when={activeTab() === "personality"}>
+        <NixPersonalitySettings />
       </If>
 
       <If when={activeTab() === "search"}>
