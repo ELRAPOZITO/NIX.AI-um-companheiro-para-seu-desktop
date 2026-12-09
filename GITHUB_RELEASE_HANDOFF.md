@@ -43,8 +43,8 @@
 
 | Edição | Arquivo | Pacote Android | `versionCode` / `versionName` | Tamanho | SHA-256 Oficial (assinatura de produção) |
 |---|---|---|---|---|---|
-| **NIX.AI NPU** | `release/nix-npu/NIX-AI-1.18.23-NPU-arm64.apk` | `com.nixdesk.app.nora` | `53` / `1.18.23-npu` | 665 MB | `5703cdea17e9267a3204525015f9e12456f3aed301cd943cbeb49443d46b3474` |
-| **NIX.AI Universal** | `release/nix-universal/NIX-AI-1.18.23-Universal-arm64.apk` | `com.nixdesk.app.nora.universal` | `53` / `1.18.23-universal` | 708 MB | `19b0345bf9c60b37ff8323ba38d36a0b590b2116b324dc460b4b783322ba09bb` |
+| **NIX.AI NPU** | `release/nix-npu/NIX-AI-1.18.23-NPU-arm64.apk` | `com.nixdesk.app.nora` | `53` / `1.18.23-npu` | 665 MB | `dc8f19f963de5c2593807c9448e70e578962e666403ed1316e23cf16641aa972` |
+| **NIX.AI Universal** | `release/nix-universal/NIX-AI-1.18.23-Universal-arm64.apk` | `com.nixdesk.app.nora.universal` | `53` / `1.18.23-universal` | 708 MB | `a05acd04cc1cbee20f43f0fedaf2d6f19ec3eac3afedf43c77d6ce83e74ba4c9` |
 
 - `release/RELEASE_NOTES.md`
 - `release/SHA256SUMS.txt` (15/15 arquivos conferidos via `sha256sum -c`)
