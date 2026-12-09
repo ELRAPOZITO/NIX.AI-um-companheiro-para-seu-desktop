@@ -44,6 +44,7 @@ O NIX.AI é distribuído em **duas edições independentes compiladas a partir d
 ---
 
 ## Destaques do NIX.AI 1.19.0
+<img width="3840" height="1920" alt="NIX-AI-piscadinha-4K" src="https://github.com/user-attachments/assets/c428e819-9662-479d-a457-8771fa834979" />
 
 - **NIX Unified Face Identity:** geometria facial única e consistente em todas as telas — boas-vindas, tela principal, Configurações e personalização — com olhos retangulares arredondados (`58×90`), boca em formato de pílula horizontal (`26×5,2`) e paleta creme (`#FFF8DB → #FFF0B1`).
 - **Expressões orgânicas vivas:** **Organic Face Physics**, **Thinking Mode 3.0** (linguinha + 3 pontinhos), **Thinking & Discovery** ("Tive uma ideia!"), **Online Awareness** (azul-bebê `#E0F6FF → #97D3FF` apenas durante consultas reais à internet) e **Organic Sleeping Mode 1.0** (respiração suave na pílula + `Zzz` flutuantes + despertar orgânico).
