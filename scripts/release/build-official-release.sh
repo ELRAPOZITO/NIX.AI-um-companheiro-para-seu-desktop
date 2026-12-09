@@ -4,6 +4,11 @@
 # - Valida GOOGLE_AUTH_PRODUCTION_READY=1 e atualiza release/SHA256SUMS.txt.
 set -euo pipefail
 
+PAUSE_AT_END=0
+if [ "${1:-}" = "--pause" ]; then
+  PAUSE_AT_END=1
+fi
+
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 VERSION_BASE="${NIX_RELEASE_VERSION:-1.18.23}"
 BUILD_NUMBER="${NIX_RELEASE_BUILD:-53}"
@@ -83,3 +88,7 @@ echo "=== Validando Google Auth & Assinatura Oficial ==="
 echo ""
 echo "=== release/SHA256SUMS.txt ==="
 cat "$REPO_ROOT/release/SHA256SUMS.txt"
+if [ "$PAUSE_AT_END" -eq 1 ]; then
+  echo ""
+  read -r -p "Compilação oficial concluída! Pressione Enter para fechar esta janela..." _ || true
+fi
