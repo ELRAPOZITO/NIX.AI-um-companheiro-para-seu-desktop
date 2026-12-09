@@ -578,6 +578,104 @@ export function computeOriginalPillMouthBreathGeometry(
   };
 }
 
+export interface SafeZzzBoundsInput {
+  readonly canvasWidth: number;
+  readonly canvasHeight: number;
+  readonly faceCx: number;
+  readonly faceCy: number;
+  readonly eyeW: number;
+  readonly eyeH: number;
+  readonly halfEyeDist: number;
+  readonly unit: number;
+  /** Largura ocupada à esquerda (ex.: Compact Side Chat aberto em paisagem). */
+  readonly leftObstacleWidth?: number;
+  /** Margem superior reservada para botões superiores (Menu rápido, Chat, Mic, Config). */
+  readonly topChromeInset?: number;
+  readonly rightSafeInset?: number;
+}
+
+export interface SafeZzzAnchor {
+  readonly anchorX: number;
+  readonly anchorY: number;
+  /** Direção horizontal (+1 para superior-direito, -1 apenas se não houver espaço à direita). */
+  readonly dirX: 1 | -1;
+  /** Fator de compactação da trajetória (0.45..1.0) para nunca cortar nem invadir botões/chat. */
+  readonly travelScaleX: number;
+  readonly travelScaleY: number;
+  /** Retângulo final garantido onde todas as 3 letras Zzz permanecem contidas. */
+  readonly minX: number;
+  readonly maxX: number;
+  readonly minY: number;
+  readonly maxY: number;
+}
+
+/**
+ * Calcula posição segura e adaptativa para os Zzz flutuantes:
+ * - Preferencialmente no lado superior direito do rosto (fora do olho direito e acima da boca).
+ * - Recalcula automaticamente quando o Compact Side Chat desloca o rosto para a direita,
+ *   garantindo que os Zzz NUNCA cubram olhos, boca, botões superiores, menu rápido ou chat
+ *   e nunca sejam cortados fora da tela em paisagem ou retrato.
+ */
+export function computeSafeZzzAnchor(input: SafeZzzBoundsInput): SafeZzzAnchor {
+  const topChrome = Math.max(66, input.topChromeInset ?? 68);
+  const rightSafe = Math.max(16, input.rightSafeInset ?? 18);
+  const leftObstacle = Math.max(16, input.leftObstacleWidth ?? 16);
+
+  const rightEyeOuterX = input.faceCx + input.halfEyeDist + input.eyeW * 0.5;
+  const leftEyeOuterX = input.faceCx - input.halfEyeDist - input.eyeW * 0.5;
+  const maxGlyphRadius = 15 * input.unit;
+
+  const usableRightMaxX = Math.max(leftObstacle + 24, input.canvasWidth - rightSafe - maxGlyphRadius);
+  const spaceRight = usableRightMaxX - (rightEyeOuterX + 10 * input.unit);
+  const spaceLeft = (leftEyeOuterX - 10 * input.unit) - (leftObstacle + maxGlyphRadius);
+
+  // Preferência sempre superior-direito; só muda para esquerda se estiver extremamente apertado à direita e houver folga à esquerda
+  const useRight = spaceRight >= 26 * input.unit || spaceRight >= spaceLeft;
+  const dirX: 1 | -1 = useRight ? 1 : -1;
+
+  const preferredY = input.faceCy - input.eyeH * 0.32;
+  const safeMinY = topChrome + maxGlyphRadius;
+  const maxVerticalTravel = Math.max(24 * input.unit, preferredY - safeMinY);
+  const travelScaleY = clamp(maxVerticalTravel / Math.max(1, 68 * input.unit), 0.42, 1.0);
+  const anchorY = Math.max(safeMinY + 24 * input.unit, preferredY);
+
+  if (useRight) {
+    const anchorX = clamp(
+      rightEyeOuterX + 12 * input.unit,
+      rightEyeOuterX + 8 * input.unit,
+      Math.max(rightEyeOuterX + 8 * input.unit, usableRightMaxX - 18 * input.unit),
+    );
+    const availTravelX = Math.max(12 * input.unit, usableRightMaxX - anchorX);
+    const travelScaleX = clamp(availTravelX / Math.max(1, 48 * input.unit), 0.38, 1.0);
+    return {
+      anchorX,
+      anchorY,
+      dirX: 1,
+      travelScaleX,
+      travelScaleY,
+      minX: anchorX - 6 * input.unit,
+      maxX: usableRightMaxX,
+      minY: safeMinY,
+      maxY: anchorY + 6 * input.unit,
+    };
+  }
+
+  const anchorX = Math.max(leftObstacle + maxGlyphRadius + 18 * input.unit, leftEyeOuterX - 12 * input.unit);
+  const availTravelX = Math.max(12 * input.unit, anchorX - (leftObstacle + maxGlyphRadius));
+  const travelScaleX = clamp(availTravelX / Math.max(1, 48 * input.unit), 0.38, 1.0);
+  return {
+    anchorX,
+    anchorY,
+    dirX: -1,
+    travelScaleX,
+    travelScaleY,
+    minX: leftObstacle + maxGlyphRadius,
+    maxX: anchorX + 6 * input.unit,
+    minY: safeMinY,
+    maxY: anchorY + 6 * input.unit,
+  };
+}
+
 /**
  * Curva orgânica de respiração durante o sono (ciclo 0..1 -> intensidade 0..1):
  * - 0.00..0.42: inspiração suave e progressiva (smoothstep assimétrico)

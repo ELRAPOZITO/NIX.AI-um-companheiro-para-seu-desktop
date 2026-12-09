@@ -11,6 +11,7 @@ import type { NixEyeColor, NixOpeningFrame } from "../nix-eye-style";
 import {
   blendOrganicFacePalettes,
   computeOriginalPillMouthBreathGeometry,
+  computeSafeZzzAnchor,
   NixOrganicFaceEngine,
   ORGANIC_EYE_REF,
   resolveOnlineAwarenessPalette,
@@ -46,13 +47,39 @@ function traceRoundedRect(
   cx.closePath();
 }
 
+function drawVectorZ(
+  cx: CanvasRenderingContext2D,
+  sizePx: number,
+  strokeStyle: CanvasRenderingContext2D["strokeStyle"],
+): void {
+  const halfW = sizePx * 0.42;
+  const halfH = sizePx * 0.48;
+  cx.beginPath();
+  cx.moveTo(-halfW, -halfH);
+  cx.lineTo(halfW, -halfH);
+  cx.lineTo(-halfW, halfH);
+  cx.lineTo(halfW, halfH);
+  cx.strokeStyle = strokeStyle;
+  cx.lineWidth = Math.max(2.1, sizePx * 0.19);
+  cx.lineCap = "round";
+  cx.lineJoin = "round";
+  cx.stroke();
+}
+
+export interface OrganicFaceSafeLayout {
+  readonly leftObstacleWidth?: number;
+  readonly topChromeInset?: number;
+  readonly rightSafeInset?: number;
+}
+
 /**
  * Renderiza um frame completo do NIX Organic Face Physics no Canvas nativo Skia:
  * - Dois olhos retangulares verticais arredondados (58x90, raio 19, distância 102) sem pupilas
  * - Iluminação suave configurável
- * - Boquinha centralizada abaixo dos olhos (neutra em repouso, O na descoberta, sincronizada com RMS na fala)
+ * - Boquinha em pílula horizontal (neutra em repouso, respirando durante o sono, O na descoberta, RMS na fala)
  * - Linguinha delicada no canto da boca no Thinking Mode 3.0 com EXATAMENTE o mesmo gradiente dos olhos
  * - Três pontinhos animados abaixo da boca durante o pensamento
+ * - Clássicos Zzz flutuantes no modo dormir usando a mesma paleta/gradiente facial do usuário
  */
 export function drawOrganicFaceFrame(
   cx: CanvasRenderingContext2D,
@@ -61,6 +88,7 @@ export function drawOrganicFaceFrame(
   palette: OrganicFacePalette,
   config: NixFaceConfig,
   opening?: NixOpeningFrame,
+  safeLayout?: OrganicFaceSafeLayout,
 ): void {
   const { width, height } = size;
   if (width <= 8 || height <= 8) return;
@@ -255,6 +283,51 @@ export function drawOrganicFaceFrame(
       cx.restore();
     }
   }
+
+  // 4. Clássicos Zzz flutuantes durante o NIX Organic Sleeping Mode (z -> Z -> Z, mesma paleta/gradiente facial)
+  if (config.sleepShowZzz && frame.zzzOpacity > 0.01) {
+    const zAnchor = computeSafeZzzAnchor({
+      canvasWidth: width,
+      canvasHeight: height,
+      faceCx,
+      faceCy,
+      eyeW,
+      eyeH,
+      halfEyeDist: halfDist,
+      unit,
+      leftObstacleWidth: safeLayout?.leftObstacleWidth,
+      topChromeInset: safeLayout?.topChromeInset,
+      rightSafeInset: safeLayout?.rightSafeInset,
+    });
+
+    for (let i = 0; i < 3; i++) {
+      const p = frame.zzz[i];
+      const alpha = clamp(frame.zzzOpacity * p.opacity, 0, 1);
+      if (alpha < 0.015) continue;
+
+      const zx = clamp(
+        zAnchor.anchorX + zAnchor.dirX * p.xOffset * unit * zAnchor.travelScaleX,
+        zAnchor.minX,
+        zAnchor.maxX,
+      );
+      const zy = clamp(
+        zAnchor.anchorY + p.yOffset * unit * zAnchor.travelScaleY,
+        zAnchor.minY,
+        zAnchor.maxY,
+      );
+      const baseGlyph = p.letter === "z" ? 13.5 : 16.5;
+      const glyphSize = baseGlyph * unit * p.scale;
+
+      cx.save();
+      cx.globalAlpha = alpha * 0.92;
+      cx.translate(zx, zy);
+      if (Math.abs(p.rotationDeg) > 0.05) {
+        cx.rotate((p.rotationDeg * Math.PI) / 180);
+      }
+      drawVectorZ(cx, glyphSize, makeFaceGrad(-glyphSize * 0.5, glyphSize * 0.5));
+      cx.restore();
+    }
+  }
 }
 
 export interface NixOrganicFaceProps {
@@ -267,6 +340,9 @@ export interface NixOrganicFaceProps {
   readonly stageOffsetX?: number;
   readonly stageOffsetY?: number;
   readonly stageScale?: number;
+  readonly leftObstacleWidth?: number;
+  readonly topChromeInset?: number;
+  readonly rightSafeInset?: number;
 }
 
 /**
@@ -332,7 +408,11 @@ export function NixOrganicFace(props: NixOrganicFaceProps) {
           onlinePalette(),
           frame.onlineBlend,
         );
-        drawOrganicFaceFrame(cx, size, frame, activePalette, props.config, props.opening);
+        drawOrganicFaceFrame(cx, size, frame, activePalette, props.config, props.opening, {
+          leftObstacleWidth: props.leftObstacleWidth,
+          topChromeInset: props.topChromeInset,
+          rightSafeInset: props.rightSafeInset,
+        });
       }}
     />
   );
