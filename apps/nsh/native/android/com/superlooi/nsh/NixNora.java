@@ -427,11 +427,41 @@ public final class NixNora extends View {
             case "pickVisionImage": {
                 openDocumentPicker("image/*", uri -> {
                     if (uri == null) return;
-                    worker.execute(() -> handlePickedVisionImage(uri));
+                    worker.execute(() -> handlePickedVisionImage(uri, "vision"));
                 }, () -> {
                     Map<String, Object> errMap = new HashMap<>();
                     errMap.put("error", "Não foi possível abrir a galeria de imagens.");
                     send("visionImage", errMap);
+                });
+                break;
+            }
+            case "pickFeedbackScreenshot": {
+                openDocumentPicker("image/*", uri -> {
+                    if (uri == null) return;
+                    worker.execute(() -> handlePickedVisionImage(uri, "feedback"));
+                }, () -> {
+                    Map<String, Object> errMap = new HashMap<>();
+                    errMap.put("purpose", "feedback");
+                    errMap.put("error", "Não foi possível abrir o seletor de imagens.");
+                    send("visionImage", errMap);
+                });
+                break;
+            }
+            case "shareText": {
+                String title = packet.optString("title", "Relato NIX.AI");
+                String text = packet.optString("text", "");
+                activity.runOnUiThread(() -> {
+                    try {
+                        Intent sendIntent = new Intent(Intent.ACTION_SEND);
+                        sendIntent.setType("text/plain");
+                        sendIntent.putExtra(Intent.EXTRA_SUBJECT, title);
+                        sendIntent.putExtra(Intent.EXTRA_TEXT, text);
+                        Intent chooser = Intent.createChooser(sendIntent, title);
+                        chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                        activity.startActivity(chooser);
+                    } catch (RuntimeException err) {
+                        Log.w(TAG, "share_text_fail", err);
+                    }
                 });
                 break;
             }
@@ -523,7 +553,7 @@ public final class NixNora extends View {
         return out;
     }
 
-    private void handlePickedVisionImage(Uri uri) {
+    private void handlePickedVisionImage(Uri uri, String purpose) {
         try {
             Bitmap original;
             try (InputStream in = activity.getContentResolver().openInputStream(uri)) {
@@ -534,7 +564,7 @@ public final class NixNora extends View {
 
             int w = original.getWidth();
             int h = original.getHeight();
-            int maxDim = 768;
+            int maxDim = "feedback".equals(purpose) ? 512 : 768;
             Bitmap scaled = original;
             if (w > maxDim || h > maxDim) {
                 float ratio = Math.min((float) maxDim / w, (float) maxDim / h);
@@ -548,6 +578,7 @@ public final class NixNora extends View {
             String b64 = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP);
             String label = queryDisplayName(uri);
             Map<String, Object> out = new HashMap<>();
+            out.put("purpose", purpose);
             out.put("dataUrl", "data:image/jpeg;base64," + b64);
             out.put("label", label != null && !label.isEmpty() ? label : "Imagem da galeria");
             activity.runOnUiThread(() -> {
@@ -556,6 +587,7 @@ public final class NixNora extends View {
         } catch (Exception err) {
             Log.e(TAG, "pick_vision_image_fail", err);
             Map<String, Object> errMap = new HashMap<>();
+            errMap.put("purpose", purpose);
             errMap.put("error", "Falha ao processar imagem local: " + err.getMessage());
             activity.runOnUiThread(() -> {
                 if (!closed) send("visionImage", errMap);

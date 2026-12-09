@@ -81,6 +81,11 @@ import {
   registerContextualExpressionPreviewHandler,
 } from "./nix-personality-runtime";
 import {
+  hydrateNixFeedbackRuntime,
+  registerNativeFeedbackHelpers,
+  setFeedbackScreenshotPreview,
+} from "./nix-feedback-runtime";
+import {
   planAgentToolCalls,
   runNixAgentTurn,
   type ConversationContextTurn,
@@ -206,6 +211,7 @@ const Nora = nativeComponent<
       fallbackReason?: string | null;
     };
     visionImage: {
+      purpose?: string;
       dataUrl?: string;
       label?: string;
       error?: string;
@@ -304,6 +310,11 @@ function App() {
   const organicFaceEngine = new NixOrganicFaceEngine(store.nixLook().face);
   void hydrateNixAgentRuntime();
   void hydrateNixPersonalityRuntime();
+  void hydrateNixFeedbackRuntime();
+  registerNativeFeedbackHelpers({
+    shareText: (title, text) => dispatchLocalAiControl({ action: "shareText", title, text }),
+    pickScreenshot: () => dispatchLocalAiControl({ action: "pickFeedbackScreenshot" }),
+  });
   const expressiveStreamFilter = new NixExpressiveStreamFilter();
   let activeTurnSocialContext: SocialContextAnalysis | null = null;
   let activeTurnModelTagSeen = false;
@@ -1543,6 +1554,15 @@ function App() {
             }
           }}
           onVisionImage={(event) => {
+            if (event.purpose === "feedback") {
+              if (event.dataUrl) {
+                setFeedbackScreenshotPreview({
+                  label: event.label || "Captura selecionada",
+                  previewDataUrl: event.dataUrl,
+                });
+              }
+              return;
+            }
             if (event.dataUrl) {
               attachedVisionImage.set({
                 dataUrl: event.dataUrl,
