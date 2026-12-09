@@ -31,6 +31,7 @@ import {
   selectedIntelligenceLevel,
   setNixPrivacyControls,
   setSelectedIntelligenceLevel,
+  nixLiveSessionActive,
   sharedTelemetrySummary,
   updateLocalAiMetrics,
   updateLocalAiStatus,
@@ -292,6 +293,22 @@ function App() {
     const isSpeaking = audio.speaking || voice.phase === "speaking" || demoSpeechActive();
     const rms = isSpeaking ? Math.max(store.voiceAudioLevel(), audio.audioLevel, demoSpeechRms()) : 0;
     organicFaceEngine.setSpeakingAudio(isSpeaking, rms);
+
+    // Sincroniza todas as atividades funcionais reais com o controlador de inatividade (prioridade > sono)
+    const liveOnline =
+      voice.phase === "connecting" ||
+      voice.phase === "listening" ||
+      voice.phase === "speaking";
+    const liveLocal = nixLiveSessionActive();
+    organicFaceEngine.setActivityFlags({
+      listening: audio.listening || audio.micActive || voice.phase === "listening",
+      recording: normalMicHolding() || audio.micActive,
+      transcribing: audio.phase === "transcribing",
+      processing: store.busy() || normalVoiceTurnBusy() || Boolean(noraRequest()),
+      speaking: isSpeaking,
+      liveActive: liveOnline || liveLocal,
+      analyzingMedia: visionCameraBusy(),
+    });
   });
   effect(() => {
     if (activeOnlineTurnId === null) return;
@@ -468,6 +485,7 @@ function App() {
       normalVoiceTurnBusy: normalVoiceTurnBusy(),
     });
   const handleNormalMicPress = () => {
+    organicFaceEngine.recordUserInteraction("mic");
     const audio = nixAudioStatus();
     const decision = decideNormalMicTap({
       phase: normalMicPhase(),
@@ -1351,9 +1369,11 @@ function App() {
             }
           }}
           onWakeWord={(event) => {
+            organicFaceEngine.recordUserInteraction("wake_word");
             nixAudioNotice.set(`Palavra "${event.keyword}" detectada — pode falar.`);
           }}
           onTranscript={(event) => {
+            organicFaceEngine.recordUserInteraction("mic");
             normalMicHolding.set(false);
             const tx = (event.text ?? "").trim();
             if (!tx) {
@@ -1476,7 +1496,10 @@ function App() {
               ? (attachedVisionImage() ? "Pergunte ao NIX sobre a imagem anexada…" : "Mensagem para o NIX (local)")
               : undefined,
             maxLength: noraAvailable() ? 1500 : undefined,
-            onChange: value => draft.set(value),
+            onChange: value => {
+              organicFaceEngine.onUserTyping();
+              draft.set(value);
+            },
             onSend: sendFromFace,
             onStop: () => {
               cancelActiveAgentTask();

@@ -352,11 +352,13 @@ export interface NixOrganicFaceProps {
 export function NixOrganicFace(props: NixOrganicFaceProps) {
   const tick = signal(0);
   let lastNowMs = Date.now();
-  let timer: ReturnType<typeof setInterval> | null = null;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let runningFlag = false;
 
   const stopLoop = () => {
+    runningFlag = false;
     if (timer !== null) {
-      clearInterval(timer);
+      clearTimeout(timer);
       timer = null;
     }
   };
@@ -374,18 +376,24 @@ export function NixOrganicFace(props: NixOrganicFaceProps) {
   });
 
   effect(() => {
-    const running = props.active && lifecycle() === "active";
+    const fg = lifecycle() === "active";
+    props.engine.setAppForeground(fg);
+    const running = props.active && fg;
     stopLoop();
     if (!running) return;
+    runningFlag = true;
     lastNowMs = Date.now();
-    const intervalMs = reduceMotion() ? 48 : 16; // 60 FPS normal, econômico com reduceMotion
-    timer = setInterval(() => {
+    const pump = () => {
+      if (!runningFlag) return;
       const now = Date.now();
       const dtSec = Math.min(0.05, Math.max(0.001, (now - lastNowMs) / 1000));
       lastNowMs = now;
       props.engine.step(dtSec);
       tick.set((tick() + 1) & 0x3fffffff);
-    }, intervalMs);
+      const nextIntervalMs = props.engine.getRecommendedFrameIntervalMs(reduceMotion());
+      timer = setTimeout(pump, nextIntervalMs);
+    };
+    timer = setTimeout(pump, props.engine.getRecommendedFrameIntervalMs(reduceMotion()));
     return stopLoop;
   });
 

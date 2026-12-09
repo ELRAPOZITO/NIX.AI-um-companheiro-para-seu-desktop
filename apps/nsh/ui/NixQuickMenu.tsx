@@ -107,6 +107,7 @@ export interface NixQuickMenuProps {
   readonly onToggleOnlineLive: () => void;
   readonly onOpenVoiceSettings?: () => void;
   readonly onOpenInternetSettings?: () => void;
+  readonly onUserActivity?: () => void;
 }
 
 /**
@@ -177,6 +178,7 @@ export function NixQuickMenu(props: NixQuickMenuProps) {
   };
 
   const toggleMenu = () => {
+    props.onUserActivity?.();
     if (open()) {
       closeAll();
     } else {

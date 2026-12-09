@@ -1007,6 +1007,13 @@ export function MorphableStage(props: MorphableStageProps) {
             stageOffsetX={compactChatLayout().faceOffsetX}
             stageOffsetY={compactChatLayout().faceOffsetY}
             stageScale={compactChatLayout().faceScale}
+            leftObstacleWidth={
+              compactChatLayout().mode === "side" && showComposer()
+                ? compactChatLayout().panelWidth + topCornerLeft() + 14
+                : topCornerLeft() + 48
+            }
+            topChromeInset={effectiveInsets().top + 62}
+            rightSafeInset={topCornerRight() + 12}
           />
         </If>
       </View>
@@ -1521,7 +1528,10 @@ export function MorphableStage(props: MorphableStageProps) {
                       testID="nix-chat-toggle-button"
                       accessibilityLabel={chatOn() ? "Ocultar barra de conversa" : "Exibir barra de conversa"}
                       selected={chatOn()}
-                      onPress={() => props.onToggleConversationBar?.()}
+                      onPress={() => {
+                        props.organicFaceEngine?.recordUserInteraction("screen_tap");
+                        props.onToggleConversationBar?.();
+                      }}
                       class="w-11 h-11 rounded-full border items-center justify-center active:opacity-75"
                       style={{
                         backgroundColor: chatOn() ? pal().activeFillRgba : nixStagePill.backgroundColor,
@@ -1631,7 +1641,14 @@ export function MorphableStage(props: MorphableStageProps) {
                   accessibilityDescription={floatingChrome()
                     ? localized("长按打开 NIX 操作", "Press and hold for NIX actions", "Segure para abrir as ações do NIX")
                     : undefined}
-                  onPress={props.onOpenSettings} onLongPress={floatingChrome() ? props.onToggleTools : undefined}
+                  onPress={() => {
+                    props.organicFaceEngine?.recordUserInteraction("settings");
+                    props.onOpenSettings();
+                  }}
+                  onLongPress={floatingChrome() ? () => {
+                    props.organicFaceEngine?.recordUserInteraction("screen_tap");
+                    props.onToggleTools?.();
+                  } : undefined}
                   class="w-11 h-11 rounded-full border border-stage-pill-border bg-stage-pill-bg items-center justify-center active:opacity-75 focus:border-stage-pill-fg"
                   style={floatingChrome() ? nixStagePill : undefined}>
                   <HomeHeaderIcon kind="settings" floating={floatingChrome()} />
@@ -1761,6 +1778,7 @@ export function MorphableStage(props: MorphableStageProps) {
             onToggleOnlineLive={props.onToggleVoice}
             onOpenVoiceSettings={props.onOpenVoiceSettings}
             onOpenInternetSettings={props.onOpenInternetSettings}
+            onUserActivity={() => props.organicFaceEngine?.recordUserInteraction("quick_menu")}
           />
         </View>
       </If>
