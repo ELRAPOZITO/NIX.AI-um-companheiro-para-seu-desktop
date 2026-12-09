@@ -182,7 +182,14 @@ public final class NixHardwareTelemetry extends View {
         out.put("deviceHardware", Build.HARDWARE);
         if (Build.VERSION.SDK_INT >= 31) {
             out.put("socModel", Build.SOC_MODEL);
+            out.put("socManufacturer", Build.SOC_MANUFACTURER);
         }
+        String[] abis = Build.SUPPORTED_ABIS;
+        out.put("primaryAbi", (abis != null && abis.length > 0) ? abis[0] : null);
+        out.put("cpuArch", System.getProperty("os.arch"));
+        String pkg = appContext.getPackageName();
+        out.put("packageName", pkg);
+        out.put("edition", (pkg != null && pkg.endsWith(".universal")) ? "universal" : "npu");
         out.put("androidSdk", Build.VERSION.SDK_INT);
         out.put("androidRelease", Build.VERSION.RELEASE);
         out.put("oneUiVersion", resolveOneUiVersion());
@@ -437,9 +444,21 @@ public final class NixHardwareTelemetry extends View {
 
     private void collectBackends(Map<String, Object> out) {
         String nativeDir = appContext.getApplicationInfo().nativeLibraryDir;
+        boolean cdspLib = new File("/vendor/lib64/libcdsprpc.so").exists();
+        boolean cdspDev = new File("/dev/adsprpc-smd").exists() || new File("/dev/adsprpc-smd-secure").exists();
+        boolean hexBundled = new File(nativeDir, "libggml-hexagon.so").exists();
+        boolean htpV73Bundled = new File(nativeDir, "libggml-htp-v73.so").exists();
+        boolean oclBundled = new File(nativeDir, "libggml-opencl.so").exists();
+        boolean uniCpuBundled = new File(nativeDir, "libggml-cpu-android_armv8.0_1.so").exists()
+            || new File(nativeDir, "libggml-cpu.so").exists();
         out.put("backendOpenClAvailable", new File("/vendor/lib64/libOpenCL.so").exists());
         out.put("backendVulkanAvailable", new File("/vendor/lib64/hw/vulkan.adreno.so").exists() || new File("/system/lib64/libvulkan.so").exists());
-        out.put("backendHexagonRpcAvailable", new File("/vendor/lib64/libcdsprpc.so").exists() && new File("/dev/adsprpc-smd").exists());
+        out.put("backendCdspRpcLibPresent", cdspLib);
+        out.put("backendHexagonRpcAvailable", cdspLib && cdspDev);
+        out.put("backendHexagonBundled", hexBundled);
+        out.put("backendHexagonHtpV73Bundled", htpV73Bundled);
+        out.put("backendOpenClBundled", oclBundled);
+        out.put("backendUniversalCpuBundled", uniCpuBundled);
         out.put("backendQnnHtpBundled", new File(nativeDir, "libQnnHtp.so").exists());
         out.put(
             "backendLlamaBundled",
