@@ -1,4 +1,4 @@
-![NIX.AI](assets/brand/nix-pre-alpha-banner.png)
+![NIX.AI 1.19.0 — Unified Face Identity](docs/screenshots/nix-awake-fullscreen.png)
 
 # NIX.AI — Companheiro de Inteligência Artificial Local para Android
 
