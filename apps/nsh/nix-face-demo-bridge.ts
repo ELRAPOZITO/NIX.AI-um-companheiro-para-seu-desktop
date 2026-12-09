@@ -12,7 +12,12 @@ export type NixFaceDemoCommand =
   | "speech"
   | "rest"
   | "full_sequence"
-  | "online_transition";
+  | "online_transition"
+  | "sleep_drowsy"
+  | "sleep_falling"
+  | "sleep_sleeping"
+  | "sleep_wakeup"
+  | "sleep_full";
 
 type DemoRunner = (command: NixFaceDemoCommand) => void;
 

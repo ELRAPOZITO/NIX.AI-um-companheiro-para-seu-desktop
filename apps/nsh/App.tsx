@@ -397,6 +397,51 @@ function App() {
       schedule(4100, () => organicFaceEngine.setAgentState("idle", { turnId: demoId, internetActive: false }));
       return;
     }
+    if (
+      command === "sleep_drowsy" ||
+      command === "sleep_falling" ||
+      command === "sleep_sleeping" ||
+      command === "sleep_wakeup" ||
+      command === "sleep_full"
+    ) {
+      // Prévia visual isolada: nunca interrompe atividades reais de IA, áudio ou ferramentas
+      if (store.busy() || normalVoiceTurnBusy() || Boolean(noraRequest())) {
+        showStageNotice("Atividade em andamento — prévia de sono disponível em repouso.");
+        return;
+      }
+      if (command === "sleep_drowsy") {
+        organicFaceEngine.setSleepPreviewPhase("drowsy");
+        showStageNotice("Prévia visual: NIX sonolento (piscadas lentas e tentativas de ficar acordado).");
+        schedule(7200, () => organicFaceEngine.setSleepPreviewPhase(null));
+        return;
+      }
+      if (command === "sleep_falling") {
+        organicFaceEngine.setSleepPreviewPhase("falling_asleep");
+        showStageNotice("Prévia visual: NIX adormecendo progressivamente.");
+        schedule(5400, () => organicFaceEngine.setSleepPreviewPhase(null));
+        return;
+      }
+      if (command === "sleep_sleeping") {
+        organicFaceEngine.setSleepPreviewPhase("sleeping");
+        showStageNotice("Prévia visual: NIX dormindo (respiração na pílula original + Zzz).");
+        schedule(8500, () => organicFaceEngine.setSleepPreviewPhase(null));
+        return;
+      }
+      if (command === "sleep_wakeup") {
+        organicFaceEngine.setSleepPreviewPhase("sleeping");
+        showStageNotice("Prévia visual: despertar orgânico suave.");
+        schedule(900, () => organicFaceEngine.setSleepPreviewPhase("waking_up"));
+        return;
+      }
+      // sleep_full: Acordado -> Sonolento -> Adormecendo -> Dormindo (respiração + Zzz) -> Despertar
+      organicFaceEngine.setSleepPreviewPhase("awake");
+      showStageNotice("Prévia completa (tempos acelerados): Acordado → Sonolento → Adormecendo → Dormindo → Despertar.");
+      schedule(900, () => organicFaceEngine.setSleepPreviewPhase("drowsy"));
+      schedule(4200, () => organicFaceEngine.setSleepPreviewPhase("falling_asleep"));
+      schedule(8200, () => organicFaceEngine.setSleepPreviewPhase("sleeping"));
+      schedule(14200, () => organicFaceEngine.setSleepPreviewPhase("waking_up"));
+      return;
+    }
     // full_sequence: Repouso -> Thinking 3.0 -> Descoberta -> Resposta progressiva simulada -> Repouso
     const demoId = ++demoTurnSeq;
     organicFaceEngine.onRequestCancelled();

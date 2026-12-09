@@ -62,7 +62,7 @@ export const appearanceSearchTerms = () => [
   localized(
     "字体 文本 色轮 对话栏 物理 眨眼 思考",
     "font text color wheel picker conversation bar face physics blink thinking tongue discovery lip sync",
-    "fonte texto roda de cores seletor barra de conversa rosto fisica olhos boca piscadas pensamento linguinha descoberta voz",
+    "fonte texto roda de cores seletor barra de conversa rosto fisica olhos boca piscadas pensamento linguinha descoberta voz dormir sono sleeping mode zzz respiracao despertar sonolento",
   ),
 ].join(" ");
 
@@ -440,6 +440,188 @@ export function NixLookSettings(props: { store: ReturnType<typeof createAppStore
                       store.backToFace();
                       triggerOrganicFaceDemo("online_transition");
                     }}
+                  />
+                </View>
+              </SettingsBlock>
+
+              {/* NIX Organic Sleeping Mode 1.0 */}
+              <SettingsBlock look={liveLook()}>
+                <Text class="text-xs font-bold text-muted-foreground pb-1">SLEEPING MODE (MODO DORMIR ORGÂNICO)</Text>
+                <SwitchRow
+                  testID="nix-sleep-mode-enabled"
+                  variant="flat"
+                  label="Ativar modo dormir"
+                  description="Após inatividade, o NIX fica sonolento, adormece suavemente, respira com a pílula original e acorda ao interagir."
+                  checked={draft().face.sleepModeEnabled}
+                  disabled={busy()}
+                  onChange={checked => updateFace({ sleepModeEnabled: checked })}
+                />
+                <SettingsRow
+                  inline={props.sideBySide}
+                  look={liveLook()}
+                  title="Adormecer após"
+                  description={`${draft().face.sleepAfterMinutes} ${draft().face.sleepAfterMinutes === 1 ? "minuto" : "minutos"} (fases anteriores proporcionais)`}
+                >
+                  <SelectField
+                    compact={true}
+                    testID="nix-sleep-after-minutes"
+                    accessibilityLabel="Adormecer após"
+                    value={
+                      [1, 3, 5, 10, 15].includes(draft().face.sleepAfterMinutes)
+                        ? String(draft().face.sleepAfterMinutes)
+                        : "custom"
+                    }
+                    items={[
+                      { value: "1", title: "1 minuto" },
+                      { value: "3", title: "3 minutos" },
+                      { value: "5", title: "5 minutos (padrão)" },
+                      { value: "10", title: "10 minutos" },
+                      { value: "15", title: "15 minutos" },
+                      { value: "custom", title: "Personalizado" },
+                    ]}
+                    onChange={(val) => {
+                      if (val === "custom") {
+                        if ([1, 3, 5, 10, 15].includes(draft().face.sleepAfterMinutes)) {
+                          updateFace({ sleepAfterMinutes: 7 });
+                        }
+                        return;
+                      }
+                      const parsed = Number(val);
+                      if (Number.isFinite(parsed)) updateFace({ sleepAfterMinutes: parsed });
+                    }}
+                  />
+                </SettingsRow>
+                <If when={![1, 3, 5, 10, 15].includes(draft().face.sleepAfterMinutes)}>
+                  <SettingsRow
+                    inline={props.sideBySide}
+                    look={liveLook()}
+                    title="Tempo personalizado"
+                    description={`${draft().face.sleepAfterMinutes} min`}
+                  >
+                    <HorizontalValueSlider
+                      testID="nix-sleep-custom-minutes"
+                      accessibilityLabel="Tempo personalizado para adormecer"
+                      min={1}
+                      max={60}
+                      step={1}
+                      value={draft().face.sleepAfterMinutes}
+                      onChange={v => updateFace({ sleepAfterMinutes: Math.round(v) })}
+                    />
+                  </SettingsRow>
+                </If>
+                <SwitchRow
+                  testID="nix-sleep-show-zzz"
+                  variant="flat"
+                  label="Exibir Zzz flutuantes"
+                  checked={draft().face.sleepShowZzz}
+                  disabled={busy()}
+                  onChange={checked => updateFace({ sleepShowZzz: checked })}
+                />
+                <SwitchRow
+                  testID="nix-sleep-breathing-enabled"
+                  variant="flat"
+                  label="Ativar animação de respiração"
+                  description="Anima suavemente a boquinha original em formato de pílula sem alterar sua identidade."
+                  checked={draft().face.sleepBreathingEnabled}
+                  disabled={busy()}
+                  onChange={checked => updateFace({ sleepBreathingEnabled: checked })}
+                />
+                <SwitchRow
+                  testID="nix-sleep-drowsy-enabled"
+                  variant="flat"
+                  label="Ativar fase sonolenta"
+                  checked={draft().face.sleepDrowsyEnabled}
+                  disabled={busy()}
+                  onChange={checked => updateFace({ sleepDrowsyEnabled: checked })}
+                />
+                <SwitchRow
+                  testID="nix-sleep-wakeup-enabled"
+                  variant="flat"
+                  label="Ativar animação de despertar"
+                  checked={draft().face.sleepWakeUpEnabled}
+                  disabled={busy()}
+                  onChange={checked => updateFace({ sleepWakeUpEnabled: checked })}
+                />
+                <SettingsRow
+                  inline={props.sideBySide}
+                  look={liveLook()}
+                  title="Intensidade da respiração"
+                  description={`${Math.round(draft().face.sleepBreathIntensity * 100)}%`}
+                >
+                  <HorizontalValueSlider
+                    testID="nix-sleep-breath-intensity"
+                    accessibilityLabel="Intensidade da respiração"
+                    min={30}
+                    max={150}
+                    step={10}
+                    value={Math.round(draft().face.sleepBreathIntensity * 100)}
+                    onChange={v => updateFace({ sleepBreathIntensity: Math.round(v) / 100 })}
+                  />
+                </SettingsRow>
+                <SettingsRow
+                  inline={props.sideBySide}
+                  look={liveLook()}
+                  title="Velocidade da respiração"
+                  description={`${(4.0 / Math.max(0.6, draft().face.sleepBreathSpeed)).toFixed(1)}s por ciclo`}
+                >
+                  <HorizontalValueSlider
+                    testID="nix-sleep-breath-speed"
+                    accessibilityLabel="Velocidade da respiração"
+                    min={60}
+                    max={150}
+                    step={10}
+                    value={Math.round(draft().face.sleepBreathSpeed * 100)}
+                    onChange={v => updateFace({ sleepBreathSpeed: Math.round(v) / 100 })}
+                  />
+                </SettingsRow>
+                <SettingsRow
+                  inline={props.sideBySide}
+                  look={liveLook()}
+                  title="Intensidade dos movimentos dos Zzz"
+                  description={`${Math.round(draft().face.sleepZzzIntensity * 100)}%`}
+                >
+                  <HorizontalValueSlider
+                    testID="nix-sleep-zzz-intensity"
+                    accessibilityLabel="Intensidade dos movimentos dos Zzz"
+                    min={30}
+                    max={150}
+                    step={10}
+                    value={Math.round(draft().face.sleepZzzIntensity * 100)}
+                    onChange={v => updateFace({ sleepZzzIntensity: Math.round(v) / 100 })}
+                  />
+                </SettingsRow>
+                <Text class="text-xs font-semibold text-muted-foreground pt-2 pb-1">PRÉ-VISUALIZAÇÃO DO MODO DORMIR (SIMULAÇÃO VISUAL)</Text>
+                <View class="flex-row flex-wrap gap-1.5">
+                  <ActionButton
+                    testID="nix-sleep-demo-full"
+                    compact={true}
+                    kind="primary"
+                    label="▶ Animação completa"
+                    onPress={() => runFaceDemo("sleep_full")}
+                  />
+                  <ActionButton
+                    testID="nix-sleep-demo-drowsy"
+                    compact={true}
+                    label="Demonstrar sonolência"
+                    onPress={() => runFaceDemo("sleep_drowsy")}
+                  />
+                  <ActionButton
+                    testID="nix-sleep-demo-falling"
+                    compact={true}
+                    label="Demonstrar adormecimento"
+                    onPress={() => runFaceDemo("sleep_falling")}
+                  />
+                  <ActionButton
+                    testID="nix-sleep-demo-sleeping"
+                    compact={true}
+                    label="Demonstrar sono"
+                    onPress={() => runFaceDemo("sleep_sleeping")}
+                  />
+                  <ActionButton
+                    testID="nix-sleep-demo-wakeup"
+                    compact={true}
+                    label="Demonstrar despertar"
+                    onPress={() => runFaceDemo("sleep_wakeup")}
                   />
                 </View>
               </SettingsBlock>
