@@ -20,6 +20,8 @@ import { RetainedPage } from "./RetainedPage";
 import { NixSettingsEyes, SettingsBlock, SettingsCompanionCard, SettingsRow, settingsPanelTint } from "./SettingsControls";
 import { createUpdateCheck, NixUpdateSettings } from "./NixUpdateSettings";
 import { NixDeveloperDiagnosticsSection } from "./NixDiagnosticsView";
+import { NixAboutSettings } from "./NixAboutSettings";
+import { openOnboardingWizard } from "../nix-onboarding";
 import { NixAgentSettingsView } from "./NixAgentSettingsView";
 import { NixVoiceSettings } from "./NixVoiceSettings";
 import { localAiStatus } from "../nix-local-ai-state";
@@ -100,6 +102,9 @@ const categories: ReadonlyArray<{
   { id: "advanced", icon: "sliders", label: () => localized("高级", "Advanced", "Avançado"),
     description: () => localized("任务权限和确认", "Task permissions and approvals", "Permissões e aprovação de tarefas"),
     searchTerms: () => approvalOptions.map(option => `${t(option.title)} ${t(option.description)}`).join(" ") },
+  { id: "about", icon: "sparkle", label: () => localized("关于", "About", "Sobre"),
+    description: () => `${release.editionName ?? "NIX.AI"} · ${release.version} (build ${release.versionCode})`,
+    searchTerms: () => "sobre about edicao npu universal versao build commit compatibilidade hardware ram fisica github licencas creditos assistente" },
 ];
 
 const startLabel = () => localized("主页", "Home", "Início");
@@ -409,10 +414,8 @@ export function SettingsSpaceView(props: {
 
                 <SettingsCompanionCard sideBySide={cardsSideBySide()} color={eye()} look={store.nixLook()}
                   title={store.nixLook().name || localized("你的 NIX", "Your NIX", "Seu NIX")}
-                  detail={`NIX.AI · ${release.version}`} testID="nix-settings-see-updates" onPress={() => open("updates")}
-                  label={updates.latest()
-                    ? localized("有新版本可用", "Update available", "Atualização disponível")
-                    : localized("查看更新", "View updates", "Ver atualizações")} />
+                  detail={`${release.editionName ?? "NIX.AI"} · ${release.version}`} testID="nix-settings-see-updates" onPress={() => open("about")}
+                  label={localized("关于与兼容性", "About & compatibility", "Sobre e compatibilidade")} />
               </View>
             </Scroll>
           </RetainedPage>
@@ -495,6 +498,17 @@ export function SettingsSpaceView(props: {
           <RetainedPage active={category() === "updates" && !hasQuery()}>
             <Scroll testID="nix-settings-updates-scroll" class="flex-1" contentClass="gap-2.5 pb-2">
               <NixUpdateSettings channel={updates} />
+            </Scroll>
+          </RetainedPage>
+          <RetainedPage active={category() === "about" && !hasQuery()}>
+            <Scroll testID="nix-settings-about-scroll" class="flex-1" contentClass="gap-2.5 pb-2">
+              <NixAboutSettings
+                onOpenDiagnostics={() => open("advanced")}
+                onOpenOnboarding={() => {
+                  store.backToFace();
+                  openOnboardingWizard();
+                }}
+              />
             </Scroll>
           </RetainedPage>
         </View>

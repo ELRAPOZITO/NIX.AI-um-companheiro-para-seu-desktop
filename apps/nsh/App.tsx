@@ -1,5 +1,5 @@
 import { t } from "./i18n";
-import { computed, effect, host, Keyboard, keyboardFrame, lifecycle, mount, nativeComponent, platform, reduceMotion, safeArea, signal, Text, View, windowSize } from "nsh";
+import { computed, effect, host, Keyboard, keyboardFrame, lifecycle, mount, nativeComponent, platform, reduceMotion, safeArea, signal, Storage, Text, View, windowSize } from "nsh";
 import { BackHandler } from "nsh/mobile";
 import { createAppStore, nixChatBrands } from "./store";
 import type { MotionSample } from "./nix-motion";
@@ -11,6 +11,7 @@ import { nixLookFrom } from "./nix-look";
 import {
   attachedVisionImage,
   customTierOverrides,
+  dispatchLocalAiControl,
   dispatchLocalAudioCommand,
   formatLocalModelBadge,
   intelligenceStorageReady,
@@ -83,6 +84,12 @@ import {
 } from "./nix-agent-runtime";
 import { INTERNET_SEARCH_PROVIDERS } from "./nix-internet-engine";
 import { NixPermissionPrompt } from "./ui/NixPermissionPrompt";
+import { NixOnboardingWizard } from "./ui/NixOnboardingWizard";
+import {
+  NIX_ONBOARDING_STORAGE_KEY,
+  registerOnboardingOpener,
+  shouldShowOnboardingWizard,
+} from "./nix-onboarding";
 import type { NativeHardwareTelemetrySnapshot } from "./ui/NixDiagnosticsView";
 import {
   buildVisionSystemAddendum,
@@ -466,6 +473,33 @@ function App() {
       streamingReplyText.set("");
     });
   });
+  const onboardingOpen = signal(false);
+  let onboardingChecked = false;
+  registerOnboardingOpener(() => onboardingOpen.set(true));
+  effect(() => {
+    if (onboardingChecked || !store.ready()) return;
+    onboardingChecked = true;
+    void Storage.getItem(NIX_ONBOARDING_STORAGE_KEY)
+      .then((val) => {
+        const shouldOpen = shouldShowOnboardingWizard({
+          completedFlagStored: val === "1",
+          hasInstalledModels: localAiStatus().availableModels.length > 0,
+          hasExistingConversations: turns().length > 0,
+          hasCustomLookNameOrPrefs: Boolean(store.nixLook().name || store.nixLook().showConversationBar),
+        });
+        if (shouldOpen) {
+          onboardingOpen.set(true);
+        } else if (val !== "1") {
+          void Storage.setItem(NIX_ONBOARDING_STORAGE_KEY, "1").catch(() => {});
+        }
+      })
+      .catch(() => {});
+  });
+  const completeOnboarding = () => {
+    onboardingOpen.set(false);
+    void Storage.setItem(NIX_ONBOARDING_STORAGE_KEY, "1").catch(() => {});
+  };
+
   const audioCommand = signal("");
   const normalMicHolding = signal(false);
   const normalVoiceTurnBusy = signal(false);
@@ -1706,6 +1740,20 @@ function App() {
       </Panel>
 
       {/* Global Interactive Security & Question Modal */}
+      <NixOnboardingWizard
+        open={onboardingOpen()}
+        initialName={store.nixLook().name || "NIX"}
+        initialEyeColor={store.nixEyeColor()}
+        onApplyPersonalization={(name, eyeColor) => {
+          void store.setNixLook({ ...store.nixLook(), name }).catch(() => {});
+          void store.setNixEyeColor(eyeColor).catch(() => {});
+        }}
+        onSelectCpuFallback={() => {
+          dispatchLocalAiControl({ action: "setBackend", backend: "CPU" });
+        }}
+        onComplete={completeOnboarding}
+      />
+
       <Panel
         open={Boolean(store.interaction())}
         title={

@@ -1,4 +1,5 @@
 import { build, context, type BuildOptions } from "esbuild";
+import { execFileSync } from "node:child_process";
 import { mkdir, readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { nshNodeCompatPlugin } from "../../../packages/nsh-node-compat/src/bundler.js";
@@ -14,13 +15,27 @@ export async function buildRuntime(options: { release?: boolean; debugTelemetry?
   const variables = loadRuntimeVariables(options);
   await mkdir(resolve(root, "generated"), { recursive: true });
   const { id, version, build: versionCode } = JSON.parse(await readFile(resolve(root, "nsh.json"), "utf8"));
+  const edition = typeof id === "string" && id.endsWith(".universal") ? "universal" : "npu";
+  const editionName = edition === "universal" ? "NIX.AI Universal" : "NIX.AI NPU";
+  let commit = process.env.NIX_BUILD_COMMIT?.trim() || "dev";
+  if (commit === "dev") {
+    try {
+      commit = execFileSync("git", ["rev-parse", "--short", "HEAD"], {
+        cwd: resolve(root, "../.."),
+        encoding: "utf8",
+      }).trim() || "dev";
+    } catch {
+      commit = "dev";
+    }
+  }
+  const repoUrl = "https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop";
   const updateManifest = process.env.NIX_ANDROID_UPDATE_MANIFEST_URL?.trim() ||
     "https://raw.githubusercontent.com/ELRAPOZITO/NIX-Android-Releases/main/android-updates.json";
   if (updateManifest && new URL(updateManifest).protocol !== "https:") {
     throw new Error("NIX_ANDROID_UPDATE_MANIFEST_URL precisa usar HTTPS.");
   }
   await writeGenerated(resolve(root, "generated/nix-release.ts"),
-    `export default ${JSON.stringify({ id, version, versionCode, updateManifest: updateManifest || null,
+    `export default ${JSON.stringify({ id, edition, editionName, version, versionCode, commit, repoUrl, updateManifest: updateManifest || null,
       googleHomeEnabled: Boolean(options.release && process.env.NIX_GOOGLE_HOME_SDK) })};\n`);
   const googleServices = await readFile(resolve(root, "google-services.json"), "utf8").catch((error) => {
     if (error.code === "ENOENT") return "";
