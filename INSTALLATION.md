@@ -1,0 +1,93 @@
+# Guia de Instalação — NIX.AI (NPU & Universal)
+
+Este guia ajuda você a identificar qual edição do **NIX.AI** baixar, instalar o APK com segurança e configurar seus modelos locais.
+
+---
+
+## Qual versão do NIX.AI devo baixar?
+
+O NIX.AI possui **duas edições independentes** para Android ARM64:
+
+### NIX.AI NPU (`com.nixdesk.app.nora`)
+
+Indicada para dispositivos com aceleradores neurais compatíveis com o backend Qualcomm Hexagon HTP v73 implementado pelo NIX (referência validada: Samsung Galaxy S23 Ultra com Snapdragon 8 Gen 2).
+
+### NIX.AI Universal (`com.nixdesk.app.nora.universal`)
+
+Indicada para dispositivos sem NPU compatível (Samsung Exynos, MediaTek, Google Tensor, outros Snapdragon não validados para HTP v73) ou para usuários que desejam executar modelos em CPU ARM64 otimizada sem depender de bibliotecas Qualcomm.
+
+> **Coexistência:** como possuem identificadores de pacote diferentes, você pode instalar **as duas edições no mesmo aparelho** para comparar desempenho. Cada edição mantém seu próprio armazenamento isolado, histórico, memórias e permissões do Android — nenhum dado privado é compartilhado entre elas.
+
+---
+
+## Passo 1 — Descubra o processador do seu celular
+
+1. Abra **Configurações → Sobre o telefone**.
+2. Identifique o **modelo exato** do aparelho (por exemplo, `SM-S918B`).
+3. Consulte as especificações oficiais do fabricante.
+4. Se o sistema não mostrar o nome do chip, utilize aplicativos gratuitos como **CPU-Z** ou **AIDA64** e localize o campo referente a **SoC**, **Chipset** ou **Processador** (e confirme que a arquitetura é **ARM64 / aarch64**).
+
+---
+
+## Passo 2 — Consulte a tabela de compatibilidade
+
+Verifique a lista atualizada em [COMPATIBILITY.md](./COMPATIBILITY.md):
+
+- **Não considere todos os dispositivos Snapdragon automaticamente compatíveis.** A compatibilidade depende da versão exata do acelerador neural Hexagon, dos drivers FastRPC e do backend empacotado.
+- Processadores **Exynos**, **MediaTek** e **Google Tensor** também possuem aceleradores de IA próprios, mas isso **não** significa que sejam compatíveis com o backend Qualcomm Hexagon do NIX.
+
+---
+
+## Passo 3 — Escolha a edição
+
+- Se o seu dispositivo possuir **compatibilidade confirmada** com o backend NPU → baixe **NIX.AI NPU** (`NIX-AI-1.18.22-NPU-arm64.apk`).
+- Se o seu dispositivo **não** possuir compatibilidade confirmada (ou em caso de dúvida) → baixe **NIX.AI Universal** (`NIX-AI-1.18.22-Universal-arm64.apk`), desde que atenda aos requisitos mínimos (Android 8.0+, ARM64, 4 GB+ de RAM física).
+
+---
+
+## Passo 4 — Instale o APK com segurança
+
+1. Acesse **exclusivamente** a página oficial de Releases do repositório:
+   `https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop/releases`
+2. Escolha a versão desejada e baixe o APK correspondente (`NPU` ou `Universal`).
+3. *(Opcional, recomendado)* Confira o hash **SHA-256** do arquivo baixado com o arquivo `SHA256SUMS.txt` da release.
+4. Toque no APK baixado para iniciar a instalação.
+5. Caso o Android solicite, autorize **temporariamente** a instalação de aplicativos desconhecidos para o navegador/gerenciador de arquivos utilizado.
+6. Conclua a instalação do NIX.AI.
+7. **Recomendação de segurança:** após instalar, volte às configurações do Android e **desative novamente** a permissão de instalar aplicativos por fontes externas. **Nunca desative o Google Play Protect.**
+8. Abra o NIX.AI e aguarde a verificação automática de compatibilidade de hardware.
+9. Siga o **Assistente Inicial** para escolher o modelo de IA recomendado para a RAM física do seu aparelho e configurar as permissões desejadas.
+
+---
+
+## Passo 5 — Configurar modelos GGUF e pacotes opcionais de voz/visão
+
+Os modelos de linguagem (`.gguf`) **não vêm embutidos nos APKs** para respeitar licenças de terceiros e manter o download enxuto.
+
+- **Diretório oficial da edição NPU:**
+  `Android/data/com.nixdesk.app.nora/files/models/`
+- **Diretório oficial da edição Universal:**
+  `Android/data/com.nixdesk.app.nora.universal/files/models/`
+
+### Modelos suportados e requisitos de RAM física (excluindo RAM Plus)
+
+| Modelo | Tamanho | RAM física mínima | Espaço livre necessário | Licença |
+| --- | --- | --- | --- | --- |
+| `Qwen3-0.6B-Q8_0.gguf` | ~610 MB | 4 GB | 1,0 GB | Apache-2.0 |
+| `Qwen3-4B-Instruct-2507-Q4_0.gguf` | ~2,2 GB | 8 GB | 3,2 GB | Apache-2.0 |
+| `gemma-4-E4B-it-Q4_0.gguf` | ~4,3 GB | 12 GB | 5,8 GB | Gemma Terms of Use |
+| `Qwen3-8B-Q4_0.gguf` | ~4,5 GB | 12 GB | 6,0 GB | Apache-2.0 |
+
+### Componentes multimodais opcionais (funcionam em ambas as edições, sem exigir NPU)
+
+- **Audição (`models/hearing/`):** Whisper Base INT8 (`whisper-int8/`), Silero VAD v5 (`silero_vad.onnx`), Sherpa ONNX KWS (`kws/`).
+- **Voz (`models/voice/`):** Piper Faber (`vits-piper-pt_BR-faber-medium/`), Piper Cadu (`vits-piper-pt_BR-cadu-medium/`), Kokoro INT8 (`kokoro-int8-multi-lang-v1_0/`).
+- **Visão (`models/`):** `mmproj-gemma-4-E4B-it-Q8_0.gguf` (para uso com Gemma 4 E4B).
+
+Você pode verificar a integridade e o reconhecimento de todos os componentes em **Configurações → Avançado → Diagnóstico** ou em **Configurações → Sobre**.
+
+---
+
+## Atualização para usuários existentes
+
+Se você já possui o `NIX.AI NPU` (`com.nixdesk.app.nora`) instalado com a mesma assinatura, atualize diretamente por cima (ou via `adb install -r`) **sem desinstalar**, preservando 100% dos seus modelos, memórias, histórico e configurações. O assistente inicial não será reexibido automaticamente em atualizações.

@@ -1,5 +1,34 @@
 # Histórico de versões do NIX
 
+## 1.18.22 · build 52 · Dual Edition Experimental (NPU & Universal)
+
+- **Duas edições a partir de uma única base de código:** **NIX.AI NPU** (`com.nixdesk.app.nora`, Qualcomm Hexagon HTP v73 + OpenCL + CPU) e **NIX.AI Universal** (`com.nixdesk.app.nora.universal`, CPU ARM64 multi-ISA `armv8.0`–`armv9.2` sem dependências Qualcomm/Hexagon/OpenCL), podendo coexistir lado a lado no mesmo aparelho.
+- **NIX Hardware Compatibility Detector:** verificação real de fabricante, modelo, SoC, ABI, RAM física (sem RAM Plus), armazenamento e disponibilidade efetiva de backends; aviso diagnóstico amigável com fallback seguro em CPU e link da edição Universal caso a edição NPU seja instalada em hardware incompatível.
+- **Recomendação inteligente de modelos & Assistente Inicial (8 etapas):** recomenda modelos GGUF com base na RAM física e espaço livre reais, sem exigir conta nem API paga e sem reabrir o assistente em atualizações de usuários existentes.
+- **Configurações → Sobre:** exibe edição instalada, pacote, versão, build, commit, hardware detectado, RAM física, backend/modelo ativos, link do GitHub, licenças e botão de verificação manual de compatibilidade.
+- **Documentação pública completa:** `README.md`, `README.en.md`, `COMPATIBILITY.md`, `INSTALLATION.md`, `PRIVACY.md`, `THIRD_PARTY_NOTICES.md` e `RELEASE_NOTES.md`.
+
+## 1.18.21 · build 51 · NIX Organic Sleeping Mode 1.0
+
+- Adicionado **NIX Organic Sleeping Mode 1.0** com 5 fases (`awake`, `drowsy`, `falling_asleep`, `sleeping`, `waking_up`), controlador monotônico de inatividade com prioridade inferior a todas as atividades reais, respiração suave usando a boquinha original em formato de pílula horizontal, `z → Z → Z` vetoriais nativos em Canvas/Skia com zona segura adaptativa e despertar orgânico.
+- Adicionada seção **Sleeping Mode** em *Configurações → Aparência → Rosto e Física* com tempos configuráveis, personalização e prévias visuais.
+
+## 1.18.20 · build 50 · Voice Unlock, Interactive Links, True Fullscreen & Compact Unified Quick Menu
+
+- Desacoplamento completo de variáveis personalizadas de protótipo; diagnóstico neural baseado exclusivamente em critérios técnicos reais.
+- Desbloqueio do microfone offline com Whisper Base INT8 (PT-BR), Silero VAD v5, Sherpa KWS, Piper (Faber/Cadu), Kokoro INT8 (Dora/Alex/Santa) e `mmproj` Gemma 4 E4B.
+- **NIX Interactive Links:** URLs HTTP/HTTPS e links Markdown clicáveis em azul-bebê `#97D3FF` com abertura no navegador padrão, cópia por toque prolongado, seção de fontes e bloqueio de esquemas perigosos.
+- **NIX True Fullscreen:** remoção da moldura artificial externa e modo edge-to-edge imersivo nativo do Android.
+- **NIX Compact Unified Quick Menu:** alinhado à identidade visual das Configurações preservando o formato flutuante compacto.
+
+## 1.18.19 · build 49 · NIX Smart Automatic Routing
+
+- Roteamento automático híbrido (5 categorias) integrando previsão do tempo (Open-Meteo), notícias, data/hora, Device Agent e provedores de busca web configuráveis, mais atalho **Internet** no menu rápido.
+
+## 1.18.18 · build 48 · NIX Agent Evolution 1.0
+
+- Remoção definitiva do antigo balão horizontal de resposta com chat fechado; introdução de **NIX Device Agent**, **NIX Permission Manager**, **NIX Internet Engine**, **NIX Online Awareness** (azul-bebê `#E0F6FF → #97D3FF`) e registro de atividades.
+
 ## 1.18.6 · build 31 · pré-alpha Android
 
 - A barra de mensagem e a dica de toque ficam centralizadas na parte inferior em retrato e paisagem. A barra sobe acima do teclado.
