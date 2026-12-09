@@ -385,6 +385,10 @@ export interface PreparedSpeechSegment {
  */
 export function cleanTextForSpeech(raw: string): string {
   return raw
+    // Metadados expressivos internos do NIX Organic Personality Engine (nunca ler em voz alta)
+    .replace(/\[\[\s*nix_expr\s*:[^\]]*\]\]/gi, " ")
+    .replace(/<\s*nix_expr\b[^>]*\/?\s*>/gi, " ")
+    .replace(/\[\s*EXPRESS[AÃ]O\s*:[^\]]*\]/gi, " ")
     // Blocos de raciocínio interno (<think>, <|thought|>, [thought])
     .replace(/<think>[\s\S]*?<\/think>/gi, " ")
     .replace(/<\|thought\|>[\s\S]*?<thought\|>/gi, " ")
@@ -392,7 +396,7 @@ export function cleanTextForSpeech(raw: string): string {
     // Blocos de código cercados (```...```) — nunca ler código em voz alta
     .replace(/```[\s\S]*?```/g, " ")
     // Blocos JSON de tool-calling / objetos estruturados ({ "tool": ... }, { "action": ... })
-    .replace(/\{\s*"(?:tool|action|function|arguments|parameters|command|name|type)"[\s\S]*?\}/gi, " ")
+    .replace(/\{\s*"(?:tool|action|function|arguments|parameters|command|name|type|reaction|response_expression)"[\s\S]*?\}/gi, " ")
     .replace(/\[\s*\{\s*"[^"]+"\s*:[\s\S]*?\}\s*\]/g, " ")
     // Links markdown [texto](url) -> mantém apenas o texto legível
     .replace(/\[([^\]]+)\]\((?:https?:\/\/|file:\/\/)[^)]+\)/gi, "$1")
@@ -402,6 +406,13 @@ export function cleanTextForSpeech(raw: string): string {
     .replace(/`([^`]+)`/g, (_m, inner: string) =>
       /[\\/{}=]/.test(inner) && inner.length > 18 ? " " : inner,
     )
+    // Risadas escritas longas ("KKKKKKK!", "rsrsrsrs", "hahahahaha") — evita o sintetizador soletrar "ká ká ká"
+    .replace(/(?:^|\s)[kK]{3,}[!?.…,]*(?=\s|$)/g, " ")
+    .replace(/(?:^|\s)(?:rs){2,}[!?.…,]*(?=\s|$)/gi, " ")
+    .replace(/(?:^|\s)(?:ha){3,}h*[!?.…,]*(?=\s|$)/gi, " haha, ")
+    .replace(/(?:^|\s)(?:he){3,}h*[!?.…,]*(?=\s|$)/gi, " hehe, ")
+    // Remove sequências de emojis (sintetizadores offline locais leem ou travam em blocos de emoji)
+    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}]+/gu, " ")
     // Símbolos Markdown (negrito, itálico, títulos, citações, listas, tabelas)
     .replace(/\*\*([^*]+)\*\*/g, "$1")
     .replace(/__([^_]+)__/g, "$1")
@@ -411,6 +422,7 @@ export function cleanTextForSpeech(raw: string): string {
     .replace(/^\s*[#>\-*•+]+\s+/gm, "")
     .replace(/[*_`~#<>|]/g, " ")
     .replace(/\s+([,.;:!?])/g, "$1")
+    .replace(/^[,;:]+\s*/, "")
     .replace(/\s+/g, " ")
     .trim();
 }

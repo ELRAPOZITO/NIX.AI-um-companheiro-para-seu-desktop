@@ -1057,11 +1057,12 @@ public final class NixNora extends View {
 
         JSONArray history = req.packet.optJSONArray("history");
         if (history != null) {
-            for (int i = Math.max(0, history.length() - 4); i < history.length(); i++) {
+            int maxHistoryTurns = Math.max(2, Math.min(8, req.packet.optInt("historyTurns", 8)));
+            for (int i = Math.max(0, history.length() - maxHistoryTurns); i < history.length(); i++) {
                 JSONObject turn = history.optJSONObject(i);
                 if (turn == null) continue;
-                String u = safe(turn.optString("user"), 400);
-                String a = safe(turn.optString("assistant"), 400);
+                String u = safe(turn.optString("user"), 640);
+                String a = safe(turn.optString("assistant"), 640);
                 if (!u.isEmpty()) messages.put(new JSONObject().put("role", "user").put("content", u));
                 if (!a.isEmpty()) messages.put(new JSONObject().put("role", "assistant").put("content", a));
             }
@@ -1092,7 +1093,19 @@ public final class NixNora extends View {
         boolean streamMode = req.packet.optBoolean("stream", false);
         body.put("messages", messages);
         body.put("max_tokens", req.packet.optInt("maxTokens", 256));
-        body.put("temperature", req.packet.optDouble("temperature", 0.35));
+        body.put("temperature", req.packet.optDouble("temperature", 0.55));
+        if (req.packet.has("topP")) {
+            double topP = req.packet.optDouble("topP", 0.90);
+            if (!Double.isNaN(topP) && topP > 0.05 && topP <= 1.0) body.put("top_p", topP);
+        }
+        if (req.packet.has("topK")) {
+            int topK = req.packet.optInt("topK", 40);
+            if (topK > 0 && topK <= 200) body.put("top_k", topK);
+        }
+        if (req.packet.has("repeatPenalty")) {
+            double rp = req.packet.optDouble("repeatPenalty", 1.09);
+            if (!Double.isNaN(rp) && rp >= 1.0 && rp <= 1.5) body.put("repeat_penalty", rp);
+        }
         body.put("stream", streamMode);
         // Suporte opcional ao modo de raciocínio (padrão false para chat direto e ágil)
         boolean enableThinking = req.packet.optBoolean("enableThinking", false);

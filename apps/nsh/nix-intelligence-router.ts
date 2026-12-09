@@ -12,6 +12,12 @@
 
 import type { ComputeBackendId } from "./nix-ai-engine.ts";
 import type { ThermalState } from "./nix-thermal-manager.ts";
+import {
+  buildOrganicPersonalityPromptSection,
+  type ConversationalMemoryItem,
+  type NixPersonalityConfig,
+  type SocialContextAnalysis,
+} from "./nix-personality-engine";
 
 export type NixIntelligenceLevel = "baixa" | "media" | "alta" | "automatica";
 export type NixResolvedTier = "baixa" | "media" | "alta";
@@ -501,8 +507,8 @@ export function reconstructConversationContext(
   turns: readonly ConversationTurnInput[],
   tier: NixResolvedTier
 ): ConversationTurnInput[] {
-  const maxTurns = tier === "baixa" ? 2 : tier === "media" ? 4 : 6;
-  const maxChars = tier === "baixa" ? 220 : tier === "media" ? 420 : 600;
+  const maxTurns = tier === "baixa" ? 3 : tier === "media" ? 6 : 8;
+  const maxChars = tier === "baixa" ? 260 : tier === "media" ? 480 : 640;
   return turns.slice(-maxTurns).map((t) => ({
     user: t.user.slice(0, maxChars),
     assistant: t.assistant.slice(0, maxChars),
@@ -530,7 +536,7 @@ export interface NixRuntimeCapabilities {
   readonly includeToolCallSyntax?: boolean;
 }
 
-/** Monta o prompt de identidade universal e dinâmico do NIX com memória seletiva e capacidades reais. */
+/** Monta o prompt de identidade universal e dinâmico do NIX com personalidade orgânica, memória seletiva e capacidades reais. */
 export function buildUniversalNixSystemPrompt(input: {
   nixName?: string;
   personality?: string;
@@ -540,6 +546,11 @@ export function buildUniversalNixSystemPrompt(input: {
   extraMemories?: readonly SelectiveMemoryCandidate[];
   tier: NixResolvedTier;
   capabilities?: NixRuntimeCapabilities;
+  organicPersonality?: NixPersonalityConfig;
+  socialContext?: SocialContextAnalysis;
+  conversationalMemories?: readonly ConversationalMemoryItem[];
+  rollingSummary?: string;
+  includeExpressiveTagGuide?: boolean;
 }): string {
   const name = input.nixName?.trim() || "NIX";
   const tone = (input.personality && PERSONALITY_TONES[input.personality]) || "natural, claro e prestativo";
@@ -553,10 +564,29 @@ export function buildUniversalNixSystemPrompt(input: {
 
   const lines = [
     `Você é ${name}, um companheiro de inteligência artificial que funciona prioritariamente no próprio dispositivo. Você pode utilizar ferramentas autorizadas para pesquisar na internet, consultar informações do dispositivo e acessar arquivos permitidos. Quando uma pergunta exigir informações atualizadas ou externas, utilize as ferramentas apropriadas, respeitando as permissões do usuário. Nunca invente resultados de ferramentas.`,
-    `Responda em português do Brasil natural, em tom ${tone}, sem repetições desnecessárias.`,
-    "Evite saudações formais repetitivas ('Olá, como posso ajudar hoje?') ou encerramentos robóticos ('Se precisar de mais alguma coisa').",
-    "Nunca mencione jogos, comidas, frutas ou hobbies pessoais que não tenham sido mencionados pelo usuário na mensagem atual.",
   ];
+
+  if (input.organicPersonality && input.socialContext) {
+    lines.push(
+      buildOrganicPersonalityPromptSection({
+        personality: input.organicPersonality,
+        social: input.socialContext,
+        tier: input.tier,
+        relevantMemories: input.conversationalMemories,
+        rollingSummary: input.rollingSummary,
+        includeExpressiveTagGuide: input.includeExpressiveTagGuide,
+      }),
+    );
+  } else {
+    lines.push(
+      `Responda em português do Brasil natural, em tom ${tone}, sem repetições desnecessárias.`,
+      "Evite saudações formais repetitivas ('Olá, como posso ajudar hoje?') ou encerramentos robóticos ('Se precisar de mais alguma coisa').",
+    );
+  }
+
+  lines.push(
+    "Nunca mencione jogos, comidas, frutas ou hobbies pessoais que não tenham sido mencionados pelo usuário na mensagem atual.",
+  );
 
   const cap = input.capabilities;
   if (cap) {
