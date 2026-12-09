@@ -17,7 +17,15 @@ import {
 } from "../nix-hardware-compatibility";
 import { recommendModelsForHardware } from "../nix-model-manager";
 import { NIX_ONBOARDING_STEPS } from "../nix-onboarding";
-import { localAiStatus, sharedTelemetrySummary } from "../nix-local-ai-state";
+import { localAiStatus, nixAudioStatus, sharedTelemetrySummary } from "../nix-local-ai-state";
+import {
+  cancelNativeDownload,
+  formatDownloadProgressLine,
+  isMultimodalPackInstalled,
+  nativeDownloadState,
+  NIX_MULTIMODAL_PACK_CATALOG,
+  startNativeDownload,
+} from "../nix-model-download-bridge";
 import { nixPermissionPolicy, setUserPermissionLevel } from "../nix-agent-runtime";
 import { nixEyeColors, type NixEyeColor } from "../nix-eye-style";
 import type { PermissionAccessLevel } from "../nix-permission-manager";
@@ -229,42 +237,97 @@ export function NixOnboardingWizard(props: NixOnboardingWizardProps) {
               )}</Each>
             </If>
 
-            {/* Etapa 5: Instalação / gerenciamento com autorização explícita */}
+            {/* Etapa 5: Instalação direta pelo celular com autorização explícita */}
             <If when={stepIndex() === 4}>
               <Text class="text-xs text-muted-foreground">
-                Os modelos GGUF não vêm embutidos no APK. Nenhum download grande é iniciado sem sua autorização explícita.
+                Baixe um modelo de inteligência artificial diretamente no seu aparelho (sem computador nem ADB). Nenhum download começa sem seu toque.
               </Text>
-              <View class="rounded-xl border border-manager-line bg-card p-3 gap-1.5">
-                <Text class="text-xs font-semibold text-foreground">
-                  {`Modelos detectados no aparelho: ${localAiStatus().availableModels.length}`}
-                </Text>
-                <Text class="text-xs text-muted-foreground">
-                  Coloque ou baixe modelos compatíveis em Android/data/{report().packageId}/files/models/ e valide o hash SHA-256 conforme INSTALLATION.md.
-                </Text>
-                <ActionButton
-                  testID="nix-wizard-open-models-guide"
-                  compact={true}
-                  kind="primary"
-                  label="Ver guia de modelos no GitHub ↗"
-                  onPress={() => {
-                    authorizedDownloadNotice.set("Página oficial de modelos aberta no navegador.");
-                    void openUrl(NIX_GITHUB_RELEASES_URL).catch(() => {});
-                  }}
-                />
+              <If when={Boolean(nativeDownloadState().itemId && nativeDownloadState().phase !== "idle")}>
+                <View class="rounded-xl border border-manager-line bg-card p-2.5 gap-1">
+                  <View class="flex-row items-center justify-between gap-2">
+                    <Text class="text-xs font-semibold text-foreground">{nativeDownloadState().itemId}</Text>
+                    <If when={nativeDownloadState().phase === "downloading" || nativeDownloadState().phase === "verifying"}>
+                      <ActionButton compact={true} label="Cancelar" onPress={() => cancelNativeDownload()} />
+                    </If>
+                  </View>
+                  <Text class="text-[11px]" style={{ color: "#72f5dc" }}>
+                    {formatDownloadProgressLine(nativeDownloadState())}
+                  </Text>
+                </View>
+              </If>
+              <View class="gap-2">
+                <Each of={recommendations().filter((r) => r.status !== "incompatible")} key={(r) => r.spec.id}>{(entry) => (
+                  <View class="rounded-xl border border-manager-line bg-card p-2.5 flex-row items-center justify-between gap-2">
+                    <View class="flex-1 min-w-0">
+                      <Text class="text-xs font-semibold text-foreground">{entry().spec.displayName}</Text>
+                      <Text class="text-[11px] text-muted-foreground">
+                        {`${entry().spec.downloadSizeMb} MB · ${entry().installed ? "Instalado ✓" : entry().statusLabel}`}
+                      </Text>
+                    </View>
+                    <If when={!entry().installed && platform.os === "android"}>
+                      <ActionButton
+                        testID={`nix-wizard-download-${entry().spec.id}`}
+                        compact={true}
+                        kind={selectedModelId() === entry().spec.id || entry().status === "recommended" ? "primary" : "quiet"}
+                        disabled={nativeDownloadState().phase === "downloading" || nativeDownloadState().phase === "verifying"}
+                        label="Baixar"
+                        onPress={() => {
+                          authorizedDownloadNotice.set(`Download autorizado para ${entry().spec.displayName}.`);
+                          startNativeDownload(entry().spec.id);
+                        }}
+                      />
+                    </If>
+                  </View>
+                )}</Each>
                 <If when={Boolean(authorizedDownloadNotice())}>
                   <Text class="text-[11px]" style={{ color: "#72f5dc" }}>{authorizedDownloadNotice()}</Text>
                 </If>
               </View>
             </If>
 
-            {/* Etapa 6: Audição, voz e visão (opcional) */}
+            {/* Etapa 6: Audição, voz e visão (opcional — download direto no app) */}
             <If when={stepIndex() === 5}>
               <Text class="text-xs text-muted-foreground">
-                Os pacotes de audição (Whisper Base INT8, Silero VAD v5, Sherpa KWS), voz offline (Piper Faber/Cadu, Kokoro INT8) e visão (mmproj Gemma 4 E4B) são opcionais e funcionam sem exigir NPU.
+                Baixe os pacotes opcionais de audição (Whisper PT-BR, Silero VAD, KWS), voz offline (Piper, Kokoro) e visão (mmproj) diretamente aqui, ou pule e baixe depois em Configurações → Inteligência Artificial.
               </Text>
-              <Text class="text-xs text-muted-foreground">
-                Você pode pular esta etapa agora e instalar ou verificar os pacotes quando quiser em Configurações → Avançado → Diagnóstico.
-              </Text>
+              <If when={Boolean(nativeDownloadState().itemId && nativeDownloadState().phase !== "idle")}>
+                <View class="rounded-xl border border-manager-line bg-card p-2 gap-1">
+                  <View class="flex-row items-center justify-between gap-2">
+                    <Text class="text-xs font-semibold text-foreground">{nativeDownloadState().itemId}</Text>
+                    <If when={nativeDownloadState().phase === "downloading" || nativeDownloadState().phase === "verifying"}>
+                      <ActionButton compact={true} label="Cancelar" onPress={() => cancelNativeDownload()} />
+                    </If>
+                  </View>
+                  <Text class="text-[11px]" style={{ color: "#72f5dc" }}>
+                    {formatDownloadProgressLine(nativeDownloadState())}
+                  </Text>
+                </View>
+              </If>
+              <View class="gap-1.5">
+                <Each of={NIX_MULTIMODAL_PACK_CATALOG} key={(p) => p.id}>{(pack) => {
+                  const installed = () => isMultimodalPackInstalled(pack().id, nixAudioStatus(), localAiStatus());
+                  return (
+                    <View class="rounded-xl border border-manager-line bg-card p-2 flex-row items-center justify-between gap-2">
+                      <View class="flex-1 min-w-0">
+                        <Text class="text-xs font-semibold text-foreground">{pack().displayName}</Text>
+                        <Text class="text-[11px] text-muted-foreground">
+                          {`${pack().sizeLabel} · ${installed() ? "Instalado ✓" : pack().rolePt}`}
+                        </Text>
+                      </View>
+                      <If when={!installed() && platform.os === "android"}>
+                        <ActionButton
+                          testID={`nix-wizard-dl-pack-${pack().id}`}
+                          compact={true}
+                          kind="primary"
+                          disabled={nativeDownloadState().phase === "downloading" || nativeDownloadState().phase === "verifying"}
+                          label="Baixar"
+                          onPress={() => startNativeDownload(pack().id)}
+                        />
+                      </If>
+                    </View>
+                  );
+                }}</Each>
+              </View>
             </If>
 
             {/* Etapa 7: Permissões de internet e dispositivo */}

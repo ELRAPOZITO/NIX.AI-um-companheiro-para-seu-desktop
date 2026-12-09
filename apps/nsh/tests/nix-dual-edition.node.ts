@@ -392,6 +392,28 @@ test("Single-codebase Dual Edition build scripts and native Universal guards are
   );
   assert.ok(nixNoraSrc.includes("htpIncompatibleLatched"));
   assert.ok(nixNoraSrc.includes(".universal"));
+
+  const dlJava = fs.readFileSync(
+    path.join(repoRoot, "apps/nsh/native/android/com/superlooi/nsh/NixModelDownloader.java"),
+    "utf8",
+  );
+  for (const id of [
+    "qwen3-0.6b-q8_0",
+    "qwen3-4b-q4_0",
+    "gemma-4-e4b-q4_0",
+    "qwen3-8b-q4_0",
+    "mmproj-gemma-4-e4b",
+    "silero-vad-v5",
+    "whisper-base-int8",
+    "sherpa-kws-nix",
+    "piper-faber-ptbr",
+    "piper-cadu-ptbr",
+    "kokoro-int8-multilang",
+  ]) {
+    assert.ok(dlJava.includes(`"${id}"`), `Missing allowlisted download id: ${id}`);
+  }
+  assert.ok(dlJava.includes("verifyGgufHeader"));
+  assert.ok(dlJava.includes("stagingCanon"));
 });
 
 // 6. Public Documentation Completeness & Privacy Audit

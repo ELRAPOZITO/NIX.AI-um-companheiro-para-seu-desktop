@@ -14,6 +14,8 @@ O **NIX.AI** é distribuído sob a licença **GNU General Public License v3.0** 
 | **sherpa-onnx** (`libsherpa-onnx-c-api.so`) | [k2-fsa/sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) | **Apache-2.0** | NPU & Universal | Motor offline de audição (STT/VAD/KWS) e síntese de voz (TTS). |
 | **ONNX Runtime** (`libonnxruntime.so`) | [microsoft/onnxruntime](https://github.com/microsoft/onnxruntime) | **MIT** | NPU & Universal | Runtime neural para modelos ONNX (Whisper, Silero VAD, Piper, Kokoro). |
 | **NSH / Super LOOI Base Runtime** | Projeto base open-source | **GPL-3.0** | NPU & Universal | Camada de host/UI Android (`libnsh.so`). Licença incluída em `assets/licenses/linux-shell/GPL-3.0.txt`. |
+| **AndroidX Credentials & GoogleID (`1.3.0` / `1.1.1`)** | Google / AndroidX | **Apache-2.0** | NPU & Universal | Autenticação nativa Android Credential Manager (*Sign in with Google*). |
+| **Apache Commons Compress (`1.25.0`)** | Apache Software Foundation | **Apache-2.0** | NPU & Universal | Extração nativa `.tar.bz2` dos pacotes offline de audição e voz diretamente no aparelho. |
 
 ---
 

@@ -31,6 +31,7 @@ const credentialArtifacts = [
   ["googleid.aar", "https://dl.google.com/dl/android/maven2/com/google/android/libraries/identity/googleid/googleid/1.1.1/googleid-1.1.1.aar", "0299fc0e5218b5c76623ef8cbebb9fbd164d03ed4b487b418de9a34f2be98db9"],
   ["credentials.aar", "https://dl.google.com/dl/android/maven2/androidx/credentials/credentials/1.3.0/credentials-1.3.0.aar", "b33c1a3e2d41fc3a163dd161d3334d2510d9b2086ed923c60a6f79ee22b78984"],
   ["kotlin-stdlib.jar", "https://maven-central.storage-download.googleapis.com/maven2/org/jetbrains/kotlin/kotlin-stdlib/1.9.24/kotlin-stdlib-1.9.24.jar", "858b902696da9cf585ab9d98ffc1c2712269828354dfe9107e3711b084a36468"],
+  ["commons-compress-1.25.0.jar", "https://repo1.maven.org/maven2/org/apache/commons/commons-compress/1.25.0/commons-compress-1.25.0.jar", "d0ec8014ebbb0749f471803122b21796afddf2e98e194e4374622e5fbaf69f49"],
 ];
 function run(command, args, options = {}) {
   const result = spawnSync(command, args, { encoding: "utf8", ...options });
@@ -132,6 +133,7 @@ export function nativePluginEnvironment(buildVariables = {}, targets = {}) {
     "native/android/com/superlooi/nsh/NixSherpaJni.java",
     "native/android/com/superlooi/nsh/NixAudioPipeline.java",
     "native/android/com/superlooi/nsh/NixNora.java",
+    "native/android/com/superlooi/nsh/NixModelDownloader.java",
     "native/android/com/superlooi/nsh/NixApkUpdate.java",
     "native/android/com/superlooi/nsh/MiotLoginDialog.java", "native/android/com/superlooi/nsh/CameraMedia.java", "native/android/com/superlooi/nsh/DeviceCameraBridge.java",
     "native/android/home/NixGoogleHome.kt", "native/android/home/build.gradle", "native/android/home/settings.gradle", "native/android/home/gradle.properties", "native/android/home/relink.py",
@@ -352,6 +354,7 @@ function applyAndroidPlugin(apk, sdk, tools) {
       join(app, "native/android/com/superlooi/nsh/NixSherpaJni.java"),
       join(app, "native/android/com/superlooi/nsh/NixAudioPipeline.java"),
       join(app, "native/android/com/superlooi/nsh/NixNora.java"),
+      join(app, "native/android/com/superlooi/nsh/NixModelDownloader.java"),
       join(app, "native/android/com/superlooi/nsh/NixApkUpdate.java"),
       join(app, "native/android/com/superlooi/nsh/NixDisplayMode.java"),
     ]);

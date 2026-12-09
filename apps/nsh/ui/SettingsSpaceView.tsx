@@ -21,6 +21,7 @@ import { NixSettingsEyes, SettingsBlock, SettingsCompanionCard, SettingsRow, set
 import { createUpdateCheck, NixUpdateSettings } from "./NixUpdateSettings";
 import { NixDeveloperDiagnosticsSection } from "./NixDiagnosticsView";
 import { NixAboutSettings } from "./NixAboutSettings";
+import { NixOfflineDownloadsCard } from "./NixOfflineDownloadsCard";
 import { openOnboardingWizard } from "../nix-onboarding";
 import { NixAgentSettingsView } from "./NixAgentSettingsView";
 import { NixVoiceSettings } from "./NixVoiceSettings";
@@ -434,6 +435,7 @@ export function SettingsSpaceView(props: {
 
           <RetainedPage active={category() === "nix_agent" && !hasQuery()}>
             <Scroll testID="nix-settings-nix-agent-scroll" class="flex-1" contentClass="gap-2.5 pb-2">
+              <NixOfflineDownloadsCard />
               <NixAgentSettingsView
                 onlineModelActive={Boolean(store.llm().active) && !localAiStatus().enabled}
                 onSelectLocalModel={() => store.openSpace("models")}

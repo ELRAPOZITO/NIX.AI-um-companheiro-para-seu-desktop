@@ -60,14 +60,16 @@ Verifique a lista atualizada em [COMPATIBILITY.md](./COMPATIBILITY.md):
 
 ---
 
-## Passo 5 — Configurar modelos GGUF e pacotes opcionais de voz/visão
+## Passo 5 — Baixar modelos GGUF e pacotes de audição, voz e visão (diretamente no celular)
 
-Os modelos de linguagem (`.gguf`) **não vêm embutidos nos APKs** para respeitar licenças de terceiros e manter o download enxuto.
+Os modelos de linguagem (`.gguf`) e pacotes de áudio/voz **não vêm embutidos nos APKs** para respeitar licenças de terceiros e manter o download enxuto — **e você não precisa de computador, cabo USB ou ADB para baixá-los**:
 
-- **Diretório oficial da edição NPU:**
-  `Android/data/com.nixdesk.app.nora/files/models/`
-- **Diretório oficial da edição Universal:**
-  `Android/data/com.nixdesk.app.nora.universal/files/models/`
+1. No **Assistente Inicial** (Etapas 4, 5 e 6) — ou a qualquer momento em **Configurações → Inteligência Artificial → Downloads Offline**:
+2. Toque em **Baixar** ao lado do modelo recomendado para a RAM física do seu celular (acompanhe o progresso em MB e `%`, podendo cancelar a qualquer instante).
+3. *(Opcional)* Toque em **Baixar** nos pacotes de audição (**Silero VAD v5**, **Whisper Base INT8 PT-BR**, **Sherpa KWS**), voz offline (**Piper Faber**, **Piper Cadu**, **Kokoro INT8**) e visão (**Projetor mmproj Gemma 4 E4B**).
+4. O próprio aplicativo baixa com segurança, valida o cabeçalho/SHA-256, extrai automaticamente no diretório oficial do app e libera o recurso na hora — sem precisar reiniciar.
+
+*(Avançado — se desejar copiar manualmente via arquivo local: `Android/data/com.nixdesk.app.nora/files/models/` para NPU ou `Android/data/com.nixdesk.app.nora.universal/files/models/` para Universal.)*
 
 ### Modelos suportados e requisitos de RAM física (excluindo RAM Plus)
 

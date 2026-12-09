@@ -1,75 +1,105 @@
-# NIX.AI — Android Experimental Release | NPU & Universal (`v1.18.23`, build 53)
+# NIX.AI v1.18.23 — First Public Beta | NPU & Universal
 
-> ⚠️ **Pré-lançamento experimental (Pre-Release):** distribuição pública experimental do **NIX.AI** em duas edições Android ARM64 compiladas a partir de uma única base de código. Até o momento, o **Samsung Galaxy S23 Ultra (Snapdragon 8 Gen 2 · Hexagon HTP v73)** é o dispositivo de referência fisicamente validado; o suporte em outros dispositivos Android está em validação comunitária.
-
----
-
-## O que é o NIX.AI?
-
-O **NIX.AI** é um companheiro de inteligência artificial **local-first** para Android com rosto orgânico animado por física de molas, voz e audição 100% offline, visão multimodal local, ferramentas do dispositivo e pesquisa na internet sob seu controle de permissões — sem obrigar conta nem API paga.
+> 🇧🇷 **Português (Brasil)** abaixo · 🇺🇸 **[English section below](#-english--nixai-v11823--first-public-beta)**
+>
+> ⚠️ **Beta Pública (`Pre-Release`):** este é o primeiro lançamento público oficial do **NIX.AI** para Android em **duas edições independentes** compiladas a partir de uma única base de código e assinadas com o certificado oficial de produção (`CN=NIX.AI Official Release`).
 
 ---
 
-## Novidades desta versão (`1.18.23` · build 53)
+## 🇧🇷 Português (Brasil)
 
-- **NIX Google Account Integration 1.0 (opcional, nas duas edições):**
-  - Autenticação nativa via **Android Credential Manager** (*Sign in with Google*) com suporte a **Entrar com o Google**, **Continuar sem conta**, **Trocar de conta** e **Sair da conta** (preservando todos os dados locais).
-  - Exibe foto de perfil, nome, e-mail e estado da conexão em **Configurações → Conta**, sem ativar sincronização automática de conversas/memórias e sem confundir login Google com acesso gratuito à API do Gemini.
-  - Mensagens de erro específicas e úteis (sem internet, Play Services ausente, Android < 14, cancelamento, certificado/OAuth incompatível, sessão expirada) e painel **Diagnóstico de autenticação** (sem expor tokens ou segredos).
-  - Todas as funções locais (IA offline, modelos GGUF, voz, audição, visão, memórias e histórico) continuam funcionando 100% sem login.
-- **Dual Edition (base de código única):**
-  - **NIX.AI NPU (`com.nixdesk.app.nora`)** — aceleração Qualcomm Hexagon HTP v73 + OpenCL + fallback seguro em CPU ARM64.
-  - **NIX.AI Universal (`com.nixdesk.app.nora.universal`)** — compilação independente com CPU ARM64 multi-ISA (`armv8.0`–`armv9.2`), **zero dependências de bibliotecas Qualcomm Hexagon/OpenCL**, podendo coexistir instalada junto com a edição NPU.
-- **NIX Hardware Compatibility Detector, Assistente Inicial (8 etapas) & Configurações → Sobre.**
-- **Todos os recursos recentes preservados nas duas edições:**
-  - **NIX Organic Sleeping Mode 1.0** (respiração suave na pílula original + `Zzz` flutuantes + despertar orgânico).
-  - **NIX Organic Face Physics**, **Thinking Mode 3.0**, **Thinking & Discovery** e **Online Awareness** (azul-bebê `#E0F6FF → #97D3FF`).
-  - **NIX Compact Side Chat (~35%)**, **Interactive Links (`#97D3FF`)**, **True Fullscreen** e **Compact Unified Quick Menu**.
-  - **NIX Device Agent**, **Permission Manager**, **Internet Engine** e **Smart Automatic Routing**.
-  - **Audição, Voz e Visão Offline** (Whisper Base INT8 PT-BR, Silero VAD v5, Sherpa KWS, Piper Faber/Cadu, Kokoro INT8 + Dora/Alex/Santa, `mmproj` Gemma 4 E4B).
+### O que é o NIX.AI?
+
+O **NIX.AI** é um companheiro digital com **inteligência artificial prioritariamente local (*local-first*)** para Android — criado para conversar por texto e voz offline, enxergar com visão artificial local, pesquisar na internet somente quando autorizado e expressar emoções com física facial orgânica, sem obrigar conta nem API paga.
+
+### Capturas reais (Samsung Galaxy S23 Ultra)
+
+| Tela cheia (True Fullscreen) | Chat Lateral (~35%) | Menu Rápido Compacto | Organic Sleeping Mode (pílula + Zzz) |
+| :---: | :---: | :---: | :---: |
+| ![Acordado](https://raw.githubusercontent.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop/experimental/s23-ultra-ai-engine/docs/screenshots/nix-awake-fullscreen.png) | ![Chat Lateral](https://raw.githubusercontent.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop/experimental/s23-ultra-ai-engine/docs/screenshots/nix-compact-side-chat.png) | ![Menu Rápido](https://raw.githubusercontent.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop/experimental/s23-ultra-ai-engine/docs/screenshots/nix-quick-menu.png) | ![Dormindo](https://raw.githubusercontent.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop/experimental/s23-ultra-ai-engine/docs/screenshots/nix-sleeping-mode.png) |
 
 ---
 
-## Qual APK devo baixar?
+### Principais destaques
 
-| Arquivo | Edição | Pacote Android | Para quem é indicado |
+- **Inteligência artificial offline e modelos locais (GGUF):** suporte a `Qwen3-0.6B-Q8_0`, `Qwen3-4B-Instruct-2507-Q4_0`, `Gemma 4 E4B IT Q4_0` e `Qwen3-8B-Q4_0` via `llama.cpp b13045`, com **download direto pelo próprio aplicativo** (progresso, cancelamento, verificação GGUF/SHA-256 — sem PC nem ADB).
+- **Conversação por texto e voz 100% offline:** audição com **Whisper Base INT8 (PT-BR)**, **Silero VAD v5** e **Sherpa ONNX KWS** (`"NIX"`), e síntese de voz neural com **Piper (Faber / Cadu)** e **Kokoro INT8 (Dora, Alex e Santa)** — todos baixáveis com um toque no app.
+- **Visão artificial offline:** suporte ao projetor multimodal `mmproj-gemma-4-E4B-it-Q8_0.gguf`.
+- **Pesquisa inteligente na internet & Device Agent:** roteamento automático híbrido (previsão do tempo Open-Meteo, notícias, busca web configurável e dados reais do aparelho), com **NIX Permission Manager** (*Não acessar*, *Perguntar sempre*, *Acesso a tudo*) e **Online Awareness** (transição suave para azul-bebê `#E0F6FF → #97D3FF`).
+- **Rosto vivo e expressões orgânicas:** **Organic Face Physics** (olhos retangulares arredondados + boquinha original em pílula horizontal), **Thinking Mode 3.0** (linguinha + 3 pontinhos), **Thinking & Discovery** ("Tive uma ideia!"), **Organic Sleeping Mode 1.0** (respiração suave na pílula + `Zzz` flutuantes + despertar orgânico) e personalização completa de cores e nome.
+- **Memória local & Login opcional com Google:** histórico, memórias e modelos ficam salvos no seu aparelho. O login Google em **Configurações → Conta** (*Android Credential Manager*) é **100% opcional**, solicita apenas identificação básica (`openid`, `email`, `profile`), não ativa sincronização automática e não exige assinatura.
+- **Interface minimalista:** **True Fullscreen** edge-to-edge, **Compact Side Chat** (~35%), **Links clicáveis (`#97D3FF`)** e **Menu Rápido Compacto Unificado**.
+
+### Funcionalidades validadas vs. experimentais
+
+- **Validadas fisicamente no dispositivo de referência (Samsung Galaxy S23 Ultra · Snapdragon 8 Gen 2 · Hexagon HTP v73):** motor local `llama.cpp b13045` (NPU HTP0 + fallback CPU), 4 modelos GGUF, audição/voz/visão offline, Organic Face Physics, Thinking Mode 3.0, Sleeping Mode 1.0, Compact Side Chat, True Fullscreen, Menu Rápido Compacto, coexistência lado a lado das duas edições e assinatura oficial de produção (`GOOGLE_AUTH_PRODUCTION_READY=1`).
+- **Em validação comunitária (Beta):** execução da edição **Universal** em outros chipsets ARM64 (Exynos, MediaTek, Google Tensor e outros Snapdragon) e compatibilidade da edição **NPU** em chipsets Qualcomm além do Snapdragon 8 Gen 2.
+
+---
+
+### Tutorial obrigatório: qual edição baixar?
+
+O NIX.AI é distribuído em **duas edições independentes** (mesmo visual e mesmas funções; podem até ser instaladas juntas no mesmo celular):
+
+| Edição | Arquivo APK | Pacote Android | Indicação |
 | --- | --- | --- | --- |
-| **`NIX-AI-1.18.23-NPU-arm64.apk`** | **NIX.AI NPU** | `com.nixdesk.app.nora` | Dispositivos com compatibilidade confirmada com **Qualcomm Hexagon HTP v73** (referência validada: Galaxy S23 Ultra / Snapdragon 8 Gen 2). |
-| **`NIX-AI-1.18.23-Universal-arm64.apk`** | **NIX.AI Universal** | `com.nixdesk.app.nora.universal` | Demais dispositivos Android ARM64 (Exynos, MediaTek, Google Tensor, outros Snapdragon não validados para HTP v73) ou quem prefere execução em CPU ARM64 sem NPU. |
+| **NIX.AI NPU** | `NIX-AI-1.18.23-NPU-arm64.apk` | `com.nixdesk.app.nora` | Apenas para celulares com aceleração neural compatível com **Qualcomm Hexagon HTP v73** (referência testada: Galaxy S23 Ultra / Snapdragon 8 Gen 2). |
+| **NIX.AI Universal** | `NIX-AI-1.18.23-Universal-arm64.apk` | `com.nixdesk.app.nora.universal` | Para todos os demais celulares Android ARM64 (Exynos, MediaTek, Google Tensor, outros Snapdragon) ou quando a compatibilidade NPU for desconhecida. |
 
-### Como descobrir o processador do seu celular
+> **Atenção:** possuir uma NPU ou recursos de "IA" no celular **não** significa automaticamente compatibilidade com a edição NPU. Se tiver dúvida, baixe **NIX.AI Universal**!
 
-1. Abra **Configurações → Sobre o telefone** (ou use **CPU-Z** / **AIDA64**) e identifique o modelo e o SoC/chipset exatos.
-2. Consulte a matriz completa em **`COMPATIBILITY.md`**.
-3. Não presuma que qualquer Snapdragon ou aparelho com "NPU/IA" seja compatível com Hexagon HTP v73 — em caso de dúvida, baixe a edição **Universal**.
+#### Como descobrir o processador do seu celular
+1. **Configurações do Android:** abra *Configurações → Sobre o telefone* e anote o modelo exato (ex.: `SM-S918B`).
+2. **Especificações oficiais do fabricante:** confirme o chipset/SoC do seu modelo (atenção a modelos vendidos com versões diferentes por região, como Exynos vs. Snapdragon).
+3. **CPU-Z** ou **AIDA64** (gratuitos na Play Store): abra a aba *SoC / CPU* e verifique o nome do processador e se a arquitetura é **ARM64 (`arm64-v8a` / `aarch64`)**.
 
----
+#### Resumo de compatibilidade (matriz completa em `COMPATIBILITY.md`)
 
-## Requisitos mínimos
-
-- Android 8.0 (API 26) ou superior · Arquitetura **ARM64 (`arm64-v8a`)**.
-- *(Login Google nativo via Android Credential Manager requer Android 14+ com Google Play Services; o uso offline sem login funciona normalmente a partir do Android 8.0+.)*
-- **RAM física (excluindo RAM Plus):** 4 GB+ (`Qwen3-0.6B`), 8 GB+ (`Qwen3-4B`), 12 GB+ (`Gemma 4 E4B` / `Qwen3-8B`).
-- **Modelos GGUF não estão embutidos nos APKs** — siga **`INSTALLATION.md`** após instalar.
-
----
-
-## Instalação resumida
-
-1. Baixe exclusivamente desta página oficial de Releases o APK da edição escolhida e confira o hash em **`SHA256SUMS.txt`**.
-2. Instale o APK autorizando temporariamente a fonte solicitada pelo Android; após concluir, **desative novamente** a permissão de fontes externas (**nunca desative o Google Play Protect**).
-3. Abra o NIX.AI, aguarde a verificação de hardware e conclua o assistente inicial. O login Google em **Configurações → Conta** é totalmente opcional.
+| Categoria | Chipset / Exemplo | Edição recomendada | Estado |
+| --- | --- | --- | --- |
+| **Testado em silício** | Samsung Galaxy S23 Ultra (Snapdragon 8 Gen 2 · Hexagon HTP v73) | **NIX.AI NPU** (ou Universal) | Validado fisicamente |
+| **Não testado (teórico)** | Outros Snapdragon 8 Gen 2 / 8 Gen 3 / 8 Elite | **NIX.AI Universal** (ou testar NPU c/ fallback CPU) | Não certificado ainda |
+| **Incompatível com NPU** | Samsung Exynos, MediaTek Dimensity/Helio, Google Tensor, Kirin, Unisoc | **NIX.AI Universal** | NPU Hexagon incompatível |
+| **Incompatível com ambas** | Celulares 32-bit (`armeabi-v7a`), Android < 8.0, RAM física < 4 GB | — | Abaixo do mínimo |
 
 ---
 
-## Limitações conhecidas
+### Tutorial de instalação (sem computador, sem ADB, sem programação)
 
-- Apenas o **Galaxy S23 Ultra (`SM-S918B`)** passou por validação física completa em silício até esta pré-release; outros aparelhos precisam de validação real da comunidade (veja como reportar em `COMPATIBILITY.md`).
-- Modelos GGUF e pacotes opcionais de áudio/voz/visão são instalados separadamente do APK (detalhes em `INSTALLATION.md`).
-- A versão Universal utiliza CPU ARM64 multi-ISA (sem backend Hexagon/OpenCL); velocidades de geração variam conforme o processador e o tamanho do modelo.
+1. **Baixe o APK correto** nos anexos abaixo (`NIX-AI-1.18.23-NPU-arm64.apk` ou `NIX-AI-1.18.23-Universal-arm64.apk`) e, se desejar, confira o hash em `SHA256SUMS.txt`.
+2. **Instale o aplicativo:** toque no APK baixado, autorize temporariamente a instalação por fontes desconhecidas para o navegador/gerenciador de arquivos e, após instalar, **desative novamente** essa permissão (nunca desative o Google Play Protect).
+3. **Faça a configuração inicial:** abra o NIX.AI e siga o **Assistente Inicial** (verifica hardware, backend e RAM física real automaticamente).
+4. **Selecione e baixe um modelo de IA:** na Etapa 4/5 (ou depois em *Configurações → Inteligência Artificial → Downloads Offline*), toque em **Baixar** no modelo recomendado para a RAM física do seu celular (4 GB: `Qwen3-0.6B`; 8 GB: `Qwen3-4B`; 12 GB+: `Gemma 4 E4B` ou `Qwen3-8B`).
+5. **Baixe audição e voz (opcional):** na Etapa 6 (ou em *Downloads Offline*), toque em **Baixar** em **Silero VAD v5**, **Whisper Base INT8 (PT-BR)** e **Piper Faber/Cadu** ou **Kokoro INT8**.
+6. **Configure o acesso à internet:** escolha *Não acessar*, *Perguntar sempre* (padrão) ou *Acesso a tudo* no Assistente, no Menu Rápido (**Internet**) ou em *Configurações → Inteligência Artificial*.
+7. **Entre opcionalmente com uma conta Google:** em *Configurações → Conta*, toque em **Entrar com o Google** (Android 14+ com Google Play Services) ou em **Continuar sem conta**.
+8. **Comece a conversar:** abra o chat lateral no botão superior direito ou toque no microfone para falar offline com o NIX!
 
 ---
 
-## Créditos e Licenças
+## 🇺🇸 English — NIX.AI v1.18.23 — First Public Beta
 
-Projeto distribuído sob **GPL-3.0**. Componentes de terceiros incluem `llama.cpp` (MIT), `sherpa-onnx` (Apache-2.0), `ONNX Runtime` (MIT), `Whisper` (MIT), `Silero VAD` (MIT), `Piper` (MIT/CC-BY) e `Kokoro` (Apache-2.0). Veja `THIRD_PARTY_NOTICES.md` e `PRIVACY.md` no repositório.
+> ⚠️ **Public Beta (`Pre-Release`):** First official public Android distribution of **NIX.AI**, built from a single shared codebase into two officially signed editions (`CN=NIX.AI Official Release`).
+
+### Highlights
+- **Local-First Offline AI (GGUF):** Supports `Qwen3-0.6B`, `Qwen3-4B-Instruct`, `Gemma 4 E4B IT`, and `Qwen3-8B` via `llama.cpp b13045`, with **built-in in-app downloads** (no PC or ADB required).
+- **Offline Speech & Vision:** One-tap in-app downloads for **Whisper Base INT8**, **Silero VAD v5**, **Sherpa ONNX KWS**, **Piper (Faber / Cadu)**, **Kokoro INT8 (Dora / Alex / Santa)**, and **Gemma 4 E4B `mmproj`**.
+- **Organic Face & Animations:** Spring-physics eyes & horizontal pill mouth, Thinking Mode 3.0, Thinking & Discovery, Online Awareness (`#E0F6FF → #97D3FF`), and Organic Sleeping Mode 1.0 (gentle pill breathing + floating `Zzz`).
+- **Smart Automatic Routing & Permission Manager:** Permission-gated internet search (Open-Meteo weather, news, configurable web search) and official Android device tools (no root).
+- **Optional Google Sign-In:** Native Android Credential Manager (`openid`, `email`, `profile` only — no automatic cloud sync, no mandatory account, and never confused with free Gemini API quota).
+
+### Which Edition Should You Download?
+- **`NIX-AI-1.18.23-NPU-arm64.apk`** (`com.nixdesk.app.nora`): Only for devices with confirmed **Qualcomm Hexagon HTP v73** compatibility (reference tested device: Samsung Galaxy S23 Ultra / Snapdragon 8 Gen 2).
+- **`NIX-AI-1.18.23-Universal-arm64.apk`** (`com.nixdesk.app.nora.universal`): Multi-ISA ARM64 CPU edition (**zero Qualcomm Hexagon/OpenCL dependencies**). Recommended for Exynos, MediaTek, Google Tensor, other Snapdragons, or whenever NPU compatibility is unknown. Both editions can be installed side by side with isolated Android storage.
+
+### Quick Setup (No PC or ADB Needed)
+1. Download the right APK below and verify `SHA256SUMS.txt` if desired.
+2. Install the APK on Android 8.0+ ARM64 (4 GB+ physical RAM, excluding RAM Plus).
+3. Follow the First-Run Setup Wizard to check hardware and tap **Download** for your recommended GGUF model and optional voice/hearing packs directly inside the app.
+4. Configure Internet & Device permissions, optionally sign in with Google under *Settings → Account*, and start chatting!
+
+---
+
+## Licenças / Licenses
+
+Distribuído sob **GPL-3.0**. Componentes open-source verificados: `llama.cpp` (MIT), `sherpa-onnx` (Apache-2.0), `ONNX Runtime` (MIT), `Whisper` (MIT), `Silero VAD` (MIT), `Piper` (MIT/CC-BY), `Kokoro` (Apache-2.0), `Apache Commons Compress` (Apache-2.0) e `AndroidX Credentials` (Apache-2.0). Veja `THIRD_PARTY_NOTICES.md` e `PRIVACY.md`.

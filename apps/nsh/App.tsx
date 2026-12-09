@@ -84,6 +84,11 @@ import {
 } from "./nix-agent-runtime";
 import { INTERNET_SEARCH_PROVIDERS } from "./nix-internet-engine";
 import { NixPermissionPrompt } from "./ui/NixPermissionPrompt";
+import {
+  handleNativeDownloadProgress,
+  nativeDownloadCommand,
+  type NativeDownloadProgressEvent,
+} from "./nix-model-download-bridge";
 import { NixOnboardingWizard } from "./ui/NixOnboardingWizard";
 import {
   NIX_ONBOARDING_STORAGE_KEY,
@@ -118,6 +123,10 @@ import { NixWelcomeView } from "./ui/NixWelcomeView";
 const MotionSensor = nativeComponent<Record<never, never>, { sample: MotionSample }>(
   "nix.MotionSensor", { props: [], events: ["sample"] },
 );
+const NativeModelDownloader = nativeComponent<
+  { command: string },
+  { progress: NativeDownloadProgressEvent }
+>("nix.ModelDownloader", { props: ["command"], events: ["progress"] });
 const BatteryMonitor = nativeComponent<Record<never, never>, { change: NixBatterySample }>(
   "nix.BatteryMonitor", { props: [], events: ["change"] },
 );
@@ -1738,6 +1747,15 @@ function App() {
           <Text class="text-foreground text-base">{responseText()}</Text>
         </View>
       </Panel>
+
+      {/* Native Android in-app GGUF & multimodal pack downloader (persists across screens) */}
+      <If when={platform.os === "android"}>
+        <NativeModelDownloader
+          command={nativeDownloadCommand()}
+          style={{ width: 1, height: 1, opacity: 0 }}
+          onProgress={(ev) => handleNativeDownloadProgress(ev)}
+        />
+      </If>
 
       {/* Global Interactive Security & Question Modal */}
       <NixOnboardingWizard
