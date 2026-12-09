@@ -108,6 +108,7 @@ public final class NixNora extends View {
     private String activeBackendId;     // "npu-hexagon-qnn" | "cpu-arm64" | "gpu-opencl-adreno"
     private String activeBackendLabel;  // "HTP0" | "CPU" | "GPUOpenCL"
     private String fallbackReason;
+    private volatile boolean htpIncompatibleLatched;
     private boolean switchingModel;
     private String switchingTargetModel;
     private String lastSwitchError;
@@ -752,9 +753,11 @@ public final class NixNora extends View {
     }
 
     private boolean canTryHexagon() {
-        // Não usar File("/dev/adsprpc-smd").exists() porque SELinux de untrusted_app pode bloquear stat()
-        // mesmo quando libcdsprpc.so consegue abrir /dev/adsprpc-smd ou /dev/adsprpc-smd-secure diretamente.
-        // Caso HTP0 falhe no contexto do app, ensureServerReady() aplica fallback automático para CPU Kryo.
+        // Edição Universal nunca tenta inicializar Qualcomm Hexagon; e em hardware incompatível
+        // na Edição NPU, a trava htpIncompatibleLatched impede ciclos repetidos de falha.
+        if (htpIncompatibleLatched) return false;
+        String pkg = activity.getPackageName();
+        if (pkg != null && pkg.endsWith(".universal")) return false;
         return new File(nativeLibDir, "libggml-hexagon.so").isFile()
             && new File(nativeLibDir, "libggml-htp-v73.so").isFile();
     }
@@ -862,7 +865,8 @@ public final class NixNora extends View {
                         stopServerLocked();
                     }
                 }
-                fallbackReason = "HTP0 indisponível após fallback progressivo (" + lastErr + "); usando CPU Kryo.";
+                htpIncompatibleLatched = true;
+                fallbackReason = "HTP0 indisponível após fallback progressivo (" + lastErr + "); usando CPU ARM64.";
                 Log.w(TAG, fallbackReason);
             } else if (wantOpenCl) {
                 try {

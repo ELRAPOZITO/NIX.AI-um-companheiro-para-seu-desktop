@@ -319,7 +319,7 @@ function applyAndroidPlugin(apk, sdk, tools) {
       return value;
     };
     const packageId = field(/^package: name='([^']+)'/m);
-  if (!["com.nixdesk.app", "com.nixdesk.app.teste", "com.nixdesk.app.nora", "com.longbridge.nsh.host"].includes(packageId))
+  if (!["com.nixdesk.app", "com.nixdesk.app.teste", "com.nixdesk.app.nora", "com.nixdesk.app.nora.universal", "com.longbridge.nsh.host"].includes(packageId))
       throw new Error("Native plugin received an unrelated app");
     const min = field(/^(?:minSdkVersion|sdkVersion):'([^']+)'/m);
     const classes = join(work, "classes"),

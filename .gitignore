@@ -62,3 +62,6 @@ render.experimental.xml
 
 # Transporte criptografado de assinatura
 *.p7m
+
+# Dual Edition binary release staging (never commit APKs/GGUFs to Git)
+/release/
