@@ -1,4 +1,6 @@
-![NIX.AI 1.19.0 — Unified Face Identity](docs/screenshots/nix-awake-fullscreen.png)
+<img width="3840" height="1920" alt="NIX-AI-capa-4K" src="https://github.com/user-attachments/assets/5e9ae9b3-dbd3-400f-ab50-958525f8bced" />
+
+
 
 # NIX.AI — Companheiro de Inteligência Artificial Local para Android
 
