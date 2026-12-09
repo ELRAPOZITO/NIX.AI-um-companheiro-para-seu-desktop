@@ -97,7 +97,7 @@ export class NixInactivityController {
   private foreground = true;
   private screenOn = true;
   private lastInteractionSource: UserInteractionSource | null = null;
-  private activityFlags: Required<NixActivityFlags> = {
+  private activityFlags: Record<keyof NixActivityFlags, boolean> = {
     listening: false,
     recording: false,
     transcribing: false,
