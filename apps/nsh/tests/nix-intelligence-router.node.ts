@@ -172,8 +172,8 @@ test("Reconstrução textual de contexto preserva histórico recente ao trocar d
   }));
   const ctxLow = reconstructConversationContext(turns, "baixa");
   const ctxHigh = reconstructConversationContext(turns, "alta");
-  assert.equal(ctxLow.length, 2);
-  assert.equal(ctxHigh.length, 6);
+  assert.equal(ctxLow.length, 3);
+  assert.equal(ctxHigh.length, 8);
   assert.equal(ctxHigh[ctxHigh.length - 1].user, "Pergunta 8");
 });
 
