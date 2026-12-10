@@ -1,5 +1,12 @@
 # Histórico de versões do NIX
 
+## 1.20.0 · build 58 · Organic & Kawaii Edition
+
+- Feedback e suporte, iluminação ambiente facial e motor de gestos reunidos nas edições NPU e Universal.
+- Cool Charm e demais poses Kawaii executadas no mesmo motor do rosto, com prévia interativa no Kawaii Studio e suporte a movimento reduzido.
+- Novo ícone oficial Android, com versões adaptativas, redondas, temáticas e mipmaps. A imagem mestre aprovada permanece no repositório.
+- Consulte as [notas da versão](RELEASE_NOTES.md) para detalhes de compatibilidade e validação.
+
 ## 1.19.2 · build 56 · NIX Feedback Center 1.0 — Community & Support (Test Build)
 
 - **NIX Feedback Center 1.0 (NPU & Universal):**
