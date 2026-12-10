@@ -34,7 +34,7 @@ export function drawKawaiiAccessories(cx: Context, frame: KawaiiGestureFrame, co
   const glow = (x: number, y: number, w: number, h: number) => {
     if (config.glowAccessories) halo(x, y, w, h, 0.68);
   };
-  const glassesY = 33 + (1 - frame.accessory) * (floor + 24);
+  const glassesY = 29 + (1 - frame.accessory) * (floor + 24);
   const glassesX = (1 - frame.accessory) * 24;
   if (prefs.accessories && frame.kind === "cool" && frame.accessory > 0.01) {
     cx.save();
@@ -85,8 +85,13 @@ export function drawKawaiiAccessories(cx: Context, frame: KawaiiGestureFrame, co
     const drawHand = (side: number) => {
       const glassesGrip = frame.kind === "cool" && prefs.accessories;
       const fingers = frame.fingers;
-      const x = glassesGrip ? glassesX - 80 - (1 - frame.lift) * 24 : side * (88 + (1 - frame.lift) * 35);
-      const y = glassesGrip ? glassesY + 22 + (1 - frame.lift) * 40 : 67 + (1 - frame.lift) * (floor + 31);
+      // The palm follows the hinge during entry and moves clear of the lens as the peace sign opens.
+      const x = glassesGrip
+        ? glassesX - 89 - fingers * 13 - (1 - frame.lift) * 24
+        : side * (88 + (1 - frame.lift) * 35);
+      const y = glassesGrip
+        ? glassesY + 29 + (1 - frame.lift) * 40
+        : 67 + (1 - frame.lift) * (floor + 31);
       cx.save();
       cx.translate(x, y);
       if (side > 0) cx.scale(-1, 1);
@@ -97,17 +102,17 @@ export function drawKawaiiAccessories(cx: Context, frame: KawaiiGestureFrame, co
       cx.lineJoin = "round";
       cx.lineCap = "round";
       cx.beginPath();
-      cx.moveTo(-17, 8);
-      cx.bezierCurveTo(-24, -8, -15, -26, 2, -27);
-      cx.bezierCurveTo(15, -30, 23, -19, 23, -5);
-      cx.bezierCurveTo(24, 11, 14, 24, 1, 24);
-      cx.bezierCurveTo(-9, 25, -16, 18, -17, 8);
+      cx.moveTo(-14, 8);
+      cx.bezierCurveTo(-20, -6, -11, -24, 2, -24);
+      cx.bezierCurveTo(14, -27, 20, -16, 20, -5);
+      cx.bezierCurveTo(21, 11, 11, 23, 0, 24);
+      cx.bezierCurveTo(-8, 25, -13, 17, -14, 8);
       cx.fill();
       const spread = frame.kind === "wave" || frame.kind === "celebrate";
       const fingerCount = spread ? 4 : frame.kind === "thumb" ? 0 : 2;
       for (let index = 0; index < fingerCount; index++) {
         const base = -11 + index * (spread ? 7 : 13);
-        const reach = fingers * (index === 1 ? 1 : 0.85);
+        const reach = index === 1 ? Math.max(0, (fingers - 0.12) / 0.88) : fingers * 0.85;
         const extension = spread ? -20 + Math.abs(1 - index) * 4 : -24 + index * -6;
         const tipX = base + reach * (spread ? (index - 1.4) * 7 : index === 0 ? -20 : -4);
         cx.beginPath(); cx.moveTo(base, -14);
@@ -120,6 +125,15 @@ export function drawKawaiiAccessories(cx: Context, frame: KawaiiGestureFrame, co
       cx.quadraticCurveTo(-22, 5 - fingers * (frame.kind === "thumb" ? 34 : 5), -18 - 5 * fingers, -2 - fingers * (frame.kind === "thumb" ? 39 : 1));
       cx.lineWidth = 13;
       cx.stroke();
+      if (frame.kind === "peace" || frame.kind === "cool") {
+        cx.beginPath();
+        cx.moveTo(5, -11);
+        cx.bezierCurveTo(0, -6, -8, -7, -9, 1);
+        cx.bezierCurveTo(-9, 10, -11, 14, -15, 16);
+        cx.strokeStyle = palette.tongueCrease;
+        cx.lineWidth = 2.1;
+        cx.stroke();
+      }
       cx.restore();
     };
     drawHand(-1);

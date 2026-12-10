@@ -45,7 +45,7 @@ export function sanitizeKawaii(value?: Partial<KawaiiPreferences> | null): Kawai
 export const KAWAII_DURATION_MS = 2060;
 export const KAWAII_POSE_MS = 1000;
 export const KAWAII_GEOMETRY = {
-  winkWidth: 0.83, winkHeight: 0.19, winkAngle: -30,
+  winkWidth: 0.83, winkHeight: 0.15, winkAngle: -30,
   mouthWidth: 0.58, mouthHeight: 0.26,
   handHeight: 0.93, glassesWidth: 1.67, glassesHeight: 0.37,
 } as const;

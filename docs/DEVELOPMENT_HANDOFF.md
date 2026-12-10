@@ -25,3 +25,8 @@
 - A publicação fica condicionada à assinatura e à auditoria de ambos os candidatos oficiais com o certificado da build 56. As notas da versão estão em `RELEASE_NOTES.md`.
 
 - A verificação abrangente `nsh check` também para na checagem de tipos de módulos herdados, como casa inteligente, agenda, controles, estado e atualizações. Os seis arquivos apontados por essa execução não foram modificados desde `5f9e0f6`.
+
+## Revisão visual do Cool Charm
+
+- A demonstração em Canvas do navegador reutilizou o motor, o cronograma de gestos e o renderizador da build 58. Na comparação lado a lado, a palma cobria a lateral da lente e a piscadinha estava grossa. A mão agora acompanha a armação na entrada, abre o sinal de paz afastando-se da lente e distingue os dedos recolhidos com uma dobra suave. A piscadinha ficou mais fina.
+- Os testes de gestos, física e identidade facial passaram após o ajuste. A necessidade de validação física permanece.
