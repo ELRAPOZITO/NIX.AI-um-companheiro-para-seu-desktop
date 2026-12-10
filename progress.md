@@ -58,3 +58,7 @@ O GitHub compilou e assinou o APK. A instalação e os novos fluxos em aparelho 
 
 - [APK assinado e fonte correspondente](https://github.com/ELRAPOZITO/NIX-Android-Releases/releases/tag/v1.18.1-teste)
 - [Histórico de versões](CHANGELOG.md)
+
+## NIX Code · revisão de interface Windows
+
+Redesign com motor facial da branch Cool Charm V2, 23 verificações de Core, dois testes do Canvas e validação física de processo, pesquisa, instalador e desinstalação. Consulte [a validação Windows](docs/windows/INTERFACE.md).

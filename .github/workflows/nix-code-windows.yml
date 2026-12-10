@@ -1,0 +1,56 @@
+name: NIX Code Windows x64
+on:
+  workflow_dispatch:
+  push:
+    branches: [nix/code-windows, main]
+    paths:
+      - 'apps/nix-code/**'
+      - 'docs/windows/**'
+      - '.github/workflows/nix-code-windows.yml'
+  pull_request:
+    paths:
+      - 'apps/nix-code/**'
+      - 'docs/windows/**'
+      - '.github/workflows/nix-code-windows.yml'
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.405'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Preparar Inno Setup
+        shell: pwsh
+        run: |
+          $setup = Join-Path $env:RUNNER_TEMP 'innosetup-6.4.3.exe'
+          Invoke-WebRequest 'https://github.com/jrsoftware/issrc/releases/download/is-6_4_3/innosetup-6.4.3.exe' -OutFile $setup
+          if ((Get-FileHash -LiteralPath $setup).Hash -ne 'f3c42116542c4cc57263c5ba6c4feabfc49fe771f2f98a79d2f7628b8762723b') {
+            throw 'SHA-256 inesperado no Inno Setup.'
+          }
+          if ((Get-AuthenticodeSignature -FilePath $setup).Status -ne 'Valid') {
+            throw 'Assinatura inválida no Inno Setup.'
+          }
+          $compiler = Join-Path $env:RUNNER_TEMP 'Inno Setup NIX'
+          $installArgs = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CURRENTUSER /NOICONS /DIR="{0}"' -f $compiler
+          $process = Start-Process -FilePath $setup -ArgumentList $installArgs -Wait -PassThru -WindowStyle Hidden
+          if ($process.ExitCode -ne 0) { throw "Inno Setup terminou com $($process.ExitCode)" }
+          "NIX_INNO=$(Join-Path $compiler 'ISCC.exe')" >> $env:GITHUB_ENV
+      - name: Testar, compilar e empacotar
+        shell: pwsh
+        run: apps/nix-code/build.ps1 -InnoCompiler $env:NIX_INNO
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nix-code-windows-x64
+          if-no-files-found: error
+          path: |
+            apps/nix-code/dist/*.exe
+            apps/nix-code/dist/*.zip
+            apps/nix-code/dist/*.txt
+            apps/nix-code/dist/*.md

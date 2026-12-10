@@ -2,15 +2,19 @@
 
 
 
-# NIX.AI — Companheiro de Inteligência Artificial Local para Android
+# NIX.AI — Ecossistema de inteligência artificial para Android e Windows
 
-> 🚀 **Lançamento Principal (`Latest`):** **`NIX.AI 1.20.0 — Organic & Kawaii Edition`** (`build 58`) · [Ver Release Oficial (`Latest`)](https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop/releases/latest) · [Notas da versão (`RELEASE_NOTES.md`)](https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop/releases/download/v1.20.0/RELEASE_NOTES.md)
+> 🚀 **Lançamento Principal (`Latest`):** **`NIX.AI 1.20.0 — Organic & Kawaii Edition`** (`build 58`) · [Ver Release Oficial (`Latest`)](https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop/releases/tag/v1.20.0) · [Notas da versão (`RELEASE_NOTES.md`)](https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop/releases/download/v1.20.0/RELEASE_NOTES.md)
 
 O **NIX.AI** é um companheiro de mesa e assistente de inteligência artificial **prioritariamente local (*local-first*)** para Android. Com **identidade facial unificada** (*NIX Unified Face Identity*), física orgânica de molas, conversação por texto e voz 100% offline, visão artificial local, pesquisa inteligente na internet controlada por permissões e ferramentas nativas do dispositivo, o NIX funciona sem exigir conta obrigatória nem APIs pagas.
 
 Este projeto deriva do [Super-LOOI](https://github.com/GrinZero/super-looi) sob licença **GPL-3.0**. A base do aplicativo fica em `apps/nsh`. Veja também o [contexto do projeto](CONTEXT.md).
 
 ---
+
+## NIX Code para Windows x64
+
+A edição Windows reúne agente de programação, modelos locais, workspace, editor, PowerShell e WSL. A compilação e a versão do NIX Code são independentes do Android. Consulte o [guia Windows](docs/windows/README.md) e o estado da validação.
 
 ## Downloads oficiais — NIX.AI v1.20.0 (Public Beta)
 

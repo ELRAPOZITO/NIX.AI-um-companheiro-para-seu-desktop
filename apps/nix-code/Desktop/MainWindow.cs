@@ -1,0 +1,626 @@
+using System.Diagnostics;
+
+namespace NixCode;
+
+internal sealed partial class MainWindow : Form
+{
+    private readonly Settings options;
+    private readonly bool en;
+    private readonly Face face = new();
+    private readonly TabControl tabs = new() { Dock = DockStyle.Fill, Padding = new(12, 6) };
+    private readonly ListBox files = new()
+    {
+        Dock = DockStyle.Fill, BackColor = Theme.Panel, ForeColor = Theme.Ink, BorderStyle = BorderStyle.None,
+        IntegralHeight = false, Font = Theme.Code, HorizontalScrollbar = true
+    };
+    private readonly RichTextBox transcript = Theme.TextPanel();
+    private readonly RichTextBox terminal = Theme.TextPanel(true);
+    private readonly RichTextBox activity = Theme.TextPanel();
+    private readonly RichTextBox changes = Theme.TextPanel(true);
+    private readonly TextBox pathFilter = Theme.Field();
+    private readonly TextBox taskInput = Theme.Field();
+    private readonly TextBox commandInput = Theme.Field();
+    private readonly Label workspaceLabel = Theme.Label("", true);
+    private readonly Label stateLabel = Theme.Label("");
+    private readonly ComboBox mode;
+    private readonly ComboBox permission;
+    private readonly ComboBox profiles;
+    private readonly Button stop;
+    private readonly List<Control> idleControls = [];
+    private readonly Dictionary<TabPage, (SourceFile Source, CodeEditor Editor)> editors = [];
+    private IReadOnlyList<string> fileIndex = [];
+    private List<Message> conversation = [];
+    private Workspace? workspace;
+    private MemoryStore? memory;
+    private CancellationTokenSource? job;
+    private LlamaHost? host;
+    private IIntelligence? engine;
+    private string? engineId;
+    private bool closing;
+
+    public MainWindow(Settings options, string? launchWorkspace)
+    {
+        this.options = options;
+        en = options.Language == "en";
+        Text = "NIX Code";
+        Font = Theme.Sans;
+        BackColor = Theme.Canvas;
+        ForeColor = Theme.Ink;
+        ClientSize = new(1350, 820);
+        MinimumSize = new(760, 560);
+        StartPosition = FormStartPosition.CenterScreen;
+        Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+
+        mode = Theme.Combo("NIX Code", "NIX Companion");
+        mode.Width = 135;
+        permission = Theme.Combo(L("Somente leitura", "Read-only"), L("Assistido", "Assisted"),
+            L("Autônomo no workspace", "Workspace autonomy"), L("Avançado", "Advanced"));
+        permission.Width = 195;
+        permission.SelectedIndex = 1;
+        profiles = Theme.Combo(L("Baixa", "Low"), L("Média", "Medium"), L("Alta", "High"));
+        profiles.Width = 84;
+        profiles.SelectedIndex = options.Profile;
+        profiles.SelectedIndexChanged += (_, _) =>
+        {
+            if (options.Profile == profiles.SelectedIndex) return;
+            options.Profile = profiles.SelectedIndex;
+            options.Save();
+            PopulateStatus();
+        };
+        stop = Theme.Button(L("Interromper", "Stop"), () => job?.Cancel());
+        stop.Enabled = false;
+        idleControls.AddRange([mode, permission, profiles]);
+
+        BuildLayout();
+        FormClosing += OnClosingWindow;
+        Shown += (_, _) =>
+        {
+            DarkTitleBar.Apply(Handle);
+            _ = face.StartAsync(en);
+            navigation.Visible = options.ShowSidebar;
+            Guard(() =>
+            {
+                if (launchWorkspace is not null && Directory.Exists(launchWorkspace)) OpenProject(launchWorkspace);
+                else if (options.LastChat is { } last && (last.Workspace is null || Directory.Exists(last.Workspace))) OpenChat(last);
+                else if (options.LastWorkspace is { } path && Directory.Exists(path)) OpenProject(path);
+                else NewChat();
+            });
+            taskInput.Focus();
+        };
+        Activated += (_, _) => face.SetForeground(WindowState != FormWindowState.Minimized);
+        Resize += (_, _) =>
+        {
+            face.SetForeground(WindowState != FormWindowState.Minimized);
+            ApplyPaneWidths();
+        };
+        PopulateStatus();
+        SetState(new(Stage.Idle, L("Pronto", "Ready")));
+    }
+
+    private string L(string pt, string english) => en ? english : pt;
+
+    private Button IdleButton(string title, Action action, bool accent = false)
+    {
+        var button = Theme.Button(title, () => Guard(action), accent);
+        idleControls.Add(button);
+        return button;
+    }
+
+    private Control MakeExplorer()
+    {
+        var panel = new Panel { Dock = DockStyle.Fill };
+        pathFilter.Width = 166;
+        pathFilter.PlaceholderText = L("Filtrar arquivos…", "Filter files…");
+        pathFilter.TextChanged += (_, _) => ShowFiles();
+        files.DoubleClick += (_, _) => Guard(OpenSelected);
+        files.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter) Guard(OpenSelected); };
+        var title = Theme.Label(L("PROJETO", "PROJECT"));
+        title.ForeColor = Theme.Gold;
+        Theme.Place(panel, files, Theme.Row(title), Theme.Row(pathFilter),
+            Theme.Row(IdleButton(L("Atualizar", "Refresh"), RefreshFiles),
+                IdleButton("Git", () => _ = UserGitAsync("status"))));
+        return panel;
+    }
+
+    private static TabPage MakeTab(string title, Control content)
+    {
+        var tab = new TabPage(title) { BackColor = Theme.Canvas };
+        tab.Controls.Add(content);
+        return tab;
+    }
+
+    private Control MakeTerminal()
+    {
+        var panel = new Panel { Dock = DockStyle.Fill };
+        commandInput.PlaceholderText = L("Comando a confirmar no workspace…", "Command to approve for this workspace…");
+        commandInput.Width = 155;
+        commandInput.MaxLength = 4096;
+        commandInput.KeyDown += (_, e) =>
+        {
+            if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; _ = ManualShellAsync(); }
+        };
+        Theme.Place(panel, terminal, Theme.Row(Theme.Label("TERMINAL", true), commandInput,
+            IdleButton(L("Executar…", "Run…"), () => _ = ManualShellAsync()),
+            Theme.Button(L("Limpar", "Clear"), terminal.Clear)));
+        return panel;
+    }
+
+    private void PickWorkspace()
+    {
+        if (SelectWorkspace() is { } path) OpenProject(path);
+    }
+
+    private string? SelectWorkspace()
+    {
+        using var dialog = new FolderBrowserDialog { Description = L("Pasta do projeto a autorizar", "Project folder to authorize") };
+        return dialog.ShowDialog(this) == DialogResult.OK ? dialog.SelectedPath : null;
+    }
+
+    private void PopulateStatus()
+    {
+        workspaceLabel.Text = workspace is null ? L("Sem pasta", "No folder") : Path.GetFileName(workspace.Root);
+        workspaceLabel.MaximumSize = new Size(132, 24);
+        workspaceLabel.AutoEllipsis = true;
+        title.Text = activeChat?.Title ?? "NIX Code";
+        var model = ModelAt(options.Profile);
+        modelPicker.Text = model.Length == 0 ? L("Modelo ▾", "Model ▾") : model + " ▾";
+        modelPicker.AutoEllipsis = true;
+        account.Text = "◉  " + (string.IsNullOrWhiteSpace(options.Alias) ? L("Perfil local", "Local profile") : options.Alias);
+        pinChat.Text = activeChat?.Pinned == true ? L("Desafixar", "Unpin") : L("Fixar", "Pin");
+        pinChat.Enabled = job is null && conversation.Count > 0;
+        face.Configure(options.Appearance, options.ReducedMotion, options.Glow);
+    }
+
+    private string ModelAt(int index) => options.Backend == "GGUF"
+        ? Path.GetFileNameWithoutExtension(options.Models[index]) ?? "" : options.OnlineModels[index] ?? "";
+
+    private void RefreshFiles()
+    {
+        fileIndex = workspace?.List() ?? [];
+        ShowFiles();
+    }
+
+    private void ShowFiles()
+    {
+        files.BeginUpdate();
+        files.Items.Clear();
+        files.Items.AddRange(fileIndex.Where(path => path.Contains(pathFilter.Text, StringComparison.OrdinalIgnoreCase))
+            .Cast<object>().ToArray());
+        files.EndUpdate();
+    }
+
+    private void OpenSelected()
+    {
+        if (workspace is null || files.SelectedItem is not string path) return;
+        var existing = editors.FirstOrDefault(tab => tab.Value.Source.Path == path);
+        if (existing.Key is not null) { tabs.SelectedTab = existing.Key; return; }
+        var source = workspace.Read(path);
+        var editor = new CodeEditor(source.Text);
+        var page = MakeTab(Path.GetFileName(path), editor);
+        editors[page] = (source, editor);
+        tabs.TabPages.Add(page);
+        tabs.SelectedTab = page;
+        editor.Box.KeyDown += (_, e) =>
+        {
+            if (e.Control && e.KeyCode == Keys.S) { e.SuppressKeyPress = true; _ = SaveSelectedAsync(); }
+            if (e.Control && e.KeyCode == Keys.F) { e.SuppressKeyPress = true; FindInEditor(); }
+        };
+        editor.Highlight();
+        editor.Box.Modified = false;
+    }
+
+    private void CloseEditor()
+    {
+        if (tabs.SelectedTab is not { } page || !editors.TryGetValue(page, out var data)) return;
+        if (data.Editor.Box.Modified && MessageBox.Show(this,
+            L("Descartar sua edição pendente?", "Discard your unsaved changes?"), "NIX Code",
+            MessageBoxButtons.YesNo) != DialogResult.Yes) return;
+        editors.Remove(page);
+        tabs.TabPages.Remove(page);
+        page.Dispose();
+    }
+
+    private void FindInEditor()
+    {
+        if (tabs.SelectedTab is not { } page || !editors.TryGetValue(page, out var data)) return;
+        using var dialog = new Form { Text = L("Buscar no arquivo", "Find in file"), ClientSize = new(430, 50),
+            StartPosition = FormStartPosition.CenterParent, FormBorderStyle = FormBorderStyle.FixedDialog, BackColor = Theme.Panel };
+        var field = Theme.Field();
+        field.Width = 240;
+        var find = Theme.Button(L("Próximo", "Next"), () =>
+        {
+            if (field.Text.Length == 0) return;
+            var editor = data.Editor.Box;
+            var index = editor.Text.IndexOf(field.Text, editor.SelectionStart + editor.SelectionLength,
+                StringComparison.OrdinalIgnoreCase);
+            if (index < 0) index = editor.Text.IndexOf(field.Text, StringComparison.OrdinalIgnoreCase);
+            if (index >= 0) { editor.Select(index, field.Text.Length); editor.ScrollToCaret(); }
+        }, true);
+        dialog.Controls.Add(Theme.Row(field, find));
+        dialog.AcceptButton = find;
+        dialog.ShowDialog(this);
+    }
+
+    private async Task SaveSelectedAsync()
+    {
+        if (job is not null || workspace is null || memory is null || tabs.SelectedTab is not { } page ||
+            !editors.TryGetValue(page, out var data)) return;
+        await WorkAsync(async ct =>
+        {
+            using var session = memory.Lock();
+            var saved = await workspace.SaveAsync(data.Source.Path, data.Source.Hash,
+                Workspace.Normalize(data.Editor.Box.Text, data.Source.Newline), ct);
+            memory.Record(saved);
+            var current = workspace.Read(data.Source.Path);
+            editors[page] = (current, data.Editor);
+            data.Editor.Highlight();
+            data.Editor.Box.Modified = false;
+            RefreshChanges();
+        });
+    }
+
+    private async Task UndoAsync()
+    {
+        if (workspace is null || memory is null) return;
+        await WorkAsync(async ct =>
+        {
+            using var session = memory.Lock();
+            if (memory.Changes().LastOrDefault() is not { } change ||
+                !Confirm(new("undo", change.Path, Risk.Write), ct)) return;
+            await workspace.UndoAsync(change, ct);
+            memory.Forget(change);
+            RefreshFiles();
+            RefreshChanges();
+        });
+    }
+
+    private void RefreshChanges()
+    {
+        if (memory?.Changes().LastOrDefault() is not { } change)
+        {
+            changes.Clear();
+            return;
+        }
+        changes.Text = FileDiff.Render(change);
+    }
+
+    private void AttachFile()
+    {
+        if (workspace is null) return;
+        using var picker = new OpenFileDialog { InitialDirectory = workspace.Root, CheckFileExists = true };
+        if (picker.ShowDialog(this) != DialogResult.OK) return;
+        var file = workspace.Read(Path.GetRelativePath(workspace.Root, picker.FileName));
+        if (mode.SelectedIndex == 0)
+            taskInput.AppendText($"\n{L("Arquivo de referência", "Reference file")}: {file.Path}");
+        else
+            taskInput.AppendText($"\n{file.Path}\n" + ToolRegistry.Fit(file.Text, 2500));
+    }
+
+    private async Task StartAsync(bool resume = false)
+    {
+        if (job is not null) return;
+        var draft = taskInput.Text;
+        if (mode.SelectedIndex == 0 && workspace is null)
+        {
+            try
+            {
+                if (SelectWorkspace() is not { } path) return;
+                OpenChat(Draft(path, false));
+            }
+            catch (Exception ex) { SetState(new(Stage.Failed, ex.Message)); return; }
+            if (workspace is null) return;
+            taskInput.Text = draft;
+        }
+        if (memory is null) return;
+        Checkpoint? saved = null;
+        if (resume)
+        {
+            try { saved = memory.Load(); }
+            catch (Exception ex) { SetState(new(Stage.Failed, ex.Message)); return; }
+        }
+        if (resume && saved is not { Stage: Stage.Interrupted or Stage.Cancelled or Stage.Failed })
+        {
+            SetState(new(Stage.Idle, L("Nenhuma tarefa interrompida", "No interrupted task")));
+            return;
+        }
+        var goal = saved?.Goal ?? taskInput.Text.Trim();
+        if (goal.Length == 0) return;
+        if (saved is not null && Confirm(new("resume", saved.Goal + "\n" + (saved.InFlight ?? ""), Risk.Read)) == false) return;
+        var companion = mode.SelectedIndex == 1 && !resume;
+        await WorkAsync(async ct =>
+        {
+            var chosen = await ChooseEngineAsync(ct);
+            if (chosen is null) return;
+            taskInput.Clear();
+            var prior = conversation.TakeLast(6).Select(message =>
+                message with { Content = ToolRegistry.Fit(message.Content, 1300) }).ToList();
+            BeginExchange(goal);
+            if (companion)
+            {
+                using var session = memory.Lock();
+                SetState(new(Stage.Planning, L("Respondendo", "Responding")));
+                prior.Add(new("user", goal));
+                var reply = await chosen.AskAsync(Agent.CompanionPrompt, prior, ct);
+                EndExchange(ToolRegistry.Fit(reply.Text, 6000));
+                SetState(new(Stage.Completed, L("Resposta recebida", "Reply received")));
+            }
+            else
+            {
+                tabs.SelectedIndex = 1;
+                var runner = new Agent(chosen, Registry(), memory);
+                var report = await runner.RunAsync(goal, (Permission)permission.SelectedIndex, saved,
+                    (ask, approvalTime) => Task.FromResult(Confirm(ask, approvalTime)), SetState, ct, Math.Clamp(options.MaxCalls, 2, 30));
+                EndExchange(report.Response);
+                RefreshChanges();
+                RefreshFiles();
+            }
+        });
+    }
+
+    private void BeginExchange(string input)
+    {
+        RememberChat(input);
+        conversation.Add(new("user", input));
+        conversation = conversation.TakeLast(29).ToList();
+        memory!.SaveConversation(conversation);
+        ChatText(L("Você", "You"), input);
+    }
+
+    private void EndExchange(string output)
+    {
+        conversation.Add(new("assistant", output));
+        memory!.SaveConversation(conversation);
+        ChatText("NIX", output);
+    }
+
+    private async Task<IIntelligence?> ChooseEngineAsync(CancellationToken ct)
+    {
+        if (options.Backend != "GGUF")
+        {
+            var endpoint = ChatApi.Validate(new Uri(options.Endpoint));
+            var model = options.OnlineModels[options.Profile];
+            if (string.IsNullOrWhiteSpace(model)) throw new ArgumentException(L("Selecione um modelo em Configurações.",
+                "Choose a model in Settings."));
+            if (!endpoint.IsLoopback && !Confirm(new("online", L(
+                $"Enviar o pedido e dados relevantes do projeto e o contexto da conversa ou tarefa para {endpoint.Host}? O modelo pode consumir cota ou gerar cobrança.",
+                $"Send this task and relevant workspace data and conversation or task context to {endpoint.Host}? This can use quota or incur charges."), Risk.Read))) return null;
+            if (host is not null) await host.DisposeAsync();
+            engine = null;
+            return new ChatApi(endpoint, model, WindowsCredentials.Read(endpoint));
+        }
+        var gguf = options.Models[options.Profile];
+        var id = options.Runtime + "|" + gguf + "|" + options.Vulkan;
+        if (engine is not null && engineId == id) return engine;
+        if (string.IsNullOrWhiteSpace(options.Runtime) || string.IsNullOrWhiteSpace(gguf))
+            throw new ArgumentException(L("Configure o llama.cpp e o GGUF no perfil selecionado.",
+                "Configure llama.cpp and a GGUF model for the selected profile."));
+        SetState(new(Stage.Planning, L("Carregando modelo local", "Loading local model")));
+        host ??= new LlamaHost();
+        engine = null;
+        using var timing = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timing.CancelAfter(TimeSpan.FromSeconds(100));
+        var started = await host.StartAsync(options.Runtime, gguf, options.Vulkan ? 99 : 0, timing.Token);
+        engine = started.Engine;
+        engineId = id;
+        if (started.UsedCpuFallback) AddTerminal(L("Modelo iniciado em CPU após falha da aceleração.\n",
+            "Model started on CPU after acceleration failed.\n"));
+        return engine;
+    }
+
+    private ToolRegistry Registry() => new(workspace!, options.DetectGit(), options.Wsl, AddTerminal, en);
+
+    private async Task UserGitAsync(string command)
+    {
+        if (workspace is null) return;
+        await WorkAsync(async ct =>
+        {
+            if (!Confirm(new("git", "git " + command, Risk.Git), ct)) return;
+            SetState(new(Stage.Executing, "Git"));
+            var results = await Registry().GitAsync(command, ct);
+            SetState(new(results.ExitCode == 0 ? Stage.Completed : Stage.Failed, $"Git · {results.ExitCode}"));
+            if (command == "diff")
+            {
+                changes.Text = results.Stdout + results.Stderr;
+                tabs.SelectedIndex = 2;
+            }
+            else AddTerminal(results.Stdout + results.Stderr + $"\nGit · {results.ExitCode}\n");
+        });
+    }
+
+    private async Task ManualShellAsync()
+    {
+        if (workspace is null || string.IsNullOrWhiteSpace(commandInput.Text)) return;
+        var command = commandInput.Text;
+        await WorkAsync(async ct =>
+        {
+            ProcessRunner.Shell(workspace.Root, command, options.Wsl);
+            if (!Confirm(new("shell", command, Risk.Shell), ct)) return;
+            tabs.SelectedIndex = 3;
+            SetToolsVisible(true);
+            SetState(new(Stage.Executing, options.Wsl ?? "PowerShell"));
+            var result = await Registry().ShellAsync(command, ct);
+            SetState(new(result.Success ? Stage.Completed : Stage.Failed, L("Comando encerrado", "Command finished")));
+            RefreshFiles();
+        });
+    }
+
+    private bool Confirm(Approval approval, CancellationToken ct = default)
+    {
+        SetState(new(Stage.Approval, L("Aguardando sua decisão", "Waiting for your decision")));
+        using var dialog = new Form
+        {
+            Text = L("Revisar operação", "Review action") + " · " + approval.Tool,
+            BackColor = Theme.Panel, ForeColor = Theme.Ink, Font = Theme.Sans,
+            StartPosition = FormStartPosition.CenterParent, ClientSize = new(680, 375),
+            MinimizeBox = false, MaximizeBox = false
+        };
+        var description = Theme.TextPanel(true);
+        description.WordWrap = true;
+        description.Text = workspace?.Root + "\n\n" + approval.Detail +
+            (approval.Risk is Risk.Shell or Risk.Git ? "\n\n" + L("O comando roda com sua conta e pode acessar arquivos e rede fora do workspace.",
+                "This command runs as your account and can access files and networks outside the workspace.") : "");
+        var cancel = Theme.Button(L("Recusar", "Deny"), () => dialog.DialogResult = DialogResult.Cancel);
+        var accept = Theme.Button(approval.Tool == "verify" ? L("Autorizar teste", "Allow test") :
+            L("Autorizar uma vez", "Allow once"), () => dialog.DialogResult = DialogResult.OK);
+        var buttons = Theme.Row(cancel, accept);
+        buttons.Dock = DockStyle.Bottom;
+        dialog.CancelButton = cancel;
+        dialog.Controls.Add(description);
+        dialog.Controls.Add(buttons);
+        dialog.ActiveControl = cancel;
+        using var expired = ct.Register(() =>
+        {
+            if (dialog.IsHandleCreated && !dialog.IsDisposed) dialog.BeginInvoke(dialog.Close);
+        });
+        var allowed = !ct.IsCancellationRequested && dialog.ShowDialog(this) == DialogResult.OK;
+        if (!allowed) SetState(new(ct.IsCancellationRequested ? Stage.Cancelled : Stage.Idle,
+            L("Ação recusada ou cancelada", "Action declined or cancelled")));
+        return allowed;
+    }
+
+    private async Task WorkAsync(Func<CancellationToken, Task> run)
+    {
+        if (job is not null) return;
+        using var current = new CancellationTokenSource(TimeSpan.FromMinutes(7));
+        job = current;
+        stop.Visible = true;
+        stop.Enabled = true;
+        if (sendButton is not null) sendButton.Visible = false;
+        pinChat.Enabled = false;
+        resumeTask.Enabled = false;
+        foreach (var control in idleControls) control.Enabled = false;
+        try { await run(current.Token); }
+        catch (OperationCanceledException)
+        {
+            var summary = current.IsCancellationRequested ? L("Operação cancelada", "Operation cancelled") :
+                L("A operação excedeu o tempo de resposta.", "The operation timed out.");
+            SetState(new(current.IsCancellationRequested ? Stage.Cancelled : Stage.Failed, summary));
+            if (conversation.LastOrDefault()?.Role == "user") EndExchange(summary);
+        }
+        catch (Exception ex)
+        {
+            SetState(new(Stage.Failed, ex.Message));
+            if (conversation.LastOrDefault()?.Role == "user") EndExchange(ex.Message);
+            else ChatText("NIX", ex.Message);
+        }
+        finally
+        {
+            job = null;
+            stop.Enabled = false;
+            stop.Visible = false;
+            if (sendButton is not null) sendButton.Visible = true;
+            foreach (var control in idleControls) control.Enabled = true;
+            pinChat.Enabled = conversation.Count > 0;
+            RefreshResumeButton();
+            if (closing) BeginInvoke(Close);
+        }
+    }
+
+    private void RefreshResumeButton()
+    {
+        try { resumeTask.Enabled = memory?.Load() is { Stage: Stage.Interrupted or Stage.Cancelled or Stage.Failed }; }
+        catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException) { resumeTask.Enabled = false; }
+    }
+
+    private void SetState(Activity update)
+    {
+        if (InvokeRequired) { BeginInvoke(() => SetState(update)); return; }
+        face.Present(update);
+        var label = update.Stage switch
+        {
+            Stage.Planning => L("Planejando", "Planning"),
+            Stage.Approval => L("Aguardando autorização", "Awaiting approval"),
+            Stage.Executing => L("Executando", "Running"),
+            Stage.Verifying => L("Executando testes", "Running tests"),
+            Stage.Online => L("Pesquisando na internet", "Searching online"),
+            Stage.Discovery => L("Solução verificada", "Solution verified"),
+            Stage.Completed => L("Concluído", "Completed"),
+            Stage.Failed => L("Falhou", "Failed"),
+            Stage.Cancelled => L("Cancelado", "Cancelled"),
+            Stage.Interrupted => L("Interrompido", "Interrupted"),
+            _ => L("Pronto", "Ready")
+        };
+        stateLabel.Text = label;
+        stateLabel.ForeColor = update.Stage switch
+        {
+            Stage.Failed => Color.Salmon, Stage.Online => Color.FromArgb(151, 211, 255),
+            Stage.Executing or Stage.Verifying => Color.FromArgb(141, 232, 167), _ => Theme.Gold
+        };
+        activityHint.Text = update.Stage == Stage.Idle ? "" : ToolRegistry.Fit(update.Detail.ReplaceLineEndings(" "), 105);
+        Append(activity, $"{DateTime.Now:HH:mm:ss}   {label}   {update.Detail}\n");
+    }
+
+    private void AddTerminal(string output)
+    {
+        if (IsDisposed || !IsHandleCreated) return;
+        if (InvokeRequired) { BeginInvoke(() => AddTerminal(output)); return; }
+        Append(terminal, output);
+    }
+
+    private void ChatText(string author, string output)
+    {
+        if (transcript.TextLength > 100_000) transcript.Clear();
+        transcript.SelectionStart = transcript.TextLength;
+        transcript.SelectionColor = Theme.Gold;
+        transcript.AppendText("\n " + author + "\n");
+        var block = false;
+        foreach (var line in output.ReplaceLineEndings("\n").Split('\n'))
+        {
+            var trimmed = line.TrimStart();
+            if (trimmed.StartsWith(new string((char)96, 3), StringComparison.Ordinal))
+            {
+                block = !block;
+                continue;
+            }
+            var heading = !block && trimmed.StartsWith("#", StringComparison.Ordinal) && trimmed.TrimStart('#').StartsWith(' ');
+            transcript.SelectionFont = block ? Theme.Code : Theme.Sans;
+            transcript.SelectionColor = block ? Color.FromArgb(181, 204, 179) : heading ? Theme.Gold : Theme.Ink;
+            transcript.AppendText((heading ? trimmed.TrimStart('#').TrimStart() : line) + "\n");
+        }
+        transcript.ScrollToCaret();
+    }
+
+    private static void Append(RichTextBox panel, string value)
+    {
+        if (panel.TextLength > 180_000) panel.Clear();
+        panel.AppendText(value);
+        panel.ScrollToCaret();
+    }
+
+    private void EditSettings() => EditSettings(false);
+
+    private void EditSettings(bool profile)
+    {
+        using var dialog = new SettingsWindow(options, en, profile);
+        dialog.ShowDialog(this);
+        profiles.SelectedIndex = options.Profile;
+        SetToolsVisible(options.ShowTools);
+        PopulateStatus();
+    }
+
+    private void Guard(Action action)
+    {
+        try { action(); }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, ex.Message, "NIX Code", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+    }
+
+    internal static void OpenLink(Uri url) => Process.Start(new ProcessStartInfo(url.AbsoluteUri) { UseShellExecute = true });
+
+    private async void OnClosingWindow(object? sender, FormClosingEventArgs e)
+    {
+        if (job is not null) { e.Cancel = true; closing = true; job.Cancel(); return; }
+        if (closing == false && editors.Values.Any(value => value.Editor.Box.Modified) &&
+            MessageBox.Show(this, L("Sair e descartar edições manuais pendentes?", "Exit and discard unsaved edits?"),
+                "NIX Code", MessageBoxButtons.YesNo) != DialogResult.Yes) { e.Cancel = true; return; }
+        if (host is null) return;
+        e.Cancel = true;
+        var old = host;
+        host = null;
+        closing = true;
+        await old.DisposeAsync();
+        BeginInvoke(Close);
+    }
+}
