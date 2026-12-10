@@ -322,6 +322,35 @@ export function NixLookSettings(props: { store: ReturnType<typeof createAppStore
                     value={eyeMode()} disabled={busy()} onChange={selectEye} />
                 </SettingsRow>
                 <If when={eyeMode() === "custom"}>{colorField("eyes", fallbackEye)}</If>
+                <SettingsRow inline={props.sideBySide} look={liveLook()} title="Ambient Glow">
+                  <SelectField compact={true} testID="nix-glow-profile" accessibilityLabel="Ambient Glow"
+                    items={[
+                      { value: "off", title: "Desligado" }, { value: "soft", title: "Discreto" },
+                      { value: "natural", title: "Natural" }, { value: "bright", title: "Luminoso" },
+                      { value: "custom", title: "Personalizado" },
+                    ]}
+                    value={draft().face.glowIntensity === 0 ? "off"
+                      : draft().face.glowIntensity === 0.35 && draft().face.glowSpread === 0.4 ? "soft"
+                      : draft().face.glowIntensity === 0.7 && draft().face.glowSpread === 0.55 ? "natural"
+                      : draft().face.glowIntensity === 1.1 && draft().face.glowSpread === 0.75 ? "bright" : "custom"}
+                    onChange={value => {
+                      if (value === "off") updateFace({ glowIntensity: 0 });
+                      if (value === "soft") updateFace({ glowIntensity: 0.35, glowSpread: 0.4 });
+                      if (value === "natural") updateFace({ glowIntensity: 0.7, glowSpread: 0.55 });
+                      if (value === "bright") updateFace({ glowIntensity: 1.1, glowSpread: 0.75 });
+                    }} />
+                </SettingsRow>
+                <SettingsRow inline={props.sideBySide} look={liveLook()} title="Dispersão do halo" description={`${Math.round(draft().face.glowSpread * 100)}%`}>
+                  <HorizontalValueSlider testID="nix-glow-spread" accessibilityLabel="Dispersão do halo"
+                    min={0} max={100} step={5} value={Math.round(draft().face.glowSpread * 100)}
+                    onChange={v => updateFace({ glowSpread: Math.round(v) / 100 })} />
+                </SettingsRow>
+                <SwitchRow testID="nix-glow-context" variant="flat" label="Reduzir brilho durante o descanso"
+                  checked={draft().face.glowContextual} disabled={busy()}
+                  onChange={checked => updateFace({ glowContextual: checked })} />
+                <SwitchRow testID="nix-glow-accessories" variant="flat" label="Brilho nos acessórios"
+                  checked={draft().face.glowAccessories} disabled={busy()}
+                  onChange={checked => updateFace({ glowAccessories: checked })} />
                 <SettingsRow inline={props.sideBySide} look={liveLook()} title="Intensidade da iluminação" description={`${Math.round(draft().face.glowIntensity * 100)}%`}>
                   <HorizontalValueSlider testID="nix-face-glow-intensity" accessibilityLabel="Intensidade da iluminação"
                     min={0} max={150} step={10} value={Math.round(draft().face.glowIntensity * 100)}

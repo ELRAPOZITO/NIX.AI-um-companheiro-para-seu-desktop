@@ -55,7 +55,10 @@ export interface NixFaceConfig {
   // Aparência facial
   readonly eyeScale: number;             // 0.75 .. 1.30 (padrão 1.0)
   readonly eyeSpacingScale: number;      // 0.80 .. 1.30 (padrão 1.0)
-  readonly glowIntensity: number;        // 0.00 .. 1.50 (padrão 1.0)
+  readonly glowIntensity: number;
+  readonly glowSpread: number;
+  readonly glowContextual: boolean;
+  readonly glowAccessories: boolean;
   readonly showMouth: boolean;           // padrão true
   // Comportamento em repouso
   readonly naturalBlinks: boolean;       // padrão true
@@ -96,7 +99,10 @@ export const DEFAULT_ONLINE_TRANSITION_MS = 900;
 export const DEFAULT_NIX_FACE_CONFIG: NixFaceConfig = {
   eyeScale: 1.0,
   eyeSpacingScale: 1.0,
-  glowIntensity: 1.0,
+  glowIntensity: 0.70,
+  glowSpread: 0.55,
+  glowContextual: true,
+  glowAccessories: true,
   showMouth: true,
   naturalBlinks: true,
   idleGlanceFrequency: "rarely",
@@ -213,9 +219,9 @@ export function resolveOrganicFacePalette(
     return {
       gradStart: DEFAULT_FACE_GRADIENT_START,
       gradEnd: DEFAULT_FACE_GRADIENT_END,
-      haloCore: "rgba(255, 244, 198, 0.24)",
-      haloMid: "rgba(255, 240, 177, 0.08)",
-      haloZero: "rgba(255, 240, 177, 0)",
+      haloCore: "rgba(255, 211, 116, 0.43)",
+      haloMid: "rgba(247, 160, 73, 0.16)",
+      haloZero: "rgba(247, 160, 73, 0)",
       tongueCrease: "rgba(38, 28, 16, 0.20)",
     };
   }
@@ -320,6 +326,10 @@ export function sanitizeNixFaceConfig(raw?: Partial<NixFaceConfig> | null): NixF
     glowIntensity: typeof s.glowIntensity === "number" && Number.isFinite(s.glowIntensity)
       ? clamp(s.glowIntensity, 0, 1.50)
       : DEFAULT_NIX_FACE_CONFIG.glowIntensity,
+    glowSpread: typeof s.glowSpread === "number" && Number.isFinite(s.glowSpread)
+      ? clamp(s.glowSpread, 0, 1) : DEFAULT_NIX_FACE_CONFIG.glowSpread,
+    glowContextual: s.glowContextual !== false,
+    glowAccessories: s.glowAccessories !== false,
     showMouth: typeof s.showMouth === "boolean" ? s.showMouth : DEFAULT_NIX_FACE_CONFIG.showMouth,
     naturalBlinks: typeof s.naturalBlinks === "boolean" ? s.naturalBlinks : DEFAULT_NIX_FACE_CONFIG.naturalBlinks,
     idleGlanceFrequency: freq,

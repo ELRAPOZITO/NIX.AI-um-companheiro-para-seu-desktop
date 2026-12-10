@@ -125,6 +125,23 @@ export function drawOrganicFaceFrame(
     return g;
   };
 
+  const ambientIntensity = config.glowIntensity * (config.glowContextual ? 1 - 0.65 * frame.sleepBreath : 1);
+  const drawHalo = (x: number, y: number, w: number, h: number, alpha = 1) => {
+    if (ambientIntensity <= 0.02 || alpha <= 0.01) return;
+    const radius = Math.max(w, h) * (0.55 + 0.76 * config.glowSpread);
+    cx.save();
+    cx.translate(x, y);
+    cx.scale(Math.max(0.2, w / Math.max(w, h)), Math.max(0.2, h / Math.max(w, h)));
+    cx.globalAlpha = Math.min(1, ambientIntensity * alpha);
+    const halo = cx.createRadialGradient(0, 0, radius * 0.16, 0, 0, radius);
+    halo.addColorStop(0, palette.haloCore);
+    halo.addColorStop(0.58, palette.haloMid);
+    halo.addColorStop(1, palette.haloZero);
+    cx.fillStyle = halo;
+    cx.fillRect(-radius, -radius, radius * 2, radius * 2);
+    cx.restore();
+  };
+
   // 1. Olho esquerdo e Olho direito (retângulos verticais arredondados, sem pupilas)
   const drawEye = (baseCx: number, baseCy: number, eye: OrganicFaceFrame["leftEye"]) => {
     const ex = baseCx + eye.x * unit;
@@ -133,27 +150,12 @@ export function drawOrganicFaceFrame(
     const h = Math.max(eyeW * 0.14, eyeH * eye.scaleY * openSquash);
     const r = Math.min(eyeR * Math.min(eye.scaleX, Math.max(0.65, eye.scaleY)), w * 0.5, h * 0.5);
 
-    // Iluminação suave ao redor do olho
-    if (config.glowIntensity > 0.02) {
-      const haloR = Math.max(w, h) * 0.92;
-      cx.save();
-      cx.globalAlpha = clamp(config.glowIntensity, 0, 1.5) * 0.85;
-      const halo = cx.createRadialGradient(ex, ey, Math.min(w, h) * 0.18, ex, ey, haloR);
-      halo.addColorStop(0, palette.haloCore);
-      halo.addColorStop(0.55, palette.haloMid);
-      halo.addColorStop(1, palette.haloZero);
-      cx.beginPath();
-      cx.arc(ex, ey, haloR, 0, Math.PI * 2);
-      cx.fillStyle = halo;
-      cx.fill();
-      cx.restore();
-    }
-
     cx.save();
     cx.translate(ex, ey);
     if (Math.abs(eye.tiltDeg) > 0.01) {
       cx.rotate((eye.tiltDeg * Math.PI) / 180);
     }
+    drawHalo(0, 0, w, h);
     traceRoundedRect(cx, -w * 0.5, -h * 0.5, w, h, r);
     cx.fillStyle = makeFaceGrad(-h * 0.5, h * 0.5);
     cx.fill();
@@ -226,6 +228,7 @@ export function drawOrganicFaceFrame(
       cx.rotate((m.tiltDeg * Math.PI) / 180);
     }
 
+    drawHalo(0, 0, mw, Math.max(strokeThick * 2.4, m.openness * unit * 21), 0.8);
     if (m.openness < 0.14 && frame.sleepBreath > 0.005) {
       // Respiração orgânica durante o sono usando EXATAMENTE a mesma pílula horizontal original:
       // aumenta suavemente a altura, reduz discretamente a largura e mantém extremidades arredondadas.
