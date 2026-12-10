@@ -71,3 +71,9 @@ A partir da versão `1.19.0` (build `54`), toda representação do rosto do NIX 
 
 - **Canal comunitário local-first:** [nix-feedback-center.ts](apps/nsh/nix-feedback-center.ts), [nix-feedback-runtime.ts](apps/nsh/nix-feedback-runtime.ts) e [NixFeedbackCenterView.tsx](apps/nsh/ui/NixFeedbackCenterView.tsx) estruturam bug reports, sugestões, avaliações e relatos de compatibilidade (NPU e Universal) sem tokens do GitHub no APK e sem envio automático.
 - **Privacidade & SAF:** sanitização determinística de e-mails, tokens, IPs, caminhos locais e IMEI antes da prévia obrigatória, coleta técnica somente leitura removível campo a campo, rascunhos offline locais e seleção manual de captura + compartilhamento nativo via [NixNora.java](apps/nsh/native/android/com/superlooi/nsh/NixNora.java).
+
+## Rosto orgânico e recursos Android da build 58
+
+O `NixOrganicFaceEngine` avança a física facial e a sequência de gestos no mesmo relógio. As escolhas contextuais reaproveitam metadados já filtrados da conversa. O motor suprime gestos durante fala e inferência e preserva o retorno do gesto ao repouso. O Kawaii Studio instancia o mesmo motor com controle manual para inspecionar a sequência. As preferências são normalizadas junto à aparência existente.
+
+O Canvas desenha o halo separadamente do núcleo geométrico. O halo segue o movimento, a escala e o gradiente do rosto. As edições Android compartilham as imagens geradas a partir do PNG mestre do ícone. O empacotador associa ao manifesto os recursos legados, adaptativos, redondos e temáticos.
