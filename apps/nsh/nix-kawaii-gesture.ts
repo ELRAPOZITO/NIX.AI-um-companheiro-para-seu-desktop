@@ -50,6 +50,12 @@ export const KAWAII_GEOMETRY = {
   handHeight: 0.93, glassesWidth: 1.67, glassesHeight: 0.37,
 } as const;
 
+export function createCoolHandMotion() {
+  return { arrival: 0, placement: 0, firstFinger: 0, secondFinger: 0, exit: 0 };
+}
+
+export type CoolHandMotion = ReturnType<typeof createCoolHandMotion>;
+
 export interface KawaiiGestureFrame {
   kind: KawaiiGesture | null;
   lift: number;
@@ -58,10 +64,11 @@ export interface KawaiiGestureFrame {
   accessory: number;
   sparkle: number;
   rotation: number;
+  coolHand: CoolHandMotion;
 }
 
 export function createKawaiiGestureFrame(): KawaiiGestureFrame {
-  return { kind: null, lift: 0, fingers: 0, expression: 0, accessory: 0, sparkle: 0, rotation: 0 };
+  return { kind: null, lift: 0, fingers: 0, expression: 0, accessory: 0, sparkle: 0, rotation: 0, coolHand: createCoolHandMotion() };
 }
 
 const easing = (value: number) => {
@@ -69,6 +76,16 @@ const easing = (value: number) => {
   return t * t * (3 - 2 * t);
 };
 const phase = (time: number, start: number, end: number) => easing((time - start) / (end - start));
+
+export function sampleCoolHand(target: CoolHandMotion, time: number, returning: boolean) {
+  // Fases do HTML V2 distribuídas pela duração do gesto que já existe no NIX.
+  target.arrival = phase(time, 95, 335);
+  target.placement = returning ? 0 : phase(time, 482, 672) * (1 - phase(time, 1423, 1534));
+  const peace = returning ? 0 : phase(time, 555, 720) * (1 - phase(time, 1321, 1442));
+  target.firstFinger = peace;
+  target.secondFinger = peace;
+  target.exit = returning ? 1 : phase(time, 1569, 1800);
+}
 
 export function sampleKawaiiGesture(target: KawaiiGestureFrame, kind: KawaiiGesture, ms: number, intensity: number, reduced: boolean) {
   const time = reduced ? KAWAII_POSE_MS : ms;

@@ -103,8 +103,21 @@ export function drawOrganicFaceFrame(
     ? clamp(Math.min(width / 235, height / 195), 0.42, 1.85)
     : clamp(Math.min(width * 0.58, height * 0.58) / UNIFIED_FACE_GEOMETRY.stageScaleDivisor, 0.72, 1.90);
   const breathScale = frame.sleepBreath > 0.001 ? clamp(frame.sleepFaceBreathScale, 0.96, 1.04) : 1;
-  const unit = baseUnit * clamp(frame.stageScale, 0.65, 1.15) * breathScale;
-  const faceCx = width * 0.5 + frame.stageOffsetX;
+  const stageUnit = baseUnit * clamp(frame.stageScale, 0.65, 1.15) * breathScale;
+  const centeredX = width * 0.5 + frame.stageOffsetX;
+  let unit = stageUnit;
+  let faceCx = centeredX;
+  if (frame.gesture.kind === "cool" && config.kawaii.hands) {
+    // Preserva a escala relativa da mão e do rosto ao abrir espaço em uma tela estreita.
+    const motion = frame.gesture.coolHand;
+    const progress = motion.arrival * (1 - motion.exit);
+    const left = 153 * config.eyeScale;
+    const right = Math.max(87, 51 * config.eyeSpacingScale * Math.max(0.92, Math.sqrt(config.eyeScale)) + 35)
+      * config.eyeScale;
+    unit += (Math.min(stageUnit, width / (left + right)) - stageUnit) * progress;
+    const fittedX = clamp(centeredX, left * unit, width - right * unit);
+    faceCx += (fittedX - centeredX) * progress;
+  }
   const faceCy =
     height * (safeLayout?.fitToContainer ? 0.43 : UNIFIED_FACE_GEOMETRY.faceCenterYRatio) +
     frame.stageOffsetY +

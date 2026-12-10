@@ -2,6 +2,8 @@ import type { CanvasRenderingContext2D as Context } from "nsh";
 import { KAWAII_GEOMETRY, type KawaiiGestureFrame } from "../nix-kawaii-gesture";
 import type { NixFaceConfig, OrganicFacePalette } from "../nix-organic-face-physics";
 
+import { drawCoolHand } from "./NixCoolHandDrawing";
+
 const mix = (from: number, to: number, t: number) => from + (to - from) * t;
 
 export function traceKawaiiMouth(cx: Context, width: number, thickness: number, eyeW: number, eyeH: number, t: number) {
@@ -80,18 +82,20 @@ export function drawKawaiiAccessories(cx: Context, frame: KawaiiGestureFrame, co
     }
     cx.restore();
   }
-  const displayHands = prefs.hands && frame.lift > 0.01 && frame.kind !== "surprise";
-  if (displayHands) {
+  if (prefs.hands && frame.kind === "cool") {
+    const tilt = (1 - frame.accessory) * 0.20;
+    const hingeX = (glassesX - 79 * Math.cos(tilt) + 9 * Math.sin(tilt)) * unit;
+    const hingeY = (glassesY - 79 * Math.sin(tilt) - 9 * Math.cos(tilt)) * unit;
+    cx.save();
+    cx.scale(1 / unit, 1 / unit);
+    drawCoolHand(cx, frame.coolHand, eyeH, floor * referenceUnit / config.eyeScale, hingeX, hingeY,
+      prefs.accessories, config.glowAccessories ? config.glowIntensity : 0, config.glowSpread);
+    cx.restore();
+  } else if (prefs.hands && frame.lift > 0.01 && frame.kind !== "surprise") {
     const drawHand = (side: number) => {
-      const glassesGrip = frame.kind === "cool" && prefs.accessories;
       const fingers = frame.fingers;
-      // The palm follows the hinge during entry and moves clear of the lens as the peace sign opens.
-      const x = glassesGrip
-        ? glassesX - 89 - fingers * 13 - (1 - frame.lift) * 24
-        : side * (88 + (1 - frame.lift) * 35);
-      const y = glassesGrip
-        ? glassesY + 29 + (1 - frame.lift) * 40
-        : 67 + (1 - frame.lift) * (floor + 31);
+      const x = side * (88 + (1 - frame.lift) * 35);
+      const y = 67 + (1 - frame.lift) * (floor + 31);
       cx.save();
       cx.translate(x, y);
       if (side > 0) cx.scale(-1, 1);
@@ -125,7 +129,7 @@ export function drawKawaiiAccessories(cx: Context, frame: KawaiiGestureFrame, co
       cx.quadraticCurveTo(-22, 5 - fingers * (frame.kind === "thumb" ? 34 : 5), -18 - 5 * fingers, -2 - fingers * (frame.kind === "thumb" ? 39 : 1));
       cx.lineWidth = 13;
       cx.stroke();
-      if (frame.kind === "peace" || frame.kind === "cool") {
+      if (frame.kind === "peace") {
         cx.beginPath();
         cx.moveTo(5, -11);
         cx.bezierCurveTo(0, -6, -8, -7, -9, 1);

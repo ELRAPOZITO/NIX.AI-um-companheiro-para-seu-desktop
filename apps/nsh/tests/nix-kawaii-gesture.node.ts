@@ -44,3 +44,36 @@ test("settings keep the old illumination value and sanitize new controls", () =>
   assert.equal(pose.rotation, 0);
   assert.equal(pose.lift, 1);
 });
+
+test("a mão do Cool Charm articula os dedos, mantém a pose e sai por movimento", () => {
+  const engine = new NixOrganicFaceEngine();
+  engine.playKawaii("cool", true);
+
+  let approachesFolded = false;
+  let fingersMoveIndividually = false;
+  for (let i = 0; i < 56; i++) {
+    const { coolHand } = engine.step(0.016).gesture;
+    if (coolHand.arrival > 0.4 && coolHand.firstFinger === 0) approachesFolded = true;
+    if (coolHand.firstFinger > coolHand.secondFinger + 0.01) fingersMoveIndividually = true;
+  }
+  assert.ok(approachesFolded);
+  assert.ok(fingersMoveIndividually);
+
+  const beforePause = { ...engine.step(0).gesture.coolHand };
+  engine.pauseKawaii();
+  assert.deepEqual(engine.step(0.04).gesture.coolHand, beforePause);
+  engine.poseKawaii("cool");
+  assert.deepEqual(engine.step(0).gesture.coolHand,
+    { arrival: 1, placement: 1, firstFinger: 1, secondFinger: 1, exit: 0 });
+
+  engine.setSpeakingAudio(true, 0.6);
+  const earlyReturn = { ...engine.step(0.04).gesture.coolHand };
+  assert.ok(earlyReturn.exit > 0 && earlyReturn.exit < 1);
+  assert.ok(earlyReturn.firstFinger < 1);
+  assert.equal(engine.step(0).gesture.kind, "cool");
+
+  // Uma fala curta não faz a mão reaparecer a meio caminho da saída.
+  engine.setSpeakingAudio(false, 0);
+  for (let i = 0; i < 25; i++) engine.step(0.02);
+  assert.equal(engine.step(0).gesture.kind, null);
+});

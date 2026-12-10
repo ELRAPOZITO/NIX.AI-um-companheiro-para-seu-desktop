@@ -19,8 +19,8 @@ import {
   type ValidatedExpressionCommand,
 } from "./nix-contextual-expressions";
 
-import { createKawaiiGestureFrame, DEFAULT_KAWAII, KAWAII_POSE_MS, sampleKawaiiGesture,
-  sanitizeKawaii, type KawaiiGesture, type KawaiiGestureFrame, type KawaiiPreferences } from "./nix-kawaii-gesture";
+import { createKawaiiGestureFrame, DEFAULT_KAWAII, KAWAII_POSE_MS, sampleCoolHand, sampleKawaiiGesture,
+  sanitizeKawaii, type CoolHandMotion, type KawaiiGesture, type KawaiiGestureFrame, type KawaiiPreferences } from "./nix-kawaii-gesture";
 
 export type { NixActivityFlags, UserInteractionSource } from "./nix-inactivity-controller";
 
@@ -816,6 +816,13 @@ export class NixOrganicFaceEngine {
   private readonly stageY = createSpring(0);
   private readonly stageScaleCh = createSpring(1);
 
+  private readonly coolHandChannels = [
+    ["arrival", createSpring(), 480, 43],
+    ["placement", createSpring(), 450, 37],
+    ["firstFinger", createSpring(), 640, 42],
+    ["secondFinger", createSpring(), 450, 39],
+    ["exit", createSpring(), 540, 43],
+  ] as const;
   private kawaiiGesture: KawaiiGesture | null = null;
   private kawaiiTimeMs = 0;
   private kawaiiVisible = 1;
@@ -1090,12 +1097,28 @@ export class NixOrganicFaceEngine {
     }
   }
 
+  private updateCoolHand(motion: CoolHandMotion, time: number, dt: number, returning: boolean,
+    immediate: boolean, stiffnessScale = 1, dampingScale = 1): void {
+    sampleCoolHand(motion, time, returning);
+    for (const [key, channel, stiffness, damping] of this.coolHandChannels) {
+      channel.target = motion[key];
+      if (immediate) {
+        channel.value = channel.target;
+        channel.velocity = 0;
+      } else {
+        stepSpringChannel(channel, stiffness * stiffnessScale, damping * dampingScale, dt, this.config.physicsEnabled);
+      }
+      motion[key] = clamp(channel.value, 0, 1);
+    }
+  }
+
   playKawaii(kind: KawaiiGesture, preview = false): void {
     if (!this.config.kawaii.enabled) return;
     if (!preview && (this.kawaiiGesture || this.sleepPhase !== "awake" ||
       this.phase === "thinking" || this.speaking ||
       this.clockSec - this.lastKawaiiAt < 23 - 17 * this.config.kawaii.frequency ||
       this.nextRand() >= this.config.kawaii.frequency)) return;
+    if (kind === "cool") this.updateCoolHand(this.frame.gesture.coolHand, 0, 0, false, true);
     this.kawaiiGesture = kind;
     this.kawaiiTimeMs = 0;
     this.kawaiiVisible = 1;
@@ -1110,6 +1133,9 @@ export class NixOrganicFaceEngine {
 
   poseKawaii(kind: KawaiiGesture): void {
     this.playKawaii(kind, true);
+    if (this.kawaiiGesture === "cool") {
+      this.updateCoolHand(this.frame.gesture.coolHand, KAWAII_POSE_MS, 0, false, true);
+    }
     this.kawaiiTimeMs = KAWAII_POSE_MS;
     this.kawaiiPaused = true;
   }
@@ -2145,7 +2171,9 @@ export class NixOrganicFaceEngine {
     if (this.kawaiiGesture) {
       const reduced = this.kawaiiReduced || this.config.kawaii.reducedMotion;
       const interrupted = !this.config.kawaii.enabled || this.speaking || this.phase === "thinking" || this.sleepPhase !== "awake";
-      if (interrupted) {
+      const cool = this.kawaiiGesture === "cool";
+      const returning = cool && (interrupted || this.kawaiiVisible < 1);
+      if (interrupted || returning) {
         this.kawaiiVisible = Math.max(0, this.kawaiiVisible - dt * 6);
       } else if (!this.kawaiiPaused) {
         this.kawaiiTimeMs += dt * this.config.kawaii.speed * 1000;
@@ -2154,10 +2182,19 @@ export class NixOrganicFaceEngine {
       gesture.lift *= this.kawaiiVisible;
       gesture.accessory *= this.kawaiiVisible;
       gesture.sparkle *= this.kawaiiVisible;
-      gesture.expression *= interrupted ? 0 : this.kawaiiVisible;
+      gesture.expression *= interrupted || returning ? 0 : this.kawaiiVisible;
+      if (cool) {
+        this.updateCoolHand(gesture.coolHand, reduced ? KAWAII_POSE_MS : this.kawaiiTimeMs,
+          this.kawaiiPaused && !returning ? 0 : dt, returning, reduced, stiffScale, dampScale);
+      }
       if (!gesture.kind || this.kawaiiVisible <= 0) {
-        this.kawaiiGesture = null;
-        gesture.kind = null;
+        const handInMotion = cool && this.config.kawaii.hands && gesture.coolHand.arrival > 0.002 && gesture.coolHand.exit < 0.998;
+        if (handInMotion) {
+          gesture.kind = "cool";
+        } else {
+          this.kawaiiGesture = null;
+          gesture.kind = null;
+        }
       }
     } else {
       gesture.kind = null;

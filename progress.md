@@ -1,5 +1,11 @@
 # Acompanhamento das versões Android
 
+## NIX.AI 1.20.0 · build 58 · candidato Cool Charm V2
+
+A mão do Cool Charm passou a usar os três contornos Bézier do HTML V2 aprovado. Molas do motor orgânico controlam a trajetória do pulso, a articulação dos dedos e o afastamento durante a retirada. A prévia das configurações e a tela principal reutilizam a mesma geometria. O enquadramento em telas estreitas mantém a mão proporcional ao olho.
+
+A prévia comparativa executa os módulos reais sobre o Canvas do navegador; a rasterização no Android ainda depende de conferência em aparelho. A tag pública v1.20.0 aponta para a entrega anterior. Os candidatos V2 conservam a versão e o código de build solicitados.
+
 ## Prévia da Nora na conversa do NIX
 
 - A prévia Android ARM64 da branch `poc/nora-nix-preview` usa o Qwen3 0.6B do trabalho em `poc/nix-offline`, identificado como Nora. A barra do rosto e a conversa de texto utilizam o mesmo motor local da prévia.
