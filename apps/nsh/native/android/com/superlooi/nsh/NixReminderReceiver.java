@@ -36,7 +36,8 @@ public final class NixReminderReceiver extends BroadcastReceiver {
         String heading = intent.getStringExtra(EXTRA_APP_LABEL);
         if (heading == null || heading.trim().isEmpty()) heading = "NIX.AI";
 
-        int icon = android.R.drawable.ic_popup_reminder;
+        int icon = context.getResources().getIdentifier("nix_notification", "drawable", context.getPackageName());
+        if (icon == 0) icon = android.R.drawable.ic_popup_reminder;
 
         Intent launch = context.getPackageManager().getLaunchIntentForPackage(context.getPackageName());
         PendingIntent contentIntent = null;

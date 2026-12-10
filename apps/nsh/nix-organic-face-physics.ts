@@ -19,6 +19,9 @@ import {
   type ValidatedExpressionCommand,
 } from "./nix-contextual-expressions";
 
+import { createKawaiiGestureFrame, DEFAULT_KAWAII, KAWAII_POSE_MS, sampleKawaiiGesture,
+  sanitizeKawaii, type KawaiiGesture, type KawaiiGestureFrame, type KawaiiPreferences } from "./nix-kawaii-gesture";
+
 export type { NixActivityFlags, UserInteractionSource } from "./nix-inactivity-controller";
 
 export type IdleGlanceFrequency = "off" | "rarely" | "occasionally";
@@ -59,6 +62,7 @@ export interface NixFaceConfig {
   readonly glowSpread: number;
   readonly glowContextual: boolean;
   readonly glowAccessories: boolean;
+  readonly kawaii: KawaiiPreferences;
   readonly showMouth: boolean;           // padrão true
   // Comportamento em repouso
   readonly naturalBlinks: boolean;       // padrão true
@@ -103,6 +107,7 @@ export const DEFAULT_NIX_FACE_CONFIG: NixFaceConfig = {
   glowSpread: 0.55,
   glowContextual: true,
   glowAccessories: true,
+  kawaii: DEFAULT_KAWAII,
   showMouth: true,
   naturalBlinks: true,
   idleGlanceFrequency: "rarely",
@@ -330,6 +335,7 @@ export function sanitizeNixFaceConfig(raw?: Partial<NixFaceConfig> | null): NixF
       ? clamp(s.glowSpread, 0, 1) : DEFAULT_NIX_FACE_CONFIG.glowSpread,
     glowContextual: s.glowContextual !== false,
     glowAccessories: s.glowAccessories !== false,
+    kawaii: sanitizeKawaii(s.kawaii),
     showMouth: typeof s.showMouth === "boolean" ? s.showMouth : DEFAULT_NIX_FACE_CONFIG.showMouth,
     naturalBlinks: typeof s.naturalBlinks === "boolean" ? s.naturalBlinks : DEFAULT_NIX_FACE_CONFIG.naturalBlinks,
     idleGlanceFrequency: freq,
@@ -515,6 +521,7 @@ export interface OrganicFaceFrame {
   sleepFaceBreathScale: number;
   /** Fator suave 0..1 entre cor facial do usuário (0) e cor Online Awareness azul-bebê (1). */
   onlineBlend: number;
+  gesture: KawaiiGestureFrame;
   stageOffsetX: number;
   stageOffsetY: number;
   stageScale: number;
@@ -809,6 +816,14 @@ export class NixOrganicFaceEngine {
   private readonly stageY = createSpring(0);
   private readonly stageScaleCh = createSpring(1);
 
+  private kawaiiGesture: KawaiiGesture | null = null;
+  private kawaiiTimeMs = 0;
+  private kawaiiVisible = 1;
+  private kawaiiPaused = false;
+  private kawaiiReduced = false;
+  private lastKawaiiAt = -100;
+  private kawaiiPreview = false;
+
   // Buffer de frame reutilizável (zero alocações no loop 60 FPS)
   private readonly frame: OrganicFaceFrame = {
     phase: "rest",
@@ -818,6 +833,7 @@ export class NixOrganicFaceEngine {
     sleepFaceBreathY: 0,
     sleepFaceBreathScale: 1,
     onlineBlend: 0,
+    gesture: createKawaiiGestureFrame(),
     stageOffsetX: 0,
     stageOffsetY: 0,
     stageScale: 1,
@@ -1061,12 +1077,45 @@ export class NixOrganicFaceEngine {
     }
     this.activeContextualExpr = cmd;
     this.contextualExprElapsedMs = 0;
+    const gesture = ({
+      playful: "peace", amused: "cool", enthusiastic: "celebrate",
+      surprised: "surprise", playful_embarrassed: "shy",
+    } as const as Partial<Record<ContextualExpressionType, KawaiiGesture>>)[cmd.type];
+    if (gesture && cmd.intensity >= 0.55 && cmd.role !== "preview") this.playKawaii(gesture);
     const spec = CONTEXTUAL_EXPRESSION_CATALOG[cmd.type];
     if (this.config.physicsEnabled && spec.impulseY !== 0 && this.phase !== "thinking") {
       const impulse = spec.impulseY * clamp(cmd.intensity, 0.2, 1.0) * this.config.elasticityIntensity;
       this.leftY.velocity += impulse;
       this.rightY.velocity += impulse * 0.94;
     }
+  }
+
+  playKawaii(kind: KawaiiGesture, preview = false): void {
+    if (!this.config.kawaii.enabled) return;
+    if (!preview && (this.kawaiiGesture || this.sleepPhase !== "awake" ||
+      this.phase === "thinking" || this.speaking ||
+      this.clockSec - this.lastKawaiiAt < 23 - 17 * this.config.kawaii.frequency ||
+      this.nextRand() >= this.config.kawaii.frequency)) return;
+    this.kawaiiGesture = kind;
+    this.kawaiiTimeMs = 0;
+    this.kawaiiVisible = 1;
+    this.kawaiiPaused = false;
+    this.kawaiiPreview = preview;
+    this.lastKawaiiAt = this.clockSec;
+  }
+
+  pauseKawaii(): void {
+    if (this.kawaiiGesture && this.kawaiiPreview) this.kawaiiPaused = !this.kawaiiPaused;
+  }
+
+  poseKawaii(kind: KawaiiGesture): void {
+    this.playKawaii(kind, true);
+    this.kawaiiTimeMs = KAWAII_POSE_MS;
+    this.kawaiiPaused = true;
+  }
+
+  setKawaiiReducedMotion(value: boolean): void {
+    this.kawaiiReduced = value;
   }
 
   /** Interrompe suavemente qualquer expressão contextual em andamento sem resetar molas. */
@@ -2092,6 +2141,27 @@ export class NixOrganicFaceEngine {
     const breathAmt = this.config.sleepBreathingEnabled
       ? this.sleepBreathLevel * this.config.sleepBreathIntensity
       : 0;
+    const gesture = this.frame.gesture;
+    if (this.kawaiiGesture) {
+      const reduced = this.kawaiiReduced || this.config.kawaii.reducedMotion;
+      const interrupted = !this.config.kawaii.enabled || this.speaking || this.phase === "thinking" || this.sleepPhase !== "awake";
+      if (interrupted) {
+        this.kawaiiVisible = Math.max(0, this.kawaiiVisible - dt * 6);
+      } else if (!this.kawaiiPaused) {
+        this.kawaiiTimeMs += dt * this.config.kawaii.speed * 1000;
+      }
+      sampleKawaiiGesture(gesture, this.kawaiiGesture, this.kawaiiTimeMs, this.config.kawaii.intensity, reduced);
+      gesture.lift *= this.kawaiiVisible;
+      gesture.accessory *= this.kawaiiVisible;
+      gesture.sparkle *= this.kawaiiVisible;
+      gesture.expression *= interrupted ? 0 : this.kawaiiVisible;
+      if (!gesture.kind || this.kawaiiVisible <= 0) {
+        this.kawaiiGesture = null;
+        gesture.kind = null;
+      }
+    } else {
+      gesture.kind = null;
+    }
     this.frame.phase = this.phase;
     this.frame.agentState = this.agentState;
     this.frame.sleepPhase = this.sleepPhase;

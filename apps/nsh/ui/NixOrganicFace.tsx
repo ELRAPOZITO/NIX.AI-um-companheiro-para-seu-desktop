@@ -19,6 +19,8 @@ import {
   type OrganicFaceFrame,
   type OrganicFacePalette,
 } from "../nix-organic-face-physics";
+import { drawKawaiiAccessories, traceKawaiiMouth } from "./NixKawaiiDrawing";
+import { KAWAII_GEOMETRY } from "../nix-kawaii-gesture";
 import { UNIFIED_FACE_GEOMETRY } from "../nix-unified-face-identity";
 
 function clamp(v: number, min: number, max: number): number {
@@ -143,18 +145,17 @@ export function drawOrganicFaceFrame(
   };
 
   // 1. Olho esquerdo e Olho direito (retângulos verticais arredondados, sem pupilas)
-  const drawEye = (baseCx: number, baseCy: number, eye: OrganicFaceFrame["leftEye"]) => {
+  const drawEye = (baseCx: number, baseCy: number, eye: OrganicFaceFrame["leftEye"], wink = 0) => {
     const ex = baseCx + eye.x * unit;
     const ey = baseCy + eye.y * unit;
-    const w = eyeW * eye.scaleX;
-    const h = Math.max(eyeW * 0.14, eyeH * eye.scaleY * openSquash);
+    const w = eyeW * eye.scaleX * (1 - wink * (1 - KAWAII_GEOMETRY.winkWidth));
+    const h = Math.max(eyeW * 0.14, eyeH * (eye.scaleY * openSquash * (1 - wink) + KAWAII_GEOMETRY.winkHeight * wink));
     const r = Math.min(eyeR * Math.min(eye.scaleX, Math.max(0.65, eye.scaleY)), w * 0.5, h * 0.5);
 
     cx.save();
     cx.translate(ex, ey);
-    if (Math.abs(eye.tiltDeg) > 0.01) {
-      cx.rotate((eye.tiltDeg * Math.PI) / 180);
-    }
+    const tilt = eye.tiltDeg * (1 - wink) + KAWAII_GEOMETRY.winkAngle * wink;
+    if (Math.abs(tilt) > 0.01) cx.rotate(tilt * Math.PI / 180);
     drawHalo(0, 0, w, h);
     traceRoundedRect(cx, -w * 0.5, -h * 0.5, w, h, r);
     cx.fillStyle = makeFaceGrad(-h * 0.5, h * 0.5);
@@ -163,7 +164,9 @@ export function drawOrganicFaceFrame(
   };
 
   drawEye(faceCx - halfDist, faceCy, frame.leftEye);
-  drawEye(faceCx + halfDist, faceCy, frame.rightEye);
+  const gesture = frame.gesture;
+  const wink = gesture.kind === "cool" || gesture.kind === "peace" ? gesture.expression : 0;
+  drawEye(faceCx + halfDist, faceCy, frame.rightEye, wink);
 
   // 2. Boquinha + Linguinha (paleta facial unificada)
   const mouthBaseY = faceCy + eyeH * 0.5 + UNIFIED_FACE_GEOMETRY.mouthOffsetBelowEyes * unit;
@@ -229,7 +232,12 @@ export function drawOrganicFaceFrame(
     }
 
     drawHalo(0, 0, mw, Math.max(strokeThick * 2.4, m.openness * unit * 21), 0.8);
-    if (m.openness < 0.14 && frame.sleepBreath > 0.005) {
+    const kawaiiMouth = config.kawaii.mouth && gesture.kind ? gesture.expression : 0;
+    if (kawaiiMouth > 0.001) {
+      const h = traceKawaiiMouth(cx, mw, strokeThick, eyeW, eyeH, kawaiiMouth);
+      cx.fillStyle = makeFaceGrad(-h, h);
+      cx.fill();
+    } else if (m.openness < 0.14 && frame.sleepBreath > 0.005) {
       // Respiração orgânica durante o sono usando EXATAMENTE a mesma pílula horizontal original:
       // aumenta suavemente a altura, reduz discretamente a largura e mantém extremidades arredondadas.
       const pill = computeOriginalPillMouthBreathGeometry(
@@ -273,6 +281,9 @@ export function drawOrganicFaceFrame(
     }
     cx.restore();
   }
+
+  drawKawaiiAccessories(cx, gesture, config, palette, faceCx, faceCy, eyeH,
+    Math.min(width * 0.87, halfDist * 2 + eyeW * 1.8), (height - faceCy) / unit, drawHalo);
 
   // 3. Três pontinhos animados abaixo da boca (exclusivo do Thinking Mode 3.0)
   if (config.showThinkingDots && frame.dotsOpacity > 0.015) {
@@ -381,6 +392,7 @@ export function NixOrganicFace(props: NixOrganicFaceProps) {
 
   effect(() => {
     props.engine.setConfig(props.config);
+    props.engine.setKawaiiReducedMotion(reduceMotion());
   });
 
   effect(() => {

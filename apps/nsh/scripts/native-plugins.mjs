@@ -24,6 +24,8 @@ import { cache as sherpaCache } from "./prepare-sherpa-kws.mjs";
 
 const app = resolve(import.meta.dirname, ".."),
   bin = join(app, "scripts/native-bin");
+const androidIcons = join(app, "native/android/icons");
+const officialIconPackages = new Set(["com.nixdesk.app.nora", "com.nixdesk.app.nora.universal"]);
 const config = JSON.parse(
   readFileSync(join(app, "native/plugins.json"), "utf8"),
 );
@@ -140,6 +142,12 @@ export function nativePluginEnvironment(buildVariables = {}, targets = {}) {
     "native/linux/sources.lock.json",
     ...readdirSync(join(app,"native/linux/licenses")).map(name=>`native/linux/licenses/${name}`),
   ]) pluginHash.update(readFileSync(join(app,source)));
+  pluginHash.update(readFileSync(resolve(app, "../../assets/brand/nix-app-icon.png")));
+  for (const directory of readdirSync(androidIcons).sort()) {
+    for (const filename of readdirSync(join(androidIcons, directory)).sort()) {
+      pluginHash.update(directory).update(filename).update(readFileSync(join(androidIcons, directory, filename)));
+    }
+  }
   pluginHash.update(env.NIX_GOOGLE_HOME_SDK ? "home-sdk:on" : "home-sdk:off");
   if (env.NIX_NORA_RUNTIME_DIR) {
     for (const name of readdirSync(env.NIX_NORA_RUNTIME_DIR).sort()) {
@@ -174,9 +182,9 @@ export function nativePluginEnvironment(buildVariables = {}, targets = {}) {
   mkdirSync(overlay, { recursive: true });
   const homeManifest = env.NIX_GOOGLE_HOME_SDK ? join(app, ".nsh/nix-home-linked-manifest.xml") : "";
   const captureAapt = join(overlay, "capture-aapt2");
-  if (homeManifest) {
+  {
     writeFileSync(captureAapt, `#!/usr/bin/env node\nimport { linkAndroidResources } from ${JSON.stringify(pathToFileURL(import.meta.filename).href)};\nlinkAndroidResources(process.argv.slice(2));\n`, { mode: 0o755 });
-    rmSync(homeManifest, { force: true });
+    if (homeManifest) rmSync(homeManifest, { force: true });
   }
   const link = (source, target) => {
     try {
@@ -223,7 +231,7 @@ export function nativePluginEnvironment(buildVariables = {}, targets = {}) {
       link(
         name === "apksigner"
           ? join(bin, "apksigner")
-          : name === "aapt2" && homeManifest ? captureAapt
+          : name === "aapt2" ? captureAapt
           : join(sdk, "build-tools", version, name),
         join(tools, name),
       );
@@ -239,18 +247,37 @@ export function nativePluginEnvironment(buildVariables = {}, targets = {}) {
 }
 
 export function linkAndroidResources(args) {
-  const manifestIndex = args.indexOf("--manifest");
-  if (args[0] === "link" && manifestIndex >= 0) {
-    const xml = readFileSync(args[manifestIndex + 1], "utf8");
-    if (xml.includes('android:name="com.longbridge.nsh.AppActivity"')) {
-      writeFileSync(process.env.NIX_ANDROID_LINK_MANIFEST, xml);
-    }
-  }
-  const tools = readdirSync(join(process.env.NSH_REAL_ANDROID_SDK, "build-tools"))
-    .filter(version => existsSync(join(process.env.NSH_REAL_ANDROID_SDK, "build-tools", version, "aapt2")))
+  const sdk = process.env.NSH_REAL_ANDROID_SDK;
+  const version = readdirSync(join(sdk, "build-tools"))
+    .filter(name => existsSync(join(sdk, "build-tools", name, "aapt2")))
     .sort((a, b) => a.localeCompare(b, "en", { numeric: true })).at(-1);
-  const result = spawnSync(join(process.env.NSH_REAL_ANDROID_SDK, "build-tools", tools, "aapt2"), args, { stdio: "inherit" });
-  process.exitCode = result.status ?? 1;
+  const aapt2 = join(sdk, "build-tools", version, "aapt2");
+  const manifestIndex = args.indexOf("--manifest");
+  let temporary;
+  try {
+    if (args[0] === "link" && manifestIndex >= 0) {
+      let manifest = readFileSync(args[manifestIndex + 1], "utf8");
+      if (manifest.includes('android:name="com.longbridge.nsh.AppActivity"')) {
+        const packageId = manifest.match(/<manifest[^>]*\bpackage="([^"]+)"/)?.[1];
+        if (officialIconPackages.has(packageId)) {
+          temporary = mkdtempSync(join(dirname(args[manifestIndex + 1]), "nix-icons-"));
+          manifest = manifest.replace('android:icon="@mipmap/ic_launcher"',
+            'android:icon="@mipmap/nix_launcher" android:roundIcon="@mipmap/nix_launcher_round"');
+          const path = join(temporary, "AndroidManifest.xml");
+          const resources = join(temporary, "nix-icons.zip");
+          writeFileSync(path, manifest);
+          run(aapt2, ["compile", "--dir", androidIcons, "-o", resources]);
+          args[manifestIndex + 1] = path;
+          args.push(resources);
+        }
+        if (process.env.NIX_ANDROID_LINK_MANIFEST) writeFileSync(process.env.NIX_ANDROID_LINK_MANIFEST, manifest);
+      }
+    }
+    const result = spawnSync(aapt2, args, { stdio: "inherit" });
+    process.exitCode = result.status ?? 1;
+  } finally {
+    if (temporary) rmSync(temporary, { recursive: true, force: true });
+  }
 }
 
 export function patchIosApp(target) {
@@ -411,7 +438,9 @@ function relinkGoogleHome(work, sdk, merged, badging, packageId, minSdk) {
   copyFileSync(join(module, "NixGoogleHome.kt"), join(main, "kotlin/NixGoogleHome.kt"));
   const homeConsent = '<activity android:name="com.superlooi.nsh.NixHomeConsentActivity" android:exported="false" android:theme="@android:style/Theme.Translucent.NoTitleBar" />';
   writeFileSync(join(main, "AndroidManifest.xml"), manifest.replace(packageAttribute, "").replace("</application>", `${homeConsent}\n    </application>`));
-  if (manifest.includes("@mipmap/ic_launcher")) {
+  if (manifest.includes("@mipmap/nix_launcher")) {
+    cpSync(androidIcons, join(main, "res"), { recursive: true });
+  } else if (manifest.includes("@mipmap/ic_launcher")) {
     const metadata = JSON.parse(readFileSync(join(app, "nsh.json"), "utf8"));
     const mipmap = join(main, "res/mipmap");
     mkdirSync(mipmap, { recursive: true });

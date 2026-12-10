@@ -21,12 +21,15 @@ import {
   updateNixExpressionSettings,
 } from "../nix-personality-runtime";
 import {
+  NixOrganicFaceEngine,
   DEFAULT_ONLINE_GRADIENT_END,
   DEFAULT_ONLINE_GRADIENT_START,
   DEFAULT_ONLINE_TRANSITION_MS,
   type IdleGlanceFrequency,
   type NixFaceConfig,
 } from "../nix-organic-face-physics";
+import { KAWAII_GESTURES, KAWAII_PRESETS, type KawaiiGesture, type KawaiiPreferences } from "../nix-kawaii-gesture";
+import { NixOrganicFace } from "./NixOrganicFace";
 import type { AppearancePreference, createAppStore } from "../store";
 import { ActionButton, HorizontalValueSlider, SelectField, SwitchRow } from "./Controls";
 import { ActionIcon } from "./HomeIcons";
@@ -97,6 +100,10 @@ export function NixLookSettings(props: { store: ReturnType<typeof createAppStore
   const error = signal("");
   const busy = signal(false);
   const activePicker = signal<ActiveColorPicker | null>(null);
+  const preview = new NixOrganicFaceEngine(draft().face);
+  const gesture = signal<KawaiiGesture>("cool");
+  const showStudio = signal(false);
+  const previewPaused = signal(false);
   let blinkTimer: ReturnType<typeof setTimeout> | undefined;
   effect(() => {
     const saved = store.nixLook();
@@ -143,6 +150,17 @@ export function NixLookSettings(props: { store: ReturnType<typeof createAppStore
     const next = { ...draft(), face: { ...draft().face, ...patch } };
     draft.set(next);
     applyLook(next);
+  };
+  const updateKawaii = (patch: Partial<KawaiiPreferences>) => {
+    updateFace({ kawaii: { ...draft().face.kawaii, ...patch } });
+  };
+  const gestureLabels: Record<KawaiiGesture, string> = {
+    peace: "Sinal de paz", wave: "Aceno", thumb: "Joinha", celebrate: "Comemoração",
+    shy: "Timidez", surprise: "Surpresa", cool: "Cool Charm",
+  };
+  const playGesture = () => {
+    preview.playKawaii(gesture(), true);
+    previewPaused.set(false);
   };
   const glanceFrequencyOptions: Array<{ value: IdleGlanceFrequency; title: string }> = [
     { value: "off", title: "Desativada" },
@@ -359,6 +377,71 @@ export function NixLookSettings(props: { store: ReturnType<typeof createAppStore
                 <SwitchRow testID="nix-face-show-mouth" variant="flat" label="Exibir boca"
                   checked={draft().face.showMouth} disabled={busy()}
                   onChange={checked => updateFace({ showMouth: checked })} />
+              </SettingsBlock>
+
+              <SettingsBlock look={liveLook()}>
+                <Text class="text-sm font-semibold text-foreground">Kawaii Studio</Text>
+                <SwitchRow testID="nix-kawaii-enabled" variant="flat" label="Gestos orgânicos"
+                  checked={draft().face.kawaii.enabled} disabled={busy()} onChange={enabled => updateKawaii({ enabled })} />
+                <If when={draft().face.kawaii.enabled}>
+                  <SettingsRow inline={props.sideBySide} look={liveLook()} title="Perfil de expressão">
+                    <SelectField compact={true} testID="nix-kawaii-profile" accessibilityLabel="Perfil de expressão"
+                      items={[
+                        { value: "discreet", title: "Discreto" }, { value: "natural", title: "Natural" },
+                        { value: "expressive", title: "Expressivo" }, { value: "custom", title: "Personalizado" },
+                      ]}
+                      value={(Object.keys(KAWAII_PRESETS) as (keyof typeof KAWAII_PRESETS)[]).find(name =>
+                        Object.entries(KAWAII_PRESETS[name]).every(([key, value]) =>
+                          draft().face.kawaii[key as "intensity" | "frequency" | "speed"] === value)) ?? "custom"}
+                      onChange={value => {
+                        if (value !== "custom") updateKawaii(KAWAII_PRESETS[value as keyof typeof KAWAII_PRESETS]);
+                      }} />
+                  </SettingsRow>
+                  <Each of={[
+                    ["hands", "Mãos"], ["accessories", "Acessórios"], ["particles", "Partículas"],
+                    ["mouth", "Boca triangular"], ["reducedMotion", "Movimento reduzido"],
+                  ] as const} key={item => item[0]}>{item => (
+                    <SwitchRow testID={`nix-kawaii-${item()[0]}`} variant="flat" label={item()[1]}
+                      checked={draft().face.kawaii[item()[0]]} disabled={busy()}
+                      onChange={value => updateKawaii({ [item()[0]]: value })} />
+                  )}</Each>
+                  <Each of={[
+                    ["intensity", "Intensidade", 0, 100], ["frequency", "Frequência", 0, 100],
+                    ["speed", "Velocidade", 55, 160],
+                  ] as const} key={item => item[0]}>{item => (
+                    <SettingsRow inline={props.sideBySide} look={liveLook()} title={item()[1]}
+                      description={`${Math.round(draft().face.kawaii[item()[0]] * 100)}%`}>
+                      <HorizontalValueSlider testID={`nix-kawaii-${item()[0]}`} accessibilityLabel={item()[1]}
+                        min={item()[2]} max={item()[3]} step={5}
+                        value={Math.round(draft().face.kawaii[item()[0]] * 100)}
+                        onChange={value => updateKawaii({ [item()[0]]: value / 100 })} />
+                    </SettingsRow>
+                  )}</Each>
+                  <ActionButton testID="nix-kawaii-studio" compact={true}
+                    label={showStudio() ? "Fechar prévia" : "Abrir prévia"} onPress={() => showStudio.set(!showStudio())} />
+                  <If when={showStudio()}>
+                    <View class="rounded-2xl overflow-hidden" style={{ height: 235, backgroundColor: "#140d20" }}>
+                      <NixOrganicFace active={showStudio() && tab() === "face"} engine={preview} config={liveLook().face}
+                        eyeColor={store.nixEyeColor()} eyeTint={liveLook().colors.eyes}
+                        fitToContainer={true} testID="nix-kawaii-studio-face" />
+                    </View>
+                    <SelectField compact={true} testID="nix-kawaii-gesture" accessibilityLabel="Expressão da prévia"
+                      items={KAWAII_GESTURES.map(value => ({ value, title: gestureLabels[value] }))}
+                      value={gesture()} onChange={(value: KawaiiGesture) => gesture.set(value)} />
+                    <View class="flex-row flex-wrap gap-2">
+                      <ActionButton compact={true} label="Reproduzir" onPress={playGesture} />
+                      <ActionButton compact={true} label={previewPaused() ? "Retomar" : "Pausar"} onPress={() => {
+                        preview.pauseKawaii();
+                        previewPaused.set(!previewPaused());
+                      }} />
+                      <ActionButton compact={true} label="Reiniciar" onPress={playGesture} />
+                      <ActionButton compact={true} label="Pose principal" onPress={() => {
+                        preview.poseKawaii(gesture());
+                        previewPaused.set(true);
+                      }} />
+                    </View>
+                  </If>
+                </If>
               </SettingsBlock>
 
               {/* Comportamento em repouso */}

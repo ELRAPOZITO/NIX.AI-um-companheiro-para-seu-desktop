@@ -15,8 +15,8 @@ if [ -f "$HOME/.config/nix-dev/env.sh" ]; then
 fi
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-VERSION_BASE="${NIX_RELEASE_VERSION:-1.19.2}"
-BUILD_NUMBER="${NIX_RELEASE_BUILD:-56}"
+VERSION_BASE="${NIX_RELEASE_VERSION:-1.20.0}"
+BUILD_NUMBER="${NIX_RELEASE_BUILD:-58}"
 KEYSTORE_PATH="${NIX_KEYSTORE_PATH:-$HOME/.config/nix-signing/nix-release.p12}"
 KEY_ALIAS="${NIX_KEY_ALIAS:-nix-release}"
 GOOGLE_SERVICES="${NIX_GOOGLE_SERVICES_JSON:-$HOME/.config/nix-signing/google-services.json}"
