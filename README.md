@@ -46,9 +46,6 @@ O NIX.AI é distribuído em **duas edições independentes compiladas a partir d
 ## Destaques do NIX.AI 1.20.0
 <img width="7680" height="4320" alt="NIX-Kawaii-8K-UHD" src="https://github.com/user-attachments/assets/3f0f8a48-efbb-4b93-b553-39e0a786cfa2" />
 
-> Arte promocional do NIX.AI. As capturas de tela acima são de uma versão anterior à build 58.
-
-<img src="https://raw.githubusercontent.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop/v1.20.0/assets/brand/nix-app-icon.png" width="100" height="100" alt="Novo ícone oficial dourado do NIX.AI">
 
 - **Ambient Glow facial:** o halo acompanha olhos e boca e pode ser ajustado em Aparência.
 - **Gestos orgânicos e Kawaii:** reações animadas como aceno, sinal de paz e Cool Charm. O Kawaii Studio permite pré-visualizar as poses em **Aparência → Rosto e Física**.
