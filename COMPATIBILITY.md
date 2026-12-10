@@ -52,7 +52,7 @@ Quer ajudar a expandir esta tabela? Abra uma *Issue* no repositório oficial inf
 
 ```text
 Edição testada: [NIX.AI NPU / NIX.AI Universal]
-Versão e build: 1.19.0 (build 54)
+Versão e build: 1.20.0 (build 58)
 Fabricante e modelo: [ex.: Motorola Edge 40]
 Chipset / SoC: [ex.: MediaTek Dimensity 8020]
 Android / ABI: [ex.: Android 14 / arm64-v8a]

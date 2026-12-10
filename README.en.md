@@ -2,7 +2,7 @@
 
 > 🇺🇸 **English** · [🇧🇷 Versão em Português (README.md)](./README.md)
 >
-> 🚀 **Current Release:** **`NIX.AI 1.19.0 — Public Beta`** (`build 54`) · [View Latest Release](https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop/releases/latest)
+> 🚀 **Current Release:** **`NIX.AI 1.20.0 — Public Beta`** (`build 58`) · [View Latest Release](https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop/releases/latest)
 
 **NIX.AI** is a **local-first** Android AI companion featuring **NIX Unified Face Identity**, spring-physics organic expressions, offline text & voice conversation, local multimodal vision, permission-gated web search & device tools, and zero mandatory accounts or paid APIs.
 
@@ -10,22 +10,25 @@ This public distribution ships **two independent Android editions built from a s
 
 ---
 
-## Direct Downloads — NIX.AI v1.19.0 (Public Beta)
+## Direct Downloads — NIX.AI v1.20.0 (Public Beta)
 
 | Edition | Official ARM64 APK | Android Package ID | Best For |
 | --- | --- | --- | --- |
-| **NIX.AI NPU** | [⬇️ Download NIX-AI-1.19.0-NPU-arm64.apk](https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop/releases/download/v1.19.0/NIX-AI-1.19.0-NPU-arm64.apk) | `com.nixdesk.app.nora` | Devices with confirmed **Qualcomm Hexagon HTP v73** support (reference tested: Galaxy S23 Ultra / Snapdragon 8 Gen 2). |
-| **NIX.AI Universal** | [⬇️ Download NIX-AI-1.19.0-Universal-arm64.apk](https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop/releases/download/v1.19.0/NIX-AI-1.19.0-Universal-arm64.apk) | `com.nixdesk.app.nora.universal` | General ARM64 Android phones (Exynos, MediaTek, Google Tensor, other Snapdragons) or whenever NPU compatibility is unknown. |
+| **NIX.AI NPU** | [⬇️ Download NIX-AI-1.20.0-NPU-arm64.apk](https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop/releases/download/v1.20.0/NIX-AI-1.20.0-NPU-arm64.apk) | `com.nixdesk.app.nora` | Devices with confirmed **Qualcomm Hexagon HTP v73** support (reference tested: Galaxy S23 Ultra / Snapdragon 8 Gen 2). |
+| **NIX.AI Universal** | [⬇️ Download NIX-AI-1.20.0-Universal-arm64.apk](https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop/releases/download/v1.20.0/NIX-AI-1.20.0-Universal-arm64.apk) | `com.nixdesk.app.nora.universal` | General ARM64 Android phones (Exynos, MediaTek, Google Tensor, other Snapdragons) or whenever NPU compatibility is unknown. |
 
-> Verify APK integrity against [`SHA256SUMS.txt`](https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop/releases/download/v1.19.0/SHA256SUMS.txt) on the [v1.19.0 Release page](https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop/releases/tag/v1.19.0).
+> Verify APK integrity against [`SHA256SUMS.txt`](https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop/releases/download/v1.20.0/SHA256SUMS.txt) on the [v1.20.0 Release page](https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop/releases/tag/v1.20.0).
 
 ---
 
-## What's New in 1.19.0
+## What's New in 1.20.0
 
-- **NIX Unified Face Identity:** Every screen — Welcome, Main Stage, Settings header, Appearance preview cards, and Color Picker — now renders from a single canonical geometry source (`58×90` rounded vertical eyes, `26×5.2` horizontal pill mouth, `#FFF8DB → #FFF0B1` cream gradient), permanently removing legacy circular eyes.
-- **Unified Welcome Presentation:** The first-run welcome view now mounts the real `NixOrganicFace` component with gentle spring-physics blinking and reactions without initializing heavy neural engines during onboarding.
-- **Consolidated Dual Edition (`1.19.0`, build `54`):** Synchronized NPU and Universal APKs with uninterrupted official signing continuity for seamless updates over `1.18.23`.
+<img src="assets/brand/nix-app-icon.png" width="100" height="100" alt="Official NIX.AI golden launcher icon">
+
+- **Feedback and support** in Settings collects suggestions, bug reports and community compatibility reports with a review step before sharing.
+- **Facial Ambient Glow** follows eyes and mouth, with controls in Appearance.
+- **Kawaii gestures and Cool Charm** are part of organic face animation. Try the poses in **Appearance → Face and Physics → Kawaii Studio**.
+- **New official launcher icon** for both editions, with adaptive, round and themed variants.
 
 ---
 
@@ -85,6 +88,6 @@ Nothing is ever sent automatically — drafts work 100% offline, technical detai
 - [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md) — Open-source licenses & attributions
 - [ARCHITECTURE.md](./ARCHITECTURE.md) — Technical architecture & NIX Unified Face Identity
 - [CHANGELOG.md](./CHANGELOG.md) — Release history
-- [RELEASE_NOTES.md](./RELEASE_NOTES.md) — Official `v1.19.0` release notes
+- [RELEASE_NOTES.md](./RELEASE_NOTES.md) — Official `v1.20.0` release notes
 
 Project license: [LICENSE](./LICENSE) (GPL-3.0).

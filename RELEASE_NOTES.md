@@ -23,7 +23,7 @@ Para manter os dados, instale por cima da mesma edição que já está no celula
 
 - As duas edições ARM64 compilaram. Passaram os 20 testes direcionados à integração visual, à preservação de funcionalidade e às duas edições, além dos testes dos plugins Android.
 - A auditoria automatizada verificou o manifesto, os recursos de launcher, a integridade do APK, o alinhamento e a separação dos backends NPU e Universal.
-- A suíte ampla registrou 261 aprovações e duas falhas já presentes na base, nas verificações do plugin Codex e do observador de desenvolvimento. A checagem estrita de tipos já tinha quatro erros na base.
+- A suíte ampla registrou 261 aprovações e duas falhas já presentes na base, nas verificações do plugin Codex e do observador de desenvolvimento. As checagens de tipos do workspace e de `nsh check` apontam erros em arquivos herdados e sem alterações na build 58.
 - A build 58 ainda aguarda validação física pelo desenvolvedor. A aparência do ícone temático depende do launcher e da paleta do sistema.
 
 ## English

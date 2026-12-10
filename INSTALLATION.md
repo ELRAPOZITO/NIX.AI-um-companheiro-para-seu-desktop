@@ -40,8 +40,8 @@ Verifique a lista atualizada em [COMPATIBILITY.md](./COMPATIBILITY.md):
 
 ## Passo 3 — Escolha a edição
 
-- Se o seu dispositivo possuir **compatibilidade confirmada** com o backend NPU → baixe **NIX.AI NPU** (`NIX-AI-1.19.0-NPU-arm64.apk`).
-- Se o seu dispositivo **não** possuir compatibilidade confirmada (ou em caso de dúvida) → baixe **NIX.AI Universal** (`NIX-AI-1.19.0-Universal-arm64.apk`), desde que atenda aos requisitos mínimos (Android 8.0+, ARM64, 4 GB+ de RAM física).
+- Se o seu dispositivo possuir **compatibilidade confirmada** com o backend NPU → baixe **NIX.AI NPU** (`NIX-AI-1.20.0-NPU-arm64.apk`).
+- Se o seu dispositivo **não** possuir compatibilidade confirmada (ou em caso de dúvida) → baixe **NIX.AI Universal** (`NIX-AI-1.20.0-Universal-arm64.apk`), desde que atenda aos requisitos mínimos (Android 8.0+, ARM64, 4 GB+ de RAM física).
 
 ---
 
@@ -105,6 +105,6 @@ O NIX.AI funciona **100% offline sem conta Google**. Caso deseje conectar sua co
 
 ---
 
-## Atualização para usuários existentes (`1.18.23` → `1.19.0`)
+## Atualização de uma instalação anterior (build 58)
 
-Se você já possui o `NIX.AI NPU` (`com.nixdesk.app.nora`) ou `NIX.AI Universal` (`com.nixdesk.app.nora.universal`) instalado com o certificado oficial de produção (`CN=NIX.AI Official Release`), basta instalar o APK `1.19.0` diretamente por cima **sem desinstalar** (ou via `adb install -r`). Todos os seus modelos GGUF, pacotes de audição/voz/visão, memórias, histórico, conta Google e configurações permanecem intactos, e o assistente inicial não é reexibido.
+Se você já possui o `NIX.AI NPU` (`com.nixdesk.app.nora`) ou `NIX.AI Universal` (`com.nixdesk.app.nora.universal`) instalado com o certificado oficial de produção (`CN=NIX.AI Official Release`), basta instalar o APK `1.20.0` diretamente por cima **sem desinstalar** (ou via `adb install -r`). Todos os seus modelos GGUF, pacotes de audição/voz/visão, memórias, histórico, conta Google e configurações permanecem intactos, e o assistente inicial não é reexibido.

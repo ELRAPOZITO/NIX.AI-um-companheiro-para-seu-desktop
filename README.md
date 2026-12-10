@@ -2,7 +2,7 @@
 
 > 🇧🇷 **Português (Brasil)** · [🇺🇸 English Version (README.en.md)](./README.en.md)
 >
-> 🚀 **Lançamento Atual:** **`NIX.AI 1.19.0 — Public Beta`** (`build 54`) · [Ver Release Principal (`Latest`)](https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop/releases/latest)
+> 🚀 **Lançamento Atual:** **`NIX.AI 1.20.0 — Public Beta`** (`build 58`) · [Ver Release Principal (`Latest`)](https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop/releases/latest)
 
 O **NIX.AI** é um companheiro de inteligência artificial **local-first** para Android, com **identidade facial unificada** (*NIX Unified Face Identity*), física orgânica de molas, conversação por texto e voz 100% offline, visão artificial local, pesquisa inteligente na internet controlada por permissões e ferramentas nativas do dispositivo — sem exigir conta obrigatória nem APIs pagas.
 
@@ -10,14 +10,14 @@ Esta distribuição pública oferece **duas edições independentes compiladas a
 
 ---
 
-## Downloads diretos — NIX.AI v1.19.0 (Public Beta)
+## Downloads diretos — NIX.AI v1.20.0 (Public Beta)
 
 | Edição | APK ARM64 Oficial | Pacote Android | Para quem é |
 | --- | --- | --- | --- |
-| **NIX.AI NPU** | [⬇️ Baixar NIX-AI-1.19.0-NPU-arm64.apk](https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop/releases/download/v1.19.0/NIX-AI-1.19.0-NPU-arm64.apk) | `com.nixdesk.app.nora` | Celulares com compatibilidade confirmada com **Qualcomm Hexagon HTP v73** (referência testada: Galaxy S23 Ultra / Snapdragon 8 Gen 2). |
-| **NIX.AI Universal** | [⬇️ Baixar NIX-AI-1.19.0-Universal-arm64.apk](https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop/releases/download/v1.19.0/NIX-AI-1.19.0-Universal-arm64.apk) | `com.nixdesk.app.nora.universal` | Demais celulares Android ARM64 (Exynos, MediaTek, Google Tensor, outros Snapdragon) ou quando a compatibilidade NPU for desconhecida. |
+| **NIX.AI NPU** | [⬇️ Baixar NIX-AI-1.20.0-NPU-arm64.apk](https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop/releases/download/v1.20.0/NIX-AI-1.20.0-NPU-arm64.apk) | `com.nixdesk.app.nora` | Celulares com compatibilidade confirmada com **Qualcomm Hexagon HTP v73** (referência testada: Galaxy S23 Ultra / Snapdragon 8 Gen 2). |
+| **NIX.AI Universal** | [⬇️ Baixar NIX-AI-1.20.0-Universal-arm64.apk](https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop/releases/download/v1.20.0/NIX-AI-1.20.0-Universal-arm64.apk) | `com.nixdesk.app.nora.universal` | Demais celulares Android ARM64 (Exynos, MediaTek, Google Tensor, outros Snapdragon) ou quando a compatibilidade NPU for desconhecida. |
 
-> **Verificação de integridade:** confira os hashes oficiais em [`SHA256SUMS.txt`](https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop/releases/download/v1.19.0/SHA256SUMS.txt) na página da [Release v1.19.0](https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop/releases/tag/v1.19.0).
+> **Verificação de integridade:** confira os hashes oficiais em [`SHA256SUMS.txt`](https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop/releases/download/v1.20.0/SHA256SUMS.txt) na página da [Release v1.20.0](https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop/releases/tag/v1.20.0).
 
 ---
 
@@ -31,11 +31,14 @@ Esta distribuição pública oferece **duas edições independentes compiladas a
 
 ---
 
-## Novidades da versão 1.19.0
+## Novidades da versão 1.20.0
 
-- **NIX Unified Face Identity (fonte única de verdade visual):** todas as telas do aplicativo — boas-vindas, tela principal, cabeçalho das Configurações, cartão de personalização e seletor de cores — agora utilizam exatamente a mesma geometria facial oficial (olhos retangulares verticais arredondados `58×90`, boquinha original em formato de pílula horizontal `26×5,2` e paleta creme `#FFF8DB → #FFF0B1`), eliminando completamente os olhos redondos legados.
-- **Nova tela de boas-vindas com o rosto real do NIX:** a apresentação inicial renderiza o próprio `NixOrganicFace` com física orgânica leve (piscadas naturais, respiração sutil e reação delicada ao avançar), sem inicializar motores pesados durante o onboarding.
-- **Consolidação Dual Edition (`1.19.0`, build `54`):** versão unificada nas edições **NPU** e **Universal**, mantendo 100% de compatibilidade de assinatura para atualização por cima da `1.18.23` sem perder dados nem modelos.
+<img src="assets/brand/nix-app-icon.png" width="100" height="100" alt="Ícone oficial dourado do NIX.AI">
+
+- **Feedback e suporte** em Configurações reúne sugestões, relatos de bugs e compatibilidade comunitária com revisão dos dados antes do envio.
+- **Ambient Glow facial** acompanha olhos e boca e pode ser ajustado em Aparência.
+- **Gestos Kawaii e Cool Charm** integram a animação orgânica. Experimente as poses em **Aparência → Rosto e Física → Kawaii Studio**.
+- **Ícone oficial renovado** em ambas as edições Android, com variantes adaptativas, redondas e temáticas.
 
 ---
 
@@ -58,8 +61,8 @@ As duas edições possuem **exatamente a mesma aparência, animações e funcion
 1. **Descubra o processador do seu celular:** abra *Configurações → Sobre o telefone* (ou use **CPU-Z** / **AIDA64**) e confirme o chipset/SoC e a arquitetura **ARM64 (`arm64-v8a` / `aarch64`)**.
 2. **Consulte a tabela de compatibilidade:** veja [COMPATIBILITY.md](./COMPATIBILITY.md). Ter uma NPU ou um processador Snapdragon **não** garante automaticamente compatibilidade com Hexagon HTP v73. Aceleradores **Exynos**, **MediaTek Dimensity/Helio** e **Google Tensor** não utilizam o backend Qualcomm Hexagon.
 3. **Escolha a edição:**
-   - Compatibilidade confirmada com Hexagon HTP v73 → **NIX.AI NPU** (`NIX-AI-1.19.0-NPU-arm64.apk`).
-   - Sem compatibilidade confirmada ou na dúvida → **NIX.AI Universal** (`NIX-AI-1.19.0-Universal-arm64.apk`).
+   - Compatibilidade confirmada com Hexagon HTP v73 → **NIX.AI NPU** (`NIX-AI-1.20.0-NPU-arm64.apk`).
+   - Sem compatibilidade confirmada ou na dúvida → **NIX.AI Universal** (`NIX-AI-1.20.0-Universal-arm64.apk`).
 
 ---
 
@@ -76,7 +79,7 @@ As duas edições possuem **exatamente a mesma aparência, animações e funcion
 
 ## Instalação rápida (sem computador, sem ADB, sem programação)
 
-1. Baixe `NIX-AI-1.19.0-NPU-arm64.apk` ou `NIX-AI-1.19.0-Universal-arm64.apk` nos links acima.
+1. Baixe `NIX-AI-1.20.0-NPU-arm64.apk` ou `NIX-AI-1.20.0-Universal-arm64.apk` nos links acima.
 2. Toque no APK para instalar (autorize temporariamente a instalação por fontes desconhecidas e **desative novamente** após concluir; nunca desative o Google Play Protect).
 3. Abra o NIX.AI e siga o **Assistente Inicial** (detecta hardware, backend e RAM física real).
 4. Toque em **Baixar** no modelo GGUF recomendado e, se desejar, nos pacotes de audição, voz e visão diretamente dentro do app.
@@ -118,6 +121,6 @@ Este projeto deriva da base open-source [Super-LOOI](https://github.com/GrinZero
 - [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md) — Licenças e créditos de bibliotecas, modelos e vozes.
 - [ARCHITECTURE.md](./ARCHITECTURE.md) — Arquitetura técnica (incluindo NIX Unified Face Identity).
 - [CHANGELOG.md](./CHANGELOG.md) — Histórico completo de versões.
-- [RELEASE_NOTES.md](./RELEASE_NOTES.md) — Notas oficiais da versão `1.19.0`.
+- [RELEASE_NOTES.md](./RELEASE_NOTES.md) — Notas oficiais da versão `1.20.0`.
 
 Licença do projeto: [LICENSE](./LICENSE) (GPL-3.0).

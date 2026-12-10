@@ -23,3 +23,5 @@
 - Os candidatos NPU e Universal da revisão `853f921` compilaram em `/home/nixdev/nix-build/organic-kawaii58/853f921/`. Ambos declaram `versionCode=58` com sufixos `1.20.0-npu` e `1.20.0-universal`, exclusivamente em ARM64.
 - A inspeção com `aapt2`, `zipalign`, `unzip` e `apksigner` confirmou os recursos de ícone, a integridade e o alinhamento de páginas de 16 KB. A Universal não incluiu Hexagon ou OpenCL. Os dois candidatos têm assinatura de depuração e servem para validação local.
 - A publicação fica condicionada à assinatura e à auditoria de ambos os candidatos oficiais com o certificado da build 56. As notas da versão estão em `RELEASE_NOTES.md`.
+
+- A verificação abrangente `nsh check` também para na checagem de tipos de módulos herdados, como casa inteligente, agenda, controles, estado e atualizações. Os seis arquivos apontados por essa execução não foram modificados desde `5f9e0f6`.
