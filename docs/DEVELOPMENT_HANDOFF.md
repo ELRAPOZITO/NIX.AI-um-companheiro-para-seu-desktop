@@ -39,3 +39,15 @@
 - `apksigner` confirmou a impressão oficial `3186afdc0a3ceff79a9f4ef50f610878c31c5e7a3336b31195f092681df8a433` nos dois APKs. O diagnóstico automatizado confirmou `GOOGLE_AUTH_PRODUCTION_READY=1`. Os testes direcionados e o teste de plugins com o SDK real passaram na revisão final.
 - O README do repositório principal foi atualizado em `3b591a4`. As duas URLs dos APKs e a tabela de hashes responderam a requisições anônimas. Os binários auditados estão em `/home/nixdev/nix-build/organic-kawaii58/distribuicao-final/`.
 - A build permanece pendente de avaliação física. A comparação de Cool Charm foi feita no navegador usando o motor real e seu renderizador em Canvas. O Android renderiza a interface com Skia.
+
+## Candidato Cool Charm V2
+
+- O HTML aprovado tem SHA-256 f98cb77d6d99958fa042fdbd3b88fbfba0a108aa58ee8900b6d6ea95c91ccd38. As curvas e as cores da mão foram transpostas na revisão 3b12b02. As duas superfícies do app compartilham o desenho e o motor.
+- A comparação em Canvas com o olho normalizado conferiu as silhuetas nos graus 0%, 25%, 50%, 75% e 100% de abertura. A revisão independente verificou a pose em retrato, paisagem e no Kawaii Studio. A rasterização e o desempenho em aparelho Android ainda aguardam teste.
+- Passaram 21 testes direcionados e o teste de plugins Android. A checagem completa continua parando nos erros preexistentes em runtime/application.ts e runtime/google-backup.ts.
+- Foram gerados dois candidatos 1.20.0, build 58, ambos ARM64 e assinados com o certificado da release. A comparação dos conteúdos com os APKs públicos encontrou alteração somente no bundle do aplicativo. A tag pública v1.20.0 segue na revisão original.
+
+| APK do candidato | SHA-256 |
+| --- | --- |
+| NIX-AI-1.20.0-NPU-arm64.apk | 90d9cedf26cb7bc16cbcb2be5a07bbf3b5a83c166ebbffbec3e80848baf64546 |
+| NIX-AI-1.20.0-Universal-arm64.apk | c70dd69fcc24f3fa6e64cf23f23b183331f1d9d42d8dcfc2866e5c2053926379 |
