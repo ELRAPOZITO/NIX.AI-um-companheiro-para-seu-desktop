@@ -30,3 +30,12 @@
 
 - A demonstração em Canvas do navegador reutilizou o motor, o cronograma de gestos e o renderizador da build 58. Na comparação lado a lado, a palma cobria a lateral da lente e a piscadinha estava grossa. A mão agora acompanha a armação na entrada, abre o sinal de paz afastando-se da lente e distingue os dedos recolhidos com uma dobra suave. A piscadinha ficou mais fina.
 - Os testes de gestos, física e identidade facial passaram após o ajuste. A necessidade de validação física permanece.
+
+## Publicação da versão 1.20.0
+
+- A tag [v1.20.0](https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop/releases/tag/v1.20.0) aponta para `2a6b24f1cd751084dbf7314f7e5ea88668309972`, presente no metadado de ambas as edições. A release foi promovida a Latest após conferir os hashes dos seis anexos enviados.
+- NPU ARM64, pacote `com.nixdesk.app.nora`. 697.795.175 bytes, SHA-256 `f540b03f37e6936d10dadb2f7aaa8bf2527a18d8bb3bdebcf20b3e14c88ca56b`.
+- Universal ARM64, pacote `com.nixdesk.app.nora.universal`. 742.343.608 bytes, SHA-256 `9a3b2143a0ad65d0c326ebd3e5621e53b2a0f2a260cdddfa2d1bf92b7bc8355a`.
+- `apksigner` confirmou a impressão oficial `3186afdc0a3ceff79a9f4ef50f610878c31c5e7a3336b31195f092681df8a433` nos dois APKs. O diagnóstico automatizado confirmou `GOOGLE_AUTH_PRODUCTION_READY=1`. Os testes direcionados e o teste de plugins com o SDK real passaram na revisão final.
+- O README do repositório principal foi atualizado em `3b591a4`. As duas URLs dos APKs e a tabela de hashes responderam a requisições anônimas. Os binários auditados estão em `/home/nixdev/nix-build/organic-kawaii58/distribuicao-final/`.
+- A build permanece pendente de avaliação física. A comparação de Cool Charm foi feita no navegador usando o motor real e seu renderizador em Canvas. O Android renderiza a interface com Skia.
