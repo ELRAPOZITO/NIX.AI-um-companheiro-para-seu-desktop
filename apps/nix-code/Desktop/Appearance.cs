@@ -240,7 +240,9 @@ internal static class Theme
             if (HighContrast)
                 color = !enabled ? SystemColors.GrayText : e.Item?.Selected == true ? SystemColors.HighlightText : SystemColors.MenuText;
             var unit = (e.Item?.Owner?.DeviceDpi ?? e.Graphics.DpiX) / 96f;
-            var x = e.ArrowRectangle.Left + e.ArrowRectangle.Width / 2f;
+            var x = e.Item is { Owner: { } owner } item
+                ? e.Direction == ArrowDirection.Right ? VisibleItemWidth(item, owner) - 16 * unit : 16 * unit
+                : e.ArrowRectangle.Left + e.ArrowRectangle.Width / 2f;
             var y = e.ArrowRectangle.Top + e.ArrowRectangle.Height / 2f;
             var direction = e.Direction == ArrowDirection.Right ? 1 : -1;
             using var pen = new Pen(color, 1.5f * unit) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
@@ -281,7 +283,7 @@ internal static class Theme
         protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e)
         {
             if (!e.Item.Selected && !e.Item.Pressed) return;
-            var bounds = new Rectangle(2, 1, Math.Max(1, e.Item.Width - 4), Math.Max(1, e.Item.Height - 2));
+            var bounds = new Rectangle(2, 1, Math.Max(1, VisibleItemWidth(e.Item, e.ToolStrip!) - 4), Math.Max(1, e.Item.Height - 2));
             var radius = Math.Min(e.ToolStrip!.LogicalToDeviceUnits(AmberTheme.MenuItemRadius), bounds.Height / 2f);
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
             using var path = AmberTheme.Rounded(bounds, radius);
@@ -310,7 +312,7 @@ internal static class Theme
             var inset = e.ToolStrip!.LogicalToDeviceUnits(12);
             using var border = new Pen(Pick(AmberTheme.Composite(Color.FromArgb(25, 202, 161, 111), PopupSurface), SystemColors.MenuText));
             var y = e.Item.Height / 2;
-            e.Graphics.DrawLine(border, inset, y, e.Item.Width - inset, y);
+            e.Graphics.DrawLine(border, inset, y, VisibleItemWidth(e.Item, e.ToolStrip) - inset, y);
         }
 
         protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
@@ -320,7 +322,7 @@ internal static class Theme
             if (shortcut)
             {
                 var bounds = e.TextRectangle;
-                bounds.Width = Math.Max(0, e.Item.Width - bounds.X - e.ToolStrip!.LogicalToDeviceUnits(14));
+                bounds.Width = Math.Max(0, VisibleItemWidth(e.Item, e.ToolStrip!) - bounds.X - e.ToolStrip!.LogicalToDeviceUnits(14));
                 e.TextRectangle = bounds;
                 e.TextFormat = (e.TextFormat & ~TextFormatFlags.HorizontalCenter) | TextFormatFlags.Right;
             }
@@ -329,6 +331,9 @@ internal static class Theme
                 : HighContrast && e.Item.Selected ? SystemColors.HighlightText : shortcut ? Muted : Ink;
             base.OnRenderItemText(e);
         }
+
+        private static int VisibleItemWidth(ToolStripItem item, ToolStrip owner) =>
+            Math.Min(item.Width, owner.ClientSize.Width - item.Bounds.Left);
     }
 
     internal class MenuColors : ProfessionalColorTable
