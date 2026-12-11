@@ -610,15 +610,60 @@ internal sealed partial class MainWindow : Form
         panel.ScrollToCaret();
     }
 
-    private void EditSettings() => EditSettings(false);
+    private void EditSettings() => EditSettings(SettingsSection.General);
 
-    private void EditSettings(bool profile, int section = -1, bool checkUpdate = false)
+    private void EditSettings(SettingsSection section, bool checkUpdate = false)
     {
-        using var dialog = new SettingsWindow(options, en, profile, section, checkUpdate);
-        dialog.ShowDialog(this);
-        profiles.SelectedIndex = options.Profile;
-        SetToolsVisible(options.ShowTools);
-        PopulateStatus();
+        if (job is not null) return;
+        if (settingsView is null)
+        {
+            railTimer.Stop();
+            collapseSettingsNavigation = false;
+            focusSearchAfterOpening = false;
+            var view = new SettingsView(options, en, section);
+            settingsView = view;
+            view.CloseRequested += CloseSettings;
+            view.Saved += () =>
+            {
+                profiles.SelectedIndex = options.Profile;
+                PopulateStatus();
+            };
+            readingColumn.Hide();
+            threadHeader.Hide();
+            toolsPane.Hide();
+            chatNavigation.Hide();
+            navigation.Controls.Add(view.Navigation);
+            conversationPage.Controls.Add(view);
+            view.BringToFront();
+            ApplyPaneWidths();
+            RefreshWindowMaterial();
+            UpdateChatNavigation();
+            view.FocusSearch();
+        }
+        else settingsView.SelectSection(section);
+        if (checkUpdate) settingsView.CheckForUpdates();
+    }
+
+    private void CloseSettings()
+    {
+        var view = settingsView;
+        if (view is null) return;
+        settingsView = null;
+        view.Dispose();
+        titleEditTarget = null;
+        chatNavigation.Show();
+        threadHeader.Show();
+        readingColumn.Show();
+        toolsPane.Visible = options.ShowTools;
+        ApplyPaneWidths();
+        RefreshWindowMaterial();
+        UpdateChatNavigation();
+        taskInput.Focus();
+        if (closeAfterSettings)
+        {
+            closeAfterSettings = false;
+            BeginInvoke(Close);
+        }
     }
 
     private void Guard(Action action)
@@ -634,6 +679,13 @@ internal sealed partial class MainWindow : Form
 
     private async void OnClosingWindow(object? sender, FormClosingEventArgs e)
     {
+        if (settingsView is { } settings)
+        {
+            e.Cancel = true;
+            closeAfterSettings = true;
+            settings.RequestClose();
+            return;
+        }
         if (job is not null) { e.Cancel = true; closing = true; job.Cancel(); return; }
         if (closing == false && editors.Values.Any(value => value.Editor.Box.Modified) &&
             MessageBox.Show(this, L("Sair e descartar edições manuais pendentes?", "Exit and discard unsaved edits?"),

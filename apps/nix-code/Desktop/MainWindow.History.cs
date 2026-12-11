@@ -42,8 +42,8 @@ internal sealed partial class MainWindow
 
     private void UpdateChatNavigation()
     {
-        if (goBack is not null) goBack.Enabled = job is null && backChats.Count > 0;
-        if (goForward is not null) goForward.Enabled = job is null && forwardChats.Count > 0;
+        if (goBack is not null) goBack.Enabled = job is null && settingsView is null && backChats.Count > 0;
+        if (goForward is not null) goForward.Enabled = job is null && settingsView is null && forwardChats.Count > 0;
     }
 
     private ChatEntry Draft(string? path, bool companion) =>

@@ -12,6 +12,12 @@ internal static class DarkTitleBar
     private const int MainWindow = 2;
     private const int TransientWindow = 3;
     private const int NoBackdrop = 1;
+    private const int WindowAccentPolicy = 19;
+    private const int AcrylicBlur = 4;
+    private static readonly Lazy<SetCompositionAttribute?> SetComposition = new(() =>
+        NativeLibrary.TryGetExport(GetModuleHandle("user32.dll"), "SetWindowCompositionAttribute", out var entry)
+            ? Marshal.GetDelegateForFunctionPointer<SetCompositionAttribute>(entry)
+            : null);
 
     public static bool Apply(IntPtr window, bool transient = false)
     {
@@ -40,8 +46,32 @@ internal static class DarkTitleBar
     public static bool ExposeMenu(IntPtr window)
     {
         var enabled = Apply(window, transient: true);
+        if (enabled && SetComposition.Value is { } composition)
+        {
+            // The system backdrop does not expose a tint. Use the compositor's
+            // acrylic accent when available and keep the documented DWM fallback.
+            Set(window, SystemBackdropType, NoBackdrop);
+            if (!SetAcrylicAccent(window, composition, AcrylicBlur))
+                enabled = Apply(window, transient: true);
+        }
+        else if (SetComposition.IsValueCreated && SetComposition.Value is { } previous)
+            SetAcrylicAccent(window, previous, 0);
         var margins = new Margins { Left = enabled ? -1 : 0 };
         return DwmExtendFrameIntoClientArea(window, ref margins) == 0 && enabled;
+    }
+
+    private static bool SetAcrylicAccent(IntPtr window, SetCompositionAttribute composition, int state)
+    {
+        var color = Theme.PopupSurface;
+        var accent = new Accent { State = state, Flags = 2, Color = (uint)(color.R | color.G << 8 | color.B << 16) | 0xB0000000 };
+        var pointer = Marshal.AllocHGlobal(Marshal.SizeOf<Accent>());
+        try
+        {
+            Marshal.StructureToPtr(accent, pointer, false);
+            var payload = new CompositionData { Attribute = WindowAccentPolicy, Data = pointer, Size = (UIntPtr)Marshal.SizeOf<Accent>() };
+            return composition(window, ref payload);
+        }
+        finally { Marshal.FreeHGlobal(pointer); }
     }
 
     public static void ClearGlass(Graphics graphics, Rectangle bounds)
@@ -83,6 +113,19 @@ internal static class DarkTitleBar
 
     [StructLayout(LayoutKind.Sequential)]
     private struct NativeRect { public int Left, Top, Right, Bottom; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Accent { public int State, Flags; public uint Color, Animation; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct CompositionData { public int Attribute; public IntPtr Data; public UIntPtr Size; }
+
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private delegate bool SetCompositionAttribute(IntPtr window, ref CompositionData attribute);
+
+    [DllImport("kernel32", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr GetModuleHandle(string name);
 
     [DllImport("dwmapi")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);

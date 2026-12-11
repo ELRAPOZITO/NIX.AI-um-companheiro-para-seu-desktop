@@ -97,15 +97,15 @@ internal sealed partial class MainWindow
         StyleTitlePopup(projects);
         menu.DropDownOpening += (_, _) =>
         {
-            create.Enabled = open.Enabled = job is null;
-            close.Enabled = job is null && workspace is not null;
+            create.Enabled = open.Enabled = job is null && settingsView is null;
+            close.Enabled = create.Enabled && workspace is not null;
             ClearMenu(projects.DropDownItems);
             var known = new[] { workspace?.Root }.Concat(chatCatalog.Read().Where(item => !item.Archived)
                 .Select(item => item.Workspace)).OfType<string>().Where(Directory.Exists)
                 .Distinct(StringComparer.OrdinalIgnoreCase).Order().ToArray();
             foreach (var path in known)
                 projects.DropDownItems.Add(Command(ProjectLabel(path), () => OpenProject(path)));
-            projects.Enabled = job is null && known.Length > 0;
+            projects.Enabled = create.Enabled && known.Length > 0;
         };
         StyleTitlePopup(menu);
         return menu;
@@ -114,14 +114,15 @@ internal sealed partial class MainWindow
     private ToolStripMenuItem BuildEditMenu()
     {
         var menu = new ToolStripMenuItem(L("&Editar", "&Edit"));
-        TextBoxBase? Target() => titleEditTarget is { IsDisposed: false } field ? field : null;
+        TextBoxBase? Target() => titleEditTarget is { IsDisposed: false, Visible: true } field ? field : null;
+        bool Shareable() => Target() is not TextBox { UseSystemPasswordChar: true };
         var undo = Command(L("Desfazer", "Undo"), () => Target()?.Undo(), "Ctrl+Z");
         var redo = Command(L("Refazer", "Redo"), () =>
         {
             if (Target() is RichTextBox rich) rich.Redo();
         }, "Ctrl+Y");
-        var cut = Command(L("Recortar", "Cut"), () => Target()?.Cut(), "Ctrl+X");
-        var copy = Command(L("Copiar", "Copy"), () => Target()?.Copy(), "Ctrl+C");
+        var cut = Command(L("Recortar", "Cut"), () => { if (Shareable()) Target()?.Cut(); }, "Ctrl+X");
+        var copy = Command(L("Copiar", "Copy"), () => { if (Shareable()) Target()?.Copy(); }, "Ctrl+C");
         var paste = Command(L("Colar", "Paste"), () =>
         {
             if (Target() == taskInput) PasteComposerText();
@@ -136,8 +137,8 @@ internal sealed partial class MainWindow
             var editable = field is { ReadOnly: false, Enabled: true };
             undo.Enabled = editable && field!.CanUndo;
             redo.Enabled = editable && field is RichTextBox { CanRedo: true };
-            cut.Enabled = editable && field!.SelectionLength > 0;
-            copy.Enabled = field is { SelectionLength: > 0 };
+            cut.Enabled = Shareable() && editable && field!.SelectionLength > 0;
+            copy.Enabled = Shareable() && field is { SelectionLength: > 0 };
             try { paste.Enabled = editable && Clipboard.ContainsText(); }
             catch (ExternalException) { paste.Enabled = false; }
             all.Enabled = field is { TextLength: > 0 };
@@ -154,7 +155,7 @@ internal sealed partial class MainWindow
         var activityItem = Command(L("Atividades", "Activity"), () => ToggleTools(1));
         var terminalItem = Command("Terminal", () => ToggleTools(3));
         var screen = Command(L("Tela inteira", "Full screen"), ToggleFullScreen, "F11");
-        var appearance = Command(L("Configurações de aparência", "Appearance settings"), () => EditSettings(false, section: 3));
+        var appearance = Command(L("Configurações de aparência", "Appearance settings"), () => EditSettings(SettingsSection.Appearance));
         menu.DropDownItems.AddRange([sidebar, terminalItem, files, activityItem, new ToolStripSeparator(), screen, appearance]);
         menu.DropDownOpening += (_, _) =>
         {
@@ -164,6 +165,7 @@ internal sealed partial class MainWindow
             terminalItem.Text = toolsPane.Visible && tabs.SelectedIndex == 3 ? L("Ocultar terminal", "Hide terminal") : L("Mostrar terminal", "Show terminal");
             screen.Text = fullScreen ? L("Sair da tela inteira", "Exit full screen") : L("Tela inteira", "Full screen");
             appearance.Enabled = job is null;
+            terminalItem.Enabled = files.Enabled = activityItem.Enabled = settingsView is null;
         };
         StyleTitlePopup(menu);
         return menu;
@@ -172,8 +174,8 @@ internal sealed partial class MainWindow
     private ToolStripMenuItem BuildHelpMenu()
     {
         var menu = new ToolStripMenuItem(L("A&juda", "&Help"));
-        var update = Command(L("Verificar atualizações", "Check for updates"), () => EditSettings(false, section: 5, checkUpdate: true));
-        var about = Command(L("Sobre o NIX Code", "About NIX Code"), () => EditSettings(profile: true));
+        var update = Command(L("Verificar atualizações", "Check for updates"), () => EditSettings(SettingsSection.Diagnostics, checkUpdate: true));
+        var about = Command(L("Sobre o NIX Code", "About NIX Code"), () => EditSettings(SettingsSection.Profile));
         menu.DropDownItems.AddRange([
             Command(L("Documentação", "Documentation"), () => OpenLink(new Uri(Settings.OfficialRepo + "#readme"))),
             Command(L("Repositório oficial", "Official repository"), () => OpenLink(new Uri(Settings.OfficialRepo))),
@@ -188,7 +190,11 @@ internal sealed partial class MainWindow
     private static void StyleTitlePopup(ToolStripMenuItem item)
     {
         Theme.StyleSubmenu(item);
-        if (item.DropDown is ToolStripDropDownMenu popup) popup.ShowImageMargin = false;
+        if (item.DropDown is ToolStripDropDownMenu popup)
+        {
+            popup.ShowImageMargin = false;
+            popup.Opening += (_, _) => popup.MinimumSize = new Size(popup.LogicalToDeviceUnits(214), 0);
+        }
     }
 
     private ToolStripMenuItem Command(string title, Action action, string shortcut = "")

@@ -1,36 +1,39 @@
+using System.Globalization;
 using System.Net.Http.Json;
 using System.Text.Json;
 
 namespace NixCode;
 
-internal sealed class SettingsWindow : Form
+internal enum SettingsSection { Profile, General, Models, Providers, Downloads, Appearance, System, Diagnostics }
+
+internal sealed class SettingsView : UserControl
 {
     private readonly Settings options;
     private readonly bool en;
-    private readonly ComboBox backend;
-    private readonly ComboBox language;
-    private readonly ComboBox wsl;
+    private readonly SettingsChoice backend;
+    private readonly SettingsChoice language;
+    private readonly SettingsChoice wsl;
     private readonly TextBox runtime = Theme.Field();
     private readonly TextBox git = Theme.Field();
     private readonly TextBox endpoint = Theme.Field();
     private readonly TextBox key = Theme.Field();
     private readonly TextBox modelId = Theme.Field();
     private readonly TextBox gguf = Theme.Field();
-    private readonly ComboBox profile;
-    private readonly ComboBox catalog;
-    private readonly CheckBox vulkan;
-    private readonly CheckBox reduce;
-    private readonly NumericUpDown glow = new() { Minimum = 0, Maximum = 100, Width = 65 };
-    private readonly NumericUpDown calls = new() { Minimum = 2, Maximum = 30, Width = 65 };
+    private readonly SettingsChoice profile;
+    private readonly SettingsChoice catalog;
+    private readonly SettingsSwitch vulkan = new();
+    private readonly SettingsSwitch reduce = new();
+    private readonly SettingsNumber glow = new(0, 100);
+    private readonly SettingsNumber calls = new(2, 30);
     private readonly Label status = Theme.Label("", true);
     private readonly RichTextBox report = Theme.TextPanel();
     private readonly TextBox alias = Theme.Field();
-    private readonly NumericUpDown faceSize = Measure(75, 130);
-    private readonly NumericUpDown faceSpeed = Measure(60, 150);
-    private readonly NumericUpDown faceExpression = Measure(0, 100);
-    private readonly NumericUpDown sleepMinutes = Measure(0, 60);
-    private readonly CheckBox kawaii = new() { AutoSize = true };
-    private readonly CheckBox showTools = new() { AutoSize = true };
+    private readonly SettingsNumber faceSize = new(75, 130);
+    private readonly SettingsNumber faceSpeed = new(60, 150);
+    private readonly SettingsNumber faceExpression = new(0, 100);
+    private readonly SettingsNumber sleepMinutes = new(0, 60);
+    private readonly SettingsSwitch kawaii = new();
+    private readonly SettingsSwitch showTools = new();
     private readonly Button[] palette = new Button[6];
     private readonly string[] models;
     private readonly string[] online;
@@ -38,30 +41,51 @@ internal sealed class SettingsWindow : Form
     private CancellationTokenSource? active;
     private bool closeRequested;
 
-    public SettingsWindow(Settings options, bool en, bool startAtProfile = false, int initialSection = -1, bool checkUpdate = false)
+    private readonly ScrollViewport viewport = new() { BackColor = Theme.Canvas };
+    private readonly ScrollViewport categoryViewport = new() { BackColor = Theme.Panel };
+    private readonly Panel content = new() { BackColor = Theme.Canvas };
+    private readonly Panel categoryList = new() { BackColor = Theme.Panel };
+    private readonly TextBox search = Theme.Field();
+    private readonly Label title = Theme.Label("");
+    private readonly Label subtitle = Theme.Label("", true);
+    private readonly Label noResults = Theme.Label("", true);
+    private readonly Dictionary<SettingsSection, Page> pages = [];
+    private readonly List<(Label Label, SettingsSection[] Sections)> groups = [];
+    private readonly Panel footer = new() { Dock = DockStyle.Bottom, BackColor = Theme.Canvas };
+    private readonly RoundedSurface searchSurface;
+    private SettingsSection section;
+    private bool arranging;
+    private readonly Panel navigationHeader = new() { Dock = DockStyle.Top, BackColor = Theme.Panel };
+    private readonly Label navigationTitle = Theme.Label("");
+    internal readonly Panel Navigation = new() { Dock = DockStyle.Fill, BackColor = Theme.Panel };
+    public event Action? Saved;
+    public event Action? CloseRequested;
+
+    private sealed record Page(FluentButton Link, string Detail, string Keywords, SettingsRows[] Rows);
+
+    public SettingsView(Settings options, bool en, SettingsSection initialSection)
     {
         this.options = options;
         this.en = en;
-        Text = L("Configurações", "Settings") + " · NIX Code";
-        BackColor = Theme.Panel;
+        Dock = DockStyle.Fill;
+        BackColor = Theme.Canvas;
         ForeColor = Theme.Ink;
         Font = Theme.Sans;
-        StartPosition = FormStartPosition.CenterParent;
-        ClientSize = new(882, 610);
-        MinimumSize = new(830, 560);
+        viewport.ReducedMotion = categoryViewport.ReducedMotion = options.ReducedMotion;
         models = (string[])options.Models.Clone();
         online = (string[])options.OnlineModels.Clone();
         runtime.Text = options.Runtime;
         git.Text = options.Git;
         endpoint.Text = options.Endpoint;
         key.UseSystemPasswordChar = true;
-        backend = Theme.Combo("GGUF", L("API compatível", "Compatible API"));
+        endpoint.TextChanged += (_, _) => key.Clear();
+        backend = new("GGUF", L("API compatível", "Compatible API"));
         backend.SelectedIndex = options.Backend == "GGUF" ? 0 : 1;
-        language = Theme.Combo("Português", "English");
+        language = new("Português", "English");
         language.SelectedIndex = options.Language == "en" ? 1 : 0;
-        wsl = Theme.Combo("PowerShell");
+        wsl = new("PowerShell");
         if (options.Wsl is { } distribution) { wsl.Items.Add(distribution); wsl.SelectedIndex = 1; }
-        profile = Theme.Combo(L("Baixa", "Low"), L("Média", "Medium"), L("Alta", "High"));
+        profile = new(L("Baixa", "Low"), L("Média", "Medium"), L("Alta", "High"));
         editing = options.Profile;
         profile.SelectedIndex = editing;
         profile.SelectedIndexChanged += (_, _) =>
@@ -70,155 +94,339 @@ internal sealed class SettingsWindow : Form
             editing = profile.SelectedIndex;
             UpdateProfile();
         };
-        catalog = Theme.Combo(Downloads.Models.Select(asset => $"{asset.Name} · {asset.Bytes / 1e9:0.00} GB").ToArray());
-        catalog.Width = 415;
-        vulkan = new CheckBox { AutoSize = true, Text = L("Tentar Vulkan", "Try Vulkan"), Checked = options.Vulkan };
-        reduce = new CheckBox { AutoSize = true, Text = L("Movimento reduzido", "Reduced motion"), Checked = options.ReducedMotion };
-        glow.Value = Math.Clamp(options.Glow, 0, 100);
-        calls.Value = Math.Clamp(options.MaxCalls, 2, 30);
-        UpdateProfile();
-
-        var layout = new TabControl { Dock = DockStyle.Fill, Padding = new(15, 8) };
-        var ai = Tab(layout, L("Inteligência", "Intelligence"));
-        Add(ai, Row(L("Backend", "Backend"), backend, Theme.Button("OpenCode Go", () =>
-        {
-            backend.SelectedIndex = 1;
-            endpoint.Text = ChatApi.OpenCodeGo.AbsoluteUri;
-            modelId.Text = "glm-5.3-flash";
-        }), Theme.Button("Ollama", () =>
-        {
-            backend.SelectedIndex = 1;
-            endpoint.Text = "http://127.0.0.1:11434/v1/";
-            modelId.Text = "";
-        })));
-        Add(ai, Row(L("Perfil", "Profile"), profile, Theme.Label(L("Cada perfil tem seu próprio modelo.", "Each profile has its own model."), true)));
-        Add(ai, Row("llama-server.exe", Wide(runtime), Theme.Button(L("Escolher…", "Browse…"), () =>
-            Browse(runtime, "llama-server.exe|llama-server.exe")), vulkan));
-        Add(ai, Row(L("GGUF do perfil", "Profile GGUF"), Wide(gguf), Theme.Button(L("Importar…", "Import…"), () => Browse(gguf, "GGUF|*.gguf"))));
-        Add(ai, Row("Endpoint", Wide(endpoint)));
-        Add(ai, Row(L("Modelo da API", "API model"), Wide(modelId)));
-        Add(ai, Row(L("Nova chave", "New key"), Wide(key),
-            Theme.Button(L("Excluir chave", "Delete key"), () => Guard(() => WindowsCredentials.Delete(Endpoint())))));
-        Add(ai, Theme.Row(Theme.Label(L("As chaves ficam no Gerenciador de Credenciais do Windows. APIs remotas podem gerar cobranças.",
-            "Keys stay in Windows Credential Manager. Remote APIs can incur charges."), true)));
-
-        var downloads = Tab(layout, L("Downloads", "Downloads"));
-        Add(downloads, Row("GGUF", catalog, Theme.Button(L("Baixar ou retomar", "Download or resume"), () => _ = DownloadModelAsync()),
-            Theme.Button(L("Remover", "Remove"), RemoveDownload)));
-        Add(downloads, Row("llama.cpp", Theme.Button(L("Baixar runtime", "Download runtime"), () => _ = DownloadRuntimeAsync()),
-            Theme.Button(L("Pausar", "Pause"), () => active?.Cancel())));
-        Add(downloads, Theme.Row(Theme.Label(L("Os arquivos vêm do Hugging Face e do GitHub. O SHA-256 é verificado antes do uso.",
-            "Files come from Hugging Face and GitHub. SHA-256 is verified before use."), true)));
-
-        var system = Tab(layout, L("Sistema", "System"));
-        Add(system, Row("Git", Wide(git), Theme.Button(L("Escolher…", "Browse…"), () => Browse(git, "git.exe|git.exe"))));
-        Add(system, Row("Terminal", wsl, Theme.Button(L("Detectar WSL", "Detect WSL"), () => _ = DetectAsync())));
-        Add(system, Row(L("Limite de chamadas por tarefa", "Model calls per task"), calls));
-        Add(system, Row(L("Idioma após reiniciar", "Language after restart"), language, reduce, Theme.Label("Glow"), glow));
-
-        var appearance = Tab(layout, L("Aparência", "Appearance"));
-        var face = options.Appearance ?? new FacePreferences();
-        faceSize.Value = Math.Clamp(face.Size, 75, 130);
-        faceSpeed.Value = Math.Clamp(face.Speed, 60, 150);
-        faceExpression.Value = Math.Clamp(face.Expression, 0, 100);
-        sleepMinutes.Value = Math.Clamp(face.Sleep, 0, 60);
-        kawaii.Checked = face.Kawaii;
-        kawaii.Text = L("Expressões Kawaii", "Kawaii expressions");
+        catalog = new(Downloads.Models.Select(asset => $"{asset.Name} · {asset.Bytes / 1e9:0.00} GB").ToArray());
+        vulkan.Checked = options.Vulkan;
+        reduce.Checked = options.ReducedMotion;
+        glow.Value = options.Glow;
+        calls.Value = options.MaxCalls;
         showTools.Checked = options.ShowTools;
-        showTools.Text = L("Mostrar painel técnico", "Show tools panel");
-        var original = new FacePreferences();
-        string[] savedColors = [face.NormalStart, face.NormalEnd, face.OnlineStart, face.OnlineEnd,
-            face.ExecutionStart, face.ExecutionEnd];
-        string[] baseColors = [original.NormalStart, original.NormalEnd, original.OnlineStart, original.OnlineEnd,
-            original.ExecutionStart, original.ExecutionEnd];
-        for (var i = 0; i < palette.Length; i++)
-            palette[i] = ColorButton(savedColors[i], baseColors[i]);
-        Add(appearance, Row(L("Rosto (%)", "Face size (%)"), faceSize, Theme.Label(L("Velocidade (%)", "Speed (%)"), true),
-            faceSpeed, Theme.Label(L("Expressões (%)", "Expressions (%)"), true), faceExpression));
-        Add(appearance, Row(L("Sono (min; 0 desliga)", "Sleep (min; 0 off)"), sleepMinutes, kawaii, showTools));
-        Add(appearance, Row(L("Gradiente de repouso", "Idle gradient"), palette[0], palette[1]));
-        Add(appearance, Row(L("Gradiente online", "Online gradient"), palette[2], palette[3]));
-        Add(appearance, Row(L("Gradiente de execução", "Execution gradient"), palette[4], palette[5]));
-        Add(appearance, Row(L("Padrões", "Defaults"), Theme.Button(L("Restaurar rosto", "Reset face"), () =>
-        {
-            faceSize.Value = original.Size;
-            faceSpeed.Value = original.Speed;
-            faceExpression.Value = original.Expression;
-            sleepMinutes.Value = original.Sleep;
-            glow.Value = 70;
-            kawaii.Checked = original.Kawaii;
-            reduce.Checked = false;
-            for (var i = 0; i < palette.Length; i++)
-                SetColor(palette[i], ColorTranslator.FromHtml(baseColors[i]));
-        })));
-
-        var account = Tab(layout, L("Perfil", "Profile"));
         alias.Text = options.Alias;
         alias.MaxLength = 48;
-        Add(account, Row(L("Nome neste computador", "Name on this computer"), Wide(alias)));
-        Add(account, Row(L("Sobre", "About"), Theme.Label("NIX Code 1.0.0 · Windows x64 · GPL-3.0")));
-        if (startAtProfile) layout.SelectedTab = account;
+        UpdateProfile();
 
-        var diagnostics = Tab(layout, L("Diagnóstico", "Diagnostics"));
-        if (initialSection >= 0 && initialSection < layout.TabCount) layout.SelectedIndex = initialSection;
-        Shown += (_, _) =>
-        {
-            DarkTitleBar.Apply(Handle, transient: true);
-            if (checkUpdate) _ = CheckUpdatesAsync();
-        };
-        diagnostics.Controls.Add(report);
-        report.BringToFront();
-        var actions = Row(L("Windows", "Windows"),
-            Theme.Button(L("Gerar diagnóstico", "Generate report"), () => Guard(() =>
-            {
-                report.Text = Diagnostics.Hardware(options, en);
-            })),
-            Theme.Button(L("Verificar atualizações", "Check updates"), () => _ = CheckUpdatesAsync()),
-            Theme.Button("Feedback", () => Guard(() => MainWindow.OpenLink(new Uri(Settings.OfficialRepo + "/issues/new?labels=platform%3Awindows")))));
-        diagnostics.Controls.Add(actions);
-        actions.BringToFront();
+        PageFor(SettingsSection.Profile, FluentIcon.Person, L("Perfil local", "Local profile"),
+            L("Personalize seu nome neste computador e consulte a versão do NIX Code.", "Change your name on this computer and check the NIX Code version."), "conta account avatar sobre about nome name",
+            Row(L("Nome de exibição", "Display name"), L("Aparece no menu do avatar. As iniciais acompanham o nome.", "Shown in the avatar menu. Initials follow your name."), Field(alias)),
+            Row(L("Sobre o NIX Code", "About NIX Code"), "NIX Code 1.0.0 · Windows x64 · GPL-3.0"));
 
-        var save = Theme.Button(L("Salvar", "Save"), Save, true);
-        var bottom = Theme.Row(save, Theme.Button(L("Fechar", "Close"), Close), status);
-        bottom.Dock = DockStyle.Bottom;
-        Controls.Add(layout);
-        Controls.Add(bottom);
-        FormClosing += (_, e) =>
+        PageFor(SettingsSection.General, FluentIcon.Settings, L("Geral", "General"),
+            L("Ajuste o idioma, a área de trabalho e os atalhos do aplicativo.", "Manage language, workspace layout and keyboard shortcuts."), "idioma language atalhos shortcuts acessibilidade",
+            Row(L("Idioma", "Language"), L("A alteração entra em vigor ao reiniciar o aplicativo.", "The change takes effect after restarting the application."), language),
+            Row(L("Mostrar ferramentas", "Show tools"), L("Exibe o painel técnico do lado da conversa.", "Show the technical panel next to the conversation."), showTools),
+            Row(L("Atalhos de teclado", "Keyboard shortcuts"),
+                L("Ctrl+N · Novo chat\nCtrl+K · Pesquisar\nCtrl+L · Escrever no chat\nCtrl+, · Configurações\nF11 · Tela cheia",
+                  "Ctrl+N · New chat\nCtrl+K · Search\nCtrl+L · Write in chat\nCtrl+, · Settings\nF11 · Full screen")));
+
+        PageFor(SettingsSection.Models, FluentIcon.Code, L("Modelos locais", "Local models"),
+            L("Configure a inteligência do NIX e os modelos GGUF de cada perfil.", "Configure the NIX engine and GGUF models for each profile."), "inteligência intelligence llama servidor gguf gpu vulkan backend",
+            Row(L("Backend", "Engine"), L("Use GGUF local ou uma API compatível.", "Use local GGUF or a compatible API."), backend),
+            Row(L("Perfil de inteligência", "Intelligence profile"), L("Cada perfil guarda seu próprio modelo local e online.", "Each profile has its own local and online model."), profile),
+            Row("llama-server.exe", L("Executável que carrega o modelo local.", "Executable that loads the local model."), Field(runtime),
+                Action(L("Escolher…", "Browse…"), () => Browse(runtime, "llama-server.exe|llama-server.exe"))),
+            Row(L("GGUF do perfil", "Profile GGUF"), L("Selecione o arquivo de modelo para o perfil escolhido.", "Select the model file for the chosen profile."), Field(gguf),
+                Action(L("Importar…", "Import…"), () => Browse(gguf, "GGUF|*.gguf"))),
+            Row("Vulkan", L("Tenta usar a GPU do computador ao executar o modelo local.", "Try using the computer's GPU to run the local model."), vulkan));
+
+        PageFor(SettingsSection.Providers, FluentIcon.Globe, L("Provedores online", "Online providers"),
+            L("Conecte o NIX ao OpenCode Go, ao Ollama ou a outra API compatível.", "Connect NIX to OpenCode Go, Ollama or another compatible API."), "api chave senha credencial credential endpoint opencode ollama deepseek glm",
+            Row(L("Predefinições", "Presets"), L("Preenche o endpoint e habilita o backend de API.", "Fill in the endpoint and enable the API engine."),
+                Action("OpenCode Go", () => SelectProvider(ChatApi.OpenCodeGo.AbsoluteUri, "glm-5.3-flash")),
+                Action("Ollama", () => SelectProvider("http://127.0.0.1:11434/v1/", ""))),
+            Row("Endpoint", L("Endereço da API compatível, normalmente terminado em /v1/.", "Compatible API address, usually ending in /v1/."), Field(endpoint)),
+            Row(L("Modelo da API", "API model"), L("Identificador do modelo para o perfil selecionado.", "Model identifier for the selected profile."), Field(modelId)),
+            Row(L("Nova chave da API", "New API key"),
+                L("Salva com o endpoint no Gerenciador de Credenciais do Windows. APIs remotas podem gerar cobranças.",
+                  "Saved with the endpoint in Windows Credential Manager. Remote APIs can incur charges."), Field(key),
+                Action(L("Excluir chave", "Delete key"), () => Guard(() =>
+                {
+                    WindowsCredentials.Delete(Endpoint());
+                    key.Clear();
+                    status.Text = L("Chave removida para este endpoint.", "Key removed for this endpoint.");
+                }))));
+
+        PageFor(SettingsSection.Downloads, FluentIcon.Down, "Downloads",
+            L("Gerencie modelos e o runtime local. Os arquivos baixados passam por verificação SHA-256.", "Manage models and the local runtime. Downloads are verified with SHA-256."), "baixar retomar remover armazenamento storage hugging face llama",
+            Row(L("Catálogo GGUF", "GGUF catalog"), L("Escolha o modelo para baixar, retomar ou remover.", "Choose the model to download, resume or remove."), catalog,
+                Action(L("Baixar ou retomar", "Download or resume"), () => _ = DownloadModelAsync()), Action(L("Remover", "Remove"), RemoveDownload)),
+            Row("llama.cpp", L("Baixe o runtime ou pause a transferência em andamento.", "Download the runtime or pause the current transfer."),
+                Action(L("Baixar runtime", "Download runtime"), () => _ = DownloadRuntimeAsync()), Action(L("Pausar", "Pause"), () => active?.Cancel())));
+
+        var face = options.Appearance ?? new FacePreferences();
+        var original = new FacePreferences();
+        faceSize.Value = face.Size;
+        faceSpeed.Value = face.Speed;
+        faceExpression.Value = face.Expression;
+        sleepMinutes.Value = face.Sleep;
+        kawaii.Checked = face.Kawaii;
+        string[] savedColors = [face.NormalStart, face.NormalEnd, face.OnlineStart, face.OnlineEnd, face.ExecutionStart, face.ExecutionEnd];
+        string[] baseColors = [original.NormalStart, original.NormalEnd, original.OnlineStart, original.OnlineEnd, original.ExecutionStart, original.ExecutionEnd];
+        for (var i = 0; i < palette.Length; i++) palette[i] = ColorButton(savedColors[i], baseColors[i]);
+        PageFor(SettingsSection.Appearance, FluentIcon.Favorite, L("Aparência", "Appearance"),
+            L("Ajuste o rosto, o brilho e o movimento do NIX.", "Adjust the NIX face, glow and motion."), "personalização animações face expressão brilho glow tema paleta accessibility",
+            Row(L("Movimento reduzido", "Reduced motion"), L("Respeita sua preferência por efeitos visuais mais suaves.", "Use gentler visual effects."), reduce),
+            Row(L("Brilho ambiente (%)", "Ambient glow (%)"), L("Intensidade da luz ao redor do rosto.", "Light intensity around the face."), glow),
+            Row(L("Tamanho do rosto (%)", "Face size (%)"), "", faceSize),
+            Row(L("Velocidade das animações (%)", "Animation speed (%)"), "", faceSpeed),
+            Row(L("Intensidade das expressões (%)", "Expression intensity (%)"), "", faceExpression),
+            Row(L("Sono após inatividade (min)", "Sleep after inactivity (min)"), L("Use 0 para desativar o sono automático.", "Set to 0 to disable automatic sleep."), sleepMinutes),
+            Row(L("Expressões Kawaii", "Kawaii expressions"), "", kawaii),
+            Row(L("Gradiente de repouso", "Idle gradient"), "", palette[0], palette[1]),
+            Row(L("Gradiente online", "Online gradient"), "", palette[2], palette[3]),
+            Row(L("Gradiente de execução", "Execution gradient"), "", palette[4], palette[5]),
+            Row(L("Restaurar padrões", "Restore defaults"), L("Restaura animações, cores e brilho do rosto.", "Reset face animations, colors and glow."),
+                Action(L("Restaurar rosto", "Reset face"), () =>
+                {
+                    faceSize.Value = original.Size;
+                    faceSpeed.Value = original.Speed;
+                    faceExpression.Value = original.Expression;
+                    sleepMinutes.Value = original.Sleep;
+                    glow.Value = 70;
+                    kawaii.Checked = original.Kawaii;
+                    reduce.Checked = false;
+                    for (var i = 0; i < palette.Length; i++) SetColor(palette[i], ColorTranslator.FromHtml(baseColors[i]));
+                })));
+
+        PageFor(SettingsSection.System, FluentIcon.Terminal, L("Sistema e terminal", "System and terminal"),
+            L("Escolha as ferramentas usadas pelo agente nos seus workspaces.", "Choose the tools the agent uses in your workspaces."), "ferramentas git powershell wsl ubuntu chamadas terminal workspace",
+            Row("Git", L("Selecione o executável do Git.", "Select the Git executable."), Field(git),
+                Action(L("Escolher…", "Browse…"), () => Browse(git, "git.exe|git.exe"))),
+            Row("Terminal", L("Use PowerShell ou uma distribuição WSL detectada.", "Use PowerShell or a detected WSL distribution."), wsl,
+                Action(L("Detectar WSL", "Detect WSL"), () => _ = DetectAsync())),
+            Row(L("Limite de chamadas por tarefa", "Model calls per task"),
+                L("Número máximo de chamadas do agente ao modelo.", "Maximum number of agent calls to the model."), calls));
+
+        report.BackColor = Theme.Control;
+        report.ScrollBars = RichTextBoxScrollBars.None;
+        PageFor(SettingsSection.Diagnostics, FluentIcon.Info, L("Diagnóstico e suporte", "Diagnostics and support"),
+            L("Consulte informações do Windows, verifique atualizações e envie feedback.", "View Windows information, check for updates and send feedback."), "diagnóstico atualizações update feedback logs suporte hardware",
+            Row("Windows", L("Gere um relatório das capacidades deste computador.", "Generate a report of this computer's capabilities."),
+                Action(L("Gerar diagnóstico", "Generate report"), () => Guard(() => report.Text = Diagnostics.Hardware(options, en))),
+                Action(L("Verificar atualizações", "Check updates"), CheckForUpdates),
+                Action("Feedback", () => Guard(() => MainWindow.OpenLink(new Uri(Settings.OfficialRepo + "/issues/new?labels=platform%3Awindows"))))),
+            Row(L("Relatório", "Report"), "", report));
+
+        AddGroup(L("Perfil", "Profile"), SettingsSection.Profile);
+        AddGroup(L("Aplicativo", "Application"), SettingsSection.General, SettingsSection.Models,
+            SettingsSection.Providers, SettingsSection.Downloads, SettingsSection.Appearance);
+        AddGroup(L("Ferramentas", "Tools"), SettingsSection.System);
+        AddGroup(L("Suporte", "Support"), SettingsSection.Diagnostics);
+
+        title.Font = new Font(Theme.Sans.FontFamily, 23, FontStyle.Bold);
+        subtitle.Font = Theme.Sans;
+        content.Controls.AddRange([title, subtitle]);
+        viewport.Attach(content);
+        search.PlaceholderText = L("Pesquisar configurações", "Search settings");
+        search.AccessibleName = search.PlaceholderText;
+        search.TextChanged += (_, _) => { categoryViewport.ScrollTo(0); ArrangeCategories(); };
+        search.KeyDown += (_, e) =>
         {
-            if (active is not null) { e.Cancel = true; closeRequested = true; active.Cancel(); }
+            if (e.KeyCode != Keys.Enter) return;
+            var match = pages.Values.FirstOrDefault(page => Matches(page));
+            if (match is not null) match.Link.PerformClick();
+            e.SuppressKeyPress = true;
         };
+        searchSurface = Field(search);
+        navigationTitle.Text = L("Configurações", "Settings");
+        navigationTitle.Font = Theme.Subtitle;
+        var searchIcon = Theme.IconButton(L("Pesquisar configurações", "Search settings"), FluentIcon.Find, FocusSearch);
+        searchIcon.TabStop = false;
+        searchSurface.Controls.Add(searchIcon);
+        searchSurface.Resize += (_, _) =>
+        {
+            var left = Ui(32);
+            searchIcon.SetBounds(Ui(1), Ui(1), Ui(28), searchSurface.Height - Ui(2));
+            search.SetBounds(left, Math.Max(0, (searchSurface.Height - search.PreferredHeight) / 2),
+                Math.Max(0, searchSurface.Width - left - Ui(8)), search.PreferredHeight);
+        };
+        navigationHeader.Controls.AddRange([navigationTitle, searchSurface]);
+        categoryViewport.Attach(categoryList);
+        categoryList.Controls.Add(noResults);
+        Navigation.Controls.Add(categoryViewport);
+        Navigation.Controls.Add(navigationHeader);
+        navigationHeader.Resize += (_, _) =>
+        {
+            navigationTitle.Location = new Point(Ui(13), Ui(15));
+            searchSurface.SetBounds(Ui(12), Ui(44), Math.Max(0, navigationHeader.Width - Ui(24)), Ui(34));
+        };
+        Navigation.Resize += (_, _) => { navigationHeader.Height = Ui(90); ArrangeCategories(); };
+        categoryViewport.Resize += (_, _) => ArrangeCategories();
+
+        var save = Theme.Button(L("Salvar", "Save"), Save, true, FluentIcon.Save);
+        var back = Action(L("Voltar ao chat", "Back to chat"), RequestClose);
+        status.AutoEllipsis = true;
+        status.AutoSize = false;
+        footer.Controls.AddRange([save, back, status]);
+        footer.Paint += (_, e) =>
+        {
+            using var stroke = new Pen(Theme.ComposerStroke);
+            e.Graphics.DrawLine(stroke, Ui(12), 0, footer.Width - Ui(12), 0);
+        };
+        footer.Resize += (_, _) =>
+        {
+            save.Location = new Point(Ui(12), Ui(9));
+            back.Location = new Point(save.Right + Ui(8), Ui(9));
+            var separate = footer.Width < Ui(590);
+            status.SetBounds(separate ? Ui(12) : back.Right + Ui(10), separate ? Ui(47) : Ui(9),
+                Math.Max(0, footer.Width - (separate ? Ui(24) : back.Right + Ui(24))), Ui(30));
+        };
+        Controls.Add(viewport);
+        Controls.Add(footer);
+        viewport.Resize += (_, _) => ArrangeContent();
+        Resize += (_, _) => footer.Height = Ui(Width < Ui(590) ? 82 : 51);
+        SelectSection(initialSection);
     }
 
+    private int Ui(int value) => LogicalToDeviceUnits(value);
     private string L(string pt, string english) => en ? english : pt;
+    private static RoundedSurface Field(TextBox field) => SettingsRows.Field(field);
+    private static SettingsRows Row(string caption, string detail, params Control[] fields) => new(caption, detail, fields);
 
-    private static TabPage Tab(TabControl tabs, string title)
+    private static FluentButton Action(string text, Action click)
     {
-        var page = new TabPage(title) { BackColor = Theme.Panel, AutoScroll = true };
-        tabs.TabPages.Add(page);
-        return page;
+        var button = Theme.Button(text, click);
+        button.Tone = ButtonTone.Surface;
+        return button;
     }
 
-    private static void Add(TabPage page, Control row)
+    private void SelectProvider(string address, string model)
     {
-        page.Controls.Add(row);
-        row.BringToFront();
+        backend.SelectedIndex = 1;
+        endpoint.Text = address;
+        modelId.Text = model;
     }
 
-    private static Control Row(string name, params Control[] items)
+    private void PageFor(SettingsSection id, FluentIcon icon, string caption, string detail, string keywords, params SettingsRows[] rows)
+    {
+        var button = Theme.Button(caption, () => SelectSection(id), icon: icon);
+        button.AutoSize = false;
+        button.TextAlign = ContentAlignment.MiddleLeft;
+        button.AccessibleName = caption;
+        categoryList.Controls.Add(button);
+        pages.Add(id, new Page(button, detail, keywords, rows));
+        foreach (var row in rows)
+        {
+            row.Visible = false;
+            content.Controls.Add(row);
+            foreach (Control control in row.Controls) RevealOnFocus(control, row);
+        }
+    }
+
+    private void RevealOnFocus(Control control, Control row)
+    {
+        control.GotFocus += (_, _) => viewport.Reveal(row);
+        foreach (Control child in control.Controls) RevealOnFocus(child, row);
+    }
+
+    private void AddGroup(string name, params SettingsSection[] sections)
     {
         var label = Theme.Label(name, true);
-        label.AutoSize = false;
-        label.Size = new Size(147, 24);
-        return Theme.Row([label, ..items]);
+        label.Font = Theme.Small;
+        categoryList.Controls.Add(label);
+        groups.Add((label, sections));
     }
 
-    private static NumericUpDown Measure(int min, int max) => new() { Minimum = min, Maximum = max, Width = 66 };
+    private bool Matches(Page page)
+    {
+        var compare = CultureInfo.CurrentCulture.CompareInfo;
+        return compare.IndexOf(page.Link.Text + " " + page.Detail + " " + page.Keywords, search.Text.Trim(),
+            CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) >= 0;
+    }
+
+    private void ArrangeCategories()
+    {
+        var y = 0;
+        foreach (var (label, items) in groups)
+        {
+            var matches = items.Where(item => Matches(pages[item])).ToArray();
+            label.Visible = matches.Length > 0;
+            if (matches.Length > 0)
+            {
+                label.Location = new Point(Ui(14), y + Ui(8));
+                y += Ui(29);
+            }
+            foreach (var id in items)
+            {
+                var button = pages[id].Link;
+                var show = matches.Contains(id);
+                button.Visible = show;
+                if (!show) continue;
+                button.SetBounds(Ui(7), y, Math.Max(1, categoryViewport.ViewWidth - Ui(12)), Ui(35));
+                y += Ui(37);
+            }
+            if (matches.Length > 0) y += Ui(8);
+        }
+        noResults.Text = L("Nenhuma categoria", "No matching category");
+        noResults.Visible = y == 0;
+        noResults.Location = new Point(Ui(14), Ui(10));
+        categoryViewport.SetExtent(Math.Max(y + Ui(12), Ui(42)));
+    }
+
+    public void SelectSection(SettingsSection selected)
+    {
+        foreach (var (id, page) in pages)
+        {
+            page.Link.Selected = id == selected;
+            foreach (var row in page.Rows) row.Visible = id == selected;
+        }
+        section = selected;
+        title.Text = pages[section].Link.Text;
+        subtitle.Text = pages[section].Detail;
+        viewport.ScrollTo(0);
+        ArrangeContent();
+    }
+
+    private void ArrangeContent()
+    {
+        if (arranging) return;
+        arranging = true;
+        try
+        {
+            var width = Math.Min(Ui(850), Math.Max(1, viewport.ViewWidth - Ui(42)));
+            var x = Math.Max(Ui(10), (viewport.ViewWidth - width) / 2);
+            title.MaximumSize = subtitle.MaximumSize = new Size(width, 0);
+            title.Location = new Point(x, Ui(31));
+            subtitle.Location = new Point(x, title.Bottom + Ui(5));
+            var y = subtitle.Bottom + Ui(27);
+            foreach (var row in pages[section].Rows)
+            {
+                row.BackColor = Theme.Canvas;
+                row.SetBounds(x, y, width, row.Arrange(width));
+                y = row.Bottom;
+            }
+            viewport.SetExtent(y + Ui(24));
+        }
+        finally { arranging = false; }
+    }
+
+    public void FocusSearch() => search.Focus();
+    public void CheckForUpdates() => _ = CheckUpdatesAsync();
+
+    public void RequestClose()
+    {
+        if (active is null) CloseRequested?.Invoke();
+        else
+        {
+            closeRequested = true;
+            active.Cancel();
+        }
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            Navigation.Dispose();
+            title.Font.Dispose();
+        }
+        base.Dispose(disposing);
+    }
 
     private Button ColorButton(string color, string original)
     {
         if (color is not { Length: 7 } || color[0] != '#' || !color.Skip(1).All(Uri.IsHexDigit))
             color = original;
         var button = Theme.Button(color, () => { });
+        button.Tone = ButtonTone.Swatch;
         SetColor(button, ColorTranslator.FromHtml(color));
         button.Click += (_, _) =>
         {
@@ -235,7 +443,48 @@ internal sealed class SettingsWindow : Form
         button.Text = $"#{color.R:X2}{color.G:X2}{color.B:X2}";
     }
 
-    private static TextBox Wide(TextBox field) { field.Width = 445; return field; }
+#if DEBUG
+    internal bool CheckSearch()
+    {
+        search.Text = "diagnostico";
+        var found = pages.Count(entry => Matches(entry.Value)) == 1 && Matches(pages[SettingsSection.Diagnostics]);
+        search.Clear();
+        return found;
+    }
+
+    internal bool CheckSettingsPersistence()
+    {
+        var path = Path.Combine(Settings.StatePath, "settings.json");
+        var previous = File.ReadAllBytes(path);
+        var address = new Uri($"https://{Guid.NewGuid():N}.invalid/v1/");
+        var sample = Guid.NewGuid().ToString("N");
+        try
+        {
+            SelectProvider(address.AbsoluteUri, "v5-smoke-middle");
+            gguf.Text = "v5-smoke-middle.gguf";
+            profile.SelectedIndex = (editing + 1) % models.Length;
+            modelId.Text = "v5-smoke-other";
+            profile.SelectedIndex = (editing + models.Length - 1) % models.Length;
+            if (modelId.Text != "v5-smoke-middle" || gguf.Text != "v5-smoke-middle.gguf" || !key.UseSystemPasswordChar)
+                return false;
+            alias.Text = "NIX V5 Teste";
+            key.Text = sample;
+            Save();
+            var persisted = Settings.Load();
+            return persisted.Alias == "NIX V5 Teste" && persisted.Backend == "API" &&
+                persisted.OnlineModels[editing] == "v5-smoke-middle" &&
+                persisted.OnlineModels[(editing + 1) % models.Length] == "v5-smoke-other" &&
+                persisted.Models[editing] == "v5-smoke-middle.gguf" &&
+                persisted.Endpoint == address.AbsoluteUri &&
+                !File.ReadAllText(path).Contains(sample, StringComparison.Ordinal) && WindowsCredentials.Read(address) == sample;
+        }
+        finally
+        {
+            WindowsCredentials.Delete(address);
+            File.WriteAllBytes(path, previous);
+        }
+    }
+#endif
 
     private void ReadProfile()
     {
@@ -244,17 +493,17 @@ internal sealed class SettingsWindow : Form
     }
     private void UpdateProfile() { gguf.Text = models[editing]; modelId.Text = online[editing]; }
 
-    private static void Browse(TextBox field, string filter)
+    private void Browse(TextBox field, string filter)
     {
         using var picker = new OpenFileDialog { Filter = filter, CheckFileExists = true };
-        if (picker.ShowDialog() == DialogResult.OK) field.Text = picker.FileName;
+        if (picker.ShowDialog(this) == DialogResult.OK) field.Text = picker.FileName;
     }
 
     private Uri Endpoint() => ChatApi.Validate(new Uri(endpoint.Text.Trim(), UriKind.Absolute));
 
     private void Save() => Guard(() =>
     {
-        if (active is not null) return;
+        if (active is not null || closeRequested) return;
         var isGguf = backend.SelectedIndex == 0;
         if (!isGguf || !string.IsNullOrEmpty(key.Text))
         {
@@ -281,7 +530,9 @@ internal sealed class SettingsWindow : Form
             (int)sleepMinutes.Value, kawaii.Checked, palette[0].Text, palette[1].Text, palette[2].Text,
             palette[3].Text, palette[4].Text, palette[5].Text);
         options.Save();
-        DialogResult = DialogResult.OK;
+        key.Clear();
+        Saved?.Invoke();
+        CloseRequested?.Invoke();
     });
 
     private Task DownloadModelAsync() => RunAsync(async (ct, progress) =>
@@ -363,16 +614,22 @@ internal sealed class SettingsWindow : Form
 
     private async Task RunAsync(Func<CancellationToken, IProgress<int>, Task> run)
     {
-        if (active is not null) return;
+        if (active is not null || closeRequested) return;
         using var task = new CancellationTokenSource(TimeSpan.FromMinutes(60));
         active = task;
-        try { await run(task.Token, new Progress<int>(percent => status.Text = $"{percent}%")); }
+        try
+        {
+            await run(task.Token, new Progress<int>(percent =>
+            {
+                if (!IsDisposed && ReferenceEquals(active, task)) status.Text = $"{percent}%";
+            }));
+        }
         catch (OperationCanceledException) { status.Text = L("Operação interrompida.", "Operation stopped."); }
         catch (Exception ex) { status.Text = ex.Message; }
         finally
         {
             active = null;
-            if (closeRequested) BeginInvoke(Close);
+            if (closeRequested) BeginInvoke(() => CloseRequested?.Invoke());
         }
     }
 

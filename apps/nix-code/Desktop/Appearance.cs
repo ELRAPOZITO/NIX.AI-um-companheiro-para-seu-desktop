@@ -11,10 +11,10 @@ internal enum FluentIcon
     Terminal = 0xE756, Task = 0xE9D5, Shield = 0xEA18, Options = 0xE712, Remove = 0xE711,
     Down = 0xE70D, Up = 0xE70E, Back = 0xE72B, Forward = 0xE72A, Globe = 0xE774, Refresh = 0xE72C,
     SendFill = 0xE725, SendUp = 0xE74A, Home = 0xE80F, Chat = 0xE8BD, Compose = 0xE70F,
-    Pane = 0xE8A0, Copy = 0xE8C8, Save = 0xE74E, Undo = 0xE7A7, Favorite = 0xE734, Info = 0xE946, Code = 0xE943
+    Pane = 0xE8A0, Copy = 0xE8C8, Save = 0xE74E, Undo = 0xE7A7, Favorite = 0xE734, Info = 0xE946, Code = 0xE943, Exit = 0xF3B1, Minus = 0xE738
 }
 
-internal enum ButtonTone { Quiet, Surface, Primary, Avatar, Home }
+internal enum ButtonTone { Quiet, Surface, Primary, Avatar, Home, Swatch }
 
 internal static class Theme
 {
@@ -22,6 +22,8 @@ internal static class Theme
     public static readonly Color Canvas = Pick("#1F1B18", SystemColors.Window);
     public static readonly Color Panel = Pick("#2C2621", SystemColors.Control);
     public static readonly Color Control = Pick("#373029", SystemColors.Control);
+    public static readonly Color PopupSurface = Pick("#302721", SystemColors.Menu);
+    public static readonly Color PopupEdge = Pick("#54463A", SystemColors.MenuText);
     public static readonly Color ScrollThumb = Pick("#74665A", SystemColors.WindowText);
     public static readonly Color ComposerStroke = Pick("#4A4037", SystemColors.ControlDark);
     public static readonly Color AvatarFill = Pick("#9E8051", SystemColors.Highlight);
@@ -111,22 +113,42 @@ internal static class Theme
 
     public static ContextMenuStrip Menu()
     {
-        var menu = new ContextMenuStrip
-        {
-            BackColor = Control, ForeColor = Ink, Font = Sans, Padding = new(4),
-            Renderer = new PopupRenderer() { RoundedEdges = true }
-        };
-        menu.Opening += (_, _) => menu.Tag = DarkTitleBar.ExposeMenu(menu.Handle);
+        var menu = new ContextMenuStrip();
+        StylePopup(menu);
         return menu;
     }
 
-    public static void StyleSubmenu(ToolStripDropDownItem item)
+    public static void StyleSubmenu(ToolStripDropDownItem item) => StylePopup(item.DropDown);
+
+    private static void StylePopup(ToolStripDropDown popup)
     {
-        var popup = item.DropDown;
-        popup.BackColor = Control;
+        popup.BackColor = PopupSurface;
         popup.ForeColor = Ink;
-        popup.Renderer = new PopupRenderer() { RoundedEdges = true };
-        popup.Opening += (_, _) => popup.Tag = DarkTitleBar.ExposeMenu(popup.Handle);
+        popup.Font = Sans;
+        popup.Renderer = new PopupRenderer { RoundedEdges = true };
+        popup.Opening += (_, _) =>
+        {
+            var pad = popup.LogicalToDeviceUnits(7);
+            popup.Padding = new Padding(pad);
+            foreach (ToolStripItem item in popup.Items)
+                if (item is ToolStripMenuItem)
+                    item.Padding = new Padding(pad + 2, popup.LogicalToDeviceUnits(7), pad + pad / 2, popup.LogicalToDeviceUnits(7));
+            popup.Tag = DarkTitleBar.ExposeMenu(popup.Handle);
+        };
+    }
+
+    internal static Bitmap MenuGlyph(FluentIcon glyph)
+    {
+        var icon = new Bitmap(20, 20);
+        using var g = Graphics.FromImage(icon);
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        if (!NavigationIcons.Draw(g, glyph, new RectangleF(0, 0, 20, 20), Muted, false))
+        {
+            using var font = new Font(Icon.FontFamily, 13, GraphicsUnit.Pixel);
+            using var brush = new SolidBrush(Muted);
+            g.DrawString(((char)glyph).ToString(), font, brush, new PointF(2, 1));
+        }
+        return icon;
     }
 
     public static ComboBox Combo(params string[] choices)
@@ -165,23 +187,44 @@ internal static class Theme
             if (e.ToolStrip.Tag is true)
                 DarkTitleBar.ClearGlass(e.Graphics, e.AffectedBounds);
             else
-                base.OnRenderToolStripBackground(e);
+            {
+                using var fallback = new SolidBrush(PopupSurface);
+                e.Graphics.FillRectangle(fallback, e.AffectedBounds);
+            }
         }
 
         protected override void OnRenderImageMargin(ToolStripRenderEventArgs e)
         {
-            if (e.ToolStrip.Tag is not true) base.OnRenderImageMargin(e);
-            else
-            {
-                using var background = new SolidBrush(Control);
-                e.Graphics.FillRectangle(background, e.AffectedBounds);
-            }
+            // The shared backdrop extends under the icon and check columns.
         }
 
         protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e)
         {
-            if (e.Item.Selected || e.Item.Pressed || e.ToolStrip?.Tag is not true)
-                base.OnRenderMenuItemBackground(e);
+            if (!e.Item.Selected && !e.Item.Pressed) return;
+            var bounds = new Rectangle(2, 1, Math.Max(1, e.Item.Width - 4), Math.Max(1, e.Item.Height - 2));
+            var radius = Math.Min(7, bounds.Height / 2f);
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            using var path = new GraphicsPath();
+            path.AddRoundedRectangle(bounds, new SizeF(radius, radius));
+            using var highlight = new SolidBrush(Theme.HighContrast ? SystemColors.Highlight : Hover);
+            e.Graphics.FillPath(highlight, path);
+        }
+
+        protected override void OnRenderToolStripBorder(ToolStripRenderEventArgs e) { }
+
+        protected override void OnRenderSeparator(ToolStripSeparatorRenderEventArgs e)
+        {
+            using var border = new Pen(PopupEdge);
+            var y = e.Item.Height / 2;
+            e.Graphics.DrawLine(border, 8, y, e.Item.Width - 8, y);
+        }
+
+        protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
+        {
+            e.TextColor = !e.Item.Enabled
+                ? (HighContrast ? SystemColors.GrayText : Muted)
+                : HighContrast && e.Item.Selected ? SystemColors.HighlightText : Ink;
+            base.OnRenderItemText(e);
         }
     }
 
@@ -279,12 +322,14 @@ internal sealed class FluentButton : Button
     {
         graphics.SmoothingMode = SmoothingMode.AntiAlias;
         var primary = Enabled && Tone == ButtonTone.Primary;
-        var fill = primary ? Theme.Gold : Enabled && down ? Theme.Pressed : Enabled && hover ? Theme.Hover :
+        var fill = Tone == ButtonTone.Swatch ? (Theme.HighContrast ? SystemColors.Control : BackColor) :
+            primary ? Theme.Gold : Enabled && down ? Theme.Pressed : Enabled && hover ? Theme.Hover :
             Tone == ButtonTone.Home ? Theme.Control :
             Selected || Tone == ButtonTone.Surface ? Theme.Control : Color.Transparent;
         var ink = !Enabled ? (Theme.HighContrast ? SystemColors.GrayText : Color.FromArgb(160, Theme.Muted)) :
             primary ? (Theme.HighContrast ? SystemColors.HighlightText : Theme.Canvas) :
             Tone == ButtonTone.Home ? Theme.Gold :
+            Tone == ButtonTone.Swatch && Theme.HighContrast ? SystemColors.ControlText :
             Theme.HighContrast && (hover || down) ? SystemColors.HighlightText : ForeColor;
         using var shape = new GraphicsPath();
         if (primary && Text.Length == 0 || Tone == ButtonTone.Home)
@@ -302,7 +347,7 @@ internal sealed class FluentButton : Button
             using var background = new SolidBrush(fill);
             graphics.FillPath(background, shape);
         }
-        if (Focused && ShowFocusCues)
+        if (Focused && ShowFocusCues || Tone == ButtonTone.Swatch && hover)
         {
             using var focus = new Pen(Theme.Gold, Math.Max(1, Dpi(1)));
             graphics.DrawPath(focus, shape);

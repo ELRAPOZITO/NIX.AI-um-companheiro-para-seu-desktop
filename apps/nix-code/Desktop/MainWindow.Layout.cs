@@ -4,6 +4,11 @@ namespace NixCode;
 
 internal sealed partial class MainWindow
 {
+    private readonly Panel conversationPage = new() { Dock = DockStyle.Fill, BackColor = Theme.Canvas };
+    private readonly Panel chatNavigation = new() { Dock = DockStyle.Fill, BackColor = Theme.Panel };
+    private SettingsView? settingsView;
+    private bool closeAfterSettings;
+    private bool collapseSettingsNavigation;
     private readonly Panel navigation = new() { Dock = DockStyle.Left, Width = 267, BackColor = Theme.Panel };
     private readonly Panel navRail = new() { Dock = DockStyle.Left, Width = 55, BackColor = Theme.Panel };
     private readonly ScrollViewport chatViewport = new() { BackColor = Theme.Panel };
@@ -117,7 +122,7 @@ internal sealed partial class MainWindow
         Theme.Place(toolsPane, tabs, hide, fileButtonBar);
         toolsPane.Visible = options.ShowTools;
 
-        var centered = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Canvas };
+        var centered = conversationPage;
         conversationView.AttachFace(faceHost);
         readingColumn.Controls.Add(conversationView);
         readingColumn.Controls.Add(composer);
@@ -296,10 +301,7 @@ internal sealed partial class MainWindow
 
         account.Tone = ButtonTone.Avatar;
         account.MonogramOnly = true;
-        var accountMenu = Theme.Menu();
-        accountMenu.Items.Add(L("Perfil e sobre", "Profile and about"), null, (_, _) => Guard(() => EditSettings(profile: true)));
-
-        account.Click += (_, _) => accountMenu.Show(account, new Point(0, 0), ToolStripDropDownDirection.AboveRight);
+        BuildProfileMenu();
         idleControls.Add(account);
         var bottom = new Panel { Dock = DockStyle.Bottom, Height = Ui(99), Padding = new Padding(Ui(6), 0, Ui(6), Ui(8)) };
         account.Dock = DockStyle.Bottom;
@@ -338,11 +340,12 @@ internal sealed partial class MainWindow
         };
 
         chatViewport.Attach(chatLinks);
-        navigation.Controls.Add(chatViewport);
-        navigation.Controls.Add(InsetRail(tasks));
-        navigation.Controls.Add(searchWrap);
-        navigation.Controls.Add(InsetRail(create));
-        navigation.Controls.Add(badge);
+        chatNavigation.Controls.Add(chatViewport);
+        chatNavigation.Controls.Add(InsetRail(tasks));
+        chatNavigation.Controls.Add(searchWrap);
+        chatNavigation.Controls.Add(InsetRail(create));
+        chatNavigation.Controls.Add(badge);
+        navigation.Controls.Add(chatNavigation);
 
         chatViewport.Resize += (_, _) => ResizeChatLinks();
 
@@ -476,7 +479,7 @@ internal sealed partial class MainWindow
                 menu.Items.Add(item);
             }
             menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add(L("Configurar modelos", "Configure models"), null, (_, _) => Guard(EditSettings));
+            menu.Items.Add(L("Configurar modelos", "Configure models"), null, (_, _) => Guard(() => EditSettings(SettingsSection.Models)));
             menu.Show(modelPicker, new Point(0, 0), ToolStripDropDownDirection.AboveRight);
         };
         pinChat.Text = L("Fixar conversa", "Pin conversation");
@@ -564,11 +567,12 @@ internal sealed partial class MainWindow
         toolsPane.Width = Math.Min(Math.Clamp(ClientSize.Width / 3, Ui(210), Ui(445)),
             Math.Max(Ui(160), ClientSize.Width - navRail.Width - Ui(335)));
         if (railTimer.Enabled) return;
-        if (fullScreen) { sideArea.Hide(); return; }
+        if (fullScreen && settingsView is null) { sideArea.Hide(); return; }
         sideArea.Show();
-        var expand = options.ShowSidebar && CanExpandSidebar();
+        var expand = settingsView is null ? options.ShowSidebar && CanExpandSidebar() : !collapseSettingsNavigation;
+        var width = settingsView is null ? SidebarWidth : Math.Max(Ui(150), SidebarWidth);
         navigation.Visible = sideDivider.Visible = expand;
-        sideArea.Width = navRail.Width + (expand ? SidebarWidth + sideDivider.Width : 0);
+        sideArea.Width = navRail.Width + (expand ? width + sideDivider.Width : 0);
     }
 
     private int SidebarWidth => NarrowWindow
@@ -580,6 +584,12 @@ internal sealed partial class MainWindow
 
     private void ToggleNavigation()
     {
+        if (settingsView is not null)
+        {
+            collapseSettingsNavigation = !collapseSettingsNavigation;
+            ApplyPaneWidths();
+            return;
+        }
         if (!CanExpandSidebar())
         {
             toolsPane.Visible = false;
@@ -610,6 +620,7 @@ internal sealed partial class MainWindow
 
     private void ToggleTools(int tab)
     {
+        if (settingsView is not null) return;
         var show = !toolsPane.Visible || tabs.SelectedIndex != tab;
         if (show) tabs.SelectedIndex = tab;
         SetToolsVisible(show);
@@ -635,6 +646,13 @@ internal sealed partial class MainWindow
 
     private void FocusChatSearch()
     {
+        if (settingsView is { } settings)
+        {
+            collapseSettingsNavigation = false;
+            ApplyPaneWidths();
+            settings.FocusSearch();
+            return;
+        }
         if (!navigation.Visible) ToggleNavigation();
         if (railTimer.Enabled)
             focusSearchAfterOpening = true;
@@ -650,6 +668,11 @@ internal sealed partial class MainWindow
 
     private void GoHome()
     {
+        if (settingsView is { } settings)
+        {
+            settings.RequestClose();
+            return;
+        }
         if (toolsPane.Visible) SetToolsVisible(false);
         if (!fullScreen && !options.ShowSidebar) ToggleNavigation();
         taskInput.Focus();
@@ -657,6 +680,13 @@ internal sealed partial class MainWindow
 
     protected override bool ProcessCmdKey(ref System.Windows.Forms.Message msg, Keys keyData)
     {
+        if (keyData == (Keys.Control | Keys.Oemcomma)) { Guard(EditSettings); return true; }
+        if (settingsView is { } settings)
+        {
+            if (keyData == Keys.Escape) { settings.RequestClose(); return true; }
+            if (keyData is (Keys.Control | Keys.N) or (Keys.Control | Keys.L)
+                or (Keys.Alt | Keys.Left) or (Keys.Alt | Keys.Right)) return true;
+        }
         if (keyData == (Keys.Control | Keys.L)) { taskInput.Focus(); return true; }
         if (keyData == (Keys.Control | Keys.K)) { FocusChatSearch(); return true; }
         if (keyData == (Keys.Control | Keys.N) && job is null) { Guard(NewChat); return true; }

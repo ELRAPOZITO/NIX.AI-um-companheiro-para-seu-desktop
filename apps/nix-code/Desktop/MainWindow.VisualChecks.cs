@@ -78,9 +78,21 @@ internal sealed partial class MainWindow
                     }
                 }
                 SetState(new(Stage.Idle, "Pronto"));
+                if (Environment.GetEnvironmentVariable("NIX_CODE_DATA_HOME") is { Length: > 0 })
+                {
+                    EditSettings(SettingsSection.Models);
+                    Require(settingsView is { Visible: true } && settingsView.Navigation.Visible && !readingColumn.Visible,
+                        "Configurações integradas no layout compacto");
+                    Require(settingsView!.CheckSearch(), "Pesquisa por categoria sem acentos");
+                    GoHome();
+                    Require(settingsView is null && readingColumn.Visible, "Retorno da navegação ao chat");
+                    using var settingsProbe = new SettingsView(Settings.Load(), en, SettingsSection.Providers);
+                    Require(settingsProbe.CheckSettingsPersistence(), "Rascunhos por perfil, persistência e credencial isolada");
+                }
                 var nativeBackdrop = micaBand;
                 File.WriteAllText(Path.Combine(evidenceFolder, "validation.txt"),
                     "PASS: WebView2, repouso, PowerShell, WSL (quando configurado), pesquisa pública azul, recuperação, cancelamento, janela compacta (430 e 550 DIP) e uma conversa real com o agente.\n" +
+                    "Com perfil isolado: configurações integradas, pesquisa, rascunhos por perfil, persistência e credencial de teste.\n" +
                     $"DPI: {DeviceDpi}. Faixa DWM aceita: {nativeBackdrop}. Tela: {Screen.FromControl(this).Bounds.Size}.\n");
             }
             catch (Exception ex)
