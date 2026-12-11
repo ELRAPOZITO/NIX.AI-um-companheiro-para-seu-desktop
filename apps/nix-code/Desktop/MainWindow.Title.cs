@@ -13,6 +13,7 @@ internal sealed partial class MainWindow
     private bool nativeLayoutSuspended;
     private bool applyingNativeWindowState;
     private FormWindowState nativeWindowState;
+    private bool nativeRedrawPending;
     internal bool InLiveResize => liveResizeStart.HasValue;
     internal AmberTheme.GradientCache Gradients { get; } = new();
     private bool fullScreen;
@@ -313,6 +314,17 @@ internal sealed partial class MainWindow
         }
     }
 
+    protected override CreateParams CreateParams
+    {
+        get
+        {
+            var parameters = base.CreateParams;
+            const int composited = 0x02000000; // WS_EX_COMPOSITED
+            if (usesCustomFrame) parameters.ExStyle |= composited;
+            return parameters;
+        }
+    }
+
     protected override void SetClientSizeCore(int width, int height)
     {
         // O caminho interno do WinForms usa a altura de uma legenda padrão.
@@ -414,6 +426,22 @@ internal sealed partial class MainWindow
         {
             base.WndProc(ref message);
             return;
+        }
+
+        const int positionChanging = 0x0046; // WM_WINDOWPOSCHANGING
+        if (message.Msg == positionChanging && message.LParam != IntPtr.Zero && !changingFullScreen &&
+            !IsIconic(message.HWnd) && IsZoomed(message.HWnd) != (nativeWindowState == FormWindowState.Maximized))
+        {
+            var position = Marshal.PtrToStructure<WindowPosition>(message.LParam);
+            const uint noSize = 0x0001; // SWP_NOSIZE
+            const uint noRedraw = 0x0008; // SWP_NOREDRAW
+            if ((position.Flags & noSize) == 0)
+            {
+                // A próxima pintura usa a geometria definitiva dos controles filhos.
+                position.Flags |= noRedraw;
+                nativeRedrawPending = true;
+                Marshal.StructureToPtr(position, message.LParam, false);
+            }
         }
 
         const int positionChanged = 0x0047; // WM_WINDOWPOSCHANGED
@@ -535,6 +563,11 @@ internal sealed partial class MainWindow
         }
 
         var needsLayout = stateChanged && !iconic;
+        Control[] panes = needsLayout
+            ? [sideArea, navigation, toolsPane, conversationPage, threadHeader, readingColumn, conversationView, faceHost, composer]
+            : [];
+        foreach (var pane in panes) pane.SuspendLayout();
+
         applyingNativeWindowState = needsLayout;
         try
         {
@@ -555,11 +588,16 @@ internal sealed partial class MainWindow
                     ResumeLayout(true);
                 }
             }
-            finally { applyingNativeWindowState = false; }
+            finally
+            {
+                foreach (var pane in panes) pane.ResumeLayout(true);
+                applyingNativeWindowState = false;
+            }
         }
 
-        if (needsLayout && Visible)
+        if ((needsLayout || nativeRedrawPending) && Visible && !iconic)
         {
+            nativeRedrawPending = false;
             const uint redrawClientAndChildren = 0x0181; // RDW_INVALIDATE | RDW_ALLCHILDREN | RDW_UPDATENOW
             RedrawWindow(message.HWnd, IntPtr.Zero, IntPtr.Zero, redrawClientAndChildren);
         }
@@ -673,6 +711,14 @@ internal sealed partial class MainWindow
         area.MaxSize = new Point(values.Work.Right - values.Work.Left + frameX * 2,
             values.Work.Bottom - values.Work.Top + frameY * 2);
         Marshal.StructureToPtr(area, data, false);
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct WindowPosition
+    {
+        public IntPtr Window, InsertAfter;
+        public int X, Y, Width, Height;
+        public uint Flags;
     }
 
     [StructLayout(LayoutKind.Sequential)]

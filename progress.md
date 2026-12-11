@@ -103,3 +103,8 @@ A referência do NIX orientou a proporção da lateral, a posição do rosto e o
 - Reproduzidos no ESTRELINHA a 96 DPI após minimizar e restaurar; a troca do modo de aceleração do WebView2 no ensaio manteve o defeito. A ocorrência atingia fundos de mais de um controle WinForms.
 - AmberTheme preserva um fundo opaco da mesma paleta quando a geometria temporária do cliente não comporta o degradê. O ensaio eliminou os blocos persistentes da restauração. A captura ainda mostrou um flash breve durante a maximização; as variantes mais invasivas não foram integradas.
 - A mudança nativa de estado agrupa as medidas da barra e dos painéis e repinta a árvore após o layout. O caso compacto com Ferramentas abertas estabiliza mais cedo, com quadros transitórios ainda visíveis na maximização.
+
+## 2026-12-11 — Transições compacta e ampla no Windows
+
+- A gravação de referência mostrou sobreposição de superfícies ao maximizar com Ferramentas abertas. O layout dos painéis passou a ser suspenso e retomado em conjunto, e o Windows compõe o desenho dos controles em buffer.
+- A pintura opaca do gradiente usa cópia nativa em escala 1:1 quando a transformação do destino é compatível. As transições mantêm os comandos, estilos e animações do Windows. A gravação e a medição de cada quadro ficam no ESTRELINHA.

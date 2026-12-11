@@ -165,16 +165,26 @@ internal static class AmberTheme
     {
         private Bitmap? sidebar;
         private Bitmap? content;
+        private OpaqueGradientBlit? sidebarBlit;
+        private OpaqueGradientBlit? contentBlit;
 
         internal void Paint(Graphics graphics, Rectangle bounds, Rectangle area, Color[] stops, bool sizing)
         {
-            ref var cache = ref (ReferenceEquals(stops, Sidebar) ? ref sidebar : ref content);
+            var isSidebar = ReferenceEquals(stops, Sidebar);
+            ref var cache = ref (isSidebar ? ref sidebar : ref content);
+            ref var blit = ref (isSidebar ? ref sidebarBlit : ref contentBlit);
             if (cache is null || (!sizing && cache.Size != area.Size))
             {
                 var next = Render(area.Size, stops);
+                blit?.Dispose();
                 cache?.Dispose();
                 cache = next;
+                blit = OpaqueGradientBlit.Create(next);
             }
+
+            if (cache.Size == area.Size &&
+                blit?.Draw(graphics, bounds, new Point(bounds.X - area.X, bounds.Y - area.Y)) == true)
+                return;
 
             // Durante o arraste, usa o degradê nas mesmas coordenadas relativas.
             var scaleX = (float)cache.Width / area.Width;
@@ -215,6 +225,8 @@ internal static class AmberTheme
 
         public void Dispose()
         {
+            sidebarBlit?.Dispose();
+            contentBlit?.Dispose();
             sidebar?.Dispose();
             content?.Dispose();
         }
