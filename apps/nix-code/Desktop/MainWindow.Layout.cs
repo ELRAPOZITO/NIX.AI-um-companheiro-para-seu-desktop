@@ -615,7 +615,7 @@ internal sealed partial class MainWindow
                 if (IsHandleCreated && Handle == window)
                 {
                     SendMessage(window, setRedraw, 1, 0);
-                    const uint repaint = 0x0585; // RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_UPDATENOW | RDW_FRAME
+                    const uint repaint = 0x05A1; // RDW_INVALIDATE | RDW_NOERASE | RDW_ALLCHILDREN | RDW_UPDATENOW | RDW_FRAME
                     RedrawWindow(window, IntPtr.Zero, IntPtr.Zero, repaint);
                 }
             }

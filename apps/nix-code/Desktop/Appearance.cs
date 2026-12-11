@@ -677,6 +677,7 @@ internal class RoundedSurface : Panel
 
     public RoundedSurface()
     {
+        DoubleBuffered = true;
         ResizeRedraw = true;
         BackColor = Theme.Control;
     }
