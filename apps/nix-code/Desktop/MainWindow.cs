@@ -676,16 +676,18 @@ internal sealed partial class MainWindow : Form, IMessageFilter
                 profiles.SelectedIndex = options.Profile;
                 PopulateStatus();
             };
+            view.Navigation.Hide();
             ApplyInternalLayout(() =>
             {
                 navigation.Controls.Add(view.Navigation);
                 conversationPage.Controls.Add(view);
-                view.BringToFront();
-                view.Show();
                 readingColumn.Hide();
                 threadHeader.Hide();
                 toolsPane.Hide();
                 chatNavigation.Hide();
+                view.BringToFront();
+                view.Show();
+                view.Navigation.Show();
                 ApplyPaneWidths();
                 UpdateChatNavigation();
             });
@@ -705,12 +707,12 @@ internal sealed partial class MainWindow : Form, IMessageFilter
         {
             settingsView = null;
             titleEditTarget = null;
+            view.Hide();
+            view.Navigation.Hide();
             chatNavigation.Show();
             threadHeader.Show();
             readingColumn.Show();
             toolsPane.Visible = options.ShowTools;
-            view.Hide();
-            view.Navigation.Hide();
             ApplyPaneWidths();
             UpdateChatNavigation();
         });

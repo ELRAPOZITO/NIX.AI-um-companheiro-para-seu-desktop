@@ -588,13 +588,38 @@ internal sealed partial class MainWindow
         menu.Items.Add(group);
     }
 
+    private bool layingOutInternalView;
+
     private void ApplyInternalLayout(Action update)
     {
-        // Mantém as superfícies existentes até que as medidas da nova tela estejam prontas.
         Control[] regions = [this, sideArea, navigation, conversationPage, readingColumn];
-        foreach (var region in regions) region.SuspendLayout();
-        try { update(); }
-        finally { ResumeNativePanes(regions); }
+        var window = !layingOutInternalView && IsHandleCreated && Visible && WindowState != FormWindowState.Minimized
+            ? Handle : IntPtr.Zero;
+        const int setRedraw = 0x000B; // WM_SETREDRAW
+        if (window != IntPtr.Zero)
+        {
+            layingOutInternalView = true;
+            SendMessage(window, setRedraw, 0, 0);
+        }
+        try
+        {
+            foreach (var region in regions) region.SuspendLayout();
+            try { update(); }
+            finally { ResumeNativePanes(regions); }
+        }
+        finally
+        {
+            if (window != IntPtr.Zero)
+            {
+                layingOutInternalView = false;
+                if (IsHandleCreated && Handle == window)
+                {
+                    SendMessage(window, setRedraw, 1, 0);
+                    const uint repaint = 0x0585; // RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_UPDATENOW | RDW_FRAME
+                    RedrawWindow(window, IntPtr.Zero, IntPtr.Zero, repaint);
+                }
+            }
+        }
     }
 
     private void ApplyPaneWidths()
