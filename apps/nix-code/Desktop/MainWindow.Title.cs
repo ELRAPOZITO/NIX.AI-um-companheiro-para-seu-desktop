@@ -201,12 +201,27 @@ internal sealed partial class MainWindow
 
     private static void StyleTitlePopup(ToolStripMenuItem item)
     {
+        // Um popup explícito mantém o renderizador de Glass ao entrar no MenuStrip do título.
+        var children = item.DropDownItems.Cast<ToolStripItem>().ToArray();
+        var popup = new ToolStripDropDownMenu { ShowImageMargin = false };
+        var previous = item.DropDown;
+        popup.Items.AddRange(children);
+        item.DropDown = popup;
+        previous.Dispose();
         Theme.StyleSubmenu(item);
-        if (item.DropDown is ToolStripDropDownMenu popup)
+        popup.Opening += (_, _) =>
         {
-            popup.ShowImageMargin = false;
-            popup.Opening += (_, _) => popup.MinimumSize = new Size(popup.LogicalToDeviceUnits(AmberTheme.MenuWidth), 0);
-        }
+            var minimum = popup.LogicalToDeviceUnits(AmberTheme.MenuWidth);
+            popup.MinimumSize = Size.Empty;
+            var extra = Math.Max(0, minimum - popup.GetPreferredSize(Size.Empty).Width);
+            foreach (var command in popup.Items.OfType<ToolStripMenuItem>())
+            {
+                var padding = command.Padding;
+                padding.Right += extra;
+                command.Padding = padding;
+            }
+            popup.MinimumSize = new Size(minimum, 0);
+        };
     }
 
     private ToolStripMenuItem Command(string title, Action action, string shortcut = "")

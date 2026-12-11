@@ -47,6 +47,8 @@ internal sealed class SettingsView : UserControl
     private readonly Panel categoryList = new AmberSurfacePanel();
     private readonly TextBox search = Theme.Field();
     private readonly Label title = new SettingsHeading();
+    private readonly Font sectionHeading = new(Theme.Sans.FontFamily, 23, FontStyle.Bold);
+    private readonly Font appearanceHeading = new(Theme.Sans.FontFamily, 18);
     private readonly Label subtitle = Theme.Label("", true);
     private readonly Label noResults = Theme.Label("", true);
     private readonly Dictionary<SettingsSection, Page> pages = [];
@@ -215,7 +217,7 @@ internal sealed class SettingsView : UserControl
         AddGroup(L("Ferramentas", "Tools"), SettingsSection.System);
         AddGroup(L("Suporte", "Support"), SettingsSection.Diagnostics);
 
-        title.Font = new Font(Theme.Sans.FontFamily, 23, FontStyle.Bold);
+        title.Font = sectionHeading;
         subtitle.Font = Theme.Sans;
         content.Controls.AddRange([title, subtitle]);
         viewport.Attach(content);
@@ -387,6 +389,7 @@ internal sealed class SettingsView : UserControl
             foreach (var row in page.Rows) row.Visible = id == selected;
         }
         section = selected;
+        title.Font = section == SettingsSection.Appearance ? appearanceHeading : sectionHeading;
         title.Text = pages[section].Link.Text;
         subtitle.Text = pages[section].Detail;
         viewport.ScrollTo(0);
@@ -409,7 +412,7 @@ internal sealed class SettingsView : UserControl
             foreach (var row in pages[section].Rows)
             {
                 row.BackColor = Theme.Canvas;
-                row.SetBounds(x, y, width, row.Arrange(width));
+                row.SetBounds(x, y, width, row.Arrange(width, section == SettingsSection.Appearance));
                 y = row.Bottom;
             }
             viewport.SetExtent(y + Ui(24));
@@ -447,7 +450,8 @@ internal sealed class SettingsView : UserControl
         if (disposing)
         {
             Navigation.Dispose();
-            title.Font.Dispose();
+            sectionHeading.Dispose();
+            appearanceHeading.Dispose();
         }
         base.Dispose(disposing);
     }
@@ -475,6 +479,27 @@ internal sealed class SettingsView : UserControl
     }
 
 #if DEBUG
+    internal string CheckAppearanceAlignment()
+    {
+        var fields = new Control[] { reduce, glow, faceSize, faceSpeed, faceExpression, sleepMinutes, kawaii,
+            palette[1], palette[3], palette[5] };
+        var axes = fields.Select(field => field.Right).Distinct().ToArray();
+        var height = pages[SettingsSection.Appearance].Rows.Min(row => row.Height);
+        if (axes.Length != 1 || height < Ui(58))
+            throw new InvalidOperationException("Eixo direito comum ou altura mínima de 58 DIP ausentes.");
+        return $"Aparência · eixo dos controles {axes[0]} px · menor linha {height} px.";
+    }
+
+    internal bool FocusAppearanceStepper() =>
+        glow.SelectNextControl(null, true, true, true, false) && glow.ContainsFocus;
+
+    internal bool RevealAppearancePalette()
+    {
+        if (!palette[^1].Focus()) return false;
+        var bottom = viewport.PointToClient(palette[^1].PointToScreen(new Point(0, palette[^1].Height))).Y;
+        return viewport.Offset > 0 && bottom <= viewport.ViewHeight;
+    }
+
     internal bool CheckSearch()
     {
         search.Text = "diagnostico";

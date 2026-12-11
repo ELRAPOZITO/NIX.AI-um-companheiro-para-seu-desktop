@@ -198,8 +198,9 @@ internal sealed class SettingsRows : Panel
         return surface;
     }
 
-    public int Arrange(int width)
+    public int Arrange(int width, bool alignTrailing)
     {
+        if (alignTrailing) return ArrangeTrailing(width);
         int Ui(int value) => LogicalToDeviceUnits(value);
         var gap = Ui(14);
         var narrow = width < Ui(610);
@@ -217,7 +218,7 @@ internal sealed class SettingsRows : Panel
         {
             var fill = field is RoundedSurface or RichTextBox or SettingsChoice;
             var height = Ui(field is RichTextBox ? 210 : 34);
-            var preferred = field is SettingsNumber ? Ui(126) : field is SettingsSwitch ? Ui(51) : field.GetPreferredSize(Size.Empty).Width;
+            var preferred = FieldWidth(field);
             var fieldWidth = fill ? available : Math.Min(available, Math.Max(Ui(54), preferred));
             if (x + fieldWidth > width)
             {
@@ -234,4 +235,47 @@ internal sealed class SettingsRows : Panel
         divider.SetBounds(0, 0, width, 1);
         return heightTotal;
     }
+
+    private int ArrangeTrailing(int width)
+    {
+        int Ui(int value) => LogicalToDeviceUnits(value);
+        var widths = fields.Select(field => Math.Min(width, Math.Max(Ui(54), FieldWidth(field)))).ToArray();
+        var gap = Ui(6);
+        var span = widths.Sum() + Math.Max(0, widths.Length - 1) * gap;
+        var sideBySide = width - span - Ui(14) >= Ui(150);
+        var words = sideBySide ? width - span - Ui(14) : width;
+        name.MaximumSize = description.MaximumSize = new Size(words, 0);
+        name.Location = new Point(0, Ui(11));
+        description.Location = new Point(0, name.Bottom + Ui(4));
+        var textEnd = description.Text.Length == 0 ? name.Bottom : description.Bottom;
+        var fieldHeight = Ui(34);
+        var rowHeight = Math.Max(Ui(58), textEnd + Ui(11));
+        var y = sideBySide ? (rowHeight - fieldHeight) / 2 : textEnd + Ui(8);
+        var x = Math.Max(0, width - span);
+
+        for (var i = 0; i < fields.Length; i++)
+        {
+            var field = fields[i];
+            if (x + widths[i] > width || span > width)
+            {
+                x = width - widths[i];
+                if (i > 0) y += fieldHeight + gap;
+            }
+            field.Dock = DockStyle.None;
+            field.AutoSize = false;
+            field.SetBounds(x, y, widths[i], fieldHeight);
+            x += widths[i] + gap;
+            rowHeight = Math.Max(rowHeight, field.Bottom + Ui(11));
+        }
+
+        divider.SetBounds(0, 0, width, 1);
+        return rowHeight;
+    }
+
+    private int FieldWidth(Control field) => field switch
+    {
+        SettingsNumber => LogicalToDeviceUnits(126),
+        SettingsSwitch => LogicalToDeviceUnits(51),
+        _ => field.GetPreferredSize(Size.Empty).Width
+    };
 }

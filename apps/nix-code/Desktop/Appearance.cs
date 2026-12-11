@@ -118,16 +118,16 @@ internal static class Theme
         HideSelection = false, DetectUrls = false, ScrollBars = RichTextBoxScrollBars.Both
     };
 
-    public static ContextMenuStrip Menu()
+    public static ContextMenuStrip Menu(bool compactRows = false)
     {
         var menu = new ContextMenuStrip();
-        StylePopup(menu);
+        StylePopup(menu, compactRows);
         return menu;
     }
 
-    public static void StyleSubmenu(ToolStripDropDownItem item) => StylePopup(item.DropDown);
+    public static void StyleSubmenu(ToolStripDropDownItem item, bool compactRows = false) => StylePopup(item.DropDown, compactRows);
 
-    private static void StylePopup(ToolStripDropDown popup)
+    private static void StylePopup(ToolStripDropDown popup, bool compactRows)
     {
         popup.BackColor = PopupSurface;
         popup.ForeColor = Ink;
@@ -137,20 +137,26 @@ internal static class Theme
         {
             popup.BackColor = PopupSurface;
             popup.ForeColor = Ink;
-            var pad = popup.LogicalToDeviceUnits(AmberTheme.MenuInset);
-            popup.SuspendLayout();
-            try
-            {
-                popup.Padding = new Padding(pad);
-                foreach (ToolStripItem item in popup.Items)
-                    if (item is ToolStripMenuItem)
-                        item.Padding = new Padding(popup.LogicalToDeviceUnits(12), pad + 3, popup.LogicalToDeviceUnits(12), pad + 3);
-            }
-            finally { popup.ResumeLayout(); }
+            ApplyMenuSpacing(popup, compactRows);
             popup.Tag = DarkTitleBar.ExposeMenu(popup.Handle);
         };
         popup.Opened += (_, _) => UpdateMenuShape(popup);
         popup.SizeChanged += (_, _) => { if (popup.Visible) UpdateMenuShape(popup); };
+    }
+
+    internal static void ApplyMenuSpacing(ToolStripDropDown popup, bool compactRows)
+    {
+        var pad = popup.LogicalToDeviceUnits(AmberTheme.MenuInset);
+        var vertical = compactRows ? pad : pad + popup.LogicalToDeviceUnits(3);
+        popup.SuspendLayout();
+        try
+        {
+            popup.Padding = new Padding(pad);
+            foreach (ToolStripItem item in popup.Items)
+                if (item is ToolStripMenuItem)
+                    item.Padding = new Padding(popup.LogicalToDeviceUnits(12), vertical, popup.LogicalToDeviceUnits(12), vertical);
+        }
+        finally { popup.ResumeLayout(); }
     }
 
     private static void UpdateMenuShape(ToolStripDropDown popup)
@@ -223,8 +229,26 @@ internal static class Theme
     {
         protected override void OnRenderArrow(ToolStripArrowRenderEventArgs e)
         {
-            e.ArrowColor = e.Item?.Selected == true && HighContrast ? SystemColors.HighlightText : Ink;
-            base.OnRenderArrow(e);
+            if (e.Direction is not (ArrowDirection.Left or ArrowDirection.Right))
+            {
+                base.OnRenderArrow(e);
+                return;
+            }
+
+            var enabled = e.Item?.Enabled != false;
+            var color = enabled ? Muted : PopupEdge;
+            if (HighContrast)
+                color = !enabled ? SystemColors.GrayText : e.Item?.Selected == true ? SystemColors.HighlightText : SystemColors.MenuText;
+            var unit = (e.Item?.Owner?.DeviceDpi ?? e.Graphics.DpiX) / 96f;
+            var x = e.ArrowRectangle.Left + e.ArrowRectangle.Width / 2f;
+            var y = e.ArrowRectangle.Top + e.ArrowRectangle.Height / 2f;
+            var direction = e.Direction == ArrowDirection.Right ? 1 : -1;
+            using var pen = new Pen(color, 1.5f * unit) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
+            var previous = e.Graphics.SmoothingMode;
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            e.Graphics.DrawLines(pen, [new PointF(x - 2 * unit * direction, y - 4 * unit),
+                new PointF(x + 2 * unit * direction, y), new PointF(x - 2 * unit * direction, y + 4 * unit)]);
+            e.Graphics.SmoothingMode = previous;
         }
 
         protected override void OnRenderItemCheck(ToolStripItemImageRenderEventArgs e)
@@ -283,15 +307,23 @@ internal static class Theme
 
         protected override void OnRenderSeparator(ToolStripSeparatorRenderEventArgs e)
         {
-            using var border = new Pen(PopupEdge);
+            var inset = e.ToolStrip!.LogicalToDeviceUnits(12);
+            using var border = new Pen(Pick(AmberTheme.Composite(Color.FromArgb(25, 202, 161, 111), PopupSurface), SystemColors.MenuText));
             var y = e.Item.Height / 2;
-            e.Graphics.DrawLine(border, 8, y, e.Item.Width - 8, y);
+            e.Graphics.DrawLine(border, inset, y, e.Item.Width - inset, y);
         }
 
         protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
         {
             var shortcut = e.Item is ToolStripMenuItem { ShortcutKeyDisplayString: { Length: > 0 } display } item &&
                 e.Text == display && e.Text != item.Text;
+            if (shortcut)
+            {
+                var bounds = e.TextRectangle;
+                bounds.Width = Math.Max(0, e.Item.Width - bounds.X - e.ToolStrip!.LogicalToDeviceUnits(14));
+                e.TextRectangle = bounds;
+                e.TextFormat = (e.TextFormat & ~TextFormatFlags.HorizontalCenter) | TextFormatFlags.Right;
+            }
             e.TextColor = !e.Item.Enabled
                 ? (HighContrast ? SystemColors.GrayText : Muted)
                 : HighContrast && e.Item.Selected ? SystemColors.HighlightText : shortcut ? Muted : Ink;

@@ -80,7 +80,6 @@ internal sealed partial class MainWindow : Form, IMessageFilter
         Shown += (_, _) =>
         {
             RefreshWindowMaterial();
-            _ = face.StartAsync(en);
             ApplyPaneWidths();
             Guard(() =>
             {
@@ -91,6 +90,7 @@ internal sealed partial class MainWindow : Form, IMessageFilter
                 else NewChat();
             });
             taskInput.Focus();
+            _ = face.StartAsync(en);
         };
         Activated += (_, _) => face.SetForeground(WindowState != FormWindowState.Minimized);
         Deactivate += (_, _) => CloseNavigationOverlay(false);

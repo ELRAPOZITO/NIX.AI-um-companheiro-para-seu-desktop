@@ -16,7 +16,8 @@ internal sealed class Face : UserControl
     private readonly WebView2 browser = new() { Dock = DockStyle.Fill, TabStop = false };
     private readonly Label fallback = new()
     {
-        Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, ForeColor = Theme.Gold, Font = Theme.Sans
+        Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, ForeColor = Theme.Gold,
+        Font = Theme.Sans, BackColor = Color.Transparent
     };
     private object? preferences;
     private string state = "idle";
@@ -32,6 +33,7 @@ internal sealed class Face : UserControl
         Dock = DockStyle.Fill;
         AccessibleName = "NIX";
         BackColor = Theme.Canvas;
+        ResizeRedraw = true;
         browser.DefaultBackgroundColor = Color.Transparent;
         browser.Visible = false;
         Controls.Add(browser);
@@ -48,7 +50,9 @@ internal sealed class Face : UserControl
             var cache = Path.Combine(Settings.StatePath, "face-cache");
             var environment = await CoreWebView2Environment.CreateAsync(userDataFolder: cache);
             if (IsDisposed) return;
-            await browser.EnsureCoreWebView2Async(environment);
+            var controller = environment.CreateCoreWebView2ControllerOptions();
+            controller.DefaultBackgroundColor = Color.Transparent;
+            await browser.EnsureCoreWebView2Async(environment, controller);
             if (IsDisposed) return;
             var web = browser.CoreWebView2;
             web.Settings.AreDefaultContextMenusEnabled = false;
@@ -85,8 +89,11 @@ internal sealed class Face : UserControl
                 }
                 if (e.WebMessageAsJson != "\"ready\"") return;
                 ready = true;
-                browser.Visible = true;
                 fallback.Visible = false;
+                // A primeira composição do HWND transparente já deve encontrar o gradiente na posição final.
+                Invalidate();
+                Update();
+                browser.Visible = true;
                 Send(new { mode = state, prefs = preferences, visible = visibleFace });
             };
             web.ProcessFailed += (_, _) => ShowFailure();
@@ -123,6 +130,12 @@ internal sealed class Face : UserControl
     }
 
     protected override void OnPaintBackground(PaintEventArgs e) => AmberTheme.PaintContent(this, e.Graphics, e.ClipRectangle);
+
+    protected override void OnLocationChanged(EventArgs e)
+    {
+        base.OnLocationChanged(e);
+        Invalidate();
+    }
 
     public void Configure(FacePreferences? settings, bool reduced, int glow)
     {

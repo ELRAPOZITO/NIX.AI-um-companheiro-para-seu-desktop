@@ -20,9 +20,14 @@ internal sealed partial class MainWindow
     {
         var area = ComposerMenuArea();
         var at = anchor.PointToScreen(Point.Empty);
-        var maxHeight = anchor == sessionPicker && area.Width < Ui(width + 224 + AmberTheme.SubmenuGap)
-            ? Math.Max(area.Height * 56 / 100, area.Height - Ui(AmberTheme.MenuRowHeight * 4 + AmberTheme.MenuInset * 2 + AmberTheme.SubmenuGap))
-            : area.Height;
+        var maxHeight = area.Height;
+        if (anchor == sessionPicker && area.Width < Ui(width + 224 + AmberTheme.SubmenuGap))
+        {
+            var choices = menu.Items.OfType<ComposerSubmenu>()
+                .Max(item => MeasurePopup(item.DropDown, 224, area.Width).Height);
+            var spare = area.Height - choices - Ui(AmberTheme.SubmenuGap);
+            maxHeight = Math.Max(area.Height * 56 / 100, spare);
+        }
         FitPopup(menu, width, area.Width, maxHeight);
         menu.Show(anchor, anchor.PointToClient(new Point(at.X, area.Bottom)), ToolStripDropDownDirection.AboveRight);
 #if DEBUG
@@ -32,20 +37,30 @@ internal sealed partial class MainWindow
             Math.Max(area.Top, area.Bottom - menu.Height));
     }
 
+    private void RestoreComposerFocus(Control anchor, ToolStripDropDownClosedEventArgs e)
+    {
+        if (e.CloseReason != ToolStripDropDownCloseReason.Keyboard) return;
+        // O ToolStrip ainda encerra o modo de menu e restaura a janela nativa.
+        BeginInvoke(() =>
+        {
+            if (Form.ActiveForm == this && anchor.CanFocus) anchor.Focus();
+        });
+    }
+
     private Size FitPopup(ToolStripDropDown popup, int minimumWidth, int availableWidth, int availableHeight)
     {
+        var size = MeasurePopup(popup, minimumWidth, availableWidth);
+        popup.AutoSize = false;
+        return popup.Size = new Size(size.Width, Math.Min(size.Height, availableHeight));
+    }
+
+    private Size MeasurePopup(ToolStripDropDown popup, int minimumWidth, int availableWidth)
+    {
+        Theme.ApplyMenuSpacing(popup, compactRows: true);
         var preferred = popup.GetPreferredSize(Size.Empty);
         var maximumWidth = Math.Min(Ui(360), availableWidth);
         var width = Math.Clamp(preferred.Width + Ui(12), Math.Min(Ui(minimumWidth), maximumWidth), maximumWidth);
-        var rows = popup.Items.Cast<ToolStripItem>().Sum(item => Ui(item switch
-        {
-            IntelligencePreview => 58,
-            ToolStripSeparator => 8,
-            _ => AmberTheme.MenuRowHeight
-        }));
-        var height = Math.Min(Math.Max(preferred.Height, rows) + Ui(AmberTheme.MenuInset * 2), availableHeight);
-        popup.AutoSize = false;
-        return popup.Size = new Size(width, height);
+        return new Size(width, preferred.Height);
     }
 
     private sealed class ComposerSubmenu : ToolStripMenuItem
@@ -56,7 +71,7 @@ internal sealed partial class MainWindow
         public ComposerSubmenu(MainWindow window, string label) : base(label)
         {
             this.window = window;
-            Theme.StyleSubmenu(this);
+            Theme.StyleSubmenu(this, compactRows: true);
         }
 
         protected override Point DropDownLocation => location ?? base.DropDownLocation;

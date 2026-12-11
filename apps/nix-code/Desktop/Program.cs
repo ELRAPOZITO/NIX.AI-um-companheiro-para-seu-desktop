@@ -7,11 +7,13 @@ internal static class Program
     {
         ApplicationConfiguration.Initialize();
 #if DEBUG
-        if (args is ["--amber-check", var amberOutput, var amberWorkspace] &&
+        if (args is [var amberCheck, var amberOutput, var amberWorkspace] &&
+            amberCheck is "--amber-check" or "--amber-retest" &&
             Environment.GetEnvironmentVariable("NIX_CODE_DATA_HOME") is { } profile && Path.IsPathFullyQualified(profile))
         {
             var window = new MainWindow(Settings.Load(), amberWorkspace);
-            window.EnableAmberChecks(amberOutput);
+            if (amberCheck == "--amber-retest") window.EnableAmberRetests(amberOutput);
+            else window.EnableAmberChecks(amberOutput);
             Application.Run(window);
             return;
         }

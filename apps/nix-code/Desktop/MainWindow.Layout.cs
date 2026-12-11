@@ -426,7 +426,8 @@ internal sealed partial class MainWindow
         sessionPicker.Text = L("Sessão", "Session");
         sessionPicker.AutoSize = false;
         sessionPicker.Width = Ui(135);
-        var sessionMenu = Theme.Menu();
+        var sessionMenu = Theme.Menu(compactRows: true);
+        sessionMenu.Closed += (_, e) => RestoreComposerFocus(sessionPicker, e);
         sessionPicker.Click += (_, _) =>
         {
             ClearMenu(sessionMenu.Items);
@@ -442,7 +443,8 @@ internal sealed partial class MainWindow
         };
         modelPicker.AutoSize = false;
         modelPicker.Width = 134;
-        var menu = Theme.Menu();
+        var menu = Theme.Menu(compactRows: true);
+        menu.Closed += (_, e) => RestoreComposerFocus(modelPicker, e);
         modelPicker.Click += (_, _) =>
         {
             ClearMenu(menu.Items);

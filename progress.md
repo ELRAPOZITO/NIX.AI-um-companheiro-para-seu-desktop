@@ -1,4 +1,12 @@
-# Acompanhamento das versões Android
+# Acompanhamento das versões
+
+## NIX Amber Windows · segundo ciclo do Protocol III
+
+O ciclo revisou AMBER-UI-001 a AMBER-UI-004 sobre a revisão local `3d10bd4`. Sessão restaura o foco no segundo Escape, com o submenu mantendo o primeiro retorno à linha Permissões. O host inicializa o WebView2 já transparente sobre o gradiente do painel. Arquivo usa o renderizador Amber Glass e Permissões mostra as quatro opções a 430 × 550 DIP. Aparência alinha steppers, amostras e interruptores pelo mesmo eixo.
+
+O handoff do segundo candidato inclui os retestes no ESTRELINHA. O instalador Windows continua sendo candidato local para revisão do Amber Inspector.
+
+## Android
 
 ## NIX.AI 1.18.5 · build 30
 
