@@ -5,23 +5,23 @@ namespace NixCode;
 internal sealed partial class MainWindow
 {
     private readonly Panel conversationPage = new() { Dock = DockStyle.Fill, BackColor = Theme.Canvas };
-    private readonly Panel chatNavigation = new() { Dock = DockStyle.Fill, BackColor = Theme.Panel };
+    private readonly Panel chatNavigation = new AmberSurfacePanel { Dock = DockStyle.Fill };
     private SettingsView? settingsView;
     private bool closeAfterSettings;
     private bool collapseSettingsNavigation;
-    private readonly Panel navigation = new() { Dock = DockStyle.Left, Width = 267, BackColor = Theme.Panel };
-    private readonly Panel navRail = new() { Dock = DockStyle.Left, Width = 55, BackColor = Theme.Panel };
+    private readonly Panel navigation = new AmberSurfacePanel { Dock = DockStyle.Left, Width = AmberTheme.SidebarWidth };
+    private readonly Panel navRail = new AmberSurfacePanel { Dock = DockStyle.Left, Width = AmberTheme.RailWidth };
     private readonly ScrollViewport chatViewport = new() { BackColor = Theme.Panel };
-    private readonly Panel sideArea = new() { Dock = DockStyle.Left, BackColor = Theme.Panel };
-    private readonly Panel sideDivider = new() { Dock = DockStyle.Right, Width = 4, BackColor = Theme.Panel, Cursor = Cursors.VSplit };
+    private readonly Panel sideArea = new AmberSurfacePanel(isSidebarRoot: true) { Dock = DockStyle.Left };
+    private readonly Panel sideDivider = new AmberSurfacePanel { Dock = DockStyle.Right, Width = 4, Cursor = Cursors.VSplit };
     private readonly Panel searchWrap = new() { Dock = DockStyle.Top, Height = 34, Visible = false };
     private bool micaBand;
     private readonly Panel threadHeader = new() { Dock = DockStyle.Top, Height = 64, BackColor = Theme.Canvas };
     private readonly Panel toolsPane = new() { Dock = DockStyle.Right, Width = 445, BackColor = Theme.Panel };
-    private readonly FlowLayoutPanel chatLinks = new()
+    private readonly FlowLayoutPanel chatLinks = new AmberSurfaceFlowPanel()
     {
         WrapContents = false, FlowDirection = FlowDirection.TopDown, BackColor = Theme.Panel,
-        Padding = new(7, 8, 2, 8)
+        Padding = new(13, 5, 2, 8)
     };
     private readonly TextBox searchChats = Theme.Field();
     private readonly FluentButton account = Theme.Button("", () => { }, icon: FluentIcon.Person);
@@ -46,7 +46,6 @@ internal sealed partial class MainWindow
     private bool focusSearchAfterOpening;
     private int Ui(int pixels) => LogicalToDeviceUnits(pixels);
     private bool NarrowWindow => ClientSize.Width < Ui(640);
-    private Label? navigationBrand;
     private Panel? brandBar;
     private FluentButton? activityDetails;
     private FluentButton? faceGestures;
@@ -60,7 +59,6 @@ internal sealed partial class MainWindow
         BuildTitleMenu();
         railTimer.Tick += (_, _) => AnimateRail();
         FormClosed += (_, _) => railTimer.Dispose();
-        var details = Theme.IconButton(L("Abrir ou recolher ferramentas", "Toggle tools panel"), FluentIcon.Pane, () => ToggleTools(1));
         var threadMenu = Theme.Menu();
         var tools = Theme.IconButton(L("Mais ações da conversa", "More conversation actions"),
             FluentIcon.Options, () => { });
@@ -68,8 +66,7 @@ internal sealed partial class MainWindow
         {
             threadMenu.Items.Clear();
             threadMenu.Items.Add(L("Arquivos do projeto", "Project files"), null, (_, _) => ToggleTools(0));
-            if (!details.Visible)
-                threadMenu.Items.Add(L("Detalhes da atividade", "Activity details"), null, (_, _) => ToggleTools(1));
+            threadMenu.Items.Add(L("Detalhes da atividade", "Activity details"), null, (_, _) => ToggleTools(1));
             if (faceGestures?.Visible == false)
                 threadMenu.Items.Add(L("Expressões do NIX", "NIX expressions"), null, (_, _) =>
                     BeginInvoke(() => gesturesMenu?.Show(tools, new Point(0, tools.Height))));
@@ -77,16 +74,16 @@ internal sealed partial class MainWindow
             threadMenu.Items.Add(resumeTask.Text, null, (_, _) => _ = StartAsync(true)).Enabled = resumeTask.Enabled;
             threadMenu.Show(tools, new Point(0, tools.Height));
         };
-        var headerTools = Theme.Row(tools, details);
+        var headerTools = Theme.Row(tools);
         headerTools.Dock = DockStyle.Right;
-        var workspaceIcon = Theme.IconButton(L("Arquivos do projeto", "Project files"), FluentIcon.Folder, () => ToggleTools(0));
-        title.Font = Theme.Semibold;
+        title.Font = Theme.Sans;
+        title.ForeColor = Theme.Muted;
         title.MaximumSize = new Size(Ui(390), Ui(28));
         title.AutoEllipsis = true;
         title.Margin = new Padding(Ui(2), Ui(12), Ui(5), 0);
-        var header = Theme.Row(workspaceIcon, title);
-        header.Padding = new Padding(Ui(15), Ui(9), Ui(5), 0);
-        headerTools.Padding = new Padding(0, Ui(9), Ui(12), 0);
+        var header = Theme.Row(title);
+        header.Padding = new Padding(Ui(21), Ui(4), Ui(5), 0);
+        headerTools.Padding = new Padding(0, Ui(7), Ui(11), 0);
         header.Dock = DockStyle.Left;
         var top = threadHeader;
         top.Controls.Add(header);
@@ -94,13 +91,12 @@ internal sealed partial class MainWindow
         top.Resize += (_, _) =>
         {
             var small = top.ClientSize.Width < Ui(420);
-            details.Visible = !small;
-            workspaceIcon.Size = tools.Size = new Size(Ui(small ? 28 : 38), Ui(36));
-            workspaceIcon.MinimumSize = tools.MinimumSize = new Size(0, 0);
-            header.Padding = new Padding(Ui(small ? 7 : 15), Ui(small ? 6 : 9), Ui(3), 0);
-            headerTools.Padding = new Padding(0, Ui(small ? 6 : 9), Ui(small ? 5 : 12), 0);
-            title.Margin = new Padding(Ui(2), Ui(small ? 10 : 12), Ui(4), 0);
-            title.MaximumSize = new Size(Math.Clamp(top.ClientSize.Width - headerTools.Width - workspaceIcon.Width -
+            tools.Size = new Size(Ui(small ? 28 : 38), Ui(36));
+            tools.MinimumSize = Size.Empty;
+            header.Padding = new Padding(Ui(small ? 12 : 21), Ui(4), Ui(3), 0);
+            headerTools.Padding = new Padding(0, Ui(7), Ui(small ? 6 : 11), 0);
+            title.Margin = new Padding(Ui(2), Ui(small ? 10 : 13), Ui(4), 0);
+            title.MaximumSize = new Size(Math.Clamp(top.ClientSize.Width - headerTools.Width -
                 header.Padding.Horizontal - Ui(12), Ui(32), Ui(390)), Ui(28));
         };
         top.MouseDown += (_, e) => { if (e.Button == MouseButtons.Left) DarkTitleBar.Drag(Handle); };
@@ -154,6 +150,7 @@ internal sealed partial class MainWindow
     private void RefreshWindowMaterial()
     {
         if (!IsHandleCreated) return;
+        appliedTitleHeight = fullScreen ? 0 : TitleHeight;
         ResizeTitleMenu();
         micaBand = !fullScreen && DarkTitleBar.ExposeBand(Handle, TitleHeight);
         Invalidate(new Rectangle(0, 0, ClientSize.Width, TitleHeight), true);
@@ -162,18 +159,17 @@ internal sealed partial class MainWindow
     private void SizeReadingColumn(int width)
     {
         var compact = width < Ui(435);
-        threadHeader.Height = Ui(compact ? 53 : 64);
+        threadHeader.Height = Ui(compact ? 49 : 52);
         conversationView.SetCompact(compact);
         UpdateIdleFaceControls();
-        var limit = Math.Clamp((int)Math.Round(ClientSize.Width * 890.0 / 1914), Ui(590), Ui(890));
-        var pad = Math.Max(Ui(compact ? 11 : 12), (width - limit) / 2);
+        var pad = Math.Max(Ui(compact ? 10 : AmberTheme.ComposerGap), (width - Ui(AmberTheme.ComposerWidth)) / 2);
         readingColumn.Padding = new Padding(pad, 0, pad, 0);
     }
 
     private void RoundConversationCorner(Panel panel)
     {
         var size = panel.ClientSize;
-        var radius = Ui(14);
+        var radius = Ui(13);
         if (size.Width <= radius * 2 || size.Height <= radius * 2) return;
         using var outline = new GraphicsPath();
         outline.AddArc(0, 0, radius * 2, radius * 2, 180, 90);
@@ -226,49 +222,24 @@ internal sealed partial class MainWindow
 
     private void UpdateIdleFaceControls()
     {
-        var compact = threadHeader.Height == Ui(53);
         var idle = conversation.Count == 0 && job is null;
-        if (activityDetails is { } details) details.Visible = !compact || !idle;
-        if (faceGestures is { } gestures) gestures.Visible = !compact || !idle;
+        if (activityDetails is { } details) details.Visible = !idle;
+        if (faceGestures is { } gestures) gestures.Visible = !idle && threadHeader.Height > Ui(49);
     }
 
     private void BuildNavigation()
     {
-        var brand = navigationBrand = Theme.Label("NIX Code");
-        brand.AutoSize = false;
-        brand.Font = Theme.Subtitle;
-        brand.Dock = DockStyle.Fill;
-        brand.TextAlign = ContentAlignment.MiddleLeft;
-        var badge = brandBar = new Panel { Dock = DockStyle.Top, Height = Ui(51), Padding = new Padding(Ui(11), 0, Ui(10), 0) };
+        var brand = new AmberBrand { Text = "NIX Code", Dock = DockStyle.Fill };
+        var badge = brandBar = new AmberSurfacePanel
+        {
+            Dock = DockStyle.Top, Height = Ui(AmberTheme.BrandHeight), Padding = new Padding(Ui(14), 0, Ui(12), 0)
+        };
         var search = Theme.IconButton(L("Pesquisar conversas", "Search conversations"), FluentIcon.Find, FocusChatSearch);
         search.Dock = DockStyle.Right;
         search.Width = Ui(26);
         search.MinimumSize = Size.Empty;
-        var filter = Theme.IconButton(L("Filtrar conversas", "Filter conversations"), FluentIcon.Filter, () => { });
-        filter.Dock = DockStyle.Right;
-        filter.Width = Ui(26);
-        filter.MinimumSize = Size.Empty;
-        var filterMenu = Theme.Menu();
-        foreach (var (archive, label) in new[] { (false, L("Conversas ativas", "Active chats")), (true, L("Arquivadas", "Archived")) })
-        {
-            filterMenu.Items.Add(label, null, (_, _) =>
-            {
-                showArchived = archive;
-                chatListLimit = 8;
-                Guard(RenderChats);
-                chatViewport.ScrollTo(0);
-            });
-        }
-        filterMenu.Opening += (_, _) =>
-        {
-            ((ToolStripMenuItem)filterMenu.Items[0]).Checked = !showArchived;
-            ((ToolStripMenuItem)filterMenu.Items[1]).Checked = showArchived;
-        };
-        filter.Click += (_, _) => filterMenu.Show(filter, new Point(0, filter.Height));
         badge.Controls.Add(brand);
         badge.Controls.Add(search);
-        badge.Controls.Add(filter);
-        badge.Disposed += (_, _) => filterMenu.Dispose();
 
         BuildCompactRail();
         var create = RailButton(L("Novo chat", "New chat"), NewChat, icon: FluentIcon.Compose);
@@ -303,16 +274,14 @@ internal sealed partial class MainWindow
         account.MonogramOnly = true;
         BuildProfileMenu();
         idleControls.Add(account);
-        var bottom = new Panel { Dock = DockStyle.Bottom, Height = Ui(99), Padding = new Padding(Ui(6), 0, Ui(6), Ui(8)) };
+        var bottom = new AmberSurfacePanel
+        {
+            Dock = DockStyle.Bottom, Height = Ui(51), Padding = new Padding(Ui(5), 0, Ui(5), Ui(8))
+        };
         account.Dock = DockStyle.Bottom;
-        account.Height = Ui(42);
+        account.Height = Ui(40);
         account.AutoSize = false;
-        var settings = Theme.IconButton(L("Configurações", "Settings"), FluentIcon.Settings, () => Guard(EditSettings));
-        settings.Dock = DockStyle.Top;
-        settings.Height = Ui(39);
-        idleControls.Add(settings);
         bottom.Controls.Add(account);
-        bottom.Controls.Add(settings);
         navRail.Controls.Add(bottom);
         navRail.Paint += (_, e) =>
         {
@@ -353,13 +322,18 @@ internal sealed partial class MainWindow
 
     private void BuildCompactRail()
     {
-        var buttons = new Panel { Dock = DockStyle.Top, Height = Ui(57), BackColor = Theme.Panel };
+        var buttons = new AmberSurfacePanel { Dock = DockStyle.Top, Height = Ui(58) };
         var home = Theme.IconButton(L("Início", "Home"), FluentIcon.Home, GoHome);
         home.Tone = ButtonTone.Home;
         home.Selected = true;
-        home.Size = new Size(Ui(39), Ui(39));
         home.Margin = Padding.Empty;
-        buttons.Resize += (_, _) => home.Location = new Point((buttons.Width - home.Width) / 2, Ui(6));
+        void FitHome()
+        {
+            var size = Math.Min(Ui(AmberTheme.HomeSize), Math.Max(Ui(36), buttons.Width - Ui(10)));
+            home.Bounds = new Rectangle((buttons.Width - size) / 2, Ui(11), size, size);
+        }
+        buttons.Resize += (_, _) => FitHome();
+        FitHome();
         buttons.Controls.Add(home);
         navRail.Controls.Add(buttons);
     }
@@ -380,7 +354,10 @@ internal sealed partial class MainWindow
 
     private Panel InsetRail(Control button)
     {
-        var row = new Panel { Dock = DockStyle.Top, Height = Ui(36), Padding = new Padding(5, 1, 8, 1) };
+        var row = new AmberSurfacePanel
+        {
+            Dock = DockStyle.Top, Height = Ui(AmberTheme.RowHeight), Padding = new Padding(Ui(12), 1, Ui(8), 1)
+        };
         button.Dock = DockStyle.Fill;
         row.Controls.Add(button);
         return row;
@@ -391,26 +368,20 @@ internal sealed partial class MainWindow
         var box = new RoundedSurface
         {
             Dock = DockStyle.Fill, Stroke = true, StrokeColor = Theme.ComposerStroke,
-            Radius = 25, Padding = new(Ui(16), Ui(13), Ui(13), Ui(8))
+            Fill = Theme.ComposerFill, Radius = AmberTheme.ComposerRadius, Padding = new(Ui(16), Ui(15), Ui(15), Ui(9))
         };
-        var foot = new Label
-        {
-            Dock = DockStyle.Bottom, Height = Ui(23), TextAlign = ContentAlignment.MiddleCenter,
-            ForeColor = Theme.Muted, Font = Theme.Small, Text = "NIX Code"
-        };
-        composer.Height = Ui(122);
-        composer.Padding = new Padding(0, 0, 0, Ui(6));
+        composer.Height = Ui(132);
+        composer.Padding = new Padding(0, 0, 0, Ui(AmberTheme.ComposerFooter));
         composer.Controls.Add(box);
-        composer.Controls.Add(foot);
         taskInput.Dock = DockStyle.Fill;
         taskInput.Multiline = true;
         taskInput.MaxLength = 6000;
         taskInput.ScrollBars = RichTextBoxScrollBars.None;
         taskInput.BorderStyle = BorderStyle.None;
-        taskInput.BackColor = Theme.Control;
+        taskInput.BackColor = Theme.ComposerFill;
         taskInput.Font = Theme.Input;
         taskInput.AccessibleName = L("Envie uma mensagem ao NIX", "Message NIX");
-        var placeholder = Theme.Label(L("Trabalhe com o NIX…", "Work with NIX…"), true);
+        var placeholder = Theme.Label(L("O que vamos criar hoje?", "What are we creating today?"), true);
         placeholder.Location = new Point(1, 1);
         placeholder.Margin = Padding.Empty;
         placeholder.Cursor = Cursors.IBeam;
@@ -426,9 +397,9 @@ internal sealed partial class MainWindow
         };
         void FitComposer()
         {
-            var narrow = composer.ClientSize.Width < Ui(360);
+            var narrow = composer.ClientSize.Width < Ui(371);
             var lines = taskInput.GetLineFromCharIndex(taskInput.TextLength) + 1;
-            composer.Height = Ui((narrow ? 112 : 122) + 19 * Math.Clamp(lines - 2, 0, 5));
+            composer.Height = Ui((narrow ? 106 : 132) + 19 * Math.Clamp(lines - 2, 0, 5));
         }
         taskInput.TextChanged += (_, _) =>
         {
@@ -437,7 +408,7 @@ internal sealed partial class MainWindow
             if (job is null) face.Interact();
         };
         taskInput.SizeChanged += (_, _) => FitComposer();
-        var field = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Control };
+        var field = new Panel { Dock = DockStyle.Fill, BackColor = Theme.ComposerFill };
         field.Controls.Add(taskInput);
         field.Controls.Add(placeholder);
         placeholder.BringToFront();
@@ -446,7 +417,7 @@ internal sealed partial class MainWindow
         var actions = Theme.Row(attach, sessionPicker);
         actions.Dock = DockStyle.Left;
         actions.Padding = new(0, 3, 0, 0);
-        sessionPicker.Text = L("Permissões", "Permissions");
+        sessionPicker.Text = L("Sessão", "Session");
         sessionPicker.AutoSize = false;
         sessionPicker.Width = Ui(135);
         var sessionMenu = Theme.Menu();
@@ -492,7 +463,7 @@ internal sealed partial class MainWindow
         var buttons = Theme.Row(modelPicker, sendButton, stop);
         buttons.Dock = DockStyle.Right;
         buttons.Padding = new(3, 3, 0, 0);
-        var toolbar = new Panel { Dock = DockStyle.Bottom, Height = Ui(44), BackColor = Theme.Control };
+        var toolbar = new Panel { Dock = DockStyle.Bottom, Height = Ui(43), BackColor = Theme.ComposerFill };
         toolbar.Controls.Add(actions);
         toolbar.Controls.Add(buttons);
         box.Controls.Add(field);
@@ -500,20 +471,19 @@ internal sealed partial class MainWindow
         void FitToolbar()
         {
             var width = composer.ClientSize.Width;
-            var compact = width < Ui(360);
-            var iconOnly = width < Ui(270);
-            var sidePadding = Ui(compact ? 11 : 15);
-            box.Padding = new Padding(sidePadding, Ui(compact ? 14 : 13), sidePadding, Ui(8));
-            composer.Padding = new Padding(0, 0, 0, Ui(compact ? 12 : 6));
-            foot.Visible = !compact;
-            var keySize = Ui(compact ? 33 : 36);
+            var compact = width < Ui(371);
+            var iconOnly = width < Ui(298);
+            var sidePadding = Ui(compact ? 11 : 17);
+            box.Padding = new Padding(sidePadding, Ui(compact ? 13 : 15), sidePadding, Ui(8));
+            composer.Padding = new Padding(0, 0, 0, Ui(compact ? 12 : AmberTheme.ComposerFooter));
+            var keySize = Ui(compact ? 32 : 34);
             sendButton.Size = stop.Size = new Size(keySize, keySize);
             attach.Size = new Size(Ui(compact ? 25 : 38), keySize);
             attach.MinimumSize = Size.Empty;
             attach.Margin = new Padding(0, 1, Ui(compact ? 2 : 4), 1);
             sessionPicker.MinimumSize = Size.Empty;
             sessionPicker.Width = Ui(iconOnly ? 29 : compact ? 108 : 135);
-            sessionPicker.Text = iconOnly ? "" : L("Permissões", "Permissions");
+            sessionPicker.Text = iconOnly ? "" : L("Sessão", "Session");
             sessionPicker.AccessibleName = L("Permissões", "Permissions");
             sessionPicker.Padding = new Padding(Ui(compact ? 2 : 10), 0, Ui(compact ? 2 : 10), 0);
             sessionPicker.Margin = new Padding(0, 1, 0, 1);
@@ -561,9 +531,8 @@ internal sealed partial class MainWindow
 
     private void ApplyPaneWidths()
     {
-        navRail.Width = Ui(NarrowWindow ? 51 : 55);
-        if (navigationBrand is { } brand) brand.Text = SidebarWidth < Ui(177) ? "NIX\nCode" : "NIX Code";
-        if (brandBar is { } badge) badge.Height = Ui(NarrowWindow ? 65 : 51);
+        navRail.Width = Ui(NarrowWindow ? 46 : AmberTheme.RailWidth);
+        if (brandBar is { } badge) badge.Height = Ui(NarrowWindow ? 59 : AmberTheme.BrandHeight);
         toolsPane.Width = Math.Min(Math.Clamp(ClientSize.Width / 3, Ui(210), Ui(445)),
             Math.Max(Ui(160), ClientSize.Width - navRail.Width - Ui(335)));
         if (railTimer.Enabled) return;
@@ -598,7 +567,7 @@ internal sealed partial class MainWindow
         }
         else options.ShowSidebar = !options.ShowSidebar;
         options.Save();
-        if (options.ReducedMotion || Theme.HighContrast) { ApplyPaneWidths(); return; }
+        if (!Theme.Animate) { ApplyPaneWidths(); return; }
         railFrom = Math.Max(0, sideArea.Width - navRail.Width);
         railTo = options.ShowSidebar ? SidebarWidth + sideDivider.Width : 0;
         navigation.Visible = sideDivider.Visible = true;
@@ -608,7 +577,7 @@ internal sealed partial class MainWindow
 
     private void AnimateRail()
     {
-        var p = Math.Clamp((Environment.TickCount64 - railStart) / 150.0, 0, 1);
+        var p = Math.Clamp((Environment.TickCount64 - railStart) / (double)AmberTheme.PanelMilliseconds, 0, 1);
         sideArea.Width = navRail.Width + (int)Math.Round(railFrom + (railTo - railFrom) * (1 - Math.Pow(1 - p, 3)));
         if (p < 1) return;
         railTimer.Stop();
@@ -689,6 +658,7 @@ internal sealed partial class MainWindow
         }
         if (keyData == (Keys.Control | Keys.L)) { taskInput.Focus(); return true; }
         if (keyData == (Keys.Control | Keys.K)) { FocusChatSearch(); return true; }
+        if (keyData == (Keys.Control | Keys.O) && job is null && settingsView is null) { Guard(PickWorkspace); return true; }
         if (keyData == (Keys.Control | Keys.N) && job is null) { Guard(NewChat); return true; }
         if (keyData == (Keys.Alt | Keys.Left)) { Guard(() => NavigateChat(backChats, forwardChats)); return true; }
         if (keyData == (Keys.Alt | Keys.Right)) { Guard(() => NavigateChat(forwardChats, backChats)); return true; }

@@ -21,7 +21,7 @@ internal sealed class Settings
     public FacePreferences Appearance { get; set; } = new();
     public bool ShowTools { get; set; }
     public bool ShowSidebar { get; set; } = true;
-    public int SidebarWidth { get; set; } = 274;
+    public int SidebarWidth { get; set; } = AmberTheme.SidebarWidth;
     public string Alias { get; set; } = "";
     public ChatEntry? LastChat { get; set; }
     public string Language { get; set; } = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;

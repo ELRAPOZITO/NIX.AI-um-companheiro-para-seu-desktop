@@ -4,7 +4,7 @@ namespace NixCode;
 
 internal sealed class ScrollViewport : Panel, IMessageFilter
 {
-    private readonly Panel clip = new() { Dock = DockStyle.Fill };
+    private readonly Panel clip = new() { Dock = DockStyle.Fill, BackColor = Color.Transparent };
     private readonly ScrollIndicator indicator;
     private Control? content;
     private int extent;
@@ -20,6 +20,12 @@ internal sealed class ScrollViewport : Panel, IMessageFilter
         Controls.Add(clip);
         Controls.Add(indicator);
         clip.SizeChanged += (_, _) => UpdateView();
+    }
+
+    protected override void OnPaintBackground(PaintEventArgs e)
+    {
+        if (AmberTheme.IsOnSidebar(this)) AmberTheme.PaintSidebar(this, e.Graphics, e.ClipRectangle);
+        else base.OnPaintBackground(e);
     }
 
     public int ViewWidth => clip.ClientSize.Width;
@@ -168,7 +174,7 @@ internal sealed class ScrollViewport : Panel, IMessageFilter
 
         protected override void OnPaint(PaintEventArgs e)
         {
-            e.Graphics.Clear(owner.BackColor);
+            Theme.PaintBehind(this, e.Graphics);
             if (owner.Limit == 0 || Height <= 2) return;
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
             var width = Math.Max(2, this.LogicalToDeviceUnits(3) + this.LogicalToDeviceUnits(5) * expansion);

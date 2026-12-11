@@ -177,6 +177,7 @@ internal sealed partial class MainWindow : Form
         account.AccessibleName = L("Menu do perfil local", "Local profile menu") + " · " + account.Text;
         pinChat.Text = activeChat?.Pinned == true ? L("Desafixar", "Unpin") : L("Fixar", "Pin");
         pinChat.Enabled = job is null && conversation.Count > 0;
+        Theme.ReducedMotion = options.ReducedMotion;
         face.Configure(options.Appearance, options.ReducedMotion, options.Glow);
         conversationView.SetReducedMotion(options.ReducedMotion);
         chatViewport.ReducedMotion = options.ReducedMotion;
@@ -583,7 +584,7 @@ internal sealed partial class MainWindow : Form
             Stage.Failed => L("Falhou", "Failed"),
             Stage.Cancelled => L("Cancelado", "Cancelled"),
             Stage.Interrupted => L("Interrompido", "Interrupted"),
-            _ => L("Pronto para ajudar", "Ready to help")
+            _ => L("Pronto para criar.", "Ready to create.")
         };
         stateLabel.Text = label;
         UpdateIdleFaceControls();

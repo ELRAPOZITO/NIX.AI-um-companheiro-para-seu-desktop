@@ -4,7 +4,7 @@ namespace NixCode;
 
 internal sealed partial class MainWindow
 {
-    private readonly Panel titleCommands = new() { BackColor = Theme.Panel };
+    private readonly Panel titleCommands = new() { BackColor = Theme.TitleSurface };
     private readonly MenuStrip titleMenu = new() { Dock = DockStyle.Fill, GripStyle = ToolStripGripStyle.Hidden };
     private FlowLayoutPanel? titleNavigation;
     private TextBoxBase? titleEditTarget;
@@ -15,7 +15,8 @@ internal sealed partial class MainWindow
     private int captionHover;
     private int captionPressed;
     private CaptionButton[] captionButtons = [];
-    private int TitleHeight => Ui(35);
+    private int TitleHeight => Ui(NarrowWindow ? 35 : AmberTheme.TitleHeight);
+    private int appliedTitleHeight;
     private int CaptionSlot => Ui(NarrowWindow ? 34 : 46);
 
     private void BuildTitleMenu()
@@ -35,10 +36,10 @@ internal sealed partial class MainWindow
             button.Margin = new Padding(Ui(1), Ui(2), Ui(1), Ui(1));
 
         }
-        titleMenu.BackColor = Theme.Panel;
-        titleMenu.ForeColor = Theme.Ink;
+        titleMenu.BackColor = Theme.TitleSurface;
+        titleMenu.ForeColor = Theme.Pick(AmberTheme.TitleInk, SystemColors.MenuText);
         titleMenu.Font = Theme.Sans;
-        titleMenu.Padding = new Padding(0, 0, 0, 0);
+        titleMenu.Padding = Padding.Empty;
         titleMenu.Renderer = new TitleMenuRenderer(this);
         titleCommands.Paint += (_, e) =>
         {
@@ -67,7 +68,11 @@ internal sealed partial class MainWindow
             ];
             Controls.AddRange(captionButtons);
         }
-        Resize += (_, _) => ResizeTitleMenu();
+        Resize += (_, _) =>
+        {
+            if (!fullScreen && IsHandleCreated && appliedTitleHeight != TitleHeight) RefreshWindowMaterial();
+            else ResizeTitleMenu();
+        };
         UpdateChatNavigation();
         ResizeTitleMenu();
     }
@@ -90,10 +95,10 @@ internal sealed partial class MainWindow
         var menu = new ToolStripMenuItem(L("&Arquivo", "&File"));
         var create = Command(L("Novo chat", "New chat"), NewChat, "Ctrl+N");
         var projects = new ToolStripMenuItem(L("Abrir projeto", "Open project"));
-        var open = Command(L("Abrir workspace…", "Open workspace…"), PickWorkspace);
+        var open = Command(L("Abrir pasta…", "Open folder…"), PickWorkspace, "Ctrl+O");
         var close = Command(L("Fechar workspace", "Close workspace"), () => OpenChat(Draft(null, true)));
         var exit = Command(L("Sair", "Exit"), Close, "Alt+F4");
-        menu.DropDownItems.AddRange([create, projects, open, close, new ToolStripSeparator(), exit]);
+        menu.DropDownItems.AddRange([create, projects, open, new ToolStripSeparator(), close, exit]);
         StyleTitlePopup(projects);
         menu.DropDownOpening += (_, _) =>
         {
@@ -154,9 +159,10 @@ internal sealed partial class MainWindow
         var files = Command(L("Arquivos", "Files"), () => ToggleTools(0));
         var activityItem = Command(L("Atividades", "Activity"), () => ToggleTools(1));
         var terminalItem = Command("Terminal", () => ToggleTools(3));
+        var archived = Command(L("Conversas arquivadas", "Archived chats"), ToggleArchivedChats);
         var screen = Command(L("Tela inteira", "Full screen"), ToggleFullScreen, "F11");
         var appearance = Command(L("Configurações de aparência", "Appearance settings"), () => EditSettings(SettingsSection.Appearance));
-        menu.DropDownItems.AddRange([sidebar, terminalItem, files, activityItem, new ToolStripSeparator(), screen, appearance]);
+        menu.DropDownItems.AddRange([sidebar, terminalItem, files, activityItem, archived, new ToolStripSeparator(), screen, appearance]);
         menu.DropDownOpening += (_, _) =>
         {
             sidebar.Text = navigation.Visible ? L("Ocultar barra lateral", "Hide sidebar") : L("Mostrar barra lateral", "Show sidebar");
@@ -165,6 +171,8 @@ internal sealed partial class MainWindow
             terminalItem.Text = toolsPane.Visible && tabs.SelectedIndex == 3 ? L("Ocultar terminal", "Hide terminal") : L("Mostrar terminal", "Show terminal");
             screen.Text = fullScreen ? L("Sair da tela inteira", "Exit full screen") : L("Tela inteira", "Full screen");
             appearance.Enabled = job is null;
+            archived.Enabled = job is null && settingsView is null;
+            archived.Checked = showArchived;
             terminalItem.Enabled = files.Enabled = activityItem.Enabled = settingsView is null;
         };
         StyleTitlePopup(menu);
@@ -193,7 +201,7 @@ internal sealed partial class MainWindow
         if (item.DropDown is ToolStripDropDownMenu popup)
         {
             popup.ShowImageMargin = false;
-            popup.Opening += (_, _) => popup.MinimumSize = new Size(popup.LogicalToDeviceUnits(214), 0);
+            popup.Opening += (_, _) => popup.MinimumSize = new Size(popup.LogicalToDeviceUnits(AmberTheme.MenuWidth), 0);
         }
     }
 
@@ -275,8 +283,14 @@ internal sealed partial class MainWindow
     protected override void OnPaintBackground(PaintEventArgs e)
     {
         base.OnPaintBackground(e);
-        if (!micaBand || fullScreen) return;
-        DarkTitleBar.ClearGlass(e.Graphics, new Rectangle(0, 0, ClientSize.Width, TitleHeight));
+        if (fullScreen) return;
+        var band = new Rectangle(0, 0, ClientSize.Width, TitleHeight);
+        if (micaBand) DarkTitleBar.ClearGlass(e.Graphics, band);
+        else
+        {
+            using var fill = new SolidBrush(Theme.TitleSurface);
+            e.Graphics.FillRectangle(fill, band);
+        }
     }
 
     private void PaintCaption(Graphics graphics, Rectangle bounds, int hit)
@@ -289,37 +303,23 @@ internal sealed partial class MainWindow
                 using var hover = new SolidBrush(color);
                 graphics.FillRectangle(hover, bounds);
             }
-            var size = Ui(10);
+            var size = Ui(AmberTheme.CaptionIconSize);
             var x = bounds.Left + (bounds.Width - size) / 2;
             var y = bounds.Top + (bounds.Height - size) / 2;
-            using var ink = new Pen(active && Theme.HighContrast ? SystemColors.HighlightText : Theme.Ink,
-                Math.Max(1.2f, DeviceDpi / 96f));
-            if (hit == 8)
-                graphics.DrawLine(ink, x, y + size / 2, x + size, y + size / 2);
-            else if (hit == 9)
+            var ink = active && Theme.HighContrast ? SystemColors.HighlightText : Theme.Ink;
+            var glyph = hit == 8 ? FluentIcon.CaptionMinimize : hit == 9 ? FluentIcon.CaptionMaximize : FluentIcon.CaptionClose;
+            if (hit == 9 && WindowState == FormWindowState.Maximized)
             {
-                if (WindowState == FormWindowState.Maximized)
-                {
-                    var edge = Ui(2);
-                    graphics.DrawLines(ink, [new Point(x + edge, y), new(x + size, y),
-                        new(x + size, y + size - edge), new(x + size - edge, y + size - edge)]);
-                    graphics.DrawRectangle(ink, x, y + edge, size - edge, size - edge);
-                }
-                else
-                {
-                    using var outline = new SolidBrush(ink.Color);
-                    var edge = Math.Max(2, Ui(1));
-                    graphics.FillRectangle(outline, x, y, size, edge);
-                    graphics.FillRectangle(outline, x, y + size - edge, size, edge);
-                    graphics.FillRectangle(outline, x, y + edge, edge, size - 2 * edge);
-                    graphics.FillRectangle(outline, x + size - edge, y + edge, edge, size - 2 * edge);
-                }
+                var edge = Ui(3);
+                var side = size / 2;
+                using var restore = new Pen(ink, Math.Max(1, DeviceDpi / 96f));
+                var box = new Rectangle(x + edge, y + edge, side, side);
+                graphics.DrawLines(restore, [new Point(box.Left + edge, box.Top), new(box.Right, box.Top),
+                    new(box.Right, box.Bottom - edge)]);
+                box.Offset(-edge, edge);
+                graphics.DrawRectangle(restore, box);
             }
-            else
-            {
-                graphics.DrawLine(ink, x, y, x + size, y + size);
-                graphics.DrawLine(ink, x, y + size, x + size, y);
-            }
+            else NavigationIcons.Draw(graphics, glyph, new RectangleF(x, y, size, size), ink);
     }
 
     private int HitCaption(Point client)
@@ -451,7 +451,7 @@ internal sealed partial class MainWindow
             using var pixels = new Bitmap(Width, Height, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
             using (var graphics = Graphics.FromImage(pixels))
             {
-                graphics.Clear(owner.micaBand ? Color.Transparent : Theme.Panel);
+                graphics.Clear(owner.micaBand ? Color.Transparent : Theme.TitleSurface);
                 owner.PaintCaption(graphics, ClientRectangle, hit);
             }
             e.Graphics.DrawImageUnscaled(pixels, Point.Empty);
@@ -472,7 +472,7 @@ internal sealed partial class MainWindow
             if (owner.micaBand) DarkTitleBar.ClearGlass(e.Graphics, e.AffectedBounds);
             else
             {
-                using var surface = new SolidBrush(Theme.Panel);
+                using var surface = new SolidBrush(Theme.TitleSurface);
                 e.Graphics.FillRectangle(surface, e.AffectedBounds);
             }
         }

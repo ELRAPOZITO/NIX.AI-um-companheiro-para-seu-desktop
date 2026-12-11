@@ -1,5 +1,3 @@
-using System.Drawing.Drawing2D;
-
 namespace NixCode;
 
 internal sealed partial class MainWindow
@@ -31,12 +29,12 @@ internal sealed partial class MainWindow
         };
         account.Click += (_, _) =>
         {
-            heading.Text = account.Text;
-            heading.Caption = L("Neste computador", "On this computer");
+            heading.Text = string.IsNullOrWhiteSpace(options.Alias) ? "NIX" : options.Alias;
+            heading.Caption = L("Perfil local", "Local profile");
             heading.AccessibleName = heading.Text + " · " + heading.Caption;
-            heading.Size = new Size(Ui(238), Ui(57));
-            menu.MinimumSize = new Size(Ui(245), 0);
-            menu.Show(account, new Point(Ui(19), -Ui(6)), ToolStripDropDownDirection.AboveRight);
+            heading.Size = new Size(Ui(AmberTheme.MenuWidth - 12), Ui(39));
+            menu.MinimumSize = new Size(Ui(AmberTheme.MenuWidth), 0);
+            menu.Show(account, new Point(Ui(39), -Ui(4)), ToolStripDropDownDirection.AboveRight);
         };
         FormClosed += (_, _) => menu.Dispose();
     }
@@ -60,20 +58,15 @@ internal sealed partial class MainWindow
             var scale = Owner.DeviceDpi / 96f;
             int Ui(int value) => (int)Math.Round(scale * value);
             var g = e.Graphics;
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            using var gold = new SolidBrush(Theme.AvatarFill);
-            var avatar = new Rectangle(Ui(12), (Height - Ui(36)) / 2, Ui(36), Ui(36));
-            g.FillEllipse(gold, avatar);
-            var initials = string.Concat((Text ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2)
-                .Select(part => System.Globalization.StringInfo.GetNextTextElement(part).ToUpperInvariant()));
-            TextRenderer.DrawText(g, initials, Theme.Semibold, avatar,
-                Theme.HighContrast ? SystemColors.HighlightText : Theme.Ink,
-                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
-            var x = avatar.Right + Ui(10);
-            var size = Math.Max(1, Width - x - Ui(8));
-            var flags = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix;
-            TextRenderer.DrawText(g, Text, Theme.Semibold, new Rectangle(x, Ui(8), size, Ui(24)), Theme.Ink, flags);
-            TextRenderer.DrawText(g, Caption, Theme.Small, new Rectangle(x, Ui(30), size, Ui(19)), Theme.Muted, flags);
+            var flags = TextFormatFlags.NoPadding | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
+                TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix;
+            var inset = Ui(12);
+            var available = Math.Max(1, Math.Min(Width, Owner.ClientSize.Width - Bounds.Left) - inset * 2);
+            var captionWidth = TextRenderer.MeasureText(g, Caption, Theme.Small, Size.Empty, TextFormatFlags.NoPadding).Width + inset;
+            TextRenderer.DrawText(g, Text, Theme.Semibold,
+                new Rectangle(inset, 0, Math.Max(1, available - captionWidth), Height), Theme.Ink, flags);
+            TextRenderer.DrawText(g, Caption, Theme.Small, new Rectangle(inset, 0, available, Height),
+                Theme.Muted, flags | TextFormatFlags.Right);
         }
     }
 }

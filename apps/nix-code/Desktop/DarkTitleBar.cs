@@ -26,11 +26,11 @@ internal static class DarkTitleBar
         Set(window, OperatingSystem.IsWindowsVersionAtLeast(10, 0, 18985) ? ImmersiveDarkMode : 19, dark);
         if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22621)) return false;
         var material = AllowsTransparency() ? (transient ? TransientWindow : MainWindow) : NoBackdrop;
-        Set(window, CornerPreference, transient ? 3 : 2);
+        Set(window, CornerPreference, 2);
         var accepted = Set(window, SystemBackdropType, material) == 0 && material != NoBackdrop;
         if (!transient)
         {
-            var color = Theme.Panel;
+            var color = Theme.TitleSurface;
             Set(window, CaptionColor, accepted || Theme.HighContrast ? -1 : color.R | color.G << 8 | color.B << 16);
         }
         return accepted;
@@ -62,8 +62,8 @@ internal static class DarkTitleBar
 
     private static bool SetAcrylicAccent(IntPtr window, SetCompositionAttribute composition, int state)
     {
-        var color = Theme.PopupSurface;
-        var accent = new Accent { State = state, Flags = 2, Color = (uint)(color.R | color.G << 8 | color.B << 16) | 0xB0000000 };
+        var color = AmberTheme.Glass;
+        var accent = new Accent { State = state, Flags = 2, Color = (uint)(color.R | color.G << 8 | color.B << 16) | (uint)color.A << 24 };
         var pointer = Marshal.AllocHGlobal(Marshal.SizeOf<Accent>());
         try
         {

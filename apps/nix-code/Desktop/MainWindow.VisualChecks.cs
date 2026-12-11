@@ -15,8 +15,14 @@ internal sealed partial class MainWindow
             {
                 using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(150));
                 var ct = deadline.Token;
+                var workArea = Screen.FromControl(this).WorkingArea;
+                ClientSize = new Size(Math.Min(Ui(1440), workArea.Width - Ui(12)),
+                    Math.Min(Ui(848), workArea.Height - Ui(18)));
+                Location = new Point(workArea.Left + (workArea.Width - Width) / 2,
+                    workArea.Top + (workArea.Height - Height) / 2);
                 await face.WaitUntilReadyForCheckAsync(ct);
                 await face.CaptureForCheckAsync(Path.Combine(evidenceFolder, "rosto-repouso.png"));
+                CaptureAmberWindow(evidenceFolder, "01-tela-inicial");
                 await CheckRealConversationAsync(evidenceFolder, ct);
                 Require(await RunProbeAsync(null, "power", evidenceFolder, ct), "PowerShell");
                 if (options.Wsl is { } distribution)
@@ -144,9 +150,19 @@ internal sealed partial class MainWindow
                 await face.CaptureForCheckAsync(frame);
                 if (selected != current || frame.Length == 0) continue;
                 await File.WriteAllBytesAsync(Path.Combine(evidence, name), frame.ToArray(), ct);
-                if (selected == Stage.Planning) samples.Remove(selected);
+                var shot = selected switch
+                {
+                    Stage.Planning => "03-thinking-mode",
+                    Stage.Online => "04-online-awareness",
+                    _ => "05-execution-awareness"
+                };
+                if (Environment.TickCount64 - stageAt > 580 && !File.Exists(Path.Combine(evidence, shot + ".png")))
+                    CaptureAmberWindow(evidence, shot);
+                if (selected == Stage.Planning && File.Exists(Path.Combine(evidence, shot + ".png"))) samples.Remove(selected);
             }
             await run;
+            await Task.Delay(190, ct);
+            CaptureAmberWindow(evidence, "02-conversa-ativa");
             var checkpoint = memory?.Load();
             File.WriteAllText(Path.Combine(evidence, "turno-real.txt"),
                 "Etapas: " + string.Join(", ", receipts.Distinct()) + "\n" +
@@ -215,9 +231,23 @@ internal sealed partial class MainWindow
             }
             if (nearest <= 14) continue;
             await File.WriteAllBytesAsync(Path.Combine(directory, name + ".png"), last.ToArray());
+            var full = expectedGreen ? "05-execution-awareness" : "04-online-awareness";
+            if (!File.Exists(Path.Combine(directory, full + ".png")))
+                CaptureAmberWindow(directory, full);
             return true;
         } while (!action.IsCompleted);
         return false;
+    }
+
+    private void CaptureAmberWindow(string directory, string name)
+    {
+        if (Form.ActiveForm != this || WindowState == FormWindowState.Minimized) return;
+        var bounds = RectangleToScreen(ClientRectangle);
+        if (!Screen.FromControl(this).Bounds.Contains(bounds)) return;
+        using var image = new Bitmap(bounds.Width, bounds.Height);
+        using var graphics = Graphics.FromImage(image);
+        graphics.CopyFromScreen(bounds.Location, Point.Empty, bounds.Size);
+        image.Save(Path.Combine(directory, name + ".png"), System.Drawing.Imaging.ImageFormat.Png);
     }
 
     private static void Require(bool condition, string step)

@@ -214,7 +214,7 @@ internal sealed partial class MainWindow
                                 row.Tag is string path && SameWorkspace(path, project.Path))?.Focus();
                     }, register: false, icon: FluentIcon.Folder);
                     group.Tag = project.Path;
-                    group.Height = Ui(33);
+                    group.Height = Ui(AmberTheme.RowHeight);
                     group.TrailingGlyph = expanded ? FluentIcon.Down : FluentIcon.Forward;
                     group.AccessibleName = label + (expanded ? L(" · recolher projeto", " · collapse project") :
                         L(" · expandir projeto", " · expand project"));
@@ -252,9 +252,9 @@ internal sealed partial class MainWindow
 
     private void AddChatRow(ChatEntry entry, int indent)
     {
-        var row = new Panel
+        var row = new AmberSurfacePanel
         {
-            Height = Ui(32), Margin = new Padding(0, 1, 0, 1), BackColor = Theme.Panel
+            Height = Ui(AmberTheme.RowHeight), Margin = new Padding(0, 1, 0, 1)
         };
         var button = RailButton(entry.Title, () => Guard(() => OpenChat(entry)), register: false);
         button.Selected = SameChat(activeChat, entry);
@@ -335,8 +335,10 @@ internal sealed partial class MainWindow
 
     private void AddProjectsHeading()
     {
-        var row = new Panel { Height = Ui(29), Margin = new Padding(0, Ui(9), 0, Ui(3)) };
-        var label = Theme.Label(L("Projetos", "Projects"), true);
+        var row = new AmberSurfacePanel { Height = Ui(29), Margin = new Padding(0, Ui(13), 0, Ui(3)) };
+        var label = Theme.Label(L("PROJETOS", "PROJECTS"), true);
+        label.Font = Theme.Small;
+        label.BackColor = Color.Transparent;
         label.AutoSize = false;
         label.Location = new Point(Ui(4), Ui(3));
         label.Size = new Size(Ui(75), Ui(24));
@@ -349,10 +351,19 @@ internal sealed partial class MainWindow
         chatLinks.Controls.Add(row);
     }
 
+    private void ToggleArchivedChats()
+    {
+        showArchived = !showArchived;
+        chatListLimit = 8;
+        RenderChats();
+        chatViewport.ScrollTo(0);
+    }
+
     private void AddSectionTitle(string text)
     {
-        var section = Theme.Label(text, true);
-        section.Margin = new Padding(4, 13, 0, 4);
+        var section = Theme.Label(text.ToUpperInvariant(), true);
+        section.BackColor = Color.Transparent;
+        section.Margin = new Padding(Ui(4), Ui(18), 0, Ui(6));
         section.Font = Theme.Small;
         chatLinks.Controls.Add(section);
     }

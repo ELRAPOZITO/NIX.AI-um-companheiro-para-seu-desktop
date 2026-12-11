@@ -44,7 +44,7 @@ internal sealed class SettingsView : UserControl
     private readonly ScrollViewport viewport = new() { BackColor = Theme.Canvas };
     private readonly ScrollViewport categoryViewport = new() { BackColor = Theme.Panel };
     private readonly Panel content = new() { BackColor = Theme.Canvas };
-    private readonly Panel categoryList = new() { BackColor = Theme.Panel };
+    private readonly Panel categoryList = new AmberSurfacePanel();
     private readonly TextBox search = Theme.Field();
     private readonly Label title = Theme.Label("");
     private readonly Label subtitle = Theme.Label("", true);
@@ -55,9 +55,9 @@ internal sealed class SettingsView : UserControl
     private readonly RoundedSurface searchSurface;
     private SettingsSection section;
     private bool arranging;
-    private readonly Panel navigationHeader = new() { Dock = DockStyle.Top, BackColor = Theme.Panel };
+    private readonly Panel navigationHeader = new AmberSurfacePanel { Dock = DockStyle.Top };
     private readonly Label navigationTitle = Theme.Label("");
-    internal readonly Panel Navigation = new() { Dock = DockStyle.Fill, BackColor = Theme.Panel };
+    internal readonly Panel Navigation = new AmberSurfacePanel { Dock = DockStyle.Fill };
     public event Action? Saved;
     public event Action? CloseRequested;
 
@@ -228,6 +228,7 @@ internal sealed class SettingsView : UserControl
         searchSurface = Field(search);
         navigationTitle.Text = L("Configurações", "Settings");
         navigationTitle.Font = Theme.Subtitle;
+        navigationTitle.BackColor = Color.Transparent;
         var searchIcon = Theme.IconButton(L("Pesquisar configurações", "Search settings"), FluentIcon.Find, FocusSearch);
         searchIcon.TabStop = false;
         searchSurface.Controls.Add(searchIcon);
@@ -321,6 +322,7 @@ internal sealed class SettingsView : UserControl
     {
         var label = Theme.Label(name, true);
         label.Font = Theme.Small;
+        label.BackColor = Color.Transparent;
         categoryList.Controls.Add(label);
         groups.Add((label, sections));
     }

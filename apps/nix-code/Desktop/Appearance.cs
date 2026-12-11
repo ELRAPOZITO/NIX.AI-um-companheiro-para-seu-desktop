@@ -6,7 +6,8 @@ namespace NixCode;
 
 internal enum FluentIcon
 {
-    None, Menu = 0xE700, Add = 0xE710, Find = 0xE721, Filter = 0xE71C, Folder = 0xE8B7, Pin = 0xE718, History = 0xE81C,
+    CaptionClose = -3, CaptionMaximize = -2, CaptionMinimize = -1,
+    None = 0, Menu = 0xE700, Add = 0xE710, Find = 0xE721, Filter = 0xE71C, Folder = 0xE8B7, Pin = 0xE718, History = 0xE81C,
     Settings = 0xE713, Person = 0xE77B, Attach = 0xE723, Send = 0xE724, Stop = 0xE71A, File = 0xE8A5,
     Terminal = 0xE756, Task = 0xE9D5, Shield = 0xEA18, Options = 0xE712, Remove = 0xE711,
     Down = 0xE70D, Up = 0xE70E, Back = 0xE72B, Forward = 0xE72A, Globe = 0xE774, Refresh = 0xE72C,
@@ -19,20 +20,24 @@ internal enum ButtonTone { Quiet, Surface, Primary, Avatar, Home, Swatch }
 internal static class Theme
 {
     public static readonly bool HighContrast = SystemInformation.HighContrast;
-    public static readonly Color Canvas = Pick("#1F1B18", SystemColors.Window);
-    public static readonly Color Panel = Pick("#2C2621", SystemColors.Control);
-    public static readonly Color Control = Pick("#373029", SystemColors.Control);
-    public static readonly Color PopupSurface = Pick("#302721", SystemColors.Menu);
-    public static readonly Color PopupEdge = Pick("#54463A", SystemColors.MenuText);
-    public static readonly Color ScrollThumb = Pick("#74665A", SystemColors.WindowText);
-    public static readonly Color ComposerStroke = Pick("#4A4037", SystemColors.ControlDark);
-    public static readonly Color AvatarFill = Pick("#9E8051", SystemColors.Highlight);
-    public static readonly Color Hover = Pick("#443930", SystemColors.Highlight);
-    public static readonly Color Pressed = Pick("#4F4137", SystemColors.Highlight);
-    public static readonly Color Edge = Pick("#57483E", SystemColors.ControlDark);
-    public static readonly Color Ink = Pick("#F6EFE4", SystemColors.WindowText);
-    public static readonly Color Muted = Pick("#C7B8A8", SystemColors.WindowText);
-    public static readonly Color Gold = Pick("#EFD39A", SystemColors.Highlight);
+    public static readonly Color Canvas = Pick(AmberTheme.Espresso, SystemColors.Window);
+    public static readonly Color Panel = Pick(AmberTheme.Surface, SystemColors.Control);
+    public static readonly Color Control = Pick(AmberTheme.Cocoa, SystemColors.Control);
+    public static readonly Color TitleSurface = Pick(AmberTheme.TitleSurface, SystemColors.Control);
+    public static readonly Color PopupSurface = Pick(AmberTheme.Composite(AmberTheme.Glass, AmberTheme.Surface), SystemColors.Menu);
+    public static readonly Color PopupEdge = Pick(AmberTheme.Composite(AmberTheme.GlassEdge, PopupSurface), SystemColors.MenuText);
+    public static readonly Color ScrollThumb = Pick("#6A5947", SystemColors.WindowText);
+    public static readonly Color ComposerFill = Pick(AmberTheme.Composer, SystemColors.Control);
+    public static readonly Color ComposerStroke = Pick(AmberTheme.ComposerEdge, SystemColors.ControlDark);
+    public static readonly Color AvatarFill = Pick(AmberTheme.Avatar, SystemColors.Highlight);
+    public static readonly Color Hover = Pick(AmberTheme.Composite(Color.FromArgb(13, Color.White), Control), SystemColors.Highlight);
+    public static readonly Color Pressed = Pick(AmberTheme.Composite(Color.FromArgb(24, Color.White), Control), SystemColors.Highlight);
+    public static readonly Color Edge = Pick(AmberTheme.Composite(AmberTheme.GlassEdge, Control), SystemColors.ControlDark);
+    public static readonly Color Ink = Pick(AmberTheme.Text, SystemColors.WindowText);
+    public static readonly Color Muted = Pick(AmberTheme.Muted, SystemColors.WindowText);
+    public static readonly Color Gold = Pick(AmberTheme.Amber, SystemColors.Highlight);
+    internal static bool ReducedMotion;
+    internal static bool Animate => !HighContrast && !ReducedMotion && SystemInformation.IsMenuAnimationEnabled;
     public static readonly Color Error = Pick("#FFB2A3", SystemColors.WindowText);
     public static readonly Color Online = Pick("#97D3FF", SystemColors.WindowText);
     public static readonly Color Execution = Pick("#8DE8A7", SystemColors.WindowText);
@@ -42,6 +47,7 @@ internal static class Theme
     private static readonly string IconName = Family("Segoe Fluent Icons", "Segoe MDL2 Assets");
     public static readonly Font Sans = new(FontName, 10);
     public static readonly Font Semibold = new(FontName, 10, FontStyle.Bold);
+    public static readonly Font Brand = new(FontName, 17, FontStyle.Bold);
     public static readonly Font Subtitle = new(FontName, 13, FontStyle.Bold);
     public static readonly Font Input = new(FontName, 11);
     public static readonly Font Small = new(FontName, 9);
@@ -54,7 +60,8 @@ internal static class Theme
         return installed.Families.Any(family => family.Name == first) ? first : fallback;
     }
 
-    private static Color Pick(string hex, Color accessible) => HighContrast ? accessible : ColorTranslator.FromHtml(hex);
+    private static Color Pick(string hex, Color accessible) => Pick(ColorTranslator.FromHtml(hex), accessible);
+    internal static Color Pick(Color color, Color accessible) => HighContrast ? accessible : color;
 
     public static FluentButton Button(string title, Action click, bool accent = false, FluentIcon icon = FluentIcon.None)
     {
@@ -128,11 +135,11 @@ internal static class Theme
         popup.Renderer = new PopupRenderer { RoundedEdges = true };
         popup.Opening += (_, _) =>
         {
-            var pad = popup.LogicalToDeviceUnits(7);
+            var pad = popup.LogicalToDeviceUnits(AmberTheme.MenuInset);
             popup.Padding = new Padding(pad);
             foreach (ToolStripItem item in popup.Items)
                 if (item is ToolStripMenuItem)
-                    item.Padding = new Padding(pad + 2, popup.LogicalToDeviceUnits(7), pad + pad / 2, popup.LogicalToDeviceUnits(7));
+                    item.Padding = new Padding(popup.LogicalToDeviceUnits(12), pad + 3, popup.LogicalToDeviceUnits(12), pad + 3);
             popup.Tag = DarkTitleBar.ExposeMenu(popup.Handle);
         };
     }
@@ -142,7 +149,7 @@ internal static class Theme
         var icon = new Bitmap(20, 20);
         using var g = Graphics.FromImage(icon);
         g.SmoothingMode = SmoothingMode.AntiAlias;
-        if (!NavigationIcons.Draw(g, glyph, new RectangleF(0, 0, 20, 20), Muted, false))
+        if (!NavigationIcons.Draw(g, glyph, new RectangleF(0, 0, 20, 20), Muted))
         {
             using var font = new Font(Icon.FontFamily, 13, GraphicsUnit.Pixel);
             using var brush = new SolidBrush(Muted);
@@ -180,6 +187,14 @@ internal static class Theme
         return Canvas;
     }
 
+    internal static void PaintBehind(Control control, Graphics graphics)
+    {
+        if (AmberTheme.IsOnSidebar(control))
+            AmberTheme.PaintSidebar(control, graphics, control.ClientRectangle);
+        else
+            graphics.Clear(SurfaceBehind(control));
+    }
+
     private sealed class PopupRenderer() : ToolStripProfessionalRenderer(new MenuColors())
     {
         protected override void OnRenderToolStripBackground(ToolStripRenderEventArgs e)
@@ -202,7 +217,7 @@ internal static class Theme
         {
             if (!e.Item.Selected && !e.Item.Pressed) return;
             var bounds = new Rectangle(2, 1, Math.Max(1, e.Item.Width - 4), Math.Max(1, e.Item.Height - 2));
-            var radius = Math.Min(7, bounds.Height / 2f);
+            var radius = Math.Min(e.ToolStrip!.LogicalToDeviceUnits(AmberTheme.MenuItemRadius), bounds.Height / 2f);
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
             using var path = new GraphicsPath();
             path.AddRoundedRectangle(bounds, new SizeF(radius, radius));
@@ -210,7 +225,17 @@ internal static class Theme
             e.Graphics.FillPath(highlight, path);
         }
 
-        protected override void OnRenderToolStripBorder(ToolStripRenderEventArgs e) { }
+        protected override void OnRenderToolStripBorder(ToolStripRenderEventArgs e)
+        {
+            if (e.ToolStrip.Width < 3 || e.ToolStrip.Height < 3) return;
+            var bounds = new Rectangle(0, 0, e.ToolStrip.Width - 1, e.ToolStrip.Height - 1);
+            var radius = Math.Min(e.ToolStrip.LogicalToDeviceUnits(AmberTheme.FlyoutRadius), Math.Min(bounds.Width, bounds.Height) / 2f);
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            using var shape = new GraphicsPath();
+            shape.AddRoundedRectangle(bounds, new SizeF(radius, radius));
+            using var pen = new Pen(e.ToolStrip.Tag is true && !HighContrast ? AmberTheme.GlassEdge : PopupEdge);
+            e.Graphics.DrawPath(pen, shape);
+        }
 
         protected override void OnRenderSeparator(ToolStripSeparatorRenderEventArgs e)
         {
@@ -221,9 +246,11 @@ internal static class Theme
 
         protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
         {
+            var shortcut = e.Item is ToolStripMenuItem { ShortcutKeyDisplayString: { Length: > 0 } display } item &&
+                e.Text == display && e.Text != item.Text;
             e.TextColor = !e.Item.Enabled
                 ? (HighContrast ? SystemColors.GrayText : Muted)
-                : HighContrast && e.Item.Selected ? SystemColors.HighlightText : Ink;
+                : HighContrast && e.Item.Selected ? SystemColors.HighlightText : shortcut ? Muted : Ink;
             base.OnRenderItemText(e);
         }
     }
@@ -249,6 +276,10 @@ internal sealed class FluentButton : Button
     private bool hover;
     private bool down;
     private bool selected;
+    private System.Windows.Forms.Timer? hoverTimer;
+    private float hoverAmount;
+    private float hoverStart;
+    private long hoverBegan;
     private FluentIcon glyph;
     private ButtonTone tone;
 
@@ -292,8 +323,40 @@ internal sealed class FluentButton : Button
             Math.Max(MinimumSize.Height, Dpi(32)));
     }
 
-    protected override void OnMouseEnter(EventArgs e) { hover = true; Invalidate(); base.OnMouseEnter(e); }
-    protected override void OnMouseLeave(EventArgs e) { hover = false; down = false; Invalidate(); base.OnMouseLeave(e); }
+    protected override void OnMouseEnter(EventArgs e) { SetHover(true); base.OnMouseEnter(e); }
+    protected override void OnMouseLeave(EventArgs e) { down = false; SetHover(false); base.OnMouseLeave(e); }
+
+    private void SetHover(bool value)
+    {
+        hover = value;
+        if (!Theme.Animate)
+        {
+            hoverTimer?.Stop();
+            hoverAmount = value ? 1 : 0;
+            Invalidate();
+            return;
+        }
+        if (hoverTimer is null)
+        {
+            hoverTimer = new() { Interval = 15 };
+            hoverTimer.Tick += (_, _) =>
+            {
+                var t = Math.Clamp((Environment.TickCount64 - hoverBegan) / (float)AmberTheme.HoverMilliseconds, 0, 1);
+                hoverAmount = hoverStart + ((hover ? 1 : 0) - hoverStart) * (1 - (1 - t) * (1 - t));
+                if (t >= 1) hoverTimer.Stop();
+                Invalidate();
+            };
+        }
+        hoverBegan = Environment.TickCount64;
+        hoverStart = hoverAmount;
+        hoverTimer.Start();
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) hoverTimer?.Dispose();
+        base.Dispose(disposing);
+    }
     protected override void OnMouseDown(MouseEventArgs e) { down = e.Button == MouseButtons.Left; Invalidate(); base.OnMouseDown(e); }
     protected override void OnMouseUp(MouseEventArgs e) { down = false; Invalidate(); base.OnMouseUp(e); }
     protected override void OnKeyDown(KeyEventArgs e) { if (e.KeyCode == Keys.Space) { down = true; Invalidate(); } base.OnKeyDown(e); }
@@ -312,7 +375,8 @@ internal sealed class FluentButton : Button
         pixels.SetResolution(DeviceDpi, DeviceDpi);
         using (var graphics = Graphics.FromImage(pixels))
         {
-            graphics.Clear(backdrop ? Color.Transparent : Theme.SurfaceBehind(this));
+            if (backdrop) graphics.Clear(Color.Transparent);
+            else Theme.PaintBehind(this, graphics);
             PaintButton(graphics);
         }
         e.Graphics.DrawImageUnscaled(pixels, Point.Empty);
@@ -322,30 +386,37 @@ internal sealed class FluentButton : Button
     {
         graphics.SmoothingMode = SmoothingMode.AntiAlias;
         var primary = Enabled && Tone == ButtonTone.Primary;
-        var fill = Tone == ButtonTone.Swatch ? (Theme.HighContrast ? SystemColors.Control : BackColor) :
-            primary ? Theme.Gold : Enabled && down ? Theme.Pressed : Enabled && hover ? Theme.Hover :
-            Tone == ButtonTone.Home ? Theme.Control :
-            Selected || Tone == ButtonTone.Surface ? Theme.Control : Color.Transparent;
+        var highContrastHighlight = Enabled && Theme.HighContrast && (down || hover || Selected || primary);
+        var fill = highContrastHighlight ? SystemColors.Highlight :
+            Tone == ButtonTone.Swatch ? Theme.Pick(BackColor, SystemColors.Control) :
+            primary ? Theme.Gold : Tone == ButtonTone.Surface ? Theme.Control :
+            Selected ? Color.FromArgb(9, Color.White) : Color.Transparent;
         var ink = !Enabled ? (Theme.HighContrast ? SystemColors.GrayText : Color.FromArgb(160, Theme.Muted)) :
-            primary ? (Theme.HighContrast ? SystemColors.HighlightText : Theme.Canvas) :
-            Tone == ButtonTone.Home ? Theme.Gold :
-            Tone == ButtonTone.Swatch && Theme.HighContrast ? SystemColors.ControlText :
-            Theme.HighContrast && (hover || down) ? SystemColors.HighlightText : ForeColor;
+            highContrastHighlight ? SystemColors.HighlightText :
+            primary ? AmberTheme.SendInk :
+            Tone == ButtonTone.Home ? Theme.Pick(AmberTheme.HomeInk, SystemColors.WindowText) :
+            Tone == ButtonTone.Swatch && Theme.HighContrast ? SystemColors.ControlText : ForeColor;
         using var shape = new GraphicsPath();
-        if (primary && Text.Length == 0 || Tone == ButtonTone.Home)
+        var bounds = new RectangleF(1, 1, Width - 3, Height - 3);
+        var radius = Math.Min(Math.Min(bounds.Width, bounds.Height) / 2f, Dpi(Tone == ButtonTone.Home
+            ? AmberTheme.HomeRadius : primary && Text.Length == 0 ? AmberTheme.SendRadius : Theme.ControlRadius));
+        shape.AddRoundedRectangle(bounds, new SizeF(radius, radius));
+        if (Tone == ButtonTone.Home && !Theme.HighContrast)
         {
-            var size = Math.Min(Width, Height) - 3;
-            shape.AddEllipse((Width - size) / 2f, (Height - size) / 2f, size, size);
+            using var tile = new LinearGradientBrush(bounds, AmberTheme.HomeLight, AmberTheme.HomeDark, 45);
+            graphics.FillPath(tile, shape);
+            using var rim = new Pen(Color.FromArgb(28, AmberTheme.HomeInk));
+            graphics.DrawPath(rim, shape);
         }
-        else
-        {
-            var radius = Dpi(Theme.ControlRadius);
-            shape.AddRoundedRectangle(new RectangleF(1, 1, Width - 3, Height - 3), new SizeF(radius, radius));
-        }
-        if (fill != Color.Transparent)
+        else if (fill != Color.Transparent)
         {
             using var background = new SolidBrush(fill);
             graphics.FillPath(background, shape);
+        }
+        if (!Theme.HighContrast && Enabled && Tone != ButtonTone.Swatch && (hoverAmount > 0 || down))
+        {
+            using var highlight = new SolidBrush(Color.FromArgb(down ? 23 : (int)Math.Round(13 * hoverAmount), Color.White));
+            graphics.FillPath(highlight, shape);
         }
         if (Focused && ShowFocusCues || Tone == ButtonTone.Swatch && hover)
         {
@@ -354,8 +425,11 @@ internal sealed class FluentButton : Button
         }
         if (Selected && Tone is not (ButtonTone.Surface or ButtonTone.Home))
         {
-            using var indicator = new SolidBrush(Theme.Gold);
-            graphics.FillRectangle(indicator, Dpi(3), Height / 2 - Dpi(7), Dpi(2), Dpi(14));
+            using var indicator = new Pen(Theme.Pick(AmberTheme.SelectionGold, SystemColors.HighlightText), Dpi(2))
+            {
+                StartCap = LineCap.Round, EndCap = LineCap.Round
+            };
+            graphics.DrawLine(indicator, Dpi(3), Dpi(6), Dpi(3), Height - Dpi(7));
         }
         graphics.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
         using var textBrush = new SolidBrush(ink);
@@ -373,7 +447,7 @@ internal sealed class FluentButton : Button
             var iconX = Text.Length == 0 ? (Width - iconSize) / 2 : left;
             if (Tone == ButtonTone.Avatar)
             {
-                var diameter = Dpi(33);
+                var diameter = Dpi(AmberTheme.AvatarSize);
                 using var avatar = new SolidBrush(Theme.AvatarFill);
                 using var avatarInk = new SolidBrush(Theme.HighContrast ? SystemColors.HighlightText : Color.FromArgb(255, 248, 231));
                 if (MonogramOnly)
@@ -388,10 +462,10 @@ internal sealed class FluentButton : Button
             }
             else
             {
-                var drawing = Dpi(18);
+                var drawing = Dpi(Tone == ButtonTone.Home ? AmberTheme.HomeIconSize : AmberTheme.IconSize);
                 if (!NavigationIcons.Draw(graphics, Glyph,
                     new RectangleF(iconX + (iconSize - drawing) / 2f, (Height - drawing) / 2f, drawing, drawing),
-                    ink, Selected))
+                    ink))
                     graphics.DrawString(((char)Glyph).ToString(), Theme.Icon, textBrush,
                         new RectangleF(iconX, 0, iconSize, Height), formatting);
             }
@@ -400,7 +474,7 @@ internal sealed class FluentButton : Button
         var trail = TrailingGlyph == FluentIcon.None ? 0 : Dpi(16);
         if (trail > 0)
             NavigationIcons.Draw(graphics, TrailingGlyph,
-                new RectangleF(Width - trail - Dpi(9), (Height - trail) / 2f, trail, trail), Theme.Muted, false);
+                new RectangleF(Width - trail - Dpi(9), (Height - trail) / 2f, trail, trail), Theme.Muted);
         if (Text.Length == 0 || MonogramOnly) return;
         formatting.Alignment = Glyph == FluentIcon.None && TextAlign == ContentAlignment.MiddleCenter
             ? StringAlignment.Center : StringAlignment.Near;
@@ -440,8 +514,7 @@ internal class RoundedSurface : Panel
 
     protected override void OnPaintBackground(PaintEventArgs e)
     {
-        using var backdrop = new SolidBrush(Theme.SurfaceBehind(this));
-        e.Graphics.FillRectangle(backdrop, ClientRectangle);
+        Theme.PaintBehind(this, e.Graphics);
         if (Width <= 4 || Height <= 4) return;
         var radius = Math.Min(Math.Min(Width - 3, Height - 3) / 2f, Radius * DeviceDpi / 96f);
         e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;

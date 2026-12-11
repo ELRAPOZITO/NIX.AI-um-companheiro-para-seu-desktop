@@ -8,7 +8,7 @@ internal sealed class ConversationSurface : Panel
     private readonly MarkdownBody reply = new() { BackColor = Theme.Canvas };
     private readonly Label replyName = Theme.Label("NIX");
     private readonly Label prompt = Theme.Label("");
-    private readonly RoundedSurface bubble = new() { Fill = Theme.Control, Radius = 20, BottomRightRadius = 5 };
+    private readonly RoundedSurface bubble = new() { Fill = Theme.Pick(AmberTheme.UserMessage, SystemColors.Control), Radius = 13 };
     private Control? face;
     private bool hasHistory;
     private bool compact;
@@ -29,6 +29,7 @@ internal sealed class ConversationSurface : Panel
         prompt.UseMnemonic = false;
         replyName.UseMnemonic = false;
         prompt.Margin = Padding.Empty;
+        prompt.BackColor = Color.Transparent;
         bubble.Controls.Add(prompt);
         stack.Controls.AddRange([history, bubble, replyName, reply]);
         replyName.ForeColor = Theme.Gold;
@@ -128,6 +129,8 @@ internal sealed class ConversationSurface : Panel
             var gutter = LogicalToDeviceUnits(viewport.ViewWidth < LogicalToDeviceUnits(540) ? 12 : 32);
             var w = viewport.ViewWidth - gutter * 2;
             var y = LogicalToDeviceUnits(14);
+            if (!hasHistory && userText.Length > 0 && !compact)
+                y += Math.Clamp((viewport.ViewHeight - LogicalToDeviceUnits(438)) / 2, 0, LogicalToDeviceUnits(128));
             history.Visible = hasHistory;
             if (hasHistory)
             {
@@ -146,12 +149,14 @@ internal sealed class ConversationSurface : Panel
                 y += bubble.Height + LogicalToDeviceUnits(8);
             }
             var open = userText.Length == 0 && responseText.Length == 0 && !hasHistory;
-            var faceInset = open && compact ? Math.Clamp(viewport.ViewHeight - LogicalToDeviceUnits(240), 0,
-                LogicalToDeviceUnits(39)) : 0;
-            y += faceInset;
-            var h = open ? Math.Clamp(viewport.ViewHeight - faceInset - LogicalToDeviceUnits(24), LogicalToDeviceUnits(176),
-                LogicalToDeviceUnits(compact ? 238 : 385)) :
-                viewport.ViewHeight < LogicalToDeviceUnits(425) ? LogicalToDeviceUnits(220) : LogicalToDeviceUnits(270);
+            var h = open ? Math.Clamp(viewport.ViewHeight - LogicalToDeviceUnits(32), LogicalToDeviceUnits(176),
+                LogicalToDeviceUnits(compact ? 238 : 363)) :
+                viewport.ViewHeight < LogicalToDeviceUnits(425) ? LogicalToDeviceUnits(220) : LogicalToDeviceUnits(296);
+            if (open)
+            {
+                var offset = (viewport.ViewHeight - h) / 2;
+                y += Math.Clamp(offset, 0, LogicalToDeviceUnits(compact ? 39 : 148));
+            }
             face.SetBounds(gutter, y, w, h);
             y += face.Height + LogicalToDeviceUnits(18);
 
