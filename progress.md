@@ -102,3 +102,4 @@ A referência do NIX orientou a proporção da lateral, a posição do rosto e o
 
 - Reproduzidos no ESTRELINHA a 96 DPI após minimizar e restaurar; a troca do modo de aceleração do WebView2 no ensaio manteve o defeito. A ocorrência atingia fundos de mais de um controle WinForms.
 - AmberTheme preserva um fundo opaco da mesma paleta quando a geometria temporária do cliente não comporta o degradê. O ensaio eliminou os blocos persistentes da restauração. A captura ainda mostrou um flash breve durante a maximização; as variantes mais invasivas não foram integradas.
+- A mudança nativa de estado agrupa as medidas da barra e dos painéis e repinta a árvore após o layout. O caso compacto com Ferramentas abertas estabiliza mais cedo, com quadros transitórios ainda visíveis na maximização.

@@ -105,7 +105,7 @@ internal sealed partial class MainWindow : Form, IMessageFilter
         {
             var visible = WindowState != FormWindowState.Minimized;
             face.SetForeground(visible);
-            if (visible && !changingFullScreen) ApplyPaneWidths();
+            if (visible && !changingFullScreen && !applyingNativeWindowState) ApplyPaneWidths();
         };
         PopulateStatus();
         SetState(new(Stage.Idle, L("Pronto", "Ready")));

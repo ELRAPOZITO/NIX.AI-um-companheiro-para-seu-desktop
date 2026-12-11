@@ -10,7 +10,9 @@ internal sealed partial class MainWindow
     private TextBoxBase? titleEditTarget;
     private readonly bool usesCustomFrame = OperatingSystem.IsWindowsVersionAtLeast(10, 0, 17763);
     private Size? liveResizeStart;
-    private bool layoutSuspendedWhileIconic;
+    private bool nativeLayoutSuspended;
+    private bool applyingNativeWindowState;
+    private FormWindowState nativeWindowState;
     internal bool InLiveResize => liveResizeStart.HasValue;
     internal AmberTheme.GradientCache Gradients { get; } = new();
     private bool fullScreen;
@@ -80,9 +82,8 @@ internal sealed partial class MainWindow
         }
         Resize += (_, _) =>
         {
-            if (changingFullScreen || WindowState == FormWindowState.Minimized) return;
-            if (!fullScreen && IsHandleCreated && appliedTitleHeight != TitleHeight) RefreshWindowMaterial();
-            else ResizeTitleMenu();
+            if (applyingNativeWindowState || changingFullScreen || WindowState == FormWindowState.Minimized) return;
+            ResizeTitleForClient();
         };
         UpdateChatNavigation();
         ResizeTitleMenu();
@@ -241,6 +242,12 @@ internal sealed partial class MainWindow
     private static void ClearMenu(ToolStripItemCollection items)
     {
         while (items.Count > 0) items[0].Dispose();
+    }
+
+    private void ResizeTitleForClient()
+    {
+        if (!fullScreen && IsHandleCreated && appliedTitleHeight != TitleHeight) RefreshWindowMaterial();
+        else ResizeTitleMenu();
     }
 
     private void ResizeTitleMenu()
@@ -412,23 +419,7 @@ internal sealed partial class MainWindow
         const int positionChanged = 0x0047; // WM_WINDOWPOSCHANGED
         if (message.Msg == positionChanged)
         {
-            // O WinForms recebe a geometria icônica durante a minimização.
-            // Mantém o layout do último tamanho útil até a restauração.
-            var iconic = IsIconic(message.HWnd);
-            if (iconic && !layoutSuspendedWhileIconic)
-            {
-                SuspendLayout();
-                layoutSuspendedWhileIconic = true;
-            }
-            try { base.WndProc(ref message); }
-            finally
-            {
-                if (!iconic && layoutSuspendedWhileIconic)
-                {
-                    layoutSuspendedWhileIconic = false;
-                    ResumeLayout(true);
-                }
-            }
+            LayoutNativeWindowPosition(ref message);
             return;
         }
 
@@ -513,6 +504,64 @@ internal sealed partial class MainWindow
                 RefreshControlContrast();
             }
             RefreshWindowMaterial();
+        }
+    }
+
+    private void LayoutNativeWindowPosition(ref System.Windows.Forms.Message message)
+    {
+        if (applyingNativeWindowState)
+        {
+            base.WndProc(ref message);
+            return;
+        }
+
+        var iconic = IsIconic(message.HWnd);
+        var state = iconic ? FormWindowState.Minimized :
+            IsZoomed(message.HWnd) ? FormWindowState.Maximized : FormWindowState.Normal;
+        var stateChanged = state != nativeWindowState;
+        nativeWindowState = state;
+        if (changingFullScreen)
+        {
+            base.WndProc(ref message);
+            return;
+        }
+
+        // Mantém o último tamanho útil enquanto a janela está minimizada e
+        // aplica as medidas dos painéis juntas quando o Windows muda o estado.
+        if ((iconic || stateChanged) && !nativeLayoutSuspended)
+        {
+            SuspendLayout();
+            nativeLayoutSuspended = true;
+        }
+
+        var needsLayout = stateChanged && !iconic;
+        applyingNativeWindowState = needsLayout;
+        try
+        {
+            base.WndProc(ref message);
+            if (needsLayout)
+            {
+                ResizeTitleForClient();
+                ApplyPaneWidths();
+            }
+        }
+        finally
+        {
+            try
+            {
+                if (!iconic && nativeLayoutSuspended)
+                {
+                    nativeLayoutSuspended = false;
+                    ResumeLayout(true);
+                }
+            }
+            finally { applyingNativeWindowState = false; }
+        }
+
+        if (needsLayout && Visible)
+        {
+            const uint redrawClientAndChildren = 0x0181; // RDW_INVALIDATE | RDW_ALLCHILDREN | RDW_UPDATENOW
+            RedrawWindow(message.HWnd, IntPtr.Zero, IntPtr.Zero, redrawClientAndChildren);
         }
     }
 
@@ -638,6 +687,14 @@ internal sealed partial class MainWindow
     [DllImport("user32")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool IsIconic(IntPtr window);
+
+    [DllImport("user32")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool IsZoomed(IntPtr window);
+
+    [DllImport("user32")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool RedrawWindow(IntPtr window, IntPtr bounds, IntPtr region, uint flags);
 
     [DllImport("user32")]
     private static extern IntPtr MonitorFromWindow(IntPtr window, uint flags);
