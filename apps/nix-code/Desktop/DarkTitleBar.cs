@@ -3,6 +3,8 @@ using Microsoft.Win32;
 
 namespace NixCode;
 
+internal enum MenuMaterial { Cocoa, TintedAcrylic, SystemAcrylic }
+
 internal static class DarkTitleBar
 {
     private const int ImmersiveDarkMode = 20;
@@ -46,21 +48,28 @@ internal static class DarkTitleBar
         return false;
     }
 
-    public static bool ExposeMenu(IntPtr window)
+    internal static bool IsMenuTranslucent(ToolStrip popup) =>
+        popup.Tag is MenuMaterial.TintedAcrylic or MenuMaterial.SystemAcrylic;
+
+    public static MenuMaterial ExposeMenu(IntPtr window)
     {
         var enabled = Apply(window, transient: true);
+        var material = enabled ? MenuMaterial.SystemAcrylic : MenuMaterial.Cocoa;
         if (enabled && SetComposition.Value is { } composition)
         {
             // The system backdrop does not expose a tint. Use the compositor's
             // acrylic accent when available and keep the documented DWM fallback.
             Set(window, SystemBackdropType, NoBackdrop);
-            if (!SetAcrylicAccent(window, composition, AcrylicBlur))
-                enabled = Apply(window, transient: true);
+            if (SetAcrylicAccent(window, composition, AcrylicBlur)) material = MenuMaterial.TintedAcrylic;
+            else if (!Apply(window, transient: true)) material = MenuMaterial.Cocoa;
         }
         else if (SetComposition.IsValueCreated && SetComposition.Value is { } previous)
             SetAcrylicAccent(window, previous, 0);
-        var margins = new Margins { Left = enabled ? -1 : 0 };
-        return DwmExtendFrameIntoClientArea(window, ref margins) == 0 && enabled;
+        var margins = new Margins { Left = material == MenuMaterial.Cocoa ? 0 : -1 };
+        if (DwmExtendFrameIntoClientArea(window, ref margins) == 0 || material == MenuMaterial.Cocoa) return material;
+        if (SetComposition.Value is { } accent) SetAcrylicAccent(window, accent, 0);
+        Apply(window, transient: true, allowMaterial: false);
+        return MenuMaterial.Cocoa;
     }
 
     private static bool SetAcrylicAccent(IntPtr window, SetCompositionAttribute composition, int state)

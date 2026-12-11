@@ -204,6 +204,21 @@ internal sealed partial class MainWindow
                     await Press("{ESC}");
                     Require(sessionPicker.Focused, "Escape volta a Sessão");
                 });
+
+                await Check("Polimento · rolagem de Sessão com mouse em 430×350", async () =>
+                {
+                    LayoutForAmberRetest(430, 350);
+                    await Click(Center(LocationOf(sessionPicker)));
+                    var menu = ToolStripManagerActiveMenu()!;
+                    var down = menu.Controls.OfType<Label>().Single(button => button.Visible &&
+                        button.Top > menu.Height / 2 && button.Enabled);
+                    var top = menu.Items[0].Bounds.Top;
+                    await Click(Center(LocationOf(down)));
+                    Require(menu.Visible && menu.Items[0].Bounds.Top < top, "botão nativo rolou o menu para baixo");
+                    var up = menu.Controls.OfType<Label>().Single(button => button.Visible && button.Top < menu.Height / 2 && button.Enabled);
+                    await Click(Center(LocationOf(up)));
+                    Require(menu.Items[0].Bounds.Top == top, "botão nativo voltou ao início");
+                });
                 await Check("AMBER-UI-003 · Arquivo", async () =>
                 {
                     LayoutForAmberRetest(1280, 690);
@@ -211,7 +226,7 @@ internal sealed partial class MainWindow
                     var file = (ToolStripMenuItem)titleMenu.Items[0];
                     Require(file.DropDown.Visible && file.DropDown.Renderer != titleMenu.Renderer,
                         "Arquivo usa o renderizador de Glass quando aberto pela barra");
-                    Log($"Arquivo · largura {file.DropDown.Width} px · caminho {(file.DropDown.Tag is true ? "Acrylic aceito pela API" : "fallback opaco")}");
+                    Log($"Arquivo · largura {file.DropDown.Width} px · material {file.DropDown.Tag}");
                     CaptureAmberWindow(output, "11-arquivo");
                     await Press("{ESC}");
                 });

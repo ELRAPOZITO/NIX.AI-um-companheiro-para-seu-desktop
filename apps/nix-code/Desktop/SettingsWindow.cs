@@ -47,8 +47,6 @@ internal sealed class SettingsView : UserControl
     private readonly Panel categoryList = new AmberSurfacePanel();
     private readonly TextBox search = Theme.Field();
     private readonly Label title = new SettingsHeading();
-    private readonly Font sectionHeading = new(Theme.Sans.FontFamily, 23, FontStyle.Bold);
-    private readonly Font appearanceHeading = new(Theme.Sans.FontFamily, 18);
     private readonly Label subtitle = Theme.Label("", true);
     private readonly Label noResults = Theme.Label("", true);
     private readonly Dictionary<SettingsSection, Page> pages = [];
@@ -119,9 +117,12 @@ internal sealed class SettingsView : UserControl
             L("Ajuste o idioma, a área de trabalho e os atalhos do aplicativo.", "Manage language, workspace layout and keyboard shortcuts."), "idioma language atalhos shortcuts acessibilidade",
             Row(L("Idioma", "Language"), L("A alteração entra em vigor ao reiniciar o aplicativo.", "The change takes effect after restarting the application."), language),
             Row(L("Mostrar ferramentas", "Show tools"), L("Exibe o painel técnico do lado da conversa.", "Show the technical panel next to the conversation."), showTools),
-            Row(L("Atalhos de teclado", "Keyboard shortcuts"),
-                L("Ctrl+N · Novo chat\nCtrl+K · Pesquisar\nCtrl+L · Escrever no chat\nCtrl+, · Configurações\nF11 · Tela cheia",
-                  "Ctrl+N · New chat\nCtrl+K · Search\nCtrl+L · Write in chat\nCtrl+, · Settings\nF11 · Full screen")));
+            Row(L("Atalhos de teclado", "Keyboard shortcuts"), "",
+                new SettingsShortcuts((L("Novo chat", "New chat"), ["Ctrl", "N"]),
+                    (L("Pesquisar", "Search"), ["Ctrl", "K"]),
+                    (L("Escrever no chat", "Write in chat"), ["Ctrl", "L"]),
+                    (L("Configurações", "Settings"), ["Ctrl", ","]),
+                    (L("Tela cheia", "Full screen"), ["F11"]))));
 
         PageFor(SettingsSection.Models, FluentIcon.Code, L("Modelos locais", "Local models"),
             L("Configure a inteligência do NIX e os modelos GGUF de cada perfil.", "Configure the NIX engine and GGUF models for each profile."), "inteligência intelligence llama servidor gguf gpu vulkan backend",
@@ -217,7 +218,7 @@ internal sealed class SettingsView : UserControl
         AddGroup(L("Ferramentas", "Tools"), SettingsSection.System);
         AddGroup(L("Suporte", "Support"), SettingsSection.Diagnostics);
 
-        title.Font = sectionHeading;
+        title.Font = Theme.SettingsTitle;
         subtitle.Font = Theme.Sans;
         content.Controls.AddRange([title, subtitle]);
         viewport.Attach(content);
@@ -237,6 +238,7 @@ internal sealed class SettingsView : UserControl
         navigationTitle.BackColor = Color.Transparent;
         var searchIcon = Theme.IconButton(L("Pesquisar configurações", "Search settings"), FluentIcon.Find, FocusSearch);
         searchIcon.TabStop = false;
+        searchIcon.ForeColor = Theme.Muted;
         searchSurface.Controls.Add(searchIcon);
         searchSurface.Resize += (_, _) =>
         {
@@ -253,7 +255,7 @@ internal sealed class SettingsView : UserControl
         navigationHeader.Resize += (_, _) =>
         {
             navigationTitle.Location = new Point(Ui(13), Ui(15));
-            searchSurface.SetBounds(Ui(12), Ui(44), Math.Max(0, navigationHeader.Width - Ui(24)), Ui(34));
+            searchSurface.SetBounds(Ui(12), Ui(44), Math.Max(0, navigationHeader.Width - Ui(24)), Ui(36));
         };
         Navigation.Resize += (_, _) => { navigationHeader.Height = Ui(90); ArrangeCategories(); };
         categoryViewport.Resize += (_, _) => ArrangeCategories();
@@ -389,7 +391,6 @@ internal sealed class SettingsView : UserControl
             foreach (var row in page.Rows) row.Visible = id == selected;
         }
         section = selected;
-        title.Font = section == SettingsSection.Appearance ? appearanceHeading : sectionHeading;
         title.Text = pages[section].Link.Text;
         subtitle.Text = pages[section].Detail;
         viewport.ScrollTo(0);
@@ -406,13 +407,13 @@ internal sealed class SettingsView : UserControl
             var width = Math.Min(Ui(896) - gutter * 2, Math.Max(1, viewport.ViewWidth - gutter * 2));
             var x = Math.Max(Ui(10), (viewport.ViewWidth - width) / 2);
             title.MaximumSize = subtitle.MaximumSize = new Size(width, 0);
-            title.Location = new Point(x, Ui(31));
-            subtitle.Location = new Point(x, title.Bottom + Ui(5));
-            var y = subtitle.Bottom + Ui(27);
+            title.Location = new Point(x, Ui(27));
+            subtitle.Location = new Point(x, title.Bottom + Ui(6));
+            var y = subtitle.Bottom + Ui(23);
             foreach (var row in pages[section].Rows)
             {
                 row.BackColor = Theme.Canvas;
-                row.SetBounds(x, y, width, row.Arrange(width, section == SettingsSection.Appearance));
+                row.SetBounds(x, y, width, row.Arrange(width));
                 y = row.Bottom;
             }
             viewport.SetExtent(y + Ui(24));
@@ -450,8 +451,6 @@ internal sealed class SettingsView : UserControl
         if (disposing)
         {
             Navigation.Dispose();
-            sectionHeading.Dispose();
-            appearanceHeading.Dispose();
         }
         base.Dispose(disposing);
     }

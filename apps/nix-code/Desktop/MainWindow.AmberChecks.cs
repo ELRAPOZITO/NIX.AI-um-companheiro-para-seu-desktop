@@ -111,7 +111,7 @@ internal sealed partial class MainWindow
                     file.ShowDropDown();
                     await Task.Delay(230, ct);
                     Shot("07-menu-arquivo");
-                    Log($"Título opaco {Theme.TitleSurface.R:X2}{Theme.TitleSurface.G:X2}{Theme.TitleSurface.B:X2} · Acrylic aceito pelo DWM {file.DropDown.Tag is true}");
+                    Log($"Título opaco {Theme.TitleSurface.R:X2}{Theme.TitleSurface.G:X2}{Theme.TitleSurface.B:X2} · material {file.DropDown.Tag}");
                     file.HideDropDown();
                     account.PerformClick();
                     await Task.Delay(200, ct);

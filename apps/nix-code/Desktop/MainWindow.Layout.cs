@@ -47,6 +47,7 @@ internal sealed partial class MainWindow
     private bool focusSearchAfterOpening;
     private bool navigationOverlayOpen;
     private bool wasCompact;
+    private bool toolsStacked;
     private Control? overlayAnchor;
     private readonly List<Control> settingsTabStops = [];
     private int Ui(int pixels) => LogicalToDeviceUnits(pixels);
@@ -120,8 +121,26 @@ internal sealed partial class MainWindow
         var fileButtonBar = Theme.Row(IdleButton(L("Salvar", "Save"), () => _ = SaveSelectedAsync(), icon: FluentIcon.Save),
             IdleButton(L("Fechar", "Close tab"), CloseEditor, icon: FluentIcon.Remove),
             Theme.IconButton(L("Buscar no arquivo", "Find in file"), FluentIcon.Find, FindInEditor),
-            IdleButton("Diff", () => _ = UserGitAsync("diff")),
+            IdleButton("Diff", () => _ = UserGitAsync("diff"), icon: FluentIcon.Code),
             IdleButton(L("Desfazer", "Undo"), () => _ = UndoAsync(), icon: FluentIcon.Undo));
+        fileButtonBar.WrapContents = true;
+        var fileActions = fileButtonBar.Controls.OfType<FluentButton>()
+            .Where(button => button.Text.Length > 0)
+            .Select(button => (Button: button, Caption: button.Text)).ToArray();
+        foreach (var (button, caption) in fileActions)
+        {
+            button.AccessibleName = caption;
+            Theme.Describe(button, caption);
+        }
+        fileButtonBar.SizeChanged += (_, _) =>
+        {
+            var iconOnly = fileButtonBar.Width < Ui(320);
+            foreach (var (button, caption) in fileActions)
+            {
+                button.Text = iconOnly ? "" : caption;
+                button.Padding = iconOnly ? Padding.Empty : new Padding(Ui(10), 0, Ui(10), 0);
+            }
+        };
         var hide = Theme.Row(Theme.IconButton(L("Recolher ferramentas", "Hide tools"), FluentIcon.Remove,
             () => SetToolsVisible(false)), Theme.Label(L("Ferramentas", "Tools"), true));
         Theme.Place(toolsPane, tabs, hide, fileButtonBar);
@@ -211,6 +230,7 @@ internal sealed partial class MainWindow
         show.AccessibleName = L("Expandir etapas", "Expand activity");
         show.Dock = DockStyle.Bottom;
         show.AutoSize = false;
+        show.MinimumSize = Size.Empty;
         show.Height = Ui(29);
         show.ForeColor = Theme.Muted;
         show.Font = Theme.Small;
@@ -219,6 +239,11 @@ internal sealed partial class MainWindow
         footer.Controls.Add(show);
         faceHost.Controls.Add(face);
         faceHost.Controls.Add(footer);
+        faceHost.Resize += (_, _) =>
+        {
+            footer.Height = faceHost.ClientSize.Height < Ui(176) ? Ui(47) : Ui(73);
+            show.Height = footer.Height < Ui(73) ? Ui(23) : Ui(29);
+        };
 
         var gestureMenu = gesturesMenu = Theme.Menu();
         foreach (var (key, pt, english) in new[]
@@ -431,14 +456,20 @@ internal sealed partial class MainWindow
         sessionPicker.Click += (_, _) =>
         {
             ClearMenu(sessionMenu.Items);
-            AddChoice(sessionMenu, mode, L("Modo", "Mode"));
-            AddChoice(sessionMenu, permission, L("Permissões", "Permissions"));
+            AddChoice(sessionMenu, mode, L("Modo", "Mode"), FluentIcon.Task);
+            AddChoice(sessionMenu, permission, L("Permissões", "Permissions"), FluentIcon.Shield);
             sessionMenu.Items.Add(new ToolStripSeparator());
-            sessionMenu.Items.Add(L("Pesquisar na Wikipédia", "Search Wikipedia"), null, (_, _) => _ = SearchFromComposerAsync());
-            sessionMenu.Items.Add(L("Selecionar workspace", "Choose workspace"), null, (_, _) => Guard(PickWorkspace));
+            var research = new ToolStripMenuItem(L("Pesquisar na Wikipédia", "Search Wikipedia"), null, (_, _) => _ = SearchFromComposerAsync());
+            Theme.SetMenuIcon(research, FluentIcon.Find);
+            sessionMenu.Items.Add(research);
+            sessionMenu.Items.Add(ProfileCommand(L("Selecionar workspace", "Choose workspace"), FluentIcon.Folder, PickWorkspace));
             sessionMenu.Items.Add(new ToolStripSeparator());
-            sessionMenu.Items.Add(pinChat.Text, null, (_, _) => Guard(TogglePin)).Enabled = pinChat.Enabled;
-            sessionMenu.Items.Add(resumeTask.Text, null, (_, _) => _ = StartAsync(true)).Enabled = resumeTask.Enabled;
+            var pin = ProfileCommand(pinChat.Text, FluentIcon.Pin, TogglePin);
+            pin.Enabled = pinChat.Enabled;
+            sessionMenu.Items.Add(pin);
+            var resume = new ToolStripMenuItem(resumeTask.Text, null, (_, _) => _ = StartAsync(true)) { Enabled = resumeTask.Enabled };
+            Theme.SetMenuIcon(resume, FluentIcon.Forward);
+            sessionMenu.Items.Add(resume);
             ShowComposerMenu(sessionMenu, sessionPicker, AmberTheme.MenuWidth);
         };
         modelPicker.AutoSize = false;
@@ -528,9 +559,9 @@ internal sealed partial class MainWindow
 
     private void PasteComposerText() => taskInput.Paste(DataFormats.GetFormat(DataFormats.UnicodeText));
 
-    private void AddChoice(ContextMenuStrip menu, ComboBox options, string label)
+    private void AddChoice(ContextMenuStrip menu, ComboBox options, string label, FluentIcon glyph)
     {
-        var group = new ComposerSubmenu(this, label);
+        var group = new ComposerSubmenu(this, label, glyph);
         for (var i = 0; i < options.Items.Count; i++)
         {
             var index = i;
@@ -570,16 +601,21 @@ internal sealed partial class MainWindow
             var restoreOverlayFocus = navigationOverlayOpen && navigation.ContainsFocus;
             CloseNavigationOverlay(false);
             wasCompact = compact;
-            var visible = settingsView is null && options.ShowTools;
-            toolsPane.Hide();
-            toolsPane.Dock = compact ? DockStyle.Top : DockStyle.Right;
-            toolsPane.Parent = compact ? readingColumn : this;
-            if (compact) toolsPane.SendToBack();
-            else Controls.SetChildIndex(toolsPane, Controls.GetChildIndex(conversationPage) + 1);
-            toolsPane.Visible = visible;
             if (restoreOverlayFocus) navigationToggle?.Focus();
         }
-        if (compact) toolsPane.Height = Math.Clamp((ClientSize.Height - TitleHeight) / 3, Ui(82), Ui(220));
+        var stackTools = compact && (ClientSize.Height >= Ui(465) || ClientSize.Width < Ui(565));
+        if (stackTools != toolsStacked)
+        {
+            toolsStacked = stackTools;
+            var visible = settingsView is null && options.ShowTools;
+            toolsPane.Hide();
+            toolsPane.Dock = stackTools ? DockStyle.Top : DockStyle.Right;
+            toolsPane.Parent = stackTools ? readingColumn : this;
+            if (stackTools) toolsPane.SendToBack();
+            else Controls.SetChildIndex(toolsPane, Controls.GetChildIndex(conversationPage) + 1);
+            toolsPane.Visible = visible;
+        }
+        if (stackTools) toolsPane.Height = Math.Clamp((ClientSize.Height - TitleHeight) / 3, Ui(82), Ui(220));
         else toolsPane.Width = Math.Min(Math.Clamp(ClientSize.Width / 3, Ui(210), Ui(445)),
             Math.Max(Ui(160), ClientSize.Width - navRail.Width - Ui(335)));
         settingsView?.SetCompact(compact);

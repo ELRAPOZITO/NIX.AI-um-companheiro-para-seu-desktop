@@ -49,6 +49,7 @@ internal static class Theme
     public static readonly Font Semibold = new(FontName, 10, FontStyle.Bold);
     public static readonly Font Brand = new(FontName, 17, FontStyle.Bold);
     public static readonly Font Subtitle = new(FontName, 13, FontStyle.Bold);
+    public static readonly Font SettingsTitle = new(Family("Segoe UI Semibold", FontName), 18);
     public static readonly Font Input = new(FontName, 11);
     public static readonly Font Small = new(FontName, 9);
     public static readonly Font Icon = new(IconName, 13, FontStyle.Regular, GraphicsUnit.Point);
@@ -140,8 +141,57 @@ internal static class Theme
             ApplyMenuSpacing(popup, compactRows);
             popup.Tag = DarkTitleBar.ExposeMenu(popup.Handle);
         };
-        popup.Opened += (_, _) => UpdateMenuShape(popup);
+        popup.Opened += (_, _) =>
+        {
+            UpdateMenuShape(popup);
+            foreach (var label in popup.Controls.OfType<Label>().Where(label => label.Image is not null))
+                StyleMenuScrollLabel(popup, label);
+            foreach (var y in new[] { 3, popup.Height - 4 })
+                if (popup.GetItemAt(popup.Width / 2, y) is ToolStripControlHost { Control: Label { Image: not null } label })
+                    StyleMenuScrollLabel(popup, label);
+        };
         popup.SizeChanged += (_, _) => { if (popup.Visible) UpdateMenuShape(popup); };
+        popup.ControlAdded += (_, args) =>
+        {
+            // The native scrolling controls are image labels hosted by the drop-down.
+            if (args.Control is Label { Image: not null } label) StyleMenuScrollLabel(popup, label);
+        };
+    }
+
+    private static void StyleMenuScrollLabel(ToolStripDropDown popup, Label label)
+    {
+        if (label.Tag is Bitmap) return;
+        var spacer = new Bitmap(1, popup.LogicalToDeviceUnits(10));
+        label.Tag = label.Image = spacer;
+        label.Disposed += (_, _) => spacer.Dispose();
+        label.Paint += (_, e) => PaintMenuScrollButton(popup, label, e.Graphics);
+        label.MouseEnter += (_, _) => label.Invalidate();
+        label.MouseLeave += (_, _) => label.Invalidate();
+    }
+
+    private static void PaintMenuScrollButton(ToolStripDropDown popup, Label button, Graphics graphics)
+    {
+        if (DarkTitleBar.IsMenuTranslucent(popup)) DarkTitleBar.ClearGlass(graphics, button.ClientRectangle);
+        else graphics.Clear(PopupSurface);
+
+        if (!button.Enabled && !HighContrast) return;
+        var center = new PointF(button.Width / 2f, button.Height / 2f);
+        var unit = popup.DeviceDpi / 96f;
+        var up = button.Top < popup.Height / 2;
+        var direction = up ? -1 : 1;
+        var hovered = button.Enabled && button.ClientRectangle.Contains(button.PointToClient(Cursor.Position));
+        graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        if (hovered)
+        {
+            using var selected = new SolidBrush(HighContrast ? SystemColors.Highlight : Color.FromArgb(24, AmberTheme.Amber));
+            using var pill = AmberTheme.Rounded(new RectangleF(center.X - 15 * unit, 1, 30 * unit, button.Height - 2), 6 * unit);
+            graphics.FillPath(selected, pill);
+        }
+        using var ink = new Pen(HighContrast
+            ? !button.Enabled ? SystemColors.GrayText : hovered ? SystemColors.HighlightText : SystemColors.MenuText
+            : hovered ? Gold : Muted, 1.4f * unit) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
+        graphics.DrawLines(ink, [new PointF(center.X - 4 * unit, center.Y - 2 * unit * direction),
+            new PointF(center.X, center.Y + 2 * unit * direction), new PointF(center.X + 4 * unit, center.Y - 2 * unit * direction)]);
     }
 
     internal static void ApplyMenuSpacing(ToolStripDropDown popup, bool compactRows)
@@ -162,7 +212,7 @@ internal static class Theme
     private static void UpdateMenuShape(ToolStripDropDown popup)
     {
         var previous = popup.Region;
-        if (popup.Tag is true || SystemInformation.HighContrast || popup.Width < 2 || popup.Height < 2)
+        if (DarkTitleBar.IsMenuTranslucent(popup) || SystemInformation.HighContrast || popup.Width < 2 || popup.Height < 2)
             popup.Region = null;
         else
         {
@@ -172,18 +222,12 @@ internal static class Theme
         previous?.Dispose();
     }
 
-    internal static Bitmap MenuGlyph(FluentIcon glyph)
+    internal static void SetMenuIcon(ToolStripMenuItem item, FluentIcon glyph)
     {
-        var icon = new Bitmap(20, 20);
-        using var g = Graphics.FromImage(icon);
-        g.SmoothingMode = SmoothingMode.AntiAlias;
-        if (!NavigationIcons.Draw(g, glyph, new RectangleF(0, 0, 20, 20), Muted))
-        {
-            using var font = new Font(Icon.FontFamily, 13, GraphicsUnit.Pixel);
-            using var brush = new SolidBrush(Muted);
-            g.DrawString(((char)glyph).ToString(), font, brush, new PointF(2, 1));
-        }
-        return icon;
+        var slot = new Bitmap(20, 20);
+        item.Image = slot;
+        item.Tag = glyph;
+        item.Disposed += (_, _) => slot.Dispose();
     }
 
     public static ComboBox Combo(params string[] choices)
@@ -266,13 +310,34 @@ internal static class Theme
 
         protected override void OnRenderToolStripBackground(ToolStripRenderEventArgs e)
         {
-            if (e.ToolStrip.Tag is true)
+            if (DarkTitleBar.IsMenuTranslucent(e.ToolStrip))
                 DarkTitleBar.ClearGlass(e.Graphics, e.AffectedBounds);
             else
             {
                 using var fallback = new SolidBrush(PopupSurface);
                 e.Graphics.FillRectangle(fallback, e.AffectedBounds);
             }
+        }
+
+        protected override void OnRenderItemImage(ToolStripItemImageRenderEventArgs e)
+        {
+            if (e.Item.Tag is not FluentIcon icon || e.ToolStrip is null)
+            {
+                base.OnRenderItemImage(e);
+                return;
+            }
+            var size = e.ToolStrip.LogicalToDeviceUnits(19);
+            var region = e.ImageRectangle;
+            var color = HighContrast
+                ? !e.Item.Enabled ? SystemColors.GrayText : e.Item.Selected ? SystemColors.HighlightText : SystemColors.MenuText
+                : !e.Item.Enabled ? Muted : e.Item.Selected ? Gold : AmberTheme.TitleInk;
+            var bounds = new RectangleF(region.Left + (region.Width - size) / 2f + e.ToolStrip.LogicalToDeviceUnits(4),
+                (e.Item.Height - size) / 2f, size, size);
+            if (NavigationIcons.Draw(e.Graphics, icon, bounds, color)) return;
+            using var font = new Font(Icon.FontFamily, size * .91f, GraphicsUnit.Pixel);
+            using var ink = new SolidBrush(color);
+            using var format = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+            e.Graphics.DrawString(((char)icon).ToString(), font, ink, bounds, format);
         }
 
         protected override void OnRenderImageMargin(ToolStripRenderEventArgs e)
@@ -287,11 +352,12 @@ internal static class Theme
             var radius = Math.Min(e.ToolStrip!.LogicalToDeviceUnits(AmberTheme.MenuItemRadius), bounds.Height / 2f);
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
             using var path = AmberTheme.Rounded(bounds, radius);
-            using var highlight = new SolidBrush(Theme.HighContrast ? SystemColors.Highlight : Hover);
+            using var highlight = new SolidBrush(Theme.HighContrast ? SystemColors.Highlight
+                : Color.FromArgb(e.Item.Pressed ? 29 : 22, AmberTheme.Amber));
             e.Graphics.FillPath(highlight, path);
             if (!Theme.HighContrast && e.Item.Selected)
             {
-                using var focus = new Pen(Gold, e.ToolStrip.LogicalToDeviceUnits(2));
+                using var focus = new Pen(Gold, e.ToolStrip!.LogicalToDeviceUnits(2));
                 e.Graphics.DrawPath(focus, path);
             }
         }
@@ -303,7 +369,7 @@ internal static class Theme
             var radius = Math.Min(e.ToolStrip.LogicalToDeviceUnits(AmberTheme.FlyoutRadius), Math.Min(bounds.Width, bounds.Height) / 2f);
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
             using var shape = AmberTheme.Rounded(bounds, radius);
-            using var pen = new Pen(e.ToolStrip.Tag is true && !HighContrast ? AmberTheme.GlassEdge : PopupEdge);
+            using var pen = new Pen(DarkTitleBar.IsMenuTranslucent(e.ToolStrip) && !HighContrast ? AmberTheme.GlassEdge : PopupEdge);
             e.Graphics.DrawPath(pen, shape);
         }
 
@@ -594,6 +660,8 @@ internal class RoundedSurface : Panel
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     internal bool Stroke { get; init; }
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal bool FocusStroke { get; init; }
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     internal Color StrokeColor { get; init; } = Theme.Edge;
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     internal bool ComposerFinish { get; init; }
@@ -629,7 +697,9 @@ internal class RoundedSurface : Panel
         e.Graphics.FillPath(fill, shape);
         if (Stroke)
         {
-            using var pen = new Pen(Theme.Pick(StrokeColor, SystemColors.WindowText));
+            var focused = FocusStroke && ContainsFocus;
+            using var pen = new Pen(focused ? Theme.Gold : Theme.Pick(StrokeColor, SystemColors.WindowText),
+                focused ? Math.Max(1, LogicalToDeviceUnits(2)) : 1);
             e.Graphics.DrawPath(pen, shape);
         }
         if (ComposerFinish && !Theme.HighContrast)

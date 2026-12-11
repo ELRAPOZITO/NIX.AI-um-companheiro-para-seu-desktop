@@ -1,5 +1,11 @@
 # Acompanhamento das versões
 
+## NIX Amber Windows · polimento visual
+
+O protocolo visual do criador foi aplicado aos menus de Perfil e Sessão e às oito categorias de Configurações. O cliente registra o caminho de material dos menus e usa as setas de rolagem do WinForms com desenho Amber. Em janela compacta baixa, Arquivos passa para o lado quando há largura suficiente, preservando espaço para o Canvas e o compositor.
+
+O pacote de inspeção traz os PNGs comparativos, a revisão Git e a conferência do portátil com o instalador. A avaliação estética permanece com o criador.
+
 ## NIX Amber Windows · segundo ciclo do Protocol III
 
 O ciclo revisou AMBER-UI-001 a AMBER-UI-004 sobre a revisão local `3d10bd4`. Sessão restaura o foco no segundo Escape, com o submenu mantendo o primeiro retorno à linha Permissões. O host inicializa o WebView2 já transparente sobre o gradiente do painel. Arquivo usa o renderizador Amber Glass e Permissões mostra as quatro opções a 430 × 550 DIP. Aparência alinha steppers, amostras e interruptores pelo mesmo eixo.

@@ -152,8 +152,9 @@ internal sealed class ConversationSurface : AmberContentPanel
                 y += bubble.Height + LogicalToDeviceUnits(8);
             }
             var open = userText.Length == 0 && responseText.Length == 0 && !hasHistory;
-            var h = open ? Math.Clamp(viewport.ViewHeight - LogicalToDeviceUnits(32), LogicalToDeviceUnits(176),
-                LogicalToDeviceUnits(compact ? 260 : 363)) :
+            var shortView = viewport.ViewHeight < LogicalToDeviceUnits(192);
+            var h = shortView ? Math.Max(LogicalToDeviceUnits(96), viewport.ViewHeight - LogicalToDeviceUnits(open ? 14 : 0)) :
+                open ? Math.Clamp(viewport.ViewHeight - LogicalToDeviceUnits(32), LogicalToDeviceUnits(176), LogicalToDeviceUnits(compact ? 260 : 363)) :
                 viewport.ViewHeight < LogicalToDeviceUnits(425) ? LogicalToDeviceUnits(260) : LogicalToDeviceUnits(308);
             if (open)
             {
@@ -161,7 +162,7 @@ internal sealed class ConversationSurface : AmberContentPanel
                 y += Math.Clamp(offset, 0, LogicalToDeviceUnits(compact ? 39 : 148));
             }
             face.SetBounds(gutter, y, w, h);
-            y += face.Height + LogicalToDeviceUnits(18);
+            y += face.Height + (open && shortView ? 0 : LogicalToDeviceUnits(18));
 
             reply.Visible = responseText.Length > 0;
             replyName.Visible = reply.Visible;

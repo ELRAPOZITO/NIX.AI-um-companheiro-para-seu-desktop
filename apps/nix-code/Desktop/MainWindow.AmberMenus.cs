@@ -68,10 +68,11 @@ internal sealed partial class MainWindow
         private readonly MainWindow window;
         private Point? location;
 
-        public ComposerSubmenu(MainWindow window, string label) : base(label)
+        public ComposerSubmenu(MainWindow window, string label, FluentIcon glyph = FluentIcon.None) : base(label)
         {
             this.window = window;
             Theme.StyleSubmenu(this, compactRows: true);
+            if (glyph != FluentIcon.None) Theme.SetMenuIcon(this, glyph);
         }
 
         protected override Point DropDownLocation => location ?? base.DropDownLocation;

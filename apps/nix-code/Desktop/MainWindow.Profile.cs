@@ -1,3 +1,5 @@
+using System.Drawing.Drawing2D;
+
 namespace NixCode;
 
 internal sealed partial class MainWindow
@@ -11,7 +13,8 @@ internal sealed partial class MainWindow
         var profile = ProfileCommand(L("Perfil local", "Local profile"), FluentIcon.Person,
             () => EditSettings(SettingsSection.Profile));
         var settings = ProfileCommand(L("Configurações", "Settings"), FluentIcon.Settings, EditSettings, "Ctrl+,");
-        var help = new ToolStripMenuItem(L("Ajuda", "Help")) { Image = Theme.MenuGlyph(FluentIcon.Info) };
+        var help = new ToolStripMenuItem(L("Ajuda", "Help"));
+        Theme.SetMenuIcon(help, FluentIcon.Info);
         help.DropDownItems.AddRange([
             Command(L("Documentação", "Documentation"), () => OpenLink(new Uri(Settings.OfficialRepo + "#readme"))),
             Command(L("Diagnóstico e suporte", "Diagnostics and support"), () => EditSettings(SettingsSection.Diagnostics)),
@@ -32,7 +35,8 @@ internal sealed partial class MainWindow
             heading.Text = string.IsNullOrWhiteSpace(options.Alias) ? "NIX" : options.Alias;
             heading.Caption = L("Perfil local", "Local profile");
             heading.AccessibleName = heading.Text + " · " + heading.Caption;
-            heading.Size = new Size(Ui(270 - 12), Ui(39));
+            // The native image and arrow columns are added to the heading width.
+            heading.Size = new Size(Ui(212), Ui(62));
             menu.MinimumSize = new Size(Ui(270), 0);
             menu.Show(account, new Point(account.Width + Ui(AmberTheme.MenuGap), -Ui(AmberTheme.MenuGap)), ToolStripDropDownDirection.AboveRight);
 #if DEBUG
@@ -45,7 +49,7 @@ internal sealed partial class MainWindow
     private ToolStripMenuItem ProfileCommand(string text, FluentIcon glyph, Action action, string shortcut = "")
     {
         var item = Command(text, action, shortcut);
-        item.Image = Theme.MenuGlyph(glyph);
+        Theme.SetMenuIcon(item, glyph);
         return item;
     }
 
@@ -63,13 +67,22 @@ internal sealed partial class MainWindow
             var g = e.Graphics;
             var flags = TextFormatFlags.NoPadding | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
                 TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix;
-            var inset = Ui(12);
-            var available = Math.Max(1, Math.Min(Width, Owner.ClientSize.Width - Bounds.Left) - inset * 2);
-            var captionWidth = TextRenderer.MeasureText(g, Caption, Theme.Small, Size.Empty, TextFormatFlags.NoPadding).Width + inset;
+            var inset = Ui(14);
+            var avatar = new Rectangle(inset, (Height - Ui(36)) / 2, Ui(36), Ui(36));
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            using var fill = new LinearGradientBrush(avatar, Theme.Pick(AmberTheme.HomeLight, SystemColors.Highlight),
+                Theme.Pick(AmberTheme.Avatar, SystemColors.Highlight), LinearGradientMode.ForwardDiagonal);
+            g.FillEllipse(fill, avatar);
+            var initials = string.Concat((Text ?? "NIX").Split(' ', StringSplitOptions.RemoveEmptyEntries)
+                .Take(2).Select(word => System.Globalization.StringInfo.GetNextTextElement(word))).ToUpperInvariant();
+            TextRenderer.DrawText(g, initials, Theme.Semibold, avatar,
+                Theme.Pick(AmberTheme.HomeInk, SystemColors.HighlightText), flags | TextFormatFlags.HorizontalCenter);
+            var textLeft = avatar.Right + Ui(12);
+            var available = Math.Max(1, Math.Min(Width, Owner.ClientSize.Width - Bounds.Left) - textLeft - inset);
             TextRenderer.DrawText(g, Text, Theme.Semibold,
-                new Rectangle(inset, 0, Math.Max(1, available - captionWidth), Height), Theme.Ink, flags);
-            TextRenderer.DrawText(g, Caption, Theme.Small, new Rectangle(inset, 0, available, Height),
-                Theme.Muted, flags | TextFormatFlags.Right);
+                new Rectangle(textLeft, Ui(12), available, Ui(21)), Theme.Ink, flags);
+            TextRenderer.DrawText(g, Caption, Theme.Small, new Rectangle(textLeft, Ui(33), available, Ui(17)),
+                Theme.Muted, flags);
         }
     }
 }
