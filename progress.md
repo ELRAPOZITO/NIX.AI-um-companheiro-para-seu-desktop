@@ -106,5 +106,5 @@ A referência do NIX orientou a proporção da lateral, a posição do rosto e o
 
 ## 2026-12-11 — Transições compacta e ampla no Windows
 
-- A gravação de referência mostrou sobreposição de superfícies ao maximizar com Ferramentas abertas. O layout dos painéis passou a ser suspenso e retomado em conjunto, e o Windows compõe o desenho dos controles em buffer.
+- A gravação de referência mostrou sobreposição de superfícies ao maximizar com Ferramentas abertas. O layout dos painéis de conversa e navegação passou a ser suspenso e retomado em conjunto. O ensaio com buffer global foi descartado após alterar a pintura estável do compositor e do filtro de arquivos.
 - A pintura opaca do gradiente usa cópia nativa em escala 1:1 quando a transformação do destino é compatível. As transições mantêm os comandos, estilos e animações do Windows. A gravação e a medição de cada quadro ficam no ESTRELINHA.

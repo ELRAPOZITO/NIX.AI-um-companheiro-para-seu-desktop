@@ -314,17 +314,6 @@ internal sealed partial class MainWindow
         }
     }
 
-    protected override CreateParams CreateParams
-    {
-        get
-        {
-            var parameters = base.CreateParams;
-            const int composited = 0x02000000; // WS_EX_COMPOSITED
-            if (usesCustomFrame) parameters.ExStyle |= composited;
-            return parameters;
-        }
-    }
-
     protected override void SetClientSizeCore(int width, int height)
     {
         // O caminho interno do WinForms usa a altura de uma legenda padrão.
@@ -564,7 +553,7 @@ internal sealed partial class MainWindow
 
         var needsLayout = stateChanged && !iconic;
         Control[] panes = needsLayout
-            ? [sideArea, navigation, toolsPane, conversationPage, threadHeader, readingColumn, conversationView, faceHost, composer]
+            ? [sideArea, navigation, conversationPage, threadHeader, readingColumn, conversationView, faceHost, composer]
             : [];
         foreach (var pane in panes) pane.SuspendLayout();
 
