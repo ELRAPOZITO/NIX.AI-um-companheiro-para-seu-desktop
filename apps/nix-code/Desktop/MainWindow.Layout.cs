@@ -162,6 +162,7 @@ internal sealed partial class MainWindow
         DpiChanged += (_, _) =>
         {
             SizeReadingColumn(centered.ClientSize.Width);
+            RoundConversationCorner(centered);
             ResizeChatLinks();
             RefreshWindowMaterial();
         };
@@ -173,6 +174,7 @@ internal sealed partial class MainWindow
         sideArea.Controls.Add(sideDivider);
         Controls.Add(sideArea);
         titleCommands.BringToFront();
+        foreach (var button in captionButtons) button.BringToFront();
     }
 
     private void RefreshWindowMaterial()
@@ -198,20 +200,32 @@ internal sealed partial class MainWindow
         PlaceNavigationOverlay();
     }
 
+    private int conversationCornerRadius;
+    private Size conversationRegionExtent;
+
     private void RoundConversationCorner(Panel panel)
     {
         var size = panel.ClientSize;
         var radius = Ui(13);
-        if (size.Width <= radius * 2 || size.Height <= radius * 2) return;
+        if (size.Width <= radius * 2 || size.Height <= radius * 2 ||
+            (radius == conversationCornerRadius &&
+                size.Width <= conversationRegionExtent.Width && size.Height <= conversationRegionExtent.Height)) return;
+
+        // Só o canto superior esquerdo define a máscara. As bordas retas
+        // continuam limitadas pelo HWND do painel enquanto a janela muda de tamanho.
+        var desktop = SystemInformation.VirtualScreen.Size;
+        var extent = new Size(Math.Max(size.Width, desktop.Width), Math.Max(size.Height, desktop.Height));
         using var outline = new GraphicsPath();
         outline.AddArc(0, 0, radius * 2, radius * 2, 180, 90);
-        outline.AddLine(radius, 0, size.Width, 0);
-        outline.AddLine(size.Width, 0, size.Width, size.Height);
-        outline.AddLine(size.Width, size.Height, 0, size.Height);
+        outline.AddLine(radius, 0, extent.Width, 0);
+        outline.AddLine(extent.Width, 0, extent.Width, extent.Height);
+        outline.AddLine(extent.Width, extent.Height, 0, extent.Height);
         outline.CloseFigure();
         var previous = panel.Region;
         panel.Region = new Region(outline);
         previous?.Dispose();
+        conversationCornerRadius = radius;
+        conversationRegionExtent = extent;
     }
 
     private void BuildFaceSlot()
@@ -520,11 +534,14 @@ internal sealed partial class MainWindow
         toolbar.Controls.Add(buttons);
         box.Controls.Add(field);
         box.Controls.Add(toolbar);
+        (bool Compact, bool Tight, int Dpi)? toolbarMetrics = null;
         void FitToolbar()
         {
-            var width = composer.ClientSize.Width;
             var compact = NarrowWindow;
-            var tight = width < Ui(338);
+            var tight = composer.ClientSize.Width < Ui(338);
+            var metrics = (compact, tight, DeviceDpi);
+            if (metrics == toolbarMetrics) return;
+            toolbarMetrics = metrics;
             var sidePadding = Ui(compact ? 12 : 17);
             box.Padding = new Padding(sidePadding, Ui(compact ? 10 : 14), sidePadding, Ui(compact ? 10 : 13));
             composer.Padding = new Padding(0, Ui(compact ? 8 : 0), 0,

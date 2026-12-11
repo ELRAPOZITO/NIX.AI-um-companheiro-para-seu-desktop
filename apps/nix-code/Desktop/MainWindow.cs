@@ -50,6 +50,8 @@ internal sealed partial class MainWindow : Form, IMessageFilter
         Font = Theme.Sans;
         BackColor = Theme.Panel;
         ForeColor = Theme.Ink;
+        ResizeRedraw = true;
+        SetStyle(ControlStyles.AllPaintingInWmPaint, true);
         ClientSize = new(1350, 820);
         MinimumSize = new(420, 350);
         StartPosition = FormStartPosition.CenterScreen;
@@ -77,8 +79,10 @@ internal sealed partial class MainWindow : Form, IMessageFilter
 
         BuildLayout();
         FormClosing += OnClosingWindow;
-        Shown += (_, _) =>
+        Disposed += (_, _) => Gradients.Dispose();
+        Load += (_, _) =>
         {
+            FitInitialWindow();
             RefreshWindowMaterial();
             ApplyPaneWidths();
             Guard(() =>
@@ -89,6 +93,9 @@ internal sealed partial class MainWindow : Form, IMessageFilter
                 else if (options.LastWorkspace is { } path && Directory.Exists(path)) OpenProject(path);
                 else NewChat();
             });
+        };
+        Shown += (_, _) =>
+        {
             taskInput.Focus();
             _ = face.StartAsync(en);
         };
@@ -96,11 +103,22 @@ internal sealed partial class MainWindow : Form, IMessageFilter
         Deactivate += (_, _) => CloseNavigationOverlay(false);
         Resize += (_, _) =>
         {
-            face.SetForeground(WindowState != FormWindowState.Minimized);
-            ApplyPaneWidths();
+            var visible = WindowState != FormWindowState.Minimized;
+            face.SetForeground(visible);
+            if (visible) ApplyPaneWidths();
         };
         PopulateStatus();
         SetState(new(Stage.Idle, L("Pronto", "Ready")));
+    }
+
+    private void FitInitialWindow()
+    {
+        var workArea = Screen.FromControl(this).WorkingArea;
+        var width = Math.Min(Width, workArea.Width);
+        var height = Math.Min(Height, workArea.Height);
+        if (workArea.Contains(Bounds)) return;
+        Bounds = new Rectangle(workArea.Left + (workArea.Width - width) / 2,
+            workArea.Top + (workArea.Height - height) / 2, width, height);
     }
 
     private string L(string pt, string english) => en ? english : pt;

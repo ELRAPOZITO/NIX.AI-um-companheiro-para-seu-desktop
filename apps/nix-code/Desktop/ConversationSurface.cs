@@ -140,8 +140,9 @@ internal sealed class ConversationSurface : AmberContentPanel
                 history.SetBounds(gutter, y, w, history.MeasureAndArrange(w));
                 y += history.Height + LogicalToDeviceUnits(18);
             }
-            bubble.Visible = userText.Length > 0;
-            if (bubble.Visible)
+            var hasPrompt = userText.Length > 0;
+            bubble.Visible = hasPrompt;
+            if (hasPrompt)
             {
                 var max = Math.Max(96, (int)(w * 0.77));
                 var padding = LogicalToDeviceUnits(18);
@@ -164,9 +165,10 @@ internal sealed class ConversationSurface : AmberContentPanel
             face.SetBounds(gutter, y, w, h);
             y += face.Height + (open && shortView ? 0 : LogicalToDeviceUnits(18));
 
-            reply.Visible = responseText.Length > 0;
-            replyName.Visible = reply.Visible;
-            if (reply.Visible)
+            var hasReply = responseText.Length > 0;
+            reply.Visible = hasReply;
+            replyName.Visible = hasReply;
+            if (hasReply)
             {
                 var readingWidth = Math.Min(w, LogicalToDeviceUnits(780));
                 replyName.SetBounds(gutter, y, readingWidth, LogicalToDeviceUnits(22));

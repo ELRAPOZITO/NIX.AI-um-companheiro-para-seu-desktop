@@ -92,3 +92,8 @@ A navegação lateral ganhou uma única superfície, projetos expansíveis e aç
 ## NIX Code · Janela compacta
 
 A referência do NIX orientou a proporção da lateral, a posição do rosto e o compositor compacto. O DWM fornece Mica na barra de título inteira. A inspeção real foi feita a 125% e o ensaio verificou o layout em 430 e 550 DIP, o Canvas original e o turno local com ferramentas. [Capturas e validação](docs/windows/FLUENT-COMPACTO.md)
+## 2026-12-11 — Renderização e movimento da janela Amber no Windows
+
+- A moldura personalizada preserva `WS_CAPTION` e calcula a área cliente via `WM_NCCALCSIZE`. O layout inicial cabe na área útil e é preparado antes da apresentação. O leiaute conserva a geometria útil enquanto a janela está minimizada.
+- O gradiente manual passa a ter cache por janela, com reutilização durante o arraste. A área de conversa reutiliza a máscara do canto superior esquerdo e a barra de título e o compositor recalculam métricas quando necessário.
+- A comparação local usou o Amber anterior com o cache manual, uma prova com moldura padrão, o candidato x64 e a Calculadora do Windows, a 96 DPI. O rastreio identificou repinturas e reflows com geometria icônica. Registros e candidatos ficaram no ESTRELINHA.

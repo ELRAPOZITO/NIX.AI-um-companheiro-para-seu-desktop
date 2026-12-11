@@ -115,14 +115,16 @@ internal static class AmberTheme
         var offset = Point.Empty;
         for (var item = control; item != root; item = item.Parent!)
             offset.Offset(item.Left, item.Top);
-        var origin = control.FindForm() is { } form && root.IsHandleCreated
+        var form = control.FindForm();
+        var origin = form is not null && root.IsHandleCreated
             ? form.PointToClient(root.PointToScreen(Point.Empty)) : root.Location;
-        PaintRoot(graphics, bounds, new Rectangle(-origin.X - offset.X, -origin.Y - offset.Y,
-            control.FindForm()?.ClientSize.Width ?? root.Width, control.FindForm()?.ClientSize.Height ?? root.Height));
+        var area = new Rectangle(-origin.X - offset.X, -origin.Y - offset.Y,
+            form?.ClientSize.Width ?? root.Width, form?.ClientSize.Height ?? root.Height);
+        PaintRoot(form as MainWindow, graphics, bounds, area, Sidebar);
     }
 
-    internal static void PaintRoot(Graphics graphics, Rectangle bounds, Rectangle area)
-        => PaintRoot(graphics, bounds, area, Sidebar);
+    internal static void PaintRoot(MainWindow window, Graphics graphics, Rectangle bounds, Rectangle area)
+        => PaintRoot(window, graphics, bounds, area, Sidebar);
 
     private static readonly Color[] ContentGradient = Sidebar.Select(color => Composite(ContentTint, color)).ToArray();
 
@@ -135,10 +137,85 @@ internal static class AmberTheme
             return;
         }
         var origin = form.PointToClient(control.PointToScreen(Point.Empty));
-        PaintRoot(graphics, bounds, new Rectangle(-origin.X, -origin.Y, form.ClientSize.Width, form.ClientSize.Height), ContentGradient);
+        var area = new Rectangle(-origin.X, -origin.Y, form.ClientSize.Width, form.ClientSize.Height);
+        PaintRoot(form as MainWindow, graphics, bounds, area, ContentGradient);
     }
 
-    private static void PaintRoot(Graphics graphics, Rectangle bounds, Rectangle area, Color[] stops)
+    private static void PaintRoot(MainWindow? window, Graphics graphics, Rectangle bounds, Rectangle area, Color[] stops)
+    {
+        if (area.Width < 2 || area.Height < 2 ||
+            bounds.Width <= 0 || bounds.Height <= 0)
+            return;
+
+        if (window is null || (long)area.Width * area.Height > 4194304 || !area.Contains(bounds))
+        {
+            PaintRootDirect(graphics, bounds, area, stops);
+            return;
+        }
+
+        window.Gradients.Paint(graphics, bounds, area, stops, window.InLiveResize);
+    }
+
+    internal sealed class GradientCache : IDisposable
+    {
+        private Bitmap? sidebar;
+        private Bitmap? content;
+
+        internal void Paint(Graphics graphics, Rectangle bounds, Rectangle area, Color[] stops, bool sizing)
+        {
+            ref var cache = ref (ReferenceEquals(stops, Sidebar) ? ref sidebar : ref content);
+            if (cache is null || (!sizing && cache.Size != area.Size))
+            {
+                var next = Render(area.Size, stops);
+                cache?.Dispose();
+                cache = next;
+            }
+
+            // Durante o arraste, usa o degradê nas mesmas coordenadas relativas.
+            var scaleX = (float)cache.Width / area.Width;
+            var scaleY = (float)cache.Height / area.Height;
+            var source = new RectangleF((bounds.X - area.X) * scaleX, (bounds.Y - area.Y) * scaleY,
+                bounds.Width * scaleX, bounds.Height * scaleY);
+            // Os dois degradês são opacos. A cópia não precisa mesclar o destino.
+            var state = graphics.Save();
+            try
+            {
+                graphics.CompositingMode = CompositingMode.SourceCopy;
+                graphics.InterpolationMode = InterpolationMode.NearestNeighbor;
+                graphics.PixelOffsetMode = PixelOffsetMode.Half;
+                graphics.DrawImage(cache, bounds, source, GraphicsUnit.Pixel);
+            }
+            finally { graphics.Restore(state); }
+        }
+
+        private static Bitmap Render(Size size, Color[] stops)
+        {
+            var next = new Bitmap(size.Width, size.Height,
+                System.Drawing.Imaging.PixelFormat.Format32bppRgb);
+
+            try
+            {
+                using var target = Graphics.FromImage(next);
+                var full = new Rectangle(Point.Empty, size);
+                PaintRootDirect(target, full, full, stops);
+                return next;
+            }
+            catch
+            {
+                next.Dispose();
+                throw;
+            }
+
+        }
+
+        public void Dispose()
+        {
+            sidebar?.Dispose();
+            content?.Dispose();
+        }
+    }
+
+    private static void PaintRootDirect(Graphics graphics, Rectangle bounds, Rectangle area, Color[] stops)
     {
         if (area.Width < 2 || area.Height < 2) return;
         using var path = new GraphicsPath();
@@ -189,7 +266,12 @@ internal static class AmberTheme
 
 internal class AmberContentPanel : Panel
 {
-    public AmberContentPanel() { BackColor = Theme.Canvas; ResizeRedraw = true; }
+    public AmberContentPanel()
+    {
+        BackColor = Theme.Canvas;
+        ResizeRedraw = true;
+        DoubleBuffered = true;
+    }
 
     protected override void OnPaintBackground(PaintEventArgs e) => AmberTheme.PaintContent(this, e.Graphics, e.ClipRectangle);
 }
@@ -203,6 +285,7 @@ internal sealed class AmberSurfacePanel : Panel
     {
         IsSidebarRoot = isSidebarRoot;
         ResizeRedraw = true;
+        SetStyle(ControlStyles.AllPaintingInWmPaint, true);
     }
 
     protected override void OnPaintBackground(PaintEventArgs e) =>

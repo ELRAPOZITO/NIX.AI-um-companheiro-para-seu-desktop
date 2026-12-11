@@ -8,7 +8,11 @@ internal sealed partial class MainWindow
     private readonly MenuStrip titleMenu = new() { Dock = DockStyle.Fill, GripStyle = ToolStripGripStyle.Hidden };
     private FlowLayoutPanel? titleNavigation;
     private TextBoxBase? titleEditTarget;
-    private bool usesCustomFrame;
+    private readonly bool usesCustomFrame = OperatingSystem.IsWindowsVersionAtLeast(10, 0, 17763);
+    private Size? liveResizeStart;
+    private bool layoutSuspendedWhileIconic;
+    internal bool InLiveResize => liveResizeStart.HasValue;
+    internal AmberTheme.GradientCache Gradients { get; } = new();
     private bool fullScreen;
     private FormWindowState screenRestoreState;
     private Rectangle screenRestoreBounds;
@@ -17,6 +21,8 @@ internal sealed partial class MainWindow
     private CaptionButton[] captionButtons = [];
     private int TitleHeight => Ui(AmberTheme.TitleHeight);
     private int appliedTitleHeight;
+    private int titleMenuWidth;
+    private (bool Narrow, int Dpi)? titleMenuMetrics;
     private bool appliedHighContrast = Theme.HighContrast;
     private readonly System.Runtime.CompilerServices.ConditionalWeakTable<Control, Color[]> normalControlColors = new();
     private int CaptionSlot => Ui(ClientSize.Width < Ui(AmberTheme.WideBreakpoint) ? 34 : 46);
@@ -24,7 +30,6 @@ internal sealed partial class MainWindow
 
     private void BuildTitleMenu()
     {
-        usesCustomFrame = OperatingSystem.IsWindowsVersionAtLeast(10, 0, 17763);
         var toggle = navigationToggle = Theme.IconButton(L("Alternar barra lateral", "Toggle sidebar"),
             FluentIcon.Pane, () => ToggleNavigation(navigationToggle));
         goBack = Theme.IconButton(L("Voltar", "Back"), FluentIcon.Back, () => Guard(() => NavigateChat(backChats, forwardChats)));
@@ -74,6 +79,7 @@ internal sealed partial class MainWindow
         }
         Resize += (_, _) =>
         {
+            if (WindowState == FormWindowState.Minimized) return;
             if (!fullScreen && IsHandleCreated && appliedTitleHeight != TitleHeight) RefreshWindowMaterial();
             else ResizeTitleMenu();
         };
@@ -243,21 +249,26 @@ internal sealed partial class MainWindow
         titleCommands.Visible = !fullScreen;
         foreach (var button in captionButtons) button.Visible = !fullScreen;
         if (fullScreen) return;
-        foreach (Control button in titleNavigation.Controls)
-            button.Size = new Size(Ui(NarrowWindow ? 25 : 29), Ui(29));
-        var bareWidth = titleNavigation.GetPreferredSize(Size.Empty).Width +
-            titleMenu.GetPreferredSize(Size.Empty).Width + Ui(4);
+        var metrics = (Narrow: NarrowWindow, Dpi: DeviceDpi);
+        if (metrics != titleMenuMetrics)
+        {
+            foreach (Control button in titleNavigation.Controls)
+                button.Size = new Size(Ui(metrics.Narrow ? 25 : 29), Ui(29));
+            titleMenuWidth = titleNavigation.GetPreferredSize(Size.Empty).Width +
+                titleMenu.GetPreferredSize(Size.Empty).Width + Ui(4);
+            titleMenuMetrics = metrics;
+        }
         var reserve = captionButtons.Length * CaptionSlot;
-        titleCommands.SetBounds(0, 0, Math.Max(0, Math.Min(bareWidth, ClientSize.Width - reserve - Ui(2))), TitleHeight);
-        titleCommands.BringToFront();
+        titleCommands.SetBounds(0, 0, Math.Max(0, Math.Min(titleMenuWidth, ClientSize.Width - reserve - Ui(2))), TitleHeight);
         for (var i = 0; i < captionButtons.Length; i++)
         {
             var button = captionButtons[i];
-            var restore = i == 1 && WindowState == FormWindowState.Maximized;
-            if (i == 1) button.AccessibleName = restore ? L("Restaurar", "Restore") : L("Maximizar", "Maximize");
             button.SetBounds(ClientSize.Width - CaptionSlot * (3 - i), 0, CaptionSlot, TitleHeight);
+            if (i != 1) continue;
+            var name = WindowState == FormWindowState.Maximized ? L("Restaurar", "Restore") : L("Maximizar", "Maximize");
+            if (name == button.AccessibleName) continue;
+            button.AccessibleName = name;
             button.Invalidate();
-            button.BringToFront();
         }
     }
 
@@ -285,24 +296,18 @@ internal sealed partial class MainWindow
         RefreshWindowMaterial();
     }
 
-    protected override CreateParams CreateParams
+    protected override Size SizeFromClientSize(Size clientSize)
     {
-        get
-        {
-            var parameters = base.CreateParams;
-            if (usesCustomFrame && !fullScreen)
-            {
-                const int WindowCaption = 0x00C00000;
-                parameters.Style &= ~WindowCaption;
-            }
-            return parameters;
-        }
+        var size = base.SizeFromClientSize(clientSize);
+        if (usesCustomFrame && !fullScreen)
+            size.Height -= GetSystemMetricsForDpi(4, (uint)DeviceDpi); // SM_CYCAPTION
+        return size;
     }
 
     protected override void OnPaintBackground(PaintEventArgs e)
     {
         if (Theme.HighContrast) base.OnPaintBackground(e);
-        else AmberTheme.PaintRoot(e.Graphics, e.ClipRectangle, ClientRectangle);
+        else AmberTheme.PaintRoot(this, e.Graphics, e.ClipRectangle, ClientRectangle);
         if (fullScreen) return;
         var band = new Rectangle(0, 0, ClientSize.Width, TitleHeight);
         if (micaBand) DarkTitleBar.ClearGlass(e.Graphics, band);
@@ -371,9 +376,54 @@ internal sealed partial class MainWindow
 
     protected override void WndProc(ref System.Windows.Forms.Message message)
     {
+        if (message.Msg == 0x0231) liveResizeStart = ClientSize; // WM_ENTERSIZEMOVE
+        if (message.Msg == 0x0232) // WM_EXITSIZEMOVE
+        {
+            var initialSize = liveResizeStart;
+            liveResizeStart = null;
+            if (initialSize is { } size && size != ClientSize) Invalidate(true);
+        }
+
         if (!usesCustomFrame || fullScreen)
         {
             base.WndProc(ref message);
+            return;
+        }
+
+        const int positionChanged = 0x0047; // WM_WINDOWPOSCHANGED
+        if (message.Msg == positionChanged)
+        {
+            // O WinForms recebe a geometria icônica durante a minimização.
+            // Mantém o layout do último tamanho útil até a restauração.
+            var iconic = IsIconic(message.HWnd);
+            if (iconic && !layoutSuspendedWhileIconic)
+            {
+                SuspendLayout();
+                layoutSuspendedWhileIconic = true;
+            }
+            try { base.WndProc(ref message); }
+            finally
+            {
+                if (!iconic && layoutSuspendedWhileIconic)
+                {
+                    layoutSuspendedWhileIconic = false;
+                    ResumeLayout(true);
+                }
+            }
+            return;
+        }
+
+        const int calculateClient = 0x0083; // WM_NCCALCSIZE
+        if (message.Msg == calculateClient && message.LParam != IntPtr.Zero)
+        {
+            // Os dois formatos da mensagem começam com o RECT da área proposta.
+            var proposed = Marshal.PtrToStructure<NativeBounds>(message.LParam);
+            base.WndProc(ref message);
+            var client = Marshal.PtrToStructure<NativeBounds>(message.LParam);
+            // Estende o cliente pela legenda nativa, preservando a borda de resize.
+            client.Top = Math.Min(client.Bottom, proposed.Top + Math.Max(0, proposed.Bottom - client.Bottom));
+            Marshal.StructureToPtr(client, message.LParam, false);
+            message.Result = IntPtr.Zero;
             return;
         }
 
@@ -565,6 +615,10 @@ internal sealed partial class MainWindow
 
     [StructLayout(LayoutKind.Sequential)]
     private struct MinMax { public Point Reserved, MaxSize, MaxPosition, MinTrack, MaxTrack; }
+
+    [DllImport("user32")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool IsIconic(IntPtr window);
 
     [DllImport("user32")]
     private static extern IntPtr MonitorFromWindow(IntPtr window, uint flags);
