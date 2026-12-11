@@ -66,3 +66,7 @@ Redesign com motor facial da branch Cool Charm V2, 23 verificações de Core, do
 ## NIX Code · Fluent V2
 
 O Windows ganhou interface Fluent marrom e dourada, o turno em torno do rosto Android e streaming SSE. A troca entre pensamento, consulta pública e execução preserva a expressão original. Em 125% de escala, o aplicativo concluiu um turno com Qwen local, e o instalador x64 foi conferido em instalação isolada. A bateria passou em 24 verificações do núcleo e quatro do Canvas. [Capturas e validação](docs/windows/FLUENT-V2.md)
+
+## NIX Code · Fluent V3
+
+A interface usa o protótipo aprovado como referência, com navegação em duas faixas, rolagem escura, Markdown nativo com cópia por bloco, faixa superior Mica e menus Acrylic nas condições compatíveis. O pacote Windows passou na conferência SHA-256 e abriu após instalação isolada. O turno real e o motor facial foram confirmados no Windows a 125%. [Comparação e evidências](docs/windows/FLUENT-V3.md)

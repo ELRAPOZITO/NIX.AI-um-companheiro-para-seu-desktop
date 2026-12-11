@@ -44,7 +44,7 @@ internal sealed partial class MainWindow : Form
         en = options.Language == "en";
         Text = "NIX Code";
         Font = Theme.Sans;
-        BackColor = Theme.Canvas;
+        BackColor = Theme.Panel;
         ForeColor = Theme.Ink;
         ClientSize = new(1350, 820);
         MinimumSize = new(760, 560);
@@ -75,7 +75,7 @@ internal sealed partial class MainWindow : Form
         FormClosing += OnClosingWindow;
         Shown += (_, _) =>
         {
-            DarkTitleBar.Apply(Handle);
+            RefreshWindowMaterial();
             _ = face.StartAsync(en);
             ApplyPaneWidths();
             Guard(() =>
@@ -164,13 +164,18 @@ internal sealed partial class MainWindow : Form
         workspaceLabel.AutoEllipsis = true;
         title.Text = activeChat?.Title ?? "NIX Code";
         var model = ModelAt(options.Profile);
-        modelPicker.Text = model.Length == 0 ? L("Modelo", "Model") : model;
-        modelPicker.AutoEllipsis = true;
+        var suffix = model.IndexOf("-Instruct", StringComparison.OrdinalIgnoreCase);
+        modelPicker.Text = model.Length == 0 ? L("Modelo", "Model") : suffix > 0 ? model[..suffix] : model;
+        modelPicker.AccessibleName = L("Selecionar inteligência e modelo", "Select intelligence and model");
+        if (model.Length > 0) Theme.Describe(modelPicker, model);
         account.Text = string.IsNullOrWhiteSpace(options.Alias) ? L("Perfil local", "Local profile") : options.Alias;
+        account.Subtitle = string.IsNullOrWhiteSpace(options.Alias) ? "" : L("Perfil local", "Local profile");
         account.AccessibleName = L("Menu do perfil local", "Local profile menu") + " · " + account.Text;
         pinChat.Text = activeChat?.Pinned == true ? L("Desafixar", "Unpin") : L("Fixar", "Pin");
         pinChat.Enabled = job is null && conversation.Count > 0;
         face.Configure(options.Appearance, options.ReducedMotion, options.Glow);
+        conversationView.SetReducedMotion(options.ReducedMotion);
+        chatViewport.ReducedMotion = options.ReducedMotion;
     }
 
     private string ModelAt(int index) => options.Backend == "GGUF"
@@ -519,6 +524,7 @@ internal sealed partial class MainWindow : Form
         pinChat.Enabled = false;
         resumeTask.Enabled = false;
         foreach (var control in idleControls) control.Enabled = false;
+        SetChatLinksEnabled(false);
         try { await run(current.Token); }
         catch (OperationCanceledException)
         {
@@ -540,6 +546,7 @@ internal sealed partial class MainWindow : Form
             stop.Visible = false;
             if (sendButton is not null) sendButton.Visible = true;
             foreach (var control in idleControls) control.Enabled = true;
+            SetChatLinksEnabled(true);
             pinChat.Enabled = conversation.Count > 0;
             RefreshResumeButton();
             if (closing) BeginInvoke(Close);
@@ -561,7 +568,7 @@ internal sealed partial class MainWindow : Form
 #endif
         var label = update.Stage switch
         {
-            Stage.Planning => L("Pensando", "Thinking"),
+            Stage.Planning => L("Analisando o projeto…", "Analyzing the project…"),
             Stage.Replying => L("Respondendo", "Replying"),
             Stage.Approval => L("Aguardando autorização", "Awaiting approval"),
             Stage.Executing => L("Executando", "Running"),
@@ -578,7 +585,7 @@ internal sealed partial class MainWindow : Form
         stateLabel.ForeColor = update.Stage switch
         {
             Stage.Failed => Theme.Error, Stage.Online => Theme.Online,
-            Stage.Executing or Stage.Verifying => Theme.Execution, _ => Theme.Gold
+            Stage.Executing or Stage.Verifying => Theme.Execution, _ => Theme.Muted
         };
         activityHint.Text = update.Stage == Stage.Idle ? "" : ToolRegistry.Fit(update.Detail.ReplaceLineEndings(" "), 105);
         Append(activity, $"{DateTime.Now:HH:mm:ss}   {label}   {update.Detail}\n");

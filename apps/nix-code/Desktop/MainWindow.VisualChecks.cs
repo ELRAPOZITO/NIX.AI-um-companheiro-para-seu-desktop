@@ -64,10 +64,10 @@ internal sealed partial class MainWindow
                 Require(composer.Bottom <= readingColumn.ClientSize.Height && faceHost.Height >= 168,
                     "Layout compacto");
                 SetState(new(Stage.Idle, "Pronto"));
-                var nativeBackdrop = DarkTitleBar.Apply(Handle);
+                var nativeBackdrop = micaBand;
                 File.WriteAllText(Path.Combine(evidenceFolder, "validation.txt"),
                     "PASS: WebView2, repouso, PowerShell, WSL (quando configurado), pesquisa pública azul, recuperação, cancelamento e uma conversa real com o agente.\n" +
-                    $"DPI: {DeviceDpi}. Material DWM aceito: {nativeBackdrop}.\n");
+                    $"DPI: {DeviceDpi}. Faixa DWM aceita: {nativeBackdrop}. Tela: {Screen.FromControl(this).Bounds.Size}.\n");
             }
             catch (Exception ex)
             {
@@ -96,7 +96,7 @@ internal sealed partial class MainWindow
         visualAuthorizer = request =>
             (request.Tool == "web_search" && request.Detail.EndsWith("Vulkan", StringComparison.OrdinalIgnoreCase)) ||
             (request.Tool == "verify" && (request.Detail == "node test.mjs" || request.Detail == "node ./test.mjs"));
-        taskInput.Text = "Analise este projeto de exemplo. Use read com README.md. Depois chame web_search com a consulta pública exata Vulkan. Em seguida use verify para executar exatamente node test.mjs. Ao concluir, informe o resultado, as fontes e os testes em português. Não edite arquivos.";
+        taskInput.Text = "Analise este projeto de exemplo. Use read com README.md. Depois chame web_search com a consulta pública exata Vulkan. Em seguida use verify para executar exatamente node test.mjs. Ao concluir, use um título Markdown, uma lista de fontes com link HTTPS e um bloco de código para o comando do teste. Responda em português. Não edite arquivos.";
         try
         {
             var run = StartAsync();

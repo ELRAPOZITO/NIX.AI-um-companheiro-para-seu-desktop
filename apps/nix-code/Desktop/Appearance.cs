@@ -10,7 +10,8 @@ internal enum FluentIcon
     Settings = 0xE713, Person = 0xE77B, Attach = 0xE723, Send = 0xE724, Stop = 0xE71A, File = 0xE8A5,
     Terminal = 0xE756, Task = 0xE9D5, Shield = 0xEA18, Options = 0xE712, Remove = 0xE711,
     Down = 0xE70D, Back = 0xE72B, Forward = 0xE72A, Globe = 0xE774, Refresh = 0xE72C,
-    SendFill = 0xE725, Save = 0xE74E, Undo = 0xE7A7, Favorite = 0xE734, Info = 0xE946, Code = 0xE943
+    SendFill = 0xE725, SendUp = 0xE74A, Home = 0xE80F, Chat = 0xE8BD, Compose = 0xE70F,
+    Pane = 0xE8A0, Copy = 0xE8C8, Save = 0xE74E, Undo = 0xE7A7, Favorite = 0xE734, Info = 0xE946, Code = 0xE943
 }
 
 internal enum ButtonTone { Quiet, Surface, Primary, Avatar }
@@ -18,9 +19,12 @@ internal enum ButtonTone { Quiet, Surface, Primary, Avatar }
 internal static class Theme
 {
     public static readonly bool HighContrast = SystemInformation.HighContrast;
-    public static readonly Color Canvas = Pick("#29231F", SystemColors.Window);
-    public static readonly Color Panel = Pick("#221D1A", SystemColors.Control);
-    public static readonly Color Control = Pick("#39312B", SystemColors.Control);
+    public static readonly Color Canvas = Pick("#1F1B18", SystemColors.Window);
+    public static readonly Color Panel = Pick("#2C2621", SystemColors.Control);
+    public static readonly Color Control = Pick("#373029", SystemColors.Control);
+    public static readonly Color ScrollThumb = Pick("#74665A", SystemColors.WindowText);
+    public static readonly Color ComposerStroke = Pick("#4A4037", SystemColors.ControlDark);
+    public static readonly Color AvatarFill = Pick("#9E8051", SystemColors.Highlight);
     public static readonly Color Hover = Pick("#443930", SystemColors.Highlight);
     public static readonly Color Pressed = Pick("#4F4137", SystemColors.Highlight);
     public static readonly Color Edge = Pick("#57483E", SystemColors.ControlDark);
@@ -110,12 +114,19 @@ internal static class Theme
         var menu = new ContextMenuStrip
         {
             BackColor = Control, ForeColor = Ink, Font = Sans, Padding = new(4),
-            Renderer = new ToolStripProfessionalRenderer(new MenuColors()) { RoundedEdges = true }
+            Renderer = new PopupRenderer() { RoundedEdges = true }
         };
-        // ToolStrip paints its client surface. Keep the opaque Fluent fallback
-        // for its contents while requesting the system material for the popup.
-        menu.Opening += (_, _) => DarkTitleBar.Apply(menu.Handle, transient: true);
+        menu.Opening += (_, _) => menu.Tag = DarkTitleBar.ExposeMenu(menu.Handle);
         return menu;
+    }
+
+    public static void StyleSubmenu(ToolStripDropDownItem item)
+    {
+        var popup = item.DropDown;
+        popup.BackColor = Control;
+        popup.ForeColor = Ink;
+        popup.Renderer = new PopupRenderer() { RoundedEdges = true };
+        popup.Opening += (_, _) => popup.Tag = DarkTitleBar.ExposeMenu(popup.Handle);
     }
 
     public static ComboBox Combo(params string[] choices)
@@ -147,6 +158,28 @@ internal static class Theme
         return Canvas;
     }
 
+    private sealed class PopupRenderer() : ToolStripProfessionalRenderer(new MenuColors())
+    {
+        protected override void OnRenderToolStripBackground(ToolStripRenderEventArgs e)
+        {
+            if (e.ToolStrip.Tag is true)
+                DarkTitleBar.ClearGlass(e.Graphics, e.AffectedBounds);
+            else
+                base.OnRenderToolStripBackground(e);
+        }
+
+        protected override void OnRenderImageMargin(ToolStripRenderEventArgs e)
+        {
+            if (e.ToolStrip.Tag is not true) base.OnRenderImageMargin(e);
+        }
+
+        protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e)
+        {
+            if (e.Item.Selected || e.Item.Pressed || e.ToolStrip?.Tag is not true)
+                base.OnRenderMenuItemBackground(e);
+        }
+    }
+
     internal sealed class MenuColors : ProfessionalColorTable
     {
         public override Color ToolStripDropDownBackground => Control;
@@ -170,6 +203,9 @@ internal sealed class FluentButton : Button
     private bool selected;
     private FluentIcon glyph;
     private ButtonTone tone;
+
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal string Subtitle { get; set; } = "";
 
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     internal FluentIcon Glyph { get => glyph; set { glyph = value; Invalidate(); Parent?.PerformLayout(); } }
@@ -243,7 +279,7 @@ internal sealed class FluentButton : Button
             using var focus = new Pen(Theme.Gold, Math.Max(1, Dpi(1)));
             graphics.DrawPath(focus, shape);
         }
-        if (Selected)
+        if (Selected && Tone != ButtonTone.Surface)
         {
             using var indicator = new SolidBrush(Theme.Gold);
             graphics.FillRectangle(indicator, Dpi(3), Height / 2 - Dpi(7), Dpi(2), Dpi(14));
@@ -264,18 +300,32 @@ internal sealed class FluentButton : Button
             var iconX = Text.Length == 0 ? (Width - iconSize) / 2 : left;
             if (Tone == ButtonTone.Avatar)
             {
-                using var avatar = new SolidBrush(Theme.Edge);
-                graphics.FillEllipse(avatar, iconX, (Height - iconSize) / 2, iconSize, iconSize);
+                var diameter = Dpi(33);
+                using var avatar = new SolidBrush(Theme.AvatarFill);
+                using var avatarInk = new SolidBrush(Theme.HighContrast ? SystemColors.HighlightText : Color.FromArgb(255, 248, 231));
+                graphics.FillEllipse(avatar, iconX, (Height - diameter) / 2, diameter, diameter);
+                var initial = Text.Trim().Length == 0 ? "N" : System.Globalization.StringInfo.GetNextTextElement(Text.Trim());
+                graphics.DrawString(initial.ToUpperInvariant(), Theme.Sans, avatarInk,
+                    new RectangleF(iconX, 0, diameter, Height), formatting);
+                iconSize = diameter;
             }
-            graphics.DrawString(((char)Glyph).ToString(), Theme.Icon, textBrush,
-                new RectangleF(iconX, 0, iconSize, Height), formatting);
-            left += iconSize + Dpi(6);
+            else
+                graphics.DrawString(((char)Glyph).ToString(), Theme.Icon, textBrush,
+                    new RectangleF(iconX, 0, iconSize, Height), formatting);
+            left += iconSize + Dpi(9);
         }
         if (Text.Length == 0) return;
         formatting.Alignment = Glyph == FluentIcon.None && TextAlign == ContentAlignment.MiddleCenter
             ? StringAlignment.Center : StringAlignment.Near;
+        var textWidth = Math.Max(1, Width - left - Padding.Right);
         graphics.DrawString(Text, Font, textBrush,
-            new RectangleF(left, 0, Math.Max(1, Width - left - Padding.Right), Height), formatting);
+            new RectangleF(left, 0, textWidth, Subtitle.Length > 0 ? Height * 0.61f : Height), formatting);
+        if (Subtitle.Length > 0)
+        {
+            using var secondary = new SolidBrush(Theme.Muted);
+            graphics.DrawString(Subtitle, Theme.Small, secondary,
+                new RectangleF(left, Height * 0.53f, textWidth, Height * 0.42f), formatting);
+        }
     }
 
     private int Dpi(int value) => (int)Math.Round(value * DeviceDpi / 96.0);
@@ -288,7 +338,11 @@ internal class RoundedSurface : Panel
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     internal int Radius { get; init; } = Theme.SurfaceRadius;
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal int BottomRightRadius { get; init; }
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     internal bool Stroke { get; init; }
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal Color StrokeColor { get; init; } = Theme.Edge;
 
     public RoundedSurface()
     {
@@ -304,12 +358,24 @@ internal class RoundedSurface : Panel
         var radius = Math.Min(Math.Min(Width - 3, Height - 3) / 2f, Radius * DeviceDpi / 96f);
         e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
         using var shape = new GraphicsPath();
-        shape.AddRoundedRectangle(new RectangleF(1, 1, Width - 3, Height - 3), new SizeF(radius, radius));
+        if (BottomRightRadius == 0)
+            shape.AddRoundedRectangle(new RectangleF(1, 1, Width - 3, Height - 3), new SizeF(radius, radius));
+        else
+        {
+            var trailing = Math.Min(radius, LogicalToDeviceUnits(BottomRightRadius));
+            var right = Width - 2;
+            var bottom = Height - 2;
+            shape.AddArc(1, 1, radius * 2, radius * 2, 180, 90);
+            shape.AddArc(right - radius * 2, 1, radius * 2, radius * 2, 270, 90);
+            shape.AddArc(right - trailing * 2, bottom - trailing * 2, trailing * 2, trailing * 2, 0, 90);
+            shape.AddArc(1, bottom - radius * 2, radius * 2, radius * 2, 90, 90);
+            shape.CloseFigure();
+        }
         using var fill = new SolidBrush(Fill);
         e.Graphics.FillPath(fill, shape);
         if (Stroke)
         {
-            using var pen = new Pen(Theme.Edge);
+            using var pen = new Pen(StrokeColor);
             e.Graphics.DrawPath(pen, shape);
         }
     }

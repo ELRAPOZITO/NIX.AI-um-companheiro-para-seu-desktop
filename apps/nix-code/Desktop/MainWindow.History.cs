@@ -135,6 +135,12 @@ internal sealed partial class MainWindow
         }
         finally { chatLinks.ResumeLayout(); }
         ResizeChatLinks();
+        SetChatLinksEnabled(job is null);
+    }
+
+    private void SetChatLinksEnabled(bool enabled)
+    {
+        foreach (var entry in chatLinks.Controls.OfType<FluentButton>()) entry.Enabled = enabled;
     }
 
     private void AddChatSection(string group, IEnumerable<ChatEntry> entries)

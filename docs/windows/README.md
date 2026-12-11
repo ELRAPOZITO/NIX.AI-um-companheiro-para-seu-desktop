@@ -11,3 +11,5 @@ O NIX Code é a edição Windows x64 do NIX.AI. O aplicativo fica em [apps/nix-c
 - [Modelos e benchmarks](MODELS.md)
 - [Notas da versão](RELEASE-NOTES-WINDOWS.md)
 - [Registro de desenvolvimento](DEVELOPMENT_HANDOFF.md)
+
+- [Fluent V3 e comparação visual](FLUENT-V3.md)

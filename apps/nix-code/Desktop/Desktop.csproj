@@ -10,6 +10,7 @@
   <ItemGroup>
     <ProjectReference Include="../Core/Core.csproj" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4370.26" />
+    <PackageReference Include="Markdig" Version="1.6.0" />
   </ItemGroup>
   <Target Name="BuildOrganicFace" BeforeTargets="AssignTargetPaths"
           Inputs="../Face/build.mjs;../Face/face.mjs;../Face/activity-face.mjs;../Face/index.html;../Face/face.css;@(AndroidFaceSource)"

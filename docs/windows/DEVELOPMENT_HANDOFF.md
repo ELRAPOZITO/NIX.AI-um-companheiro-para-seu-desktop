@@ -68,3 +68,7 @@ As [capturas](INTERFACE.md) foram obtidas da execução real. A comparação com
 ## Revisão Fluent V2
 
 As capturas, o diagnóstico do problema de animação e os testes atuais estão em [Fluent V2](FLUENT-V2.md). Os hashes acima pertencem ao candidato anterior. Use SHA256SUMS-Windows.txt da pasta da entrega V2 para conferir o candidato atual.
+
+## Fluent V3
+
+Consulte a [comparação com o protótipo e os ensaios no Windows](FLUENT-V3.md). O pacote de revisão V3 tem seu arquivo SHA256SUMS-Windows.txt ao lado do instalador e do ZIP portátil. As somas registradas nas seções anteriores pertencem a candidatos anteriores.

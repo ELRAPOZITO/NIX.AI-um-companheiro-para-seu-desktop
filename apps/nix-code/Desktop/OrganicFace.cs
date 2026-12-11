@@ -22,6 +22,7 @@ internal sealed class Face : UserControl
     private string state = "idle";
     private bool ready;
     private bool visibleFace = true;
+    public event Action<int>? WheelRequested;
 
     public Face()
     {
@@ -65,7 +66,13 @@ internal sealed class Face : UserControl
             };
             web.WebMessageReceived += (_, e) =>
             {
-                if (e.Source != Origin + "/index.html" || e.WebMessageAsJson != "\"ready\"") return;
+                if (e.Source != Origin + "/index.html") return;
+                if (int.TryParse(e.WebMessageAsJson, out var wheel) && wheel is >= -720 and <= 720)
+                {
+                    WheelRequested?.Invoke(wheel);
+                    return;
+                }
+                if (e.WebMessageAsJson != "\"ready\"") return;
                 ready = true;
                 browser.Visible = true;
                 fallback.Visible = false;
@@ -73,6 +80,16 @@ internal sealed class Face : UserControl
             };
             web.ProcessFailed += (_, _) => ShowFailure();
             web.NavigationCompleted += (_, e) => { if (!e.IsSuccess) ShowFailure(); };
+            await web.AddScriptToExecuteOnDocumentCreatedAsync(
+                """
+                addEventListener('wheel', event => {
+                    if (event.ctrlKey || !event.deltaY) return;
+                    const units = event.deltaMode === 1 ? event.deltaY * 40 : event.deltaY;
+                    chrome.webview.postMessage(-Math.round(Math.max(-720, Math.min(720, units))));
+                    event.preventDefault();
+                }, { passive: false });
+                """);
+            if (IsDisposed) return;
             web.Navigate(Origin + "/index.html");
             await Task.Delay(6000);
             if (!ready && !IsDisposed) ShowFailure();
