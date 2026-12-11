@@ -136,8 +136,13 @@ internal sealed class Checks(string root)
             var catalog = new ChatCatalog(state);
             var entry = new ChatEntry(Guid.NewGuid(), project, "Pesquisa de teste", false, DateTimeOffset.UtcNow, false);
             catalog.Commit(entry);
-            catalog.Commit(entry with { Pinned = true });
-            Assert(catalog.Read().Count == 1 && catalog.Read()[0].Pinned);
+            var pinned = catalog.Commit(entry with { Pinned = true });
+            Assert(catalog.Read().Single() is { Pinned: true, Archived: false });
+            var archived = catalog.Commit(pinned with { Archived = true, Title = "Pesquisa renomeada" });
+            Assert(catalog.Read().Single() == archived && archived.Id == entry.Id && archived.Workspace == entry.Workspace);
+            Assert(first.Conversation().Single().Content == "Uma conversa");
+            catalog.Commit(archived with { Archived = false });
+            Assert(catalog.Read().Single() is { Archived: false, Title: "Pesquisa renomeada" });
             return Task.CompletedTask;
         });
         await Run("rede só inicia após aprovação e origens de pesquisa são fixas", async () =>

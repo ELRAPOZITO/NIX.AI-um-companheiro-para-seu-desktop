@@ -7,7 +7,9 @@ internal sealed partial class MainWindow
     private readonly Panel navigation = new() { Dock = DockStyle.Left, Width = 267, BackColor = Theme.Panel };
     private readonly Panel navRail = new() { Dock = DockStyle.Left, Width = 55, BackColor = Theme.Panel };
     private readonly ScrollViewport chatViewport = new() { BackColor = Theme.Panel };
-    private readonly Panel titleBand = new() { Dock = DockStyle.Top, Height = 11, BackColor = Theme.Panel };
+    private readonly Panel sideArea = new() { Dock = DockStyle.Left, BackColor = Theme.Panel };
+    private readonly Panel sideDivider = new() { Dock = DockStyle.Right, Width = 4, BackColor = Theme.Panel, Cursor = Cursors.VSplit };
+    private readonly Panel searchWrap = new() { Dock = DockStyle.Top, Height = 34, Visible = false };
     private bool micaBand;
     private readonly Panel threadHeader = new() { Dock = DockStyle.Top, Height = 64, BackColor = Theme.Canvas };
     private readonly Panel toolsPane = new() { Dock = DockStyle.Right, Width = 445, BackColor = Theme.Panel };
@@ -45,8 +47,7 @@ internal sealed partial class MainWindow
         BuildNavigation();
         conversationView.SetLanguage(en);
         face.WheelRequested += conversationView.Wheel;
-        titleBand.Paint += (_, e) => { if (micaBand) DarkTitleBar.ClearGlass(e.Graphics, titleBand.ClientRectangle); };
-        titleBand.MouseDown += (_, e) => { if (e.Button == MouseButtons.Left) DarkTitleBar.Drag(Handle); };
+        BuildTitleMenu();
         railTimer.Tick += (_, _) => AnimateRail();
         FormClosed += (_, _) => railTimer.Dispose();
         var details = Theme.IconButton(L("Abrir ou recolher ferramentas", "Toggle tools panel"), FluentIcon.Pane, () => ToggleTools(1));
@@ -117,17 +118,20 @@ internal sealed partial class MainWindow
         };
         Controls.Add(centered);
         Controls.Add(toolsPane);
-        Controls.Add(navigation);
-        Controls.Add(navRail);
-        Controls.Add(titleBand);
+        sideArea.Controls.Add(navigation);
+        navigation.Dock = DockStyle.Fill;
+        sideArea.Controls.Add(navRail);
+        sideArea.Controls.Add(sideDivider);
+        Controls.Add(sideArea);
+        titleCommands.BringToFront();
     }
 
     private void RefreshWindowMaterial()
     {
         if (!IsHandleCreated) return;
-        titleBand.Height = Ui(11);
-        micaBand = DarkTitleBar.ExposeBand(Handle, titleBand.Height);
-        titleBand.Invalidate();
+        ResizeTitleMenu();
+        micaBand = !fullScreen && DarkTitleBar.ExposeBand(Handle, Ui(3));
+        Invalidate(new Rectangle(0, 0, ClientSize.Width, TitleHeight));
     }
 
     private void SizeReadingColumn(int width)
@@ -194,21 +198,44 @@ internal sealed partial class MainWindow
 
     private void BuildNavigation()
     {
-        var mark = new PictureBox { Image = Icon?.ToBitmap(), Size = new(27, 27), SizeMode = PictureBoxSizeMode.Zoom };
         var brand = Theme.Label("NIX Code");
         brand.Font = Theme.Subtitle;
-        brand.Margin = new Padding(5, 3, 0, 0);
-        var badge = Theme.Row(mark, brand);
-        badge.Padding = new Padding(15, 12, 8, 11);
-        badge.MouseDown += (_, e) => { if (e.Button == MouseButtons.Left) DarkTitleBar.Drag(Handle); };
-        brand.MouseDown += (_, e) => { if (e.Button == MouseButtons.Left) DarkTitleBar.Drag(Handle); };
+        brand.Dock = DockStyle.Fill;
+        brand.TextAlign = ContentAlignment.MiddleLeft;
+        var badge = new Panel { Dock = DockStyle.Top, Height = Ui(51), Padding = new Padding(Ui(11), 0, Ui(10), 0) };
+        var search = Theme.IconButton(L("Pesquisar conversas", "Search conversations"), FluentIcon.Find, FocusChatSearch);
+        search.Dock = DockStyle.Right;
+        search.Width = Ui(30);
+        var filter = Theme.IconButton(L("Filtrar conversas", "Filter conversations"), FluentIcon.Filter, () => { });
+        filter.Dock = DockStyle.Right;
+        filter.Width = Ui(30);
+        var filterMenu = Theme.Menu();
+        foreach (var (archive, label) in new[] { (false, L("Conversas ativas", "Active chats")), (true, L("Arquivadas", "Archived")) })
+        {
+            filterMenu.Items.Add(label, null, (_, _) =>
+            {
+                showArchived = archive;
+                chatListLimit = 8;
+                Guard(RenderChats);
+                chatViewport.ScrollTo(0);
+            });
+        }
+        filterMenu.Opening += (_, _) =>
+        {
+            ((ToolStripMenuItem)filterMenu.Items[0]).Checked = !showArchived;
+            ((ToolStripMenuItem)filterMenu.Items[1]).Checked = showArchived;
+        };
+        filter.Click += (_, _) => filterMenu.Show(filter, new Point(0, filter.Height));
+        badge.Controls.Add(brand);
+        badge.Controls.Add(search);
+        badge.Controls.Add(filter);
+        badge.Disposed += (_, _) => filterMenu.Dispose();
 
         BuildCompactRail();
         var create = RailButton(L("Novo chat", "New chat"), NewChat, icon: FluentIcon.Compose);
-        var choose = RailButton(L("Projetos", "Projects"), PickWorkspace, icon: FluentIcon.Folder);
         var tasks = RailButton(L("Tarefas", "Tasks"), () => ToggleTools(1), icon: FluentIcon.Task);
         var searchBox = new RoundedSurface { Dock = DockStyle.Fill, Radius = Theme.ControlRadius, Fill = Theme.Panel };
-        var searchWrap = new Panel { Dock = DockStyle.Top, Height = 41, Padding = new Padding(10, 3, 10, 4) };
+        searchWrap.Padding = new Padding(Ui(11), 1, Ui(8), 1);
         searchWrap.Controls.Add(searchBox);
         var searchIcon = Theme.IconButton(L("Pesquisar conversas", "Search conversations"), FluentIcon.Find, () => searchChats.Focus());
         searchIcon.Dock = DockStyle.Left;
@@ -220,38 +247,69 @@ internal sealed partial class MainWindow
         searchChats.AccessibleName = searchChats.PlaceholderText;
         var searchField = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Panel, Padding = new Padding(0, 8, 0, 0) };
         searchChats.Dock = DockStyle.Top;
-        searchChats.TextChanged += (_, _) => Guard(RenderChats);
+        searchChats.TextChanged += (_, _) => { chatListLimit = 8; Guard(RenderChats); chatViewport.ScrollTo(0); };
+        searchChats.KeyDown += (_, e) =>
+        {
+            if (e.KeyCode != Keys.Escape) return;
+            e.SuppressKeyPress = true;
+            searchChats.Clear();
+            searchWrap.Hide();
+            search.Focus();
+        };
         searchField.Controls.Add(searchChats);
         searchBox.Controls.Add(searchField);
         searchBox.Controls.Add(searchIcon);
 
         account.Tone = ButtonTone.Avatar;
-        account.TextAlign = ContentAlignment.MiddleLeft;
+        account.MonogramOnly = true;
         var accountMenu = Theme.Menu();
         accountMenu.Items.Add(L("Perfil e sobre", "Profile and about"), null, (_, _) => Guard(() => EditSettings(profile: true)));
-        accountMenu.Items.Add(L("Configurações e personalização", "Settings and personalization"), null, (_, _) => Guard(EditSettings));
-        accountMenu.Items.Add(L("Modelos e provedores", "Models and providers"), null, (_, _) => Guard(EditSettings));
-        accountMenu.Items.Add(L("Atualizações e diagnóstico", "Updates and diagnostics"), null, (_, _) => Guard(() => EditSettings(false, section: 5)));
+
         account.Click += (_, _) => accountMenu.Show(account, new Point(0, 0), ToolStripDropDownDirection.AboveRight);
         idleControls.Add(account);
-        var bottom = new Panel { Dock = DockStyle.Bottom, Height = Ui(95), Padding = new Padding(7, 4, 10, 8) };
+        var bottom = new Panel { Dock = DockStyle.Bottom, Height = Ui(99), Padding = new Padding(Ui(6), 0, Ui(6), Ui(8)) };
         account.Dock = DockStyle.Bottom;
-        account.Height = Ui(53);
-        account.Subtitle = L("Perfil local", "Local profile");
+        account.Height = Ui(42);
         account.AutoSize = false;
-        var settings = RailButton(L("Configurações", "Settings"), EditSettings, icon: FluentIcon.Settings);
+        var settings = Theme.IconButton(L("Configurações", "Settings"), FluentIcon.Settings, () => Guard(EditSettings));
         settings.Dock = DockStyle.Top;
+        settings.Height = Ui(39);
+        idleControls.Add(settings);
         bottom.Controls.Add(account);
         bottom.Controls.Add(settings);
+        navRail.Controls.Add(bottom);
+        navRail.Paint += (_, e) =>
+        {
+            using var divider = new Pen(Color.FromArgb(85, Theme.Edge));
+            var x = navRail.ClientSize.Width - 1;
+            e.Graphics.DrawLine(divider, x, Ui(9), x, navRail.ClientSize.Height - Ui(9));
+        };
+
+        sideDivider.MouseDown += (_, e) =>
+        {
+            if (e.Button == MouseButtons.Left) sideDivider.Capture = true;
+        };
+        sideDivider.MouseMove += (_, _) =>
+        {
+            if (!sideDivider.Capture) return;
+            var x = PointToClient(Cursor.Position).X - navRail.Width;
+            options.SidebarWidth = Math.Clamp((int)Math.Round(x * 96.0 / DeviceDpi), 250, 300);
+            ApplyPaneWidths();
+        };
+        sideDivider.MouseUp += (_, e) =>
+        {
+            if (e.Button != MouseButtons.Left) return;
+            sideDivider.Capture = false;
+            options.Save();
+        };
 
         chatViewport.Attach(chatLinks);
         navigation.Controls.Add(chatViewport);
-        navigation.Controls.Add(InsetRail(choose));
         navigation.Controls.Add(InsetRail(tasks));
         navigation.Controls.Add(searchWrap);
         navigation.Controls.Add(InsetRail(create));
         navigation.Controls.Add(badge);
-        navigation.Controls.Add(bottom);
+
         chatViewport.Resize += (_, _) => ResizeChatLinks();
 
     }
@@ -260,22 +318,15 @@ internal sealed partial class MainWindow
     {
         var buttons = new FlowLayoutPanel
         {
-            Dock = DockStyle.Top, Height = Ui(210), Padding = new Padding(Ui(7), Ui(9), 0, 0),
+            Dock = DockStyle.Top, Height = Ui(62), Padding = new Padding(Ui(7), Ui(9), 0, 0),
             FlowDirection = FlowDirection.TopDown, WrapContents = false, BackColor = Theme.Panel
         };
-        var home = Theme.IconButton(L("Alternar barra lateral", "Toggle sidebar"), FluentIcon.Home, ToggleNavigation);
+        var home = Theme.IconButton(L("Início", "Home"), FluentIcon.Home, GoHome);
         home.Tone = ButtonTone.Surface;
         home.Selected = true;
-        var folders = Theme.IconButton(L("Abrir workspace", "Open workspace"), FluentIcon.Folder, PickWorkspace);
-        var jobs = Theme.IconButton(L("Tarefas", "Tasks"), FluentIcon.Task, () => ToggleTools(1));
-        var chats = Theme.IconButton(L("Pesquisar conversas", "Search conversations"), FluentIcon.Chat, FocusChatSearch);
-        foreach (var item in new[] { home, folders, jobs, chats })
-        {
-            item.Size = new Size(Ui(39), Ui(39));
-            item.Margin = new Padding(0, 0, 0, Ui(9));
-            buttons.Controls.Add(item);
-        }
-        idleControls.Add(folders);
+        home.Size = new Size(Ui(39), Ui(39));
+        home.Margin = Padding.Empty;
+        buttons.Controls.Add(home);
         navRail.Controls.Add(buttons);
     }
 
@@ -286,7 +337,7 @@ internal sealed partial class MainWindow
         chatLinks.SuspendLayout();
         foreach (Control row in chatLinks.Controls)
         {
-            if (row is FluentButton) row.Width = width;
+            if (row is not Label) row.Width = width;
             height += Math.Max(row.Height, row.GetPreferredSize(Size.Empty).Height) + row.Margin.Vertical;
         }
         chatViewport.SetExtent(height);
@@ -295,7 +346,7 @@ internal sealed partial class MainWindow
 
     private Panel InsetRail(Control button)
     {
-        var row = new Panel { Dock = DockStyle.Top, Height = Ui(41), Padding = new Padding(7, 1, 12, 2) };
+        var row = new Panel { Dock = DockStyle.Top, Height = Ui(36), Padding = new Padding(5, 1, 8, 1) };
         button.Dock = DockStyle.Fill;
         row.Controls.Add(button);
         return row;
@@ -320,7 +371,7 @@ internal sealed partial class MainWindow
         taskInput.Dock = DockStyle.Fill;
         taskInput.Multiline = true;
         taskInput.MaxLength = 6000;
-        taskInput.ScrollBars = ScrollBars.None;
+        taskInput.ScrollBars = RichTextBoxScrollBars.None;
         taskInput.BorderStyle = BorderStyle.None;
         taskInput.BackColor = Theme.Control;
         taskInput.Font = Theme.Input;
@@ -333,6 +384,11 @@ internal sealed partial class MainWindow
         taskInput.KeyDown += (_, e) =>
         {
             if (e.Control && e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; _ = StartAsync(); }
+            if (e.Control && e.KeyCode == Keys.V || e.Shift && e.KeyCode == Keys.Insert)
+            {
+                e.SuppressKeyPress = true;
+                Guard(PasteComposerText);
+            }
         };
         void FitComposer()
         {
@@ -409,6 +465,8 @@ internal sealed partial class MainWindow
 
     }
 
+    private void PasteComposerText() => taskInput.Paste(DataFormats.GetFormat(DataFormats.UnicodeText));
+
     private static void AddChoice(ContextMenuStrip menu, ComboBox options, string label)
     {
         var group = new ToolStripMenuItem(label);
@@ -444,12 +502,14 @@ internal sealed partial class MainWindow
         toolsPane.Width = Math.Min(Math.Clamp(ClientSize.Width / 3, Ui(210), Ui(445)),
             Math.Max(Ui(160), ClientSize.Width - navRail.Width - Ui(335)));
         if (railTimer.Enabled) return;
-        navigation.Width = SidebarWidth;
-        navigation.Visible = options.ShowSidebar && CanExpandSidebar();
+        if (fullScreen) { sideArea.Hide(); return; }
+        sideArea.Show();
+        var expand = options.ShowSidebar && CanExpandSidebar();
+        navigation.Visible = sideDivider.Visible = expand;
+        sideArea.Width = navRail.Width + (expand ? SidebarWidth + sideDivider.Width : 0);
     }
 
-    private int SidebarWidth => ClientSize.Width < Ui(800) ? Ui(195) :
-        Math.Clamp((int)Math.Round(ClientSize.Width * 322.0 / 1914) - navRail.Width, Ui(188), RailWidth);
+    private int SidebarWidth => Math.Min(Ui(Math.Clamp(options.SidebarWidth, 250, 300)), Math.Max(Ui(132), ClientSize.Width - Ui(378)));
 
     private bool CanExpandSidebar() => !toolsPane.Visible ||
         ClientSize.Width >= navRail.Width + SidebarWidth + toolsPane.Width + Ui(350);
@@ -465,10 +525,9 @@ internal sealed partial class MainWindow
         else options.ShowSidebar = !options.ShowSidebar;
         options.Save();
         if (options.ReducedMotion || Theme.HighContrast) { ApplyPaneWidths(); return; }
-        railFrom = navigation.Visible ? navigation.Width : 0;
-        railTo = options.ShowSidebar ? SidebarWidth : 0;
-        navigation.Width = Math.Max(1, railFrom);
-        navigation.Visible = true;
+        railFrom = Math.Max(0, sideArea.Width - navRail.Width);
+        railTo = options.ShowSidebar ? SidebarWidth + sideDivider.Width : 0;
+        navigation.Visible = sideDivider.Visible = true;
         railStart = Environment.TickCount64;
         railTimer.Start();
     }
@@ -476,13 +535,13 @@ internal sealed partial class MainWindow
     private void AnimateRail()
     {
         var p = Math.Clamp((Environment.TickCount64 - railStart) / 150.0, 0, 1);
-        navigation.Width = Math.Max(1, (int)Math.Round(railFrom + (railTo - railFrom) * (1 - Math.Pow(1 - p, 3))));
+        sideArea.Width = navRail.Width + (int)Math.Round(railFrom + (railTo - railFrom) * (1 - Math.Pow(1 - p, 3)));
         if (p < 1) return;
         railTimer.Stop();
         ApplyPaneWidths();
         if (!focusSearchAfterOpening) return;
         focusSearchAfterOpening = false;
-        if (navigation.Visible) searchChats.Focus();
+        if (navigation.Visible) ShowChatSearch();
     }
 
     private void ToggleTools(int tab)
@@ -516,13 +575,30 @@ internal sealed partial class MainWindow
         if (railTimer.Enabled)
             focusSearchAfterOpening = true;
         else if (navigation.Visible)
-            searchChats.Focus();
+            ShowChatSearch();
+    }
+
+    private void ShowChatSearch()
+    {
+        searchWrap.Show();
+        searchChats.Focus();
+    }
+
+    private void GoHome()
+    {
+        if (toolsPane.Visible) SetToolsVisible(false);
+        if (!fullScreen && !options.ShowSidebar) ToggleNavigation();
+        taskInput.Focus();
     }
 
     protected override bool ProcessCmdKey(ref System.Windows.Forms.Message msg, Keys keyData)
     {
         if (keyData == (Keys.Control | Keys.L)) { taskInput.Focus(); return true; }
         if (keyData == (Keys.Control | Keys.K)) { FocusChatSearch(); return true; }
+        if (keyData == (Keys.Control | Keys.N) && job is null) { Guard(NewChat); return true; }
+        if (keyData == (Keys.Alt | Keys.Left)) { Guard(() => NavigateChat(backChats, forwardChats)); return true; }
+        if (keyData == (Keys.Alt | Keys.Right)) { Guard(() => NavigateChat(forwardChats, backChats)); return true; }
+        if (keyData == Keys.F11) { ToggleFullScreen(); return true; }
         return base.ProcessCmdKey(ref msg, keyData);
     }
 }

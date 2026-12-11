@@ -72,3 +72,7 @@ As capturas, o diagnóstico do problema de animação e os testes atuais estão 
 ## Fluent V3
 
 Consulte a [comparação com o protótipo e os ensaios no Windows](FLUENT-V3.md). O pacote de revisão V3 tem seu arquivo SHA256SUMS-Windows.txt ao lado do instalador e do ZIP portátil. As somas registradas nas seções anteriores pertencem a candidatos anteriores.
+
+## Fluent V4
+
+A [comparação visual e a validação do Windows](FLUENT-V4.md) documentam as mudanças de navegação, menus, moldura e Snap Layouts. O SHA256SUMS-Windows.txt na pasta do candidato V4 é o manifesto dos pacotes atuais.

@@ -4,6 +4,7 @@ namespace NixCode;
 
 public sealed record ChatEntry(Guid Id, string? Workspace, string Title, bool Pinned, DateTimeOffset Updated, bool Companion)
 {
+    public bool Archived { get; init; }
     public override string ToString() => Title;
 }
 

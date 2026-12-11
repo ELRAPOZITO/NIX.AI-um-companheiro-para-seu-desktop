@@ -70,3 +70,7 @@ O Windows ganhou interface Fluent marrom e dourada, o turno em torno do rosto An
 ## NIX Code · Fluent V3
 
 A interface usa o protótipo aprovado como referência, com navegação em duas faixas, rolagem escura, Markdown nativo com cópia por bloco, faixa superior Mica e menus Acrylic nas condições compatíveis. O pacote Windows passou na conferência SHA-256 e abriu após instalação isolada. O turno real e o motor facial foram confirmados no Windows a 125%. [Comparação e evidências](docs/windows/FLUENT-V3.md)
+
+## NIX Code · Fluent V4
+
+A navegação lateral ganhou uma única superfície, projetos expansíveis e ações por conversa. A faixa superior integra os menus às operações Win32. Foram testados Snap Layouts, a troca de tamanho da janela e o menu Editar no compositor. Os pacotes passaram na conferência SHA-256 e o instalador abriu e foi removido em ensaio isolado. [Capturas e verificação](docs/windows/FLUENT-V4.md)

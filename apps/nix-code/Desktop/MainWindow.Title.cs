@@ -1,0 +1,501 @@
+using System.Runtime.InteropServices;
+
+namespace NixCode;
+
+internal sealed partial class MainWindow
+{
+    private readonly Panel titleCommands = new() { BackColor = Theme.Panel };
+    private readonly MenuStrip titleMenu = new() { Dock = DockStyle.Fill, GripStyle = ToolStripGripStyle.Hidden };
+    private FlowLayoutPanel? titleNavigation;
+    private TextBoxBase? titleEditTarget;
+    private bool usesCustomFrame;
+    private bool fullScreen;
+    private FormWindowState screenRestoreState;
+    private Rectangle screenRestoreBounds;
+    private int captionHover;
+    private int captionPressed;
+    private CaptionButton[] captionButtons = [];
+    private int TitleHeight => Ui(35);
+
+    private void BuildTitleMenu()
+    {
+        usesCustomFrame = OperatingSystem.IsWindowsVersionAtLeast(10, 0, 17763);
+        var toggle = Theme.IconButton(L("Alternar barra lateral", "Toggle sidebar"), FluentIcon.Pane, ToggleNavigation);
+        goBack = Theme.IconButton(L("Voltar", "Back"), FluentIcon.Back, () => Guard(() => NavigateChat(backChats, forwardChats)));
+        goForward = Theme.IconButton(L("Avançar", "Forward"), FluentIcon.Forward, () => Guard(() => NavigateChat(forwardChats, backChats)));
+        titleNavigation = Theme.Row(toggle, goBack, goForward);
+        titleNavigation.Dock = DockStyle.Left;
+        titleNavigation.Padding = new Padding(Ui(5), 0, Ui(4), 0);
+        foreach (var button in new[] { toggle, goBack, goForward })
+        {
+            button.Size = new Size(Ui(29), Ui(29));
+            button.MinimumSize = Size.Empty;
+            button.Margin = new Padding(Ui(1), Ui(2), Ui(1), Ui(1));
+
+        }
+        titleMenu.BackColor = Theme.Panel;
+        titleMenu.ForeColor = Theme.Ink;
+        titleMenu.Font = Theme.Sans;
+        titleMenu.Padding = new Padding(0, 0, 0, 0);
+        titleMenu.Renderer = new TitleMenuRenderer();
+        MainMenuStrip = titleMenu;
+        titleMenu.MenuActivate += (_, _) => RememberEditTarget();
+        titleMenu.MouseDown += (_, _) => RememberEditTarget();
+        titleMenu.Items.AddRange([
+            BuildFileMenu(), BuildEditMenu(), BuildViewMenu(), BuildHelpMenu()
+        ]);
+        titleCommands.Controls.Add(titleMenu);
+        titleCommands.Controls.Add(titleNavigation);
+        Controls.Add(titleCommands);
+        if (usesCustomFrame)
+        {
+            captionButtons =
+            [
+                new(this, 8, L("Minimizar", "Minimize")),
+                new(this, 9, L("Maximizar", "Maximize")),
+                new(this, 20, L("Fechar", "Close"))
+            ];
+            Controls.AddRange(captionButtons);
+        }
+        Resize += (_, _) => ResizeTitleMenu();
+        UpdateChatNavigation();
+        ResizeTitleMenu();
+    }
+
+    private void RememberEditTarget()
+    {
+        var focus = GetFocus();
+        for (var control = Control.FromChildHandle(focus); control is not null; control = control.Parent)
+            if (control is TextBoxBase field && !field.IsDisposed)
+            {
+                titleEditTarget = field;
+                return;
+            }
+        if (Control.FromChildHandle(focus) is { } focused && focused.FindForm() == this && focused != titleMenu)
+            titleEditTarget = null;
+    }
+
+    private ToolStripMenuItem BuildFileMenu()
+    {
+        var menu = new ToolStripMenuItem(L("&Arquivo", "&File"));
+        var create = Command(L("Novo chat", "New chat"), NewChat, "Ctrl+N");
+        var projects = new ToolStripMenuItem(L("Abrir projeto", "Open project"));
+        var open = Command(L("Abrir workspace…", "Open workspace…"), PickWorkspace);
+        var close = Command(L("Fechar workspace", "Close workspace"), () => OpenChat(Draft(null, true)));
+        var exit = Command(L("Sair", "Exit"), Close, "Alt+F4");
+        menu.DropDownItems.AddRange([create, projects, open, close, new ToolStripSeparator(), exit]);
+        StyleTitlePopup(projects);
+        menu.DropDownOpening += (_, _) =>
+        {
+            create.Enabled = open.Enabled = job is null;
+            close.Enabled = job is null && workspace is not null;
+            ClearMenu(projects.DropDownItems);
+            var known = new[] { workspace?.Root }.Concat(chatCatalog.Read().Where(item => !item.Archived)
+                .Select(item => item.Workspace)).OfType<string>().Where(Directory.Exists)
+                .Distinct(StringComparer.OrdinalIgnoreCase).Order().ToArray();
+            foreach (var path in known)
+                projects.DropDownItems.Add(Command(ProjectLabel(path), () => OpenProject(path)));
+            projects.Enabled = job is null && known.Length > 0;
+        };
+        StyleTitlePopup(menu);
+        return menu;
+    }
+
+    private ToolStripMenuItem BuildEditMenu()
+    {
+        var menu = new ToolStripMenuItem(L("&Editar", "&Edit"));
+        TextBoxBase? Target() => titleEditTarget is { IsDisposed: false } field ? field : null;
+        var undo = Command(L("Desfazer", "Undo"), () => Target()?.Undo(), "Ctrl+Z");
+        var redo = Command(L("Refazer", "Redo"), () =>
+        {
+            if (Target() is RichTextBox rich) rich.Redo();
+        }, "Ctrl+Y");
+        var cut = Command(L("Recortar", "Cut"), () => Target()?.Cut(), "Ctrl+X");
+        var copy = Command(L("Copiar", "Copy"), () => Target()?.Copy(), "Ctrl+C");
+        var paste = Command(L("Colar", "Paste"), () =>
+        {
+            if (Target() == taskInput) PasteComposerText();
+            else Target()?.Paste();
+        }, "Ctrl+V");
+        var all = Command(L("Selecionar tudo", "Select all"), () => Target()?.SelectAll(), "Ctrl+A");
+        menu.DropDownItems.AddRange([undo, redo, new ToolStripSeparator(), cut, copy, paste, new ToolStripSeparator(), all]);
+        menu.DropDownOpening += (_, _) =>
+        {
+            RememberEditTarget();
+            var field = Target();
+            var editable = field is { ReadOnly: false, Enabled: true };
+            undo.Enabled = editable && field!.CanUndo;
+            redo.Enabled = editable && field is RichTextBox { CanRedo: true };
+            cut.Enabled = editable && field!.SelectionLength > 0;
+            copy.Enabled = field is { SelectionLength: > 0 };
+            try { paste.Enabled = editable && Clipboard.ContainsText(); }
+            catch (ExternalException) { paste.Enabled = false; }
+            all.Enabled = field is { TextLength: > 0 };
+        };
+        StyleTitlePopup(menu);
+        return menu;
+    }
+
+    private ToolStripMenuItem BuildViewMenu()
+    {
+        var menu = new ToolStripMenuItem(L("E&xibir", "&View"));
+        var sidebar = Command(L("Barra lateral", "Sidebar"), ToggleNavigation);
+        var files = Command(L("Arquivos", "Files"), () => ToggleTools(0));
+        var activityItem = Command(L("Atividades", "Activity"), () => ToggleTools(1));
+        var terminalItem = Command("Terminal", () => ToggleTools(3));
+        var screen = Command(L("Tela inteira", "Full screen"), ToggleFullScreen, "F11");
+        var appearance = Command(L("Configurações de aparência", "Appearance settings"), () => EditSettings(false, section: 3));
+        menu.DropDownItems.AddRange([sidebar, terminalItem, files, activityItem, new ToolStripSeparator(), screen, appearance]);
+        menu.DropDownOpening += (_, _) =>
+        {
+            sidebar.Text = navigation.Visible ? L("Ocultar barra lateral", "Hide sidebar") : L("Mostrar barra lateral", "Show sidebar");
+            files.Text = toolsPane.Visible && tabs.SelectedIndex == 0 ? L("Ocultar arquivos", "Hide files") : L("Mostrar arquivos", "Show files");
+            activityItem.Text = toolsPane.Visible && tabs.SelectedIndex == 1 ? L("Ocultar atividades", "Hide activity") : L("Mostrar atividades", "Show activity");
+            terminalItem.Text = toolsPane.Visible && tabs.SelectedIndex == 3 ? L("Ocultar terminal", "Hide terminal") : L("Mostrar terminal", "Show terminal");
+            screen.Text = fullScreen ? L("Sair da tela inteira", "Exit full screen") : L("Tela inteira", "Full screen");
+            appearance.Enabled = job is null;
+        };
+        StyleTitlePopup(menu);
+        return menu;
+    }
+
+    private ToolStripMenuItem BuildHelpMenu()
+    {
+        var menu = new ToolStripMenuItem(L("A&juda", "&Help"));
+        var update = Command(L("Verificar atualizações", "Check for updates"), () => EditSettings(false, section: 5, checkUpdate: true));
+        var about = Command(L("Sobre o NIX Code", "About NIX Code"), () => EditSettings(profile: true));
+        menu.DropDownItems.AddRange([
+            Command(L("Documentação", "Documentation"), () => OpenLink(new Uri(Settings.OfficialRepo + "#readme"))),
+            Command(L("Repositório oficial", "Official repository"), () => OpenLink(new Uri(Settings.OfficialRepo))),
+            Command(L("Relatar problema", "Report a problem"), () => OpenLink(new Uri(Settings.OfficialRepo + "/issues/new"))),
+            new ToolStripSeparator(), update, about
+        ]);
+        menu.DropDownOpening += (_, _) => update.Enabled = about.Enabled = job is null;
+        StyleTitlePopup(menu);
+        return menu;
+    }
+
+    private static void StyleTitlePopup(ToolStripMenuItem item)
+    {
+        Theme.StyleSubmenu(item);
+        if (item.DropDown is ToolStripDropDownMenu popup) popup.ShowImageMargin = false;
+    }
+
+    private ToolStripMenuItem Command(string title, Action action, string shortcut = "")
+    {
+        var item = new ToolStripMenuItem(title) { ShortcutKeyDisplayString = shortcut, ForeColor = Theme.Ink };
+        item.Click += (_, _) => Guard(action);
+        return item;
+    }
+
+    private static void ClearMenu(ToolStripItemCollection items)
+    {
+        while (items.Count > 0) items[0].Dispose();
+    }
+
+    private void ResizeTitleMenu()
+    {
+        if (titleNavigation is null) return;
+        Padding = new Padding(0, fullScreen ? 0 : TitleHeight, 0, 0);
+        titleCommands.Visible = !fullScreen;
+        foreach (var button in captionButtons) button.Visible = !fullScreen;
+        if (fullScreen) return;
+        titleCommands.SetBounds(0, 0, Math.Min(Ui(390), Math.Max(Ui(280), ClientSize.Width - Ui(146))), TitleHeight);
+        titleCommands.BringToFront();
+        for (var i = 0; i < captionButtons.Length; i++)
+        {
+            var button = captionButtons[i];
+            var restore = i == 1 && WindowState == FormWindowState.Maximized;
+            if (i == 1) button.AccessibleName = restore ? L("Restaurar", "Restore") : L("Maximizar", "Maximize");
+            button.SetBounds(ClientSize.Width - Ui(46) * (3 - i), 0, Ui(46), TitleHeight);
+            button.Invalidate();
+            button.BringToFront();
+        }
+    }
+
+    private void ToggleFullScreen()
+    {
+        if (!fullScreen)
+        {
+            screenRestoreState = WindowState;
+            screenRestoreBounds = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
+            var screen = Screen.FromControl(this);
+            fullScreen = true;
+            WindowState = FormWindowState.Normal;
+            FormBorderStyle = FormBorderStyle.None;
+            Bounds = screen.Bounds;
+        }
+        else
+        {
+            fullScreen = false;
+            FormBorderStyle = FormBorderStyle.Sizable;
+            Bounds = screenRestoreBounds;
+            WindowState = screenRestoreState;
+        }
+        ResizeTitleMenu();
+        ApplyPaneWidths();
+        RefreshWindowMaterial();
+    }
+
+    protected override CreateParams CreateParams
+    {
+        get
+        {
+            var parameters = base.CreateParams;
+            if (usesCustomFrame && !fullScreen)
+            {
+                const int WindowCaption = 0x00C00000;
+                parameters.Style &= ~WindowCaption;
+            }
+            return parameters;
+        }
+    }
+
+    protected override void OnPaintBackground(PaintEventArgs e)
+    {
+        base.OnPaintBackground(e);
+        if (micaBand && !fullScreen && TitleHeight > 0)
+            DarkTitleBar.ClearGlass(e.Graphics, new Rectangle(0, 0, ClientSize.Width, Ui(3)));
+    }
+
+    private void PaintCaption(Graphics graphics, Rectangle bounds, int hit)
+    {
+        using var barBackground = new SolidBrush(Theme.Panel);
+        graphics.FillRectangle(barBackground, bounds);
+            var active = captionHover == hit || captionPressed == hit;
+            if (active)
+            {
+                var color = hit == 20 && !Theme.HighContrast ? Color.FromArgb(181, 47, 51) : Theme.Hover;
+                using var hover = new SolidBrush(color);
+                graphics.FillRectangle(hover, bounds);
+            }
+            var size = Ui(10);
+            var x = bounds.Left + (bounds.Width - size) / 2;
+            var y = bounds.Top + (bounds.Height - size) / 2;
+            using var ink = new Pen(active && Theme.HighContrast ? SystemColors.HighlightText : Theme.Ink,
+                Math.Max(1, Ui(1)));
+            if (hit == 8)
+                graphics.DrawLine(ink, x, y + size / 2, x + size, y + size / 2);
+            else if (hit == 9)
+            {
+                if (WindowState == FormWindowState.Maximized)
+                {
+                    var edge = Ui(2);
+                    graphics.DrawLines(ink, [new Point(x + edge, y), new(x + size, y),
+                        new(x + size, y + size - edge), new(x + size - edge, y + size - edge)]);
+                    graphics.DrawRectangle(ink, x, y + edge, size - edge, size - edge);
+                }
+                else graphics.DrawRectangle(ink, x, y, size, size);
+            }
+            else
+            {
+                graphics.DrawLine(ink, x, y, x + size, y + size);
+                graphics.DrawLine(ink, x, y + size, x + size, y);
+            }
+    }
+
+    private int HitCaption(Point client)
+    {
+        if (client.Y < 0 || client.Y >= TitleHeight ||
+            client.X < ClientSize.Width - Ui(46) * 3 || client.X >= ClientSize.Width) return 0;
+        return ((ClientSize.Width - 1 - client.X) / Ui(46)) switch { 0 => 20, 1 => 9, _ => 8 };
+    }
+
+    private void InvokeCaption(int hit)
+    {
+        var command = hit switch
+        {
+            8 => 0xF020,
+            9 when WindowState == FormWindowState.Maximized => 0xF120,
+            9 => 0xF030,
+            20 => 0xF060,
+            _ => 0
+        };
+        if (command != 0) SendMessage(Handle, 0x0112, command, IntPtr.Zero);
+    }
+
+    private void SetCaptionHover(int hit)
+    {
+        if (hit == captionHover) return;
+        captionHover = hit;
+        InvalidateCaption();
+    }
+
+    protected override void WndProc(ref System.Windows.Forms.Message message)
+    {
+        if (!usesCustomFrame || fullScreen)
+        {
+            base.WndProc(ref message);
+            return;
+        }
+
+        const int hitTest = 0x0084;
+        const int leaveCaption = 0x02A2;
+        const int moveCaption = 0x00A0;
+        if (message.Msg == hitTest)
+        {
+            var packed = message.LParam.ToInt64();
+            var screen = new Point(unchecked((short)packed), unchecked((short)(packed >> 16)));
+            var client = PointToClient(screen);
+            var hit = HitCaption(client);
+            if (hit != 0) { message.Result = hit; return; }
+            if (client.Y >= 0 && client.Y < TitleHeight && !titleCommands.Bounds.Contains(client))
+            {
+                message.Result = 2;
+                return;
+            }
+            if (DwmDefWindowProc(message.HWnd, (uint)message.Msg, message.WParam, message.LParam, out var handled) &&
+                handled.ToInt32() is not (8 or 9 or 20))
+            {
+                message.Result = handled;
+                return;
+            }
+        }
+        if (message.Msg == moveCaption)
+        {
+            var hit = HitCaption(PointToClient(Cursor.Position));
+            SetCaptionHover(hit);
+            if (hit != 0)
+            {
+                var track = new TrackMouse { Size = (uint)Marshal.SizeOf<TrackMouse>(), Flags = 0x12, Window = message.HWnd };
+                TrackMouseEvent(ref track);
+            }
+        }
+        if (message.Msg == leaveCaption) SetCaptionHover(0);
+        if (message.Msg is 0x00A1 or 0x00A3 && HitCaption(PointToClient(Cursor.Position)) is var pressed && pressed != 0)
+        {
+            captionPressed = pressed;
+            Capture = true;
+            InvalidateCaption();
+            message.Result = IntPtr.Zero;
+            return;
+        }
+        if (message.Msg is 0x0202 or 0x00A2 && captionPressed != 0)
+        {
+            var hit = captionPressed;
+            captionPressed = 0;
+            Capture = false;
+            SetCaptionHover(HitCaption(PointToClient(Cursor.Position)));
+            InvalidateCaption();
+            if (hit == captionHover) InvokeCaption(hit);
+            return;
+        }
+        if (message.Msg == 0x0215 && captionPressed != 0)
+        {
+            captionPressed = 0;
+            InvalidateCaption();
+        }
+        base.WndProc(ref message);
+        if (message.Msg == 0x0024 && message.LParam != IntPtr.Zero)
+            ConstrainToWorkArea(message.HWnd, message.LParam);
+        if (message.Msg is 0x031E or 0x001A && IsHandleCreated)
+            RefreshWindowMaterial();
+    }
+
+    private void InvalidateCaption()
+    {
+        foreach (var button in captionButtons) button.Invalidate();
+    }
+
+    private sealed class CaptionButton : Button
+    {
+        private readonly MainWindow owner;
+        private readonly int hit;
+
+        public CaptionButton(MainWindow owner, int hit, string name)
+        {
+            this.owner = owner;
+            this.hit = hit;
+            AccessibleName = name;
+            TabStop = false;
+            FlatStyle = FlatStyle.Flat;
+            FlatAppearance.BorderSize = 0;
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint, true);
+            Click += (_, _) => owner.InvokeCaption(hit);
+        }
+
+        protected override void OnPaintBackground(PaintEventArgs e) { }
+
+        protected override void OnPaint(PaintEventArgs e) => owner.PaintCaption(e.Graphics, ClientRectangle, hit);
+
+        protected override void WndProc(ref System.Windows.Forms.Message message)
+        {
+            // A janela principal devolve HTMAXBUTTON ao shell ao passar sobre este controle.
+            if (message.Msg == 0x0084) { message.Result = -1; return; }
+            base.WndProc(ref message);
+        }
+    }
+
+    private sealed class TitleMenuRenderer : ToolStripProfessionalRenderer
+    {
+        protected override void OnRenderToolStripBackground(ToolStripRenderEventArgs e)
+        {
+            using var surface = new SolidBrush(Theme.Panel);
+            e.Graphics.FillRectangle(surface, e.AffectedBounds);
+        }
+
+        protected override void OnRenderToolStripBorder(ToolStripRenderEventArgs e) { }
+
+        protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e)
+        {
+            if (!e.Item.Selected && !e.Item.Pressed) return;
+            var bounds = new Rectangle(1, 1, e.Item.Width - 2, e.Item.Height - 2);
+            using var highlight = new SolidBrush(Theme.Hover);
+            e.Graphics.FillRectangle(highlight, bounds);
+        }
+    }
+
+    private static void ConstrainToWorkArea(IntPtr window, IntPtr data)
+    {
+        var monitor = MonitorFromWindow(window, 2);
+        var values = new MonitorDetails { Size = Marshal.SizeOf<MonitorDetails>() };
+        if (monitor == IntPtr.Zero || !GetMonitorInfo(monitor, ref values)) return;
+        var area = Marshal.PtrToStructure<MinMax>(data);
+        var frameX = GetSystemMetricsForDpi(32, GetDpiForWindow(window)) +
+            GetSystemMetricsForDpi(92, GetDpiForWindow(window));
+        var frameY = GetSystemMetricsForDpi(33, GetDpiForWindow(window)) +
+            GetSystemMetricsForDpi(92, GetDpiForWindow(window));
+        area.MaxPosition = new Point(values.Work.Left - values.Monitor.Left - frameX,
+            values.Work.Top - values.Monitor.Top - frameY);
+        area.MaxSize = new Point(values.Work.Right - values.Work.Left + frameX * 2,
+            values.Work.Bottom - values.Work.Top + frameY * 2);
+        Marshal.StructureToPtr(area, data, false);
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativeBounds { public int Left, Top, Right, Bottom; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MonitorDetails { public int Size; public NativeBounds Monitor, Work; public uint Flags; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MinMax { public Point Reserved, MaxSize, MaxPosition, MinTrack, MaxTrack; }
+
+    [DllImport("user32")]
+    private static extern IntPtr MonitorFromWindow(IntPtr window, uint flags);
+
+    [DllImport("user32", EntryPoint = "GetMonitorInfoW")]
+    private static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorDetails details);
+
+    [DllImport("user32")]
+    private static extern int GetSystemMetricsForDpi(int index, uint dpi);
+
+    [DllImport("user32")]
+    private static extern uint GetDpiForWindow(IntPtr window);
+
+    [DllImport("dwmapi")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool DwmDefWindowProc(IntPtr window, uint message, IntPtr w, IntPtr l, out IntPtr result);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct TrackMouse { public uint Size, Flags; public IntPtr Window; public uint HoverTime; }
+
+    [DllImport("user32")]
+    private static extern bool TrackMouseEvent(ref TrackMouse info);
+
+    [DllImport("user32", EntryPoint = "SendMessageW")]
+    private static extern IntPtr SendMessage(IntPtr window, uint message, IntPtr key, IntPtr data);
+
+    [DllImport("user32")]
+    private static extern IntPtr GetFocus();
+}

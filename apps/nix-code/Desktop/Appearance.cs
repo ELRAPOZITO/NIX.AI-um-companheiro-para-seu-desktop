@@ -6,10 +6,10 @@ namespace NixCode;
 
 internal enum FluentIcon
 {
-    None, Menu = 0xE700, Add = 0xE710, Find = 0xE721, Folder = 0xE8B7, Pin = 0xE718, History = 0xE81C,
+    None, Menu = 0xE700, Add = 0xE710, Find = 0xE721, Filter = 0xE71C, Folder = 0xE8B7, Pin = 0xE718, History = 0xE81C,
     Settings = 0xE713, Person = 0xE77B, Attach = 0xE723, Send = 0xE724, Stop = 0xE71A, File = 0xE8A5,
     Terminal = 0xE756, Task = 0xE9D5, Shield = 0xEA18, Options = 0xE712, Remove = 0xE711,
-    Down = 0xE70D, Back = 0xE72B, Forward = 0xE72A, Globe = 0xE774, Refresh = 0xE72C,
+    Down = 0xE70D, Up = 0xE70E, Back = 0xE72B, Forward = 0xE72A, Globe = 0xE774, Refresh = 0xE72C,
     SendFill = 0xE725, SendUp = 0xE74A, Home = 0xE80F, Chat = 0xE8BD, Compose = 0xE70F,
     Pane = 0xE8A0, Copy = 0xE8C8, Save = 0xE74E, Undo = 0xE7A7, Favorite = 0xE734, Info = 0xE946, Code = 0xE943
 }
@@ -171,6 +171,11 @@ internal static class Theme
         protected override void OnRenderImageMargin(ToolStripRenderEventArgs e)
         {
             if (e.ToolStrip.Tag is not true) base.OnRenderImageMargin(e);
+            else
+            {
+                using var background = new SolidBrush(Control);
+                e.Graphics.FillRectangle(background, e.AffectedBounds);
+            }
         }
 
         protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e)
@@ -180,7 +185,7 @@ internal static class Theme
         }
     }
 
-    internal sealed class MenuColors : ProfessionalColorTable
+    internal class MenuColors : ProfessionalColorTable
     {
         public override Color ToolStripDropDownBackground => Control;
         public override Color MenuBorder => Edge;
@@ -203,6 +208,12 @@ internal sealed class FluentButton : Button
     private bool selected;
     private FluentIcon glyph;
     private ButtonTone tone;
+
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal FluentIcon TrailingGlyph { get; set; }
+
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal bool MonogramOnly { get; set; }
 
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     internal string Subtitle { get; set; } = "";
@@ -303,6 +314,10 @@ internal sealed class FluentButton : Button
                 var diameter = Dpi(33);
                 using var avatar = new SolidBrush(Theme.AvatarFill);
                 using var avatarInk = new SolidBrush(Theme.HighContrast ? SystemColors.HighlightText : Color.FromArgb(255, 248, 231));
+                if (MonogramOnly)
+                {
+                    iconX = (Width - diameter) / 2;
+                }
                 graphics.FillEllipse(avatar, iconX, (Height - diameter) / 2, diameter, diameter);
                 var initial = Text.Trim().Length == 0 ? "N" : System.Globalization.StringInfo.GetNextTextElement(Text.Trim());
                 graphics.DrawString(initial.ToUpperInvariant(), Theme.Sans, avatarInk,
@@ -310,14 +325,24 @@ internal sealed class FluentButton : Button
                 iconSize = diameter;
             }
             else
-                graphics.DrawString(((char)Glyph).ToString(), Theme.Icon, textBrush,
-                    new RectangleF(iconX, 0, iconSize, Height), formatting);
-            left += iconSize + Dpi(9);
+            {
+                var drawing = Dpi(18);
+                if (!NavigationIcons.Draw(graphics, Glyph,
+                    new RectangleF(iconX + (iconSize - drawing) / 2f, (Height - drawing) / 2f, drawing, drawing),
+                    ink, Selected))
+                    graphics.DrawString(((char)Glyph).ToString(), Theme.Icon, textBrush,
+                        new RectangleF(iconX, 0, iconSize, Height), formatting);
+            }
+            left += iconSize + Dpi(8);
         }
-        if (Text.Length == 0) return;
+        var trail = TrailingGlyph == FluentIcon.None ? 0 : Dpi(16);
+        if (trail > 0)
+            NavigationIcons.Draw(graphics, TrailingGlyph,
+                new RectangleF(Width - trail - Dpi(9), (Height - trail) / 2f, trail, trail), Theme.Muted, false);
+        if (Text.Length == 0 || MonogramOnly) return;
         formatting.Alignment = Glyph == FluentIcon.None && TextAlign == ContentAlignment.MiddleCenter
             ? StringAlignment.Center : StringAlignment.Near;
-        var textWidth = Math.Max(1, Width - left - Padding.Right);
+        var textWidth = Math.Max(1, Width - left - Padding.Right - trail);
         graphics.DrawString(Text, Font, textBrush,
             new RectangleF(left, 0, textWidth, Subtitle.Length > 0 ? Height * 0.61f : Height), formatting);
         if (Subtitle.Length > 0)

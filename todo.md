@@ -11,3 +11,4 @@ As verificações de aparelho e as próximas entregas estão no [roadmap](ROADMA
 - [ ] Validar o uso físico no ESTRELINHA.
 - [ ] Validar visualmente o Fluent V2 em 100% e 150%, em alto contraste e com movimento reduzido.
 - [ ] Conferir o Fluent V3 com a captura separada do Codex Desktop e em outros DPIs e temas do Windows.
+- [ ] Confrontar a Fluent V4 com a captura separada V4-03 da barra de título. A revisão usou a faixa disponível em V4-02.

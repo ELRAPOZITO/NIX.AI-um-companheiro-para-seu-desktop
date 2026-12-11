@@ -18,7 +18,10 @@ internal sealed partial class MainWindow : Form
     private readonly RichTextBox activity = Theme.TextPanel();
     private readonly RichTextBox changes = Theme.TextPanel(true);
     private readonly TextBox pathFilter = Theme.Field();
-    private readonly TextBox taskInput = Theme.Field();
+    private readonly RichTextBox taskInput = new()
+    {
+        DetectUrls = false, WordWrap = true, ForeColor = Theme.Ink
+    };
     private readonly TextBox commandInput = Theme.Field();
     private readonly Label workspaceLabel = Theme.Label("", true);
     private readonly Label stateLabel = Theme.Label("");
@@ -47,7 +50,7 @@ internal sealed partial class MainWindow : Form
         BackColor = Theme.Panel;
         ForeColor = Theme.Ink;
         ClientSize = new(1350, 820);
-        MinimumSize = new(760, 560);
+        MinimumSize = new(500, 410);
         StartPosition = FormStartPosition.CenterScreen;
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
 
@@ -81,7 +84,8 @@ internal sealed partial class MainWindow : Form
             Guard(() =>
             {
                 if (launchWorkspace is not null && Directory.Exists(launchWorkspace)) OpenProject(launchWorkspace);
-                else if (options.LastChat is { } last && (last.Workspace is null || Directory.Exists(last.Workspace))) OpenChat(last);
+                else if (options.LastChat is { Archived: false } last && (last.Workspace is null || Directory.Exists(last.Workspace)))
+                    OpenChat(ResolveChatEntry(last));
                 else if (options.LastWorkspace is { } path && Directory.Exists(path)) OpenProject(path);
                 else NewChat();
             });
@@ -607,9 +611,9 @@ internal sealed partial class MainWindow : Form
 
     private void EditSettings() => EditSettings(false);
 
-    private void EditSettings(bool profile, int section = -1)
+    private void EditSettings(bool profile, int section = -1, bool checkUpdate = false)
     {
-        using var dialog = new SettingsWindow(options, en, profile, section);
+        using var dialog = new SettingsWindow(options, en, profile, section, checkUpdate);
         dialog.ShowDialog(this);
         profiles.SelectedIndex = options.Profile;
         SetToolsVisible(options.ShowTools);
