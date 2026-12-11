@@ -4,7 +4,7 @@ namespace NixCode;
 
 internal sealed class OpaqueGradientBlit : IDisposable
 {
-    private readonly IntPtr canvas;
+    private IntPtr canvas;
     private readonly IntPtr bitmap;
     private readonly IntPtr previous;
 
@@ -47,10 +47,17 @@ internal sealed class OpaqueGradientBlit : IDisposable
 
     public bool Draw(Graphics graphics, Rectangle destination, Point source)
     {
-        if (graphics.PageScale != 1 || graphics.PageUnit is not (GraphicsUnit.Display or GraphicsUnit.Pixel))
+        if (canvas == IntPtr.Zero || graphics.PageScale != 1 ||
+            graphics.PageUnit is not (GraphicsUnit.Display or GraphicsUnit.Pixel))
             return false;
-        using (var transform = graphics.Transform)
-            if (!transform.IsIdentity) return false;
+        using var transform = graphics.Transform;
+        if (!transform.IsIdentity) return false;
+        if (!graphics.IsClipInfinite)
+        {
+            using var clip = graphics.Clip;
+            var rectangles = clip.GetRegionScans(transform);
+            if (rectangles.Length != 1 || !rectangles[0].Contains(destination)) return false;
+        }
 
         var handle = graphics.GetHdc();
         try
@@ -64,9 +71,11 @@ internal sealed class OpaqueGradientBlit : IDisposable
 
     public void Dispose()
     {
+        if (canvas == IntPtr.Zero) return;
         SelectObject(canvas, previous);
         DeleteObject(bitmap);
         DeleteDC(canvas);
+        canvas = IntPtr.Zero;
     }
 
     [DllImport("gdi32")] private static extern IntPtr CreateCompatibleDC(IntPtr canvas);

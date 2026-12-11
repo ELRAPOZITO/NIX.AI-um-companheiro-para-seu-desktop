@@ -590,17 +590,33 @@ internal sealed partial class MainWindow
             }
             finally
             {
-                foreach (var pane in panes) pane.ResumeLayout(true);
-                applyingNativeWindowState = false;
+                try { ResumeNativePanes(panes); }
+                finally { applyingNativeWindowState = false; }
             }
         }
 
         if ((needsLayout || nativeRedrawPending) && Visible && !iconic)
         {
-            nativeRedrawPending = false;
-            const uint redrawClientAndChildren = 0x0181; // RDW_INVALIDATE | RDW_ALLCHILDREN | RDW_UPDATENOW
-            RedrawWindow(message.HWnd, IntPtr.Zero, IntPtr.Zero, redrawClientAndChildren);
+            const uint invalidateChildren = 0x0081; // RDW_INVALIDATE | RDW_ALLCHILDREN
+            const uint updateNow = 0x0100; // RDW_UPDATENOW
+            const uint redrawFrame = 0x0400; // RDW_FRAME
+            var flags = invalidateChildren | (nativeRedrawPending ? redrawFrame : 0);
+            if (RedrawWindow(message.HWnd, IntPtr.Zero, IntPtr.Zero, flags | updateNow) ||
+                RedrawWindow(message.HWnd, IntPtr.Zero, IntPtr.Zero, flags))
+                nativeRedrawPending = false;
         }
+    }
+
+    private static void ResumeNativePanes(Control[] panes)
+    {
+        Exception? failure = null;
+        foreach (var pane in panes)
+        {
+            try { pane.ResumeLayout(true); }
+            catch (Exception error) { failure ??= error; }
+        }
+        if (failure is not null)
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failure).Throw();
     }
 
     private void RefreshControlContrast()
