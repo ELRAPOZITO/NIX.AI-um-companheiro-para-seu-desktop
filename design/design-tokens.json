@@ -1,0 +1,48 @@
+{
+  "palette": {
+    "espresso": "#211C18",
+    "cocoa": "#393029",
+    "amber": "#EFD39A",
+    "vanilla": "#FFF8DB",
+    "surface": "#29231F",
+    "text": "#EEE4D8",
+    "muted": "#BDA98E",
+    "sidebarGradient": [
+      "#42352A",
+      "#29231F",
+      "#25201C"
+    ],
+    "homeGradient": [
+      "#66503A",
+      "#42352A"
+    ],
+    "flyout": "#3D332BE8",
+    "composer": "#54443765"
+  },
+  "geometry": {
+    "rail": 54,
+    "sidebar": 278,
+    "iconGrid": 24,
+    "iconStroke": 1.65,
+    "homeRadius": 12,
+    "flyoutRadius": 12,
+    "composerRadius": 22
+  },
+  "facePalettes": {
+    "thinking": [
+      "#FFF8DB",
+      "#FFF0B1",
+      "#DFAD5E"
+    ],
+    "online": [
+      "#E0F6FF",
+      "#97D3FF",
+      "#65B9FF"
+    ],
+    "executing": [
+      "#E0FFE8",
+      "#8DE8A7",
+      "#65D98C"
+    ]
+  }
+}

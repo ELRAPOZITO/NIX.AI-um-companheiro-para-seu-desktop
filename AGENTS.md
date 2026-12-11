@@ -29,3 +29,9 @@
 ## Registros do projeto
 
 Atualize [progress.md](progress.md) para trabalhos longos e [todo.md](todo.md) para problemas pendentes. Use `docs/plans/` para planos e siga [ARCHITECTURE.md](ARCHITECTURE.md) ao documentar mudanças de arquitetura. Preserve as atribuições e licenças do Super-LOOI e de suas dependências.
+
+## Identidade visual NIX — leitura obrigatória
+
+- Antes de modificar interface, ícones, rosto, animações, temas ou nomes comerciais, leia [design/README.md](design/README.md) e os documentos de identidade pertinentes. A pasta design registra decisões de produto; não substitui as regras de arquitetura, segurança, teste e distribuição acima.
+- NIX Amber é o nome aprovado para a futura edição Windows anteriormente denominada NIX Code. Não renomeie identificadores, pacotes, branches ou releases Android por causa dessa decisão. Não declare a edição Windows publicada sem verificar os artefatos reais.
+- Preserve as referências aprovadas e os componentes reais. Não substitua o motor facial por um mockup HTML. Não crie outra direção visual sem aprovação. Registre alterações de design e mostre comparações reais antes de publicar.
