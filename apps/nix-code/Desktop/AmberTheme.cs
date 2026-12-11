@@ -143,9 +143,14 @@ internal static class AmberTheme
 
     private static void PaintRoot(MainWindow? window, Graphics graphics, Rectangle bounds, Rectangle area, Color[] stops)
     {
-        if (area.Width < 2 || area.Height < 2 ||
-            bounds.Width <= 0 || bounds.Height <= 0)
+        if (bounds.Width <= 0 || bounds.Height <= 0) return;
+        if (area.Width < 2 || area.Height < 2)
+        {
+            // Na minimização, o cliente pode perder o tamanho antes dos controles filhos.
+            using var fill = new SolidBrush(stops[2]);
+            graphics.FillRectangle(fill, bounds);
             return;
+        }
 
         if (window is null || (long)area.Width * area.Height > 4194304 || !area.Contains(bounds))
         {

@@ -97,3 +97,8 @@ A referência do NIX orientou a proporção da lateral, a posição do rosto e o
 - A moldura personalizada preserva `WS_CAPTION` e calcula a área cliente via `WM_NCCALCSIZE`. O layout inicial cabe na área útil e é preparado antes da apresentação. O leiaute conserva a geometria útil enquanto a janela está minimizada.
 - O gradiente manual passa a ter cache por janela, com reutilização durante o arraste. A área de conversa reutiliza a máscara do canto superior esquerdo e a barra de título e o compositor recalculam métricas quando necessário.
 - A comparação local usou o Amber anterior com o cache manual, uma prova com moldura padrão, o candidato x64 e a Calculadora do Windows, a 96 DPI. O rastreio identificou repinturas e reflows com geometria icônica. Registros e candidatos ficaram no ESTRELINHA.
+
+## 2026-12-11 — Blocos pretos ao restaurar a janela Amber
+
+- Reproduzidos no ESTRELINHA a 96 DPI após minimizar e restaurar; a troca do modo de aceleração do WebView2 no ensaio manteve o defeito. A ocorrência atingia fundos de mais de um controle WinForms.
+- AmberTheme preserva um fundo opaco da mesma paleta quando a geometria temporária do cliente não comporta o degradê. O ensaio eliminou os blocos persistentes da restauração. A captura ainda mostrou um flash breve durante a maximização; as variantes mais invasivas não foram integradas.
