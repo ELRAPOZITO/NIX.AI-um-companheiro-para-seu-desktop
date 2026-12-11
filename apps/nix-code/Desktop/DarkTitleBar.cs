@@ -19,13 +19,13 @@ internal static class DarkTitleBar
             ? Marshal.GetDelegateForFunctionPointer<SetCompositionAttribute>(entry)
             : null);
 
-    public static bool Apply(IntPtr window, bool transient = false)
+    public static bool Apply(IntPtr window, bool transient = false, bool allowMaterial = true)
     {
         if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 17763)) return false;
         var dark = SystemInformation.HighContrast ? 0 : 1;
         Set(window, OperatingSystem.IsWindowsVersionAtLeast(10, 0, 18985) ? ImmersiveDarkMode : 19, dark);
         if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22621)) return false;
-        var material = AllowsTransparency() ? (transient ? TransientWindow : MainWindow) : NoBackdrop;
+        var material = allowMaterial && AllowsTransparency() ? (transient ? TransientWindow : MainWindow) : NoBackdrop;
         Set(window, CornerPreference, 2);
         var accepted = Set(window, SystemBackdropType, material) == 0 && material != NoBackdrop;
         if (!transient)
@@ -36,11 +36,14 @@ internal static class DarkTitleBar
         return accepted;
     }
 
-    public static bool ExposeBand(IntPtr window, int height)
+    public static bool ExposeBand(IntPtr window)
     {
-        var enabled = Apply(window);
-        var margins = new Margins { Top = enabled ? height : 0 };
-        return DwmExtendFrameIntoClientArea(window, ref margins) == 0 && enabled;
+        // O Mica da janela não fornece uma tinta fixa e já produziu uma dominante verde.
+        // O título usa o fallback Amber. Os flyouts pedem Acrylic de forma independente.
+        Apply(window, transient: false, allowMaterial: false);
+        var margins = new Margins();
+        DwmExtendFrameIntoClientArea(window, ref margins);
+        return false;
     }
 
     public static bool ExposeMenu(IntPtr window)

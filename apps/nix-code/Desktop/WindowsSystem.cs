@@ -155,7 +155,7 @@ internal static class Diagnostics
         var suggested = !available ? "1–4B Q4" : ram.TotalPhysical / Gib >= 24 ? "7–14B Q4" :
             ram.TotalPhysical / Gib >= 14 ? "4–7B Q4" : "1–4B Q4";
         var system = Environment.GetFolderPath(Environment.SpecialFolder.System);
-        return $"NIX Code 1.0.0 · {RuntimeInformation.OSDescription} · {RuntimeInformation.OSArchitecture}\n{cpu.Trim()}\n" +
+        return $"NIX Amber 1.0.0 · {RuntimeInformation.OSDescription} · {RuntimeInformation.OSArchitecture}\n{cpu.Trim()}\n" +
             $"RAM {(available ? $"{ram.TotalPhysical / Gib:0.0} GiB · {ram.AvailablePhysical / Gib:0.0} GiB {(en ? "free" : "livres")}" : "?")}\n" +
             $"{string.Join("\n", gpu)}\n{disk.Name} {disk.AvailableFreeSpace / Gib:0.0} GiB {(en ? "free" : "livres")}\n" +
             $"Vulkan / CUDA DLL: {File.Exists(Path.Combine(system, "vulkan-1.dll"))} / {File.Exists(Path.Combine(system, "nvcuda.dll"))}\n" +

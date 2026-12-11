@@ -6,7 +6,7 @@
 #endif
 [Setup]
 AppId={{902D968E-AB46-4FCF-A7C6-9F4098D1BD0C}
-AppName=NIX Code
+AppName=NIX Amber
 AppVersion=1.0.0
 AppPublisher=Maicon — ELRAPOZITO
 AppPublisherURL=https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop

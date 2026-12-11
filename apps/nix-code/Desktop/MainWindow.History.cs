@@ -83,7 +83,7 @@ internal sealed partial class MainWindow
         var switching = !SameWorkspace(workspace?.Root, entry.Workspace);
         if (switching && editors.Values.Any(value => value.Editor.Box.Modified) && MessageBox.Show(this,
             L("Trocar de projeto descarta edições manuais pendentes.", "Switching projects discards unsaved manual edits."),
-            "NIX Code", MessageBoxButtons.OKCancel) != DialogResult.OK) return false;
+            "NIX Amber", MessageBoxButtons.OKCancel) != DialogResult.OK) return false;
 
         var selected = entry.Workspace is null ? null : new Workspace(entry.Workspace);
         var selectedMemory = new MemoryStore(Settings.StatePath, selected?.Root ?? "NIX Companion", entry.Id);

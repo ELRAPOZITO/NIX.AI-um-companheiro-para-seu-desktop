@@ -87,9 +87,18 @@ function draw() {
   if (canvas.height !== pixelsHigh) canvas.height = pixelsHigh;
   const frame = engine.step(dt * speed);
   const colors = activity.palette(dt, palette, blue, green, reduced);
+  const config = engine.getConfig();
+  // O Canvas continua inteiro. A área lógica menor reserva espaço físico para
+  // o halo dos olhos inclinados, o deslocamento das molas e os acessórios.
+  const frameWidth = width / Math.max(1, 1.10 * config.eyeScale);
+  const frameHeight = (height - 12) * 195 / (242 * Math.max(1, config.eyeScale));
   context.setTransform(ratio, 0, 0, ratio, 0, 0);
-  drawOrganicFaceFrame(context, { width, height }, frame, colors, engine.getConfig(),
+  context.clearRect(0, 0, width, height);
+  context.save();
+  context.translate((width - frameWidth) / 2, (height - frameHeight) / 2);
+  drawOrganicFaceFrame(context, { width: frameWidth, height: frameHeight }, frame, colors, config,
     undefined, { fitToContainer: true });
+  context.restore();
   timer = setTimeout(draw, engine.getRecommendedFrameIntervalMs(reduced));
 }
 
@@ -101,6 +110,7 @@ function ensureFrame() {
 }
 
 bridge?.addEventListener("message", ({ data }) => {
+  if (data.snapshot === true) bridge.postMessage({ faceSnapshot: engine.getSnapshot() });
   if (data.prefs) configure(data.prefs);
   if (typeof data.mode === "string") present(data.mode);
   if (typeof data.visible === "boolean") {

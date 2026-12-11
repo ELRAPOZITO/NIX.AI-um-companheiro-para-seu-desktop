@@ -22,6 +22,9 @@ internal sealed class Face : UserControl
     private string state = "idle";
     private bool ready;
     private bool visibleFace = true;
+#if DEBUG
+    private TaskCompletionSource<JsonElement>? snapshot;
+#endif
     public event Action<int>? WheelRequested;
 
     public Face()
@@ -29,7 +32,7 @@ internal sealed class Face : UserControl
         Dock = DockStyle.Fill;
         AccessibleName = "NIX";
         BackColor = Theme.Canvas;
-        browser.DefaultBackgroundColor = Theme.Canvas;
+        browser.DefaultBackgroundColor = Color.Transparent;
         browser.Visible = false;
         Controls.Add(browser);
         Controls.Add(fallback);
@@ -67,6 +70,14 @@ internal sealed class Face : UserControl
             web.WebMessageReceived += (_, e) =>
             {
                 if (e.Source != Origin + "/index.html") return;
+#if DEBUG
+                if (snapshot is not null && e.WebMessageAsJson.StartsWith("{", StringComparison.Ordinal))
+                {
+                    using var reply = JsonDocument.Parse(e.WebMessageAsJson);
+                    if (reply.RootElement.TryGetProperty("faceSnapshot", out var value)) snapshot.TrySetResult(value.Clone());
+                    return;
+                }
+#endif
                 if (int.TryParse(e.WebMessageAsJson, out var wheel) && wheel is >= -720 and <= 720)
                 {
                     WheelRequested?.Invoke(wheel);
@@ -111,6 +122,8 @@ internal sealed class Face : UserControl
         }
     }
 
+    protected override void OnPaintBackground(PaintEventArgs e) => AmberTheme.PaintContent(this, e.Graphics, e.ClipRectangle);
+
     public void Configure(FacePreferences? settings, bool reduced, int glow)
     {
         var profile = settings ?? new FacePreferences();
@@ -150,6 +163,13 @@ internal sealed class Face : UserControl
     }
 
 #if DEBUG
+    public async Task<JsonElement> SnapshotForCheckAsync(CancellationToken ct)
+    {
+        snapshot = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        try { Send(new { snapshot = true }); return await snapshot.Task.WaitAsync(ct); }
+        finally { snapshot = null; }
+    }
+
     public async Task WaitUntilReadyForCheckAsync(CancellationToken ct)
     {
         for (var retries = 0; !ready && retries < 25; retries++) await Task.Delay(180, ct);

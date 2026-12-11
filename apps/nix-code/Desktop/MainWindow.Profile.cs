@@ -15,7 +15,7 @@ internal sealed partial class MainWindow
         help.DropDownItems.AddRange([
             Command(L("Documentação", "Documentation"), () => OpenLink(new Uri(Settings.OfficialRepo + "#readme"))),
             Command(L("Diagnóstico e suporte", "Diagnostics and support"), () => EditSettings(SettingsSection.Diagnostics)),
-            Command(L("Sobre o NIX Code", "About NIX Code"), () => EditSettings(SettingsSection.Profile))
+            Command(L("Sobre o NIX Amber", "About NIX Amber"), () => EditSettings(SettingsSection.Profile))
         ]);
         StyleTitlePopup(help);
         var quit = ProfileCommand(L("Sair", "Exit"), FluentIcon.Exit, Close);
@@ -32,9 +32,12 @@ internal sealed partial class MainWindow
             heading.Text = string.IsNullOrWhiteSpace(options.Alias) ? "NIX" : options.Alias;
             heading.Caption = L("Perfil local", "Local profile");
             heading.AccessibleName = heading.Text + " · " + heading.Caption;
-            heading.Size = new Size(Ui(AmberTheme.MenuWidth - 12), Ui(39));
-            menu.MinimumSize = new Size(Ui(AmberTheme.MenuWidth), 0);
-            menu.Show(account, new Point(Ui(39), -Ui(4)), ToolStripDropDownDirection.AboveRight);
+            heading.Size = new Size(Ui(270 - 12), Ui(39));
+            menu.MinimumSize = new Size(Ui(270), 0);
+            menu.Show(account, new Point(account.Width + Ui(AmberTheme.MenuGap), -Ui(AmberTheme.MenuGap)), ToolStripDropDownDirection.AboveRight);
+#if DEBUG
+            amberActiveMenu = menu;
+#endif
         };
         FormClosed += (_, _) => menu.Dispose();
     }

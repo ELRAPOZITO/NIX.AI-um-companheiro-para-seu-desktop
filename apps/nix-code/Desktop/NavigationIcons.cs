@@ -18,7 +18,7 @@ internal static class NavigationIcons
         [FluentIcon.Back] = "back", [FluentIcon.Forward] = "forward", [FluentIcon.Down] = "down",
         [FluentIcon.Add] = "plus", [FluentIcon.Shield] = "shield", [FluentIcon.SendUp] = "send",
         [FluentIcon.Options] = "more", [FluentIcon.CaptionMinimize] = "min", [FluentIcon.CaptionMaximize] = "max",
-        [FluentIcon.CaptionClose] = "close"
+        [FluentIcon.CaptionClose] = "close", [FluentIcon.Stop] = "close"
     };
 
     private sealed record Shape(GraphicsPath Path, bool Fill, bool Stroke);
@@ -85,9 +85,9 @@ internal static class NavigationIcons
                 break;
             case "rect":
                 var radius = Number(element, "rx");
-                path.AddRoundedRectangle(new RectangleF(Number(element, "x"), Number(element, "y"),
-                    Number(element, "width"), Number(element, "height")), new SizeF(radius, radius));
-                break;
+                path.Dispose();
+                return AmberTheme.Rounded(new RectangleF(Number(element, "x"), Number(element, "y"),
+                    Number(element, "width"), Number(element, "height")), radius);
             case "circle":
                 var r = Number(element, "r");
                 path.AddEllipse(Number(element, "cx") - r, Number(element, "cy") - r, r * 2, r * 2);

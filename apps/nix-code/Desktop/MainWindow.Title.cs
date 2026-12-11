@@ -15,14 +15,18 @@ internal sealed partial class MainWindow
     private int captionHover;
     private int captionPressed;
     private CaptionButton[] captionButtons = [];
-    private int TitleHeight => Ui(NarrowWindow ? 35 : AmberTheme.TitleHeight);
+    private int TitleHeight => Ui(AmberTheme.TitleHeight);
     private int appliedTitleHeight;
-    private int CaptionSlot => Ui(NarrowWindow ? 34 : 46);
+    private bool appliedHighContrast = Theme.HighContrast;
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<Control, Color[]> normalControlColors = new();
+    private int CaptionSlot => Ui(ClientSize.Width < Ui(AmberTheme.WideBreakpoint) ? 34 : 46);
+    private FluentButton? navigationToggle;
 
     private void BuildTitleMenu()
     {
         usesCustomFrame = OperatingSystem.IsWindowsVersionAtLeast(10, 0, 17763);
-        var toggle = Theme.IconButton(L("Alternar barra lateral", "Toggle sidebar"), FluentIcon.Pane, ToggleNavigation);
+        var toggle = navigationToggle = Theme.IconButton(L("Alternar barra lateral", "Toggle sidebar"),
+            FluentIcon.Pane, () => ToggleNavigation(navigationToggle));
         goBack = Theme.IconButton(L("Voltar", "Back"), FluentIcon.Back, () => Guard(() => NavigateChat(backChats, forwardChats)));
         goForward = Theme.IconButton(L("Avançar", "Forward"), FluentIcon.Forward, () => Guard(() => NavigateChat(forwardChats, backChats)));
         titleNavigation = Theme.Row(toggle, goBack, goForward);
@@ -155,7 +159,7 @@ internal sealed partial class MainWindow
     private ToolStripMenuItem BuildViewMenu()
     {
         var menu = new ToolStripMenuItem(L("E&xibir", "&View"));
-        var sidebar = Command(L("Barra lateral", "Sidebar"), ToggleNavigation);
+        var sidebar = Command(L("Barra lateral", "Sidebar"), () => ToggleNavigation());
         var files = Command(L("Arquivos", "Files"), () => ToggleTools(0));
         var activityItem = Command(L("Atividades", "Activity"), () => ToggleTools(1));
         var terminalItem = Command("Terminal", () => ToggleTools(3));
@@ -183,7 +187,7 @@ internal sealed partial class MainWindow
     {
         var menu = new ToolStripMenuItem(L("A&juda", "&Help"));
         var update = Command(L("Verificar atualizações", "Check for updates"), () => EditSettings(SettingsSection.Diagnostics, checkUpdate: true));
-        var about = Command(L("Sobre o NIX Code", "About NIX Code"), () => EditSettings(SettingsSection.Profile));
+        var about = Command(L("Sobre o NIX Amber", "About NIX Amber"), () => EditSettings(SettingsSection.Profile));
         menu.DropDownItems.AddRange([
             Command(L("Documentação", "Documentation"), () => OpenLink(new Uri(Settings.OfficialRepo + "#readme"))),
             Command(L("Repositório oficial", "Official repository"), () => OpenLink(new Uri(Settings.OfficialRepo))),
@@ -282,7 +286,8 @@ internal sealed partial class MainWindow
 
     protected override void OnPaintBackground(PaintEventArgs e)
     {
-        base.OnPaintBackground(e);
+        if (Theme.HighContrast) base.OnPaintBackground(e);
+        else AmberTheme.PaintRoot(e.Graphics, e.ClipRectangle, ClientRectangle);
         if (fullScreen) return;
         var band = new Rectangle(0, 0, ClientSize.Width, TitleHeight);
         if (micaBand) DarkTitleBar.ClearGlass(e.Graphics, band);
@@ -416,8 +421,40 @@ internal sealed partial class MainWindow
         base.WndProc(ref message);
         if (message.Msg == 0x0024 && message.LParam != IntPtr.Zero)
             ConstrainToWorkArea(message.HWnd, message.LParam);
-        if (message.Msg is 0x031E or 0x001A && IsHandleCreated)
+        if (message.Msg is 0x031A or 0x031E or 0x0015 or 0x001A && IsHandleCreated)
+        {
+            if (Theme.HighContrast != appliedHighContrast)
+            {
+                appliedHighContrast = Theme.HighContrast;
+                RefreshControlContrast();
+            }
             RefreshWindowMaterial();
+        }
+    }
+
+    private void RefreshControlContrast()
+    {
+        var controls = Descendants(this).Prepend(this).Where(control => control is not FluentButton { Tone: ButtonTone.Swatch }).ToArray();
+        if (Theme.HighContrast)
+            foreach (var control in controls) normalControlColors.GetValue(control, item => [item.BackColor, item.ForeColor]);
+        foreach (var control in controls)
+        {
+            if (Theme.HighContrast)
+            {
+                if (control.BackColor.A == byte.MaxValue) control.BackColor = SystemColors.Window;
+                control.ForeColor = SystemColors.WindowText;
+            }
+            else if (normalControlColors.TryGetValue(control, out var normal))
+            {
+                control.BackColor = normal[0];
+                control.ForeColor = normal[1];
+                normalControlColors.Remove(control);
+            }
+        }
+        titleMenu.BackColor = Theme.TitleSurface;
+        titleMenu.ForeColor = Theme.Pick(AmberTheme.TitleInk, SystemColors.MenuText);
+        taskInput.BackColor = Theme.ComposerFill;
+        Invalidate(true);
     }
 
     private void InvalidateCaption()

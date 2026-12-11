@@ -2,7 +2,7 @@ using System.Diagnostics;
 
 namespace NixCode;
 
-internal sealed partial class MainWindow : Form
+internal sealed partial class MainWindow : Form, IMessageFilter
 {
     private readonly Settings options;
     private readonly bool en;
@@ -28,7 +28,7 @@ internal sealed partial class MainWindow : Form
     private readonly ComboBox mode;
     private readonly ComboBox permission;
     private readonly ComboBox profiles;
-    private readonly Button stop;
+    private readonly FluentButton stop;
     private readonly List<Control> idleControls = [];
     private readonly Dictionary<TabPage, (SourceFile Source, CodeEditor Editor)> editors = [];
     private IReadOnlyList<string> fileIndex = [];
@@ -40,21 +40,22 @@ internal sealed partial class MainWindow : Form
     private IIntelligence? engine;
     private string? engineId;
     private bool closing;
+    private int settingsReturnOffset;
 
     public MainWindow(Settings options, string? launchWorkspace)
     {
         this.options = options;
         en = options.Language == "en";
-        Text = "NIX Code";
+        Text = "NIX Amber";
         Font = Theme.Sans;
         BackColor = Theme.Panel;
         ForeColor = Theme.Ink;
         ClientSize = new(1350, 820);
-        MinimumSize = new(500, 410);
+        MinimumSize = new(420, 350);
         StartPosition = FormStartPosition.CenterScreen;
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
 
-        mode = Theme.Combo("NIX Code", "NIX Companion");
+        mode = Theme.Combo("NIX Amber", "NIX Companion");
         mode.Width = 135;
         permission = Theme.Combo(L("Somente leitura", "Read-only"), L("Assistido", "Assisted"),
             L("Autônomo no workspace", "Workspace autonomy"), L("Avançado", "Advanced"));
@@ -92,6 +93,7 @@ internal sealed partial class MainWindow : Form
             taskInput.Focus();
         };
         Activated += (_, _) => face.SetForeground(WindowState != FormWindowState.Minimized);
+        Deactivate += (_, _) => CloseNavigationOverlay(false);
         Resize += (_, _) =>
         {
             face.SetForeground(WindowState != FormWindowState.Minimized);
@@ -166,13 +168,12 @@ internal sealed partial class MainWindow : Form
             L("Workspace  ·  ", "Workspace  ·  ") + Path.GetFileName(workspace.Root);
         workspaceLabel.MaximumSize = new Size(280, 24);
         workspaceLabel.AutoEllipsis = true;
-        title.Text = activeChat?.Title ?? "NIX Code";
+        title.Text = conversation.Count == 0 && workspace is null ? L("Conversa local", "Local conversation") : activeChat?.Title ?? "NIX Amber";
         var model = ModelAt(options.Profile);
-        var suffix = model.IndexOf("-Instruct", StringComparison.OrdinalIgnoreCase);
-        modelPicker.Text = model.Length == 0 ? L("Modelo", "Model") : suffix > 0 ? model[..suffix] : model;
+        modelPicker.Text = L("Inteligência", "Intelligence");
         modelPicker.AccessibleName = L("Selecionar inteligência e modelo", "Select intelligence and model");
         if (model.Length > 0) Theme.Describe(modelPicker, model);
-        account.Text = string.IsNullOrWhiteSpace(options.Alias) ? L("Perfil local", "Local profile") : options.Alias;
+        account.Text = string.IsNullOrWhiteSpace(options.Alias) ? "NIX" : options.Alias;
         account.Subtitle = string.IsNullOrWhiteSpace(options.Alias) ? "" : L("Perfil local", "Local profile");
         account.AccessibleName = L("Menu do perfil local", "Local profile menu") + " · " + account.Text;
         pinChat.Text = activeChat?.Pinned == true ? L("Desafixar", "Unpin") : L("Fixar", "Pin");
@@ -225,7 +226,7 @@ internal sealed partial class MainWindow : Form
     {
         if (tabs.SelectedTab is not { } page || !editors.TryGetValue(page, out var data)) return;
         if (data.Editor.Box.Modified && MessageBox.Show(this,
-            L("Descartar sua edição pendente?", "Discard your unsaved changes?"), "NIX Code",
+            L("Descartar sua edição pendente?", "Discard your unsaved changes?"), "NIX Amber",
             MessageBoxButtons.YesNo) != DialogResult.Yes) return;
         editors.Remove(page);
         tabs.TabPages.Remove(page);
@@ -523,9 +524,8 @@ internal sealed partial class MainWindow : Form
         if (job is not null) return;
         using var current = new CancellationTokenSource(TimeSpan.FromMinutes(7));
         job = current;
-        stop.Visible = true;
+        face.Interact();
         stop.Enabled = true;
-        if (sendButton is not null) sendButton.Visible = false;
         pinChat.Enabled = false;
         resumeTask.Enabled = false;
         foreach (var control in idleControls) control.Enabled = false;
@@ -547,9 +547,8 @@ internal sealed partial class MainWindow : Form
         finally
         {
             job = null;
+            if (stop.Focused) taskInput.Focus();
             stop.Enabled = false;
-            stop.Visible = false;
-            if (sendButton is not null) sendButton.Visible = true;
             foreach (var control in idleControls) control.Enabled = true;
             SetChatLinksEnabled(true);
             pinChat.Enabled = conversation.Count > 0;
@@ -618,12 +617,16 @@ internal sealed partial class MainWindow : Form
         if (job is not null) return;
         if (settingsView is null)
         {
+            CloseNavigationOverlay(false);
+            settingsReturnOffset = conversationView.ScrollOffset;
             railTimer.Stop();
             collapseSettingsNavigation = false;
             focusSearchAfterOpening = false;
             var view = new SettingsView(options, en, section);
             settingsView = view;
             view.CloseRequested += CloseSettings;
+            view.CategoriesRequested += anchor => ToggleNavigation(anchor);
+            view.CategorySelected += () => { CloseNavigationOverlay(false); view.FocusHeading(); };
             view.Saved += () =>
             {
                 profiles.SelectedIndex = options.Profile;
@@ -639,7 +642,8 @@ internal sealed partial class MainWindow : Form
             ApplyPaneWidths();
             RefreshWindowMaterial();
             UpdateChatNavigation();
-            view.FocusSearch();
+            if (NarrowWindow) view.FocusHeading();
+            else view.FocusSearch();
         }
         else settingsView.SelectSection(section);
         if (checkUpdate) settingsView.CheckForUpdates();
@@ -649,6 +653,7 @@ internal sealed partial class MainWindow : Form
     {
         var view = settingsView;
         if (view is null) return;
+        CloseNavigationOverlay(false);
         settingsView = null;
         view.Dispose();
         titleEditTarget = null;
@@ -659,6 +664,7 @@ internal sealed partial class MainWindow : Form
         ApplyPaneWidths();
         RefreshWindowMaterial();
         UpdateChatNavigation();
+        conversationView.ScrollOffset = settingsReturnOffset;
         taskInput.Focus();
         if (closeAfterSettings)
         {
@@ -672,7 +678,7 @@ internal sealed partial class MainWindow : Form
         try { action(); }
         catch (Exception ex)
         {
-            MessageBox.Show(this, ex.Message, "NIX Code", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            MessageBox.Show(this, ex.Message, "NIX Amber", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
     }
 
@@ -690,7 +696,7 @@ internal sealed partial class MainWindow : Form
         if (job is not null) { e.Cancel = true; closing = true; job.Cancel(); return; }
         if (closing == false && editors.Values.Any(value => value.Editor.Box.Modified) &&
             MessageBox.Show(this, L("Sair e descartar edições manuais pendentes?", "Exit and discard unsaved edits?"),
-                "NIX Code", MessageBoxButtons.YesNo) != DialogResult.Yes) { e.Cancel = true; return; }
+                "NIX Amber", MessageBoxButtons.YesNo) != DialogResult.Yes) { e.Cancel = true; return; }
         if (host is null) return;
         e.Cancel = true;
         var old = host;

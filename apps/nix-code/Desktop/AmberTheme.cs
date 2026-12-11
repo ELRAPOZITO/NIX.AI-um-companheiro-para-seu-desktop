@@ -22,7 +22,9 @@ internal static class AmberTheme
     internal static readonly Color HomeLight = Gradient("homeGradient")[0];
     internal static readonly Color HomeDark = Gradient("homeGradient")[1];
 
-    internal static readonly Color Composer = Composite(ColorToken("composer"), Espresso);
+    internal static readonly Color Conversation = Composite(Color.FromArgb(184, 29, 25, 22), Cocoa);
+    private static readonly Color ContentTint = Color.FromArgb(184, 29, 25, 22);
+    internal static readonly Color Composer = Composite(ColorToken("composer"), Conversation);
     internal static readonly Color ComposerEdge = Composite(Color.FromArgb(32, 216, 173, 119), Composer);
     internal static readonly Color GlassEdge = Color.FromArgb(37, 202, 161, 111);
     internal static readonly Color SelectionGold = Color.FromArgb(233, 193, 127);
@@ -51,12 +53,25 @@ internal static class AmberTheme
     internal const int ComposerWidth = 840;
     internal const int ComposerGap = 24;
     internal const int ComposerFooter = 25;
+    internal const int ComposerHeight = 107;
+    internal const int CompactComposerHeight = 106;
+    internal const int CompactComposerFooter = 12;
+    internal const int ComposerInputHeight = 38;
+    internal const int ComposerActionSize = 34;
+    internal const int CompactRailWidth = 44;
+    internal const int DockedBreakpoint = 660;
+    internal const int WideBreakpoint = 900;
+    internal const int IntermediateSidebarWidth = 200;
+    internal const int OverlaySidebarWidth = 244;
     internal const int MenuWidth = 245;
     internal const int MenuInset = 6;
     internal const int MenuItemRadius = 6;
+    internal const int MenuRowHeight = 36;
+    internal const int MenuGap = 6;
+    internal const int SubmenuGap = 3;
     internal const int RowHeight = 38;
-    internal const int HoverMilliseconds = 130;
-    internal const int PanelMilliseconds = 150;
+    internal const int HoverMilliseconds = 120;
+    internal const int PanelMilliseconds = 180;
 
     internal static Color Composite(Color overlay, Color background) => Mix(background, overlay, overlay.A / 255f);
 
@@ -65,14 +80,34 @@ internal static class AmberTheme
         (int)MathF.Round(from.G + (to.G - from.G) * progress),
         (int)MathF.Round(from.B + (to.B - from.B) * progress));
 
+    internal static GraphicsPath Rounded(RectangleF bounds, float radius, float? bottomRightRadius = null)
+    {
+        var path = new GraphicsPath(FillMode.Winding);
+        var diameter = Math.Min(radius * 2, Math.Min(bounds.Width, bounds.Height));
+        if (diameter <= 0)
+        {
+            path.AddRectangle(bounds);
+            return path;
+        }
+        var trailing = Math.Clamp((bottomRightRadius ?? radius) * 2, 0, diameter);
+        path.AddArc(bounds.Left, bounds.Top, diameter, diameter, 180, 90);
+        path.AddArc(bounds.Right - diameter, bounds.Top, diameter, diameter, 270, 90);
+        if (trailing > 0)
+            path.AddArc(bounds.Right - trailing, bounds.Bottom - trailing, trailing, trailing, 0, 90);
+        else path.AddLine(bounds.Right, bounds.Bottom, bounds.Right, bounds.Bottom);
+        path.AddArc(bounds.Left, bounds.Bottom - diameter, diameter, diameter, 90, 90);
+        path.CloseFigure();
+        return path;
+    }
+
     internal static void PaintSidebar(Control control, Graphics graphics, Rectangle bounds)
     {
         AmberSurfacePanel? root = null;
         for (Control? parent = control; parent is not null; parent = parent.Parent)
-            if (parent is AmberSurfacePanel { IsSidebarRoot: true } surface) root = surface;
-        if (root is null || Theme.HighContrast || root.Height < 2)
+            if (parent is AmberSurfacePanel { IsSidebarRoot: true } surface) { root = surface; break; }
+        if (root is null || Theme.HighContrast || root.Height < 2 || root.IsGlass)
         {
-            using var fill = new SolidBrush(Theme.Panel);
+            using var fill = new SolidBrush(root?.IsGlass == true ? Theme.PopupSurface : Theme.Panel);
             graphics.FillRectangle(fill, bounds);
             return;
         }
@@ -80,16 +115,45 @@ internal static class AmberTheme
         var offset = Point.Empty;
         for (var item = control; item != root; item = item.Parent!)
             offset.Offset(item.Left, item.Top);
-        var area = new Rectangle(-offset.X - 1, -offset.Y - 1, root.Width + 2, root.Height + 2);
-        using var brush = new LinearGradientBrush(area, Sidebar[0], Sidebar[2], 80f)
+        var origin = control.FindForm() is { } form && root.IsHandleCreated
+            ? form.PointToClient(root.PointToScreen(Point.Empty)) : root.Location;
+        PaintRoot(graphics, bounds, new Rectangle(-origin.X - offset.X, -origin.Y - offset.Y,
+            control.FindForm()?.ClientSize.Width ?? root.Width, control.FindForm()?.ClientSize.Height ?? root.Height));
+    }
+
+    internal static void PaintRoot(Graphics graphics, Rectangle bounds, Rectangle area)
+        => PaintRoot(graphics, bounds, area, Sidebar);
+
+    private static readonly Color[] ContentGradient = Sidebar.Select(color => Composite(ContentTint, color)).ToArray();
+
+    internal static void PaintContent(Control control, Graphics graphics, Rectangle bounds)
+    {
+        if (Theme.HighContrast || control.FindForm() is not { } form || !control.IsHandleCreated)
         {
+            using var plain = new SolidBrush(Theme.Canvas);
+            graphics.FillRectangle(plain, bounds);
+            return;
+        }
+        var origin = form.PointToClient(control.PointToScreen(Point.Empty));
+        PaintRoot(graphics, bounds, new Rectangle(-origin.X, -origin.Y, form.ClientSize.Width, form.ClientSize.Height), ContentGradient);
+    }
+
+    private static void PaintRoot(Graphics graphics, Rectangle bounds, Rectangle area, Color[] stops)
+    {
+        if (area.Width < 2 || area.Height < 2) return;
+        using var path = new GraphicsPath();
+        path.AddEllipse(area.Left - area.Width, area.Top - area.Height, area.Width * 2.5f, area.Height * 2.5f);
+        using var brush = new PathGradientBrush(path)
+        {
+            CenterPoint = area.Location,
             InterpolationColors = new ColorBlend
             {
-                Colors = [Sidebar[0], Sidebar[1], Sidebar[2]],
+                Colors = [stops[2], stops[1], stops[0]],
                 Positions = [0, .48f, 1]
-            },
-            WrapMode = WrapMode.TileFlipXY
+            }
         };
+        using var baseColor = new SolidBrush(stops[2]);
+        graphics.FillRectangle(baseColor, bounds);
         graphics.FillRectangle(brush, bounds);
     }
 
@@ -123,9 +187,17 @@ internal static class AmberTheme
     }
 }
 
+internal class AmberContentPanel : Panel
+{
+    public AmberContentPanel() { BackColor = Theme.Canvas; ResizeRedraw = true; }
+
+    protected override void OnPaintBackground(PaintEventArgs e) => AmberTheme.PaintContent(this, e.Graphics, e.ClipRectangle);
+}
+
 internal sealed class AmberSurfacePanel : Panel
 {
     internal readonly bool IsSidebarRoot;
+    internal bool IsGlass;
 
     public AmberSurfacePanel(bool isSidebarRoot = false)
     {
@@ -152,12 +224,12 @@ internal sealed class AmberBrand : Label
         const TextFormatFlags flags = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix;
         var primary = Theme.Brand;
         var name = TextRenderer.MeasureText(e.Graphics, "NIX", primary, Size.Empty, flags);
-        var suffix = TextRenderer.MeasureText(e.Graphics, "Code", Theme.Sans, Size.Empty, flags);
+        var suffix = TextRenderer.MeasureText(e.Graphics, "Amber", Theme.Sans, Size.Empty, flags);
         var gap = LogicalToDeviceUnits(6);
         var stack = name.Width + gap + suffix.Width > Width;
         var y = (Height - name.Height - (stack ? suffix.Height : 0)) / 2;
         TextRenderer.DrawText(e.Graphics, "NIX", primary, new Point(0, y), Theme.HighContrast ? Theme.Ink : AmberTheme.BrandGold, flags);
-        TextRenderer.DrawText(e.Graphics, "Code", Theme.Sans,
+        TextRenderer.DrawText(e.Graphics, "Amber", Theme.Sans,
             new Point(stack ? 0 : name.Width + gap, stack ? y + name.Height : y + (name.Height - suffix.Height) / 2),
             Theme.Muted, flags);
     }

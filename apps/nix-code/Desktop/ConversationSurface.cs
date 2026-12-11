@@ -1,11 +1,11 @@
 namespace NixCode;
 
-internal sealed class ConversationSurface : Panel
+internal sealed class ConversationSurface : AmberContentPanel
 {
-    private readonly ScrollViewport viewport = new() { BackColor = Theme.Canvas };
-    private readonly Panel stack = new() { BackColor = Theme.Canvas };
-    private readonly MarkdownBody history = new() { BackColor = Theme.Canvas };
-    private readonly MarkdownBody reply = new() { BackColor = Theme.Canvas };
+    private readonly ScrollViewport viewport = new() { UseAmberContent = true };
+    private readonly Panel stack = new AmberContentPanel();
+    private readonly MarkdownBody history = new() { BackColor = Color.Transparent };
+    private readonly MarkdownBody reply = new() { BackColor = Color.Transparent };
     private readonly Label replyName = Theme.Label("NIX");
     private readonly Label prompt = Theme.Label("");
     private readonly RoundedSurface bubble = new() { Fill = Theme.Pick(AmberTheme.UserMessage, SystemColors.Control), Radius = 13 };
@@ -28,6 +28,7 @@ internal sealed class ConversationSurface : Panel
         prompt.AutoSize = false;
         prompt.UseMnemonic = false;
         replyName.UseMnemonic = false;
+        replyName.BackColor = Color.Transparent;
         prompt.Margin = Padding.Empty;
         prompt.BackColor = Color.Transparent;
         bubble.Controls.Add(prompt);
@@ -58,6 +59,8 @@ internal sealed class ConversationSurface : Panel
     }
 
     public void Wheel(int delta) => viewport.Wheel(delta);
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal int ScrollOffset { get => viewport.Offset; set => viewport.ScrollTo(value); }
 
     public void Show(IReadOnlyList<Message> messages, string userName)
     {
@@ -150,8 +153,8 @@ internal sealed class ConversationSurface : Panel
             }
             var open = userText.Length == 0 && responseText.Length == 0 && !hasHistory;
             var h = open ? Math.Clamp(viewport.ViewHeight - LogicalToDeviceUnits(32), LogicalToDeviceUnits(176),
-                LogicalToDeviceUnits(compact ? 238 : 363)) :
-                viewport.ViewHeight < LogicalToDeviceUnits(425) ? LogicalToDeviceUnits(220) : LogicalToDeviceUnits(296);
+                LogicalToDeviceUnits(compact ? 260 : 363)) :
+                viewport.ViewHeight < LogicalToDeviceUnits(425) ? LogicalToDeviceUnits(260) : LogicalToDeviceUnits(308);
             if (open)
             {
                 var offset = (viewport.ViewHeight - h) / 2;

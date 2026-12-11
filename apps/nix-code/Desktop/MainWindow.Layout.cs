@@ -4,19 +4,19 @@ namespace NixCode;
 
 internal sealed partial class MainWindow
 {
-    private readonly Panel conversationPage = new() { Dock = DockStyle.Fill, BackColor = Theme.Canvas };
+    private readonly Panel conversationPage = new AmberContentPanel { Dock = DockStyle.Fill };
     private readonly Panel chatNavigation = new AmberSurfacePanel { Dock = DockStyle.Fill };
     private SettingsView? settingsView;
     private bool closeAfterSettings;
     private bool collapseSettingsNavigation;
-    private readonly Panel navigation = new AmberSurfacePanel { Dock = DockStyle.Left, Width = AmberTheme.SidebarWidth };
+    private readonly AmberSurfacePanel navigation = new(isSidebarRoot: true) { Dock = DockStyle.Left, Width = AmberTheme.SidebarWidth };
     private readonly Panel navRail = new AmberSurfacePanel { Dock = DockStyle.Left, Width = AmberTheme.RailWidth };
     private readonly ScrollViewport chatViewport = new() { BackColor = Theme.Panel };
     private readonly Panel sideArea = new AmberSurfacePanel(isSidebarRoot: true) { Dock = DockStyle.Left };
     private readonly Panel sideDivider = new AmberSurfacePanel { Dock = DockStyle.Right, Width = 4, Cursor = Cursors.VSplit };
     private readonly Panel searchWrap = new() { Dock = DockStyle.Top, Height = 34, Visible = false };
     private bool micaBand;
-    private readonly Panel threadHeader = new() { Dock = DockStyle.Top, Height = 64, BackColor = Theme.Canvas };
+    private readonly Panel threadHeader = new AmberContentPanel { Dock = DockStyle.Top, Height = 64 };
     private readonly Panel toolsPane = new() { Dock = DockStyle.Right, Width = 445, BackColor = Theme.Panel };
     private readonly FlowLayoutPanel chatLinks = new AmberSurfaceFlowPanel()
     {
@@ -36,16 +36,21 @@ internal sealed partial class MainWindow
         Dock = DockStyle.Top, Height = 19, TextAlign = ContentAlignment.MiddleCenter,
         ForeColor = Theme.Muted, Font = Theme.Small
     };
-    private readonly Panel faceHost = new() { BackColor = Theme.Canvas };
-    private readonly Panel readingColumn = new() { Dock = DockStyle.Fill, BackColor = Theme.Canvas };
-    private readonly Panel composer = new() { Dock = DockStyle.Bottom, Height = 127, BackColor = Theme.Canvas };
+    private readonly Panel faceHost = new AmberContentPanel();
+    private readonly Panel readingColumn = new AmberContentPanel { Dock = DockStyle.Fill };
+    private readonly Panel composer = new AmberContentPanel { Dock = DockStyle.Bottom, Height = 127 };
+    private Action? FitComposer;
     private readonly System.Windows.Forms.Timer railTimer = new() { Interval = 15 };
     private long railStart;
     private int railFrom;
     private int railTo;
     private bool focusSearchAfterOpening;
+    private bool navigationOverlayOpen;
+    private bool wasCompact;
+    private Control? overlayAnchor;
+    private readonly List<Control> settingsTabStops = [];
     private int Ui(int pixels) => LogicalToDeviceUnits(pixels);
-    private bool NarrowWindow => ClientSize.Width < Ui(640);
+    private bool NarrowWindow => ClientSize.Width < Ui(AmberTheme.DockedBreakpoint);
     private Panel? brandBar;
     private FluentButton? activityDetails;
     private FluentButton? faceGestures;
@@ -58,7 +63,8 @@ internal sealed partial class MainWindow
         face.WheelRequested += conversationView.Wheel;
         BuildTitleMenu();
         railTimer.Tick += (_, _) => AnimateRail();
-        FormClosed += (_, _) => railTimer.Dispose();
+        Application.AddMessageFilter(this);
+        FormClosed += (_, _) => { railTimer.Dispose(); Application.RemoveMessageFilter(this); };
         var threadMenu = Theme.Menu();
         var tools = Theme.IconButton(L("Mais ações da conversa", "More conversation actions"),
             FluentIcon.Options, () => { });
@@ -75,6 +81,7 @@ internal sealed partial class MainWindow
             threadMenu.Show(tools, new Point(0, tools.Height));
         };
         var headerTools = Theme.Row(tools);
+        headerTools.BackColor = Color.Transparent;
         headerTools.Dock = DockStyle.Right;
         title.Font = Theme.Sans;
         title.ForeColor = Theme.Muted;
@@ -82,6 +89,8 @@ internal sealed partial class MainWindow
         title.AutoEllipsis = true;
         title.Margin = new Padding(Ui(2), Ui(12), Ui(5), 0);
         var header = Theme.Row(title);
+        header.BackColor = Color.Transparent;
+        title.BackColor = Color.Transparent;
         header.Padding = new Padding(Ui(21), Ui(4), Ui(5), 0);
         headerTools.Padding = new Padding(0, Ui(7), Ui(11), 0);
         header.Dock = DockStyle.Left;
@@ -152,18 +161,22 @@ internal sealed partial class MainWindow
         if (!IsHandleCreated) return;
         appliedTitleHeight = fullScreen ? 0 : TitleHeight;
         ResizeTitleMenu();
-        micaBand = !fullScreen && DarkTitleBar.ExposeBand(Handle, TitleHeight);
+        micaBand = !fullScreen && DarkTitleBar.ExposeBand(Handle);
         Invalidate(new Rectangle(0, 0, ClientSize.Width, TitleHeight), true);
     }
 
     private void SizeReadingColumn(int width)
     {
-        var compact = width < Ui(435);
-        threadHeader.Height = Ui(compact ? 49 : 52);
+        var compact = NarrowWindow;
+        threadHeader.Height = Ui(compact ? 44 : 52);
         conversationView.SetCompact(compact);
         UpdateIdleFaceControls();
-        var pad = Math.Max(Ui(compact ? 10 : AmberTheme.ComposerGap), (width - Ui(AmberTheme.ComposerWidth)) / 2);
-        readingColumn.Padding = new Padding(pad, 0, pad, 0);
+        var gutter = Ui(compact ? 10 : AmberTheme.ComposerGap);
+        var rightInset = compact ? Ui(4) : 0;
+        var extra = Math.Max(0, width - Ui(AmberTheme.ComposerWidth) - gutter * 2 - rightInset);
+        readingColumn.Padding = new Padding(gutter + extra / 2, 0, gutter + rightInset + (extra + 1) / 2, 0);
+        FitComposer?.Invoke();
+        PlaceNavigationOverlay();
     }
 
     private void RoundConversationCorner(Panel panel)
@@ -184,13 +197,15 @@ internal sealed partial class MainWindow
 
     private void BuildFaceSlot()
     {
-        var footer = new Panel { Dock = DockStyle.Bottom, Height = Ui(73), BackColor = Theme.Canvas };
+        var footer = new AmberContentPanel { Dock = DockStyle.Bottom, Height = Ui(73) };
         stateLabel.Dock = DockStyle.Top;
         stateLabel.Height = Ui(23);
         stateLabel.AutoSize = false;
         stateLabel.Font = Theme.Sans;
         stateLabel.TextAlign = ContentAlignment.MiddleCenter;
+        stateLabel.BackColor = Color.Transparent;
         activityHint.Height = Ui(19);
+        activityHint.BackColor = Color.Transparent;
         var show = Theme.Button(L("Detalhes da atividade", "Activity details"), () => ToggleTools(1));
         activityDetails = show;
         show.AccessibleName = L("Expandir etapas", "Expand activity");
@@ -229,7 +244,7 @@ internal sealed partial class MainWindow
 
     private void BuildNavigation()
     {
-        var brand = new AmberBrand { Text = "NIX Code", Dock = DockStyle.Fill };
+        var brand = new AmberBrand { Text = "NIX Amber", Dock = DockStyle.Fill };
         var badge = brandBar = new AmberSurfacePanel
         {
             Dock = DockStyle.Top, Height = Ui(AmberTheme.BrandHeight), Padding = new Padding(Ui(14), 0, Ui(12), 0)
@@ -260,7 +275,7 @@ internal sealed partial class MainWindow
         searchChats.TextChanged += (_, _) => { chatListLimit = 8; Guard(RenderChats); chatViewport.ScrollTo(0); };
         searchChats.KeyDown += (_, e) =>
         {
-            if (e.KeyCode != Keys.Escape) return;
+            if (e.KeyCode != Keys.Escape || navigationOverlayOpen) return;
             e.SuppressKeyPress = true;
             searchChats.Clear();
             searchWrap.Hide();
@@ -292,7 +307,7 @@ internal sealed partial class MainWindow
 
         sideDivider.MouseDown += (_, e) =>
         {
-            if (e.Button == MouseButtons.Left) sideDivider.Capture = true;
+            if (e.Button == MouseButtons.Left && ClientSize.Width >= Ui(AmberTheme.WideBreakpoint)) sideDivider.Capture = true;
         };
         sideDivider.MouseMove += (_, _) =>
         {
@@ -368,15 +383,14 @@ internal sealed partial class MainWindow
         var box = new RoundedSurface
         {
             Dock = DockStyle.Fill, Stroke = true, StrokeColor = Theme.ComposerStroke,
-            Fill = Theme.ComposerFill, Radius = AmberTheme.ComposerRadius, Padding = new(Ui(16), Ui(15), Ui(15), Ui(9))
+            Fill = Theme.ComposerFill, Radius = AmberTheme.ComposerRadius, ComposerFinish = true
         };
-        composer.Height = Ui(132);
-        composer.Padding = new Padding(0, 0, 0, Ui(AmberTheme.ComposerFooter));
         composer.Controls.Add(box);
+        composer.Resize += (_, _) => PlaceNavigationOverlay();
         taskInput.Dock = DockStyle.Fill;
         taskInput.Multiline = true;
         taskInput.MaxLength = 6000;
-        taskInput.ScrollBars = RichTextBoxScrollBars.None;
+        taskInput.ScrollBars = RichTextBoxScrollBars.Vertical;
         taskInput.BorderStyle = BorderStyle.None;
         taskInput.BackColor = Theme.ComposerFill;
         taskInput.Font = Theme.Input;
@@ -395,20 +409,12 @@ internal sealed partial class MainWindow
                 Guard(PasteComposerText);
             }
         };
-        void FitComposer()
-        {
-            var narrow = composer.ClientSize.Width < Ui(371);
-            var lines = taskInput.GetLineFromCharIndex(taskInput.TextLength) + 1;
-            composer.Height = Ui((narrow ? 106 : 132) + 19 * Math.Clamp(lines - 2, 0, 5));
-        }
         taskInput.TextChanged += (_, _) =>
         {
-            FitComposer();
             placeholder.Visible = taskInput.TextLength == 0;
             if (job is null) face.Interact();
         };
-        taskInput.SizeChanged += (_, _) => FitComposer();
-        var field = new Panel { Dock = DockStyle.Fill, BackColor = Theme.ComposerFill };
+        var field = new Panel { Dock = DockStyle.Top, Height = Ui(AmberTheme.ComposerInputHeight), BackColor = Theme.ComposerFill };
         field.Controls.Add(taskInput);
         field.Controls.Add(placeholder);
         placeholder.BringToFront();
@@ -416,14 +422,14 @@ internal sealed partial class MainWindow
         idleControls.AddRange([attach, modelPicker, sessionPicker]);
         var actions = Theme.Row(attach, sessionPicker);
         actions.Dock = DockStyle.Left;
-        actions.Padding = new(0, 3, 0, 0);
+        actions.Padding = Padding.Empty;
         sessionPicker.Text = L("Sessão", "Session");
         sessionPicker.AutoSize = false;
         sessionPicker.Width = Ui(135);
         var sessionMenu = Theme.Menu();
         sessionPicker.Click += (_, _) =>
         {
-            sessionMenu.Items.Clear();
+            ClearMenu(sessionMenu.Items);
             AddChoice(sessionMenu, mode, L("Modo", "Mode"));
             AddChoice(sessionMenu, permission, L("Permissões", "Permissions"));
             sessionMenu.Items.Add(new ToolStripSeparator());
@@ -432,38 +438,51 @@ internal sealed partial class MainWindow
             sessionMenu.Items.Add(new ToolStripSeparator());
             sessionMenu.Items.Add(pinChat.Text, null, (_, _) => Guard(TogglePin)).Enabled = pinChat.Enabled;
             sessionMenu.Items.Add(resumeTask.Text, null, (_, _) => _ = StartAsync(true)).Enabled = resumeTask.Enabled;
-            sessionMenu.Show(sessionPicker, new Point(0, 0), ToolStripDropDownDirection.AboveRight);
+            ShowComposerMenu(sessionMenu, sessionPicker, AmberTheme.MenuWidth);
         };
         modelPicker.AutoSize = false;
         modelPicker.Width = 134;
         var menu = Theme.Menu();
         modelPicker.Click += (_, _) =>
         {
-            menu.Items.Clear();
+            ClearMenu(menu.Items);
+            foreach (var (label, detail, top, bottom) in new[]
+            {
+                ("Cookie", L("Rápido e leve", "Fast and light"), "#F5D9B4", "#CBA275"),
+                ("Coffee", L("Equilibrado", "Balanced"), "#DFBB96", "#A9754B"),
+                ("Mocha", L("Avançado", "Advanced"), "#EAC19F", "#B47D55"),
+                ("Espresso", L("Maior capacidade disponível", "Highest available capacity"), "#FFF0C2", "#E8AB43")
+            })
+                menu.Items.Add(new IntelligencePreview(label, detail, ColorTranslator.FromHtml(top), ColorTranslator.FromHtml(bottom))
+                {
+                    Enabled = false, AccessibleDescription = detail, AccessibleName = label + " · " + detail
+                });
+            menu.Items.Add(new ToolStripSeparator());
+            var actual = new ComposerSubmenu(this, L("Perfil em uso", "Active profile"));
             for (var i = 0; i < profiles.Items.Count; i++)
             {
                 var index = i;
                 var name = ModelAt(index);
-                var caption = profiles.Items[i] + (name.Length == 0 ? "" : " · " + name);
+                var caption = profiles.Items[i] + " · " + (name.Length == 0 ? L("Modelo não configurado", "Model not configured") : name);
                 var item = new ToolStripMenuItem(caption) { Checked = index == options.Profile };
                 item.Click += (_, _) => profiles.SelectedIndex = index;
-                menu.Items.Add(item);
+                actual.DropDownItems.Add(item);
             }
-            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add(actual);
             menu.Items.Add(L("Configurar modelos", "Configure models"), null, (_, _) => Guard(() => EditSettings(SettingsSection.Models)));
-            menu.Show(modelPicker, new Point(0, 0), ToolStripDropDownDirection.AboveRight);
+            ShowComposerMenu(menu, modelPicker, 280);
         };
+        FormClosed += (_, _) => { sessionMenu.Dispose(); menu.Dispose(); };
         pinChat.Text = L("Fixar conversa", "Pin conversation");
         resumeTask.Text = L("Retomar tarefa", "Resume task");
         sendButton = Theme.IconButton(L("Enviar mensagem", "Send message"), FluentIcon.SendUp,
             () => _ = StartAsync(), true);
         idleControls.Add(sendButton);
-        stop.Visible = false;
-        sendButton.Size = stop.Size = new Size(Ui(36), Ui(36));
-        var buttons = Theme.Row(modelPicker, sendButton, stop);
+        stop.Tone = ButtonTone.Quiet;
+        var buttons = Theme.Row(modelPicker, stop, sendButton);
         buttons.Dock = DockStyle.Right;
-        buttons.Padding = new(3, 3, 0, 0);
-        var toolbar = new Panel { Dock = DockStyle.Bottom, Height = Ui(43), BackColor = Theme.ComposerFill };
+        buttons.Padding = Padding.Empty;
+        var toolbar = new Panel { Dock = DockStyle.Bottom, BackColor = Color.Transparent };
         toolbar.Controls.Add(actions);
         toolbar.Controls.Add(buttons);
         box.Controls.Add(field);
@@ -471,38 +490,45 @@ internal sealed partial class MainWindow
         void FitToolbar()
         {
             var width = composer.ClientSize.Width;
-            var compact = width < Ui(371);
-            var iconOnly = width < Ui(298);
-            var sidePadding = Ui(compact ? 11 : 17);
-            box.Padding = new Padding(sidePadding, Ui(compact ? 13 : 15), sidePadding, Ui(8));
-            composer.Padding = new Padding(0, 0, 0, Ui(compact ? 12 : AmberTheme.ComposerFooter));
-            var keySize = Ui(compact ? 32 : 34);
+            var compact = NarrowWindow;
+            var tight = width < Ui(338);
+            var sidePadding = Ui(compact ? 12 : 17);
+            box.Padding = new Padding(sidePadding, Ui(compact ? 10 : 14), sidePadding, Ui(compact ? 10 : 13));
+            composer.Padding = new Padding(0, Ui(compact ? 8 : 0), 0,
+                Ui(compact ? AmberTheme.CompactComposerFooter : AmberTheme.ComposerFooter));
+            composer.Height = Ui(compact ? AmberTheme.CompactComposerHeight : AmberTheme.ComposerHeight) + composer.Padding.Vertical;
+            var keySize = Ui(AmberTheme.ComposerActionSize);
+            field.Height = Ui(AmberTheme.ComposerInputHeight);
+            toolbar.Height = keySize + Ui(2);
             sendButton.Size = stop.Size = new Size(keySize, keySize);
-            attach.Size = new Size(Ui(compact ? 25 : 38), keySize);
+            sendButton.MinimumSize = stop.MinimumSize = Size.Empty;
+            sendButton.Margin = new Padding(0, 1, 0, 1);
+            stop.Margin = new Padding(0, 1, Ui(4), 1);
+            attach.Size = new Size(keySize, keySize);
             attach.MinimumSize = Size.Empty;
-            attach.Margin = new Padding(0, 1, Ui(compact ? 2 : 4), 1);
+            attach.Margin = stop.Margin;
             sessionPicker.MinimumSize = Size.Empty;
-            sessionPicker.Width = Ui(iconOnly ? 29 : compact ? 108 : 135);
-            sessionPicker.Text = iconOnly ? "" : L("Sessão", "Session");
-            sessionPicker.AccessibleName = L("Permissões", "Permissions");
-            sessionPicker.Padding = new Padding(Ui(compact ? 2 : 10), 0, Ui(compact ? 2 : 10), 0);
+            sessionPicker.Size = new Size(Ui(tight ? 34 : compact ? 90 : 100), keySize);
+            sessionPicker.Text = tight ? "" : L("Sessão", "Session");
+            sessionPicker.AccessibleName = L("Sessão e permissões", "Session and permissions");
+            sessionPicker.Padding = new Padding(Ui(tight ? 0 : 4), 0, Ui(2), 0);
             sessionPicker.Margin = new Padding(0, 1, 0, 1);
             modelPicker.MinimumSize = Size.Empty;
-            modelPicker.Width = Ui(iconOnly ? 75 : compact ? 93 : width < Ui(460) ? 110 : 134);
-            modelPicker.Padding = new Padding(Ui(compact ? 3 : 10), 0, Ui(compact ? 3 : 10), 0);
-            modelPicker.Margin = new Padding(0, 1, Ui(compact ? 2 : 4), 1);
-            modelPicker.TrailingGlyph = width >= Ui(280) ? FluentIcon.Down : FluentIcon.None;
-            FitComposer();
+            modelPicker.Size = new Size(Ui(tight ? 84 : compact ? 112 : 134), keySize);
+            modelPicker.Padding = new Padding(Ui(3), 0, Ui(3), 0);
+            modelPicker.Margin = stop.Margin;
+            modelPicker.TrailingGlyph = tight ? FluentIcon.None : FluentIcon.Down;
         }
-        composer.SizeChanged += (_, _) => FitToolbar();
+        FitComposer = FitToolbar;
+        composer.ClientSizeChanged += (_, _) => FitToolbar();
         FitToolbar();
     }
 
     private void PasteComposerText() => taskInput.Paste(DataFormats.GetFormat(DataFormats.UnicodeText));
 
-    private static void AddChoice(ContextMenuStrip menu, ComboBox options, string label)
+    private void AddChoice(ContextMenuStrip menu, ComboBox options, string label)
     {
-        var group = new ToolStripMenuItem(label);
+        var group = new ComposerSubmenu(this, label);
         for (var i = 0; i < options.Items.Count; i++)
         {
             var index = i;
@@ -510,7 +536,6 @@ internal sealed partial class MainWindow
             item.Click += (_, _) => options.SelectedIndex = index;
             group.DropDownItems.Add(item);
         }
-        Theme.StyleSubmenu(group);
         menu.Items.Add(group);
     }
 
@@ -531,28 +556,66 @@ internal sealed partial class MainWindow
 
     private void ApplyPaneWidths()
     {
-        navRail.Width = Ui(NarrowWindow ? 46 : AmberTheme.RailWidth);
-        if (brandBar is { } badge) badge.Height = Ui(NarrowWindow ? 59 : AmberTheme.BrandHeight);
-        toolsPane.Width = Math.Min(Math.Clamp(ClientSize.Width / 3, Ui(210), Ui(445)),
+        var compact = NarrowWindow;
+        var wide = ClientSize.Width >= Ui(AmberTheme.WideBreakpoint);
+        navRail.Width = Ui(wide ? AmberTheme.RailWidth : AmberTheme.CompactRailWidth);
+        sideDivider.Width = Ui(4);
+        sideDivider.Cursor = wide ? Cursors.VSplit : Cursors.Default;
+        if (brandBar is { } badge) badge.Height = Ui(wide ? AmberTheme.BrandHeight : 63);
+        if (compact != wasCompact)
+        {
+            railTimer.Stop();
+            var restoreOverlayFocus = navigationOverlayOpen && navigation.ContainsFocus;
+            CloseNavigationOverlay(false);
+            wasCompact = compact;
+            var visible = settingsView is null && options.ShowTools;
+            toolsPane.Hide();
+            toolsPane.Dock = compact ? DockStyle.Top : DockStyle.Right;
+            toolsPane.Parent = compact ? readingColumn : this;
+            if (compact) toolsPane.SendToBack();
+            else Controls.SetChildIndex(toolsPane, Controls.GetChildIndex(conversationPage) + 1);
+            toolsPane.Visible = visible;
+            if (restoreOverlayFocus) navigationToggle?.Focus();
+        }
+        if (compact) toolsPane.Height = Math.Clamp((ClientSize.Height - TitleHeight) / 3, Ui(82), Ui(220));
+        else toolsPane.Width = Math.Min(Math.Clamp(ClientSize.Width / 3, Ui(210), Ui(445)),
             Math.Max(Ui(160), ClientSize.Width - navRail.Width - Ui(335)));
+        settingsView?.SetCompact(compact);
+        if (compact)
+        {
+            sideArea.Width = navRail.Width;
+            sideDivider.Hide();
+            if (!navigationOverlayOpen) navigation.Hide();
+            sideArea.Visible = !fullScreen || settingsView is not null;
+            PlaceNavigationOverlay();
+            return;
+        }
         if (railTimer.Enabled) return;
         if (fullScreen && settingsView is null) { sideArea.Hide(); return; }
         sideArea.Show();
         var expand = settingsView is null ? options.ShowSidebar && CanExpandSidebar() : !collapseSettingsNavigation;
-        var width = settingsView is null ? SidebarWidth : Math.Max(Ui(150), SidebarWidth);
-        navigation.Visible = sideDivider.Visible = expand;
-        sideArea.Width = navRail.Width + (expand ? width + sideDivider.Width : 0);
+        navigation.Visible = expand;
+        sideDivider.Visible = expand;
+        sideArea.Width = navRail.Width + (expand ? SidebarWidth + sideDivider.Width : 0);
     }
 
     private int SidebarWidth => NarrowWindow
-        ? Math.Clamp((int)Math.Round(ClientSize.Width * 0.30), Ui(105), Ui(192))
-        : Math.Min(Ui(Math.Clamp(options.SidebarWidth, 250, 300)), Math.Max(Ui(145), ClientSize.Width - Ui(378)));
+        ? Ui(AmberTheme.OverlaySidebarWidth)
+        : ClientSize.Width < Ui(AmberTheme.WideBreakpoint)
+            ? Ui(AmberTheme.IntermediateSidebarWidth)
+            : Ui(Math.Clamp(options.SidebarWidth, 250, 300));
 
     private bool CanExpandSidebar() => !toolsPane.Visible ||
         ClientSize.Width >= navRail.Width + SidebarWidth + toolsPane.Width + Ui(350);
 
-    private void ToggleNavigation()
+    private void ToggleNavigation(Control? anchor = null)
     {
+        if (NarrowWindow)
+        {
+            if (navigationOverlayOpen) CloseNavigationOverlay(true, anchor);
+            else OpenNavigationOverlay(anchor ?? navigationToggle);
+            return;
+        }
         if (settingsView is not null)
         {
             collapseSettingsNavigation = !collapseSettingsNavigation;
@@ -573,6 +636,97 @@ internal sealed partial class MainWindow
         navigation.Visible = sideDivider.Visible = true;
         railStart = Environment.TickCount64;
         railTimer.Start();
+    }
+
+    private void OpenNavigationOverlay(Control? anchor)
+    {
+        if (navigationOverlayOpen || !NarrowWindow) return;
+        overlayAnchor = anchor;
+        navigationOverlayOpen = true;
+        navigation.Hide();
+        navigation.Parent = this;
+        navigation.Dock = DockStyle.None;
+        navigation.IsGlass = true;
+        PlaceNavigationOverlay();
+        navigation.Show();
+        navigation.BringToFront();
+        if (settingsView is { } settings)
+        {
+            foreach (var item in Descendants(settings).Where(item => item.TabStop))
+            {
+                settingsTabStops.Add(item);
+                item.TabStop = false;
+            }
+            settings.FocusSearch();
+        }
+        else ShowChatSearch();
+        UpdateOverlayAccessibility();
+    }
+
+    private void PlaceNavigationOverlay()
+    {
+        if (!navigationOverlayOpen || !IsHandleCreated) return;
+        var top = fullScreen ? 0 : TitleHeight;
+        var bottom = settingsView is null
+            ? PointToClient(composer.PointToScreen(Point.Empty)).Y - Ui(1)
+            : ClientSize.Height - Ui(8);
+        var bounds = new Rectangle(navRail.Width, top, Math.Min(SidebarWidth, ClientSize.Width - navRail.Width - Ui(8)),
+            Math.Max(Ui(1), bottom - top));
+        if (navigation.Bounds == bounds && navigation.Region is not null) return;
+        navigation.Bounds = bounds;
+        using var shape = AmberTheme.Rounded(navigation.ClientRectangle, Ui(AmberTheme.FlyoutRadius));
+        var previous = navigation.Region;
+        navigation.Region = new Region(shape);
+        previous?.Dispose();
+    }
+
+    private void CloseNavigationOverlay(bool restoreFocus, Control? anchor = null)
+    {
+        if (!navigationOverlayOpen) return;
+        navigationOverlayOpen = false;
+        navigation.Hide();
+        var previous = navigation.Region;
+        navigation.Region = null;
+        previous?.Dispose();
+        navigation.Parent = sideArea;
+        sideArea.Controls.SetChildIndex(navigation, 0);
+        navigation.Dock = DockStyle.Fill;
+        navigation.IsGlass = false;
+        foreach (var item in settingsTabStops)
+            if (!item.IsDisposed) item.TabStop = true;
+        settingsTabStops.Clear();
+        if (restoreFocus) (anchor ?? overlayAnchor ?? navigationToggle)?.Focus();
+        overlayAnchor = null;
+        UpdateOverlayAccessibility();
+    }
+
+    private void UpdateOverlayAccessibility()
+    {
+        if (navigationToggle is null) return;
+        navigationToggle.AccessibleDescription = navigationOverlayOpen
+            ? L("Painel aberto", "Panel expanded") : L("Painel fechado", "Panel collapsed");
+    }
+
+    private static IEnumerable<Control> Descendants(Control root)
+    {
+        foreach (Control child in root.Controls)
+        {
+            yield return child;
+            foreach (var item in Descendants(child)) yield return item;
+        }
+    }
+
+    bool IMessageFilter.PreFilterMessage(ref System.Windows.Forms.Message message)
+    {
+        var pointer = message.Msg is 0x0201 or 0x0204 or 0x0207 or 0x020A;
+        if (!pointer && message.Msg != 0x0100) return false;
+        if (Control.FromChildHandle(message.HWnd) is not { } target || target.FindForm() != this) return false;
+        if (job is null) face.Interact();
+        if (!navigationOverlayOpen || !pointer || message.Msg == 0x020A) return false;
+        if (navigation.Contains(target) || target == navigation || target == navigationToggle) return false;
+        var actionable = target.CanSelect && target.TabStop && target is not ScrollViewport;
+        CloseNavigationOverlay(!actionable);
+        return false;
     }
 
     private void AnimateRail()
@@ -617,6 +771,7 @@ internal sealed partial class MainWindow
     {
         if (settingsView is { } settings)
         {
+            if (NarrowWindow) { OpenNavigationOverlay(navigationToggle); settings.FocusSearch(); return; }
             collapseSettingsNavigation = false;
             ApplyPaneWidths();
             settings.FocusSearch();
@@ -643,12 +798,19 @@ internal sealed partial class MainWindow
             return;
         }
         if (toolsPane.Visible) SetToolsVisible(false);
-        if (!fullScreen && !options.ShowSidebar) ToggleNavigation();
+        if (navigationOverlayOpen) CloseNavigationOverlay(false);
+        if (!NarrowWindow && !fullScreen && !options.ShowSidebar) ToggleNavigation();
         taskInput.Focus();
     }
 
     protected override bool ProcessCmdKey(ref System.Windows.Forms.Message msg, Keys keyData)
     {
+        if (keyData == Keys.Down && ActiveControl is FluentButton focused && (focused == sessionPicker || focused == modelPicker || focused == account))
+        {
+            focused.PerformClick();
+            return true;
+        }
+        if (keyData == Keys.Escape && navigationOverlayOpen) { CloseNavigationOverlay(true); return true; }
         if (keyData == (Keys.Control | Keys.Oemcomma)) { Guard(EditSettings); return true; }
         if (settingsView is { } settings)
         {

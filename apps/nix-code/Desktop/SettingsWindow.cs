@@ -46,7 +46,7 @@ internal sealed class SettingsView : UserControl
     private readonly Panel content = new() { BackColor = Theme.Canvas };
     private readonly Panel categoryList = new AmberSurfacePanel();
     private readonly TextBox search = Theme.Field();
-    private readonly Label title = Theme.Label("");
+    private readonly Label title = new SettingsHeading();
     private readonly Label subtitle = Theme.Label("", true);
     private readonly Label noResults = Theme.Label("", true);
     private readonly Dictionary<SettingsSection, Page> pages = [];
@@ -57,9 +57,13 @@ internal sealed class SettingsView : UserControl
     private bool arranging;
     private readonly Panel navigationHeader = new AmberSurfacePanel { Dock = DockStyle.Top };
     private readonly Label navigationTitle = Theme.Label("");
+    private readonly FluentButton categories;
+    private readonly Panel compactHeader = new() { Dock = DockStyle.Top };
     internal readonly Panel Navigation = new AmberSurfacePanel { Dock = DockStyle.Fill };
     public event Action? Saved;
     public event Action? CloseRequested;
+    public event Action<Control>? CategoriesRequested;
+    public event Action? CategorySelected;
 
     private sealed record Page(FluentButton Link, string Detail, string Keywords, SettingsRows[] Rows);
 
@@ -105,9 +109,9 @@ internal sealed class SettingsView : UserControl
         UpdateProfile();
 
         PageFor(SettingsSection.Profile, FluentIcon.Person, L("Perfil local", "Local profile"),
-            L("Personalize seu nome neste computador e consulte a versão do NIX Code.", "Change your name on this computer and check the NIX Code version."), "conta account avatar sobre about nome name",
+            L("Personalize seu nome neste computador e consulte a versão do NIX Amber.", "Change your name on this computer and check the NIX Amber version."), "conta account avatar sobre about nome name",
             Row(L("Nome de exibição", "Display name"), L("Aparece no menu do avatar. As iniciais acompanham o nome.", "Shown in the avatar menu. Initials follow your name."), Field(alias)),
-            Row(L("Sobre o NIX Code", "About NIX Code"), "NIX Code 1.0.0 · Windows x64 · GPL-3.0"));
+            Row(L("Sobre o NIX Amber", "About NIX Amber"), "NIX Amber 1.0.0 · Windows x64 · GPL-3.0"));
 
         PageFor(SettingsSection.General, FluentIcon.Settings, L("Geral", "General"),
             L("Ajuste o idioma, a área de trabalho e os atalhos do aplicativo.", "Manage language, workspace layout and keyboard shortcuts."), "idioma language atalhos shortcuts acessibilidade",
@@ -270,14 +274,25 @@ internal sealed class SettingsView : UserControl
             status.SetBounds(separate ? Ui(12) : back.Right + Ui(10), separate ? Ui(47) : Ui(9),
                 Math.Max(0, footer.Width - (separate ? Ui(24) : back.Right + Ui(24))), Ui(30));
         };
+        categories = Theme.Button(L("Categorias", "Categories"), () => { }, icon: FluentIcon.Pane);
+        categories.Click += (_, _) => CategoriesRequested?.Invoke(categories);
+        categories.Location = new Point(Ui(16), Ui(7));
+        compactHeader.Controls.Add(categories);
+        compactHeader.Visible = false;
         Controls.Add(viewport);
         Controls.Add(footer);
+        Controls.Add(compactHeader);
         viewport.Resize += (_, _) => ArrangeContent();
         Resize += (_, _) => footer.Height = Ui(Width < Ui(590) ? 82 : 51);
         SelectSection(initialSection);
     }
 
     private int Ui(int value) => LogicalToDeviceUnits(value);
+    public void SetCompact(bool compact)
+    {
+        compactHeader.Height = Ui(46);
+        compactHeader.Visible = compact;
+    }
     private string L(string pt, string english) => en ? english : pt;
     private static RoundedSurface Field(TextBox field) => SettingsRows.Field(field);
     private static SettingsRows Row(string caption, string detail, params Control[] fields) => new(caption, detail, fields);
@@ -298,7 +313,7 @@ internal sealed class SettingsView : UserControl
 
     private void PageFor(SettingsSection id, FluentIcon icon, string caption, string detail, string keywords, params SettingsRows[] rows)
     {
-        var button = Theme.Button(caption, () => SelectSection(id), icon: icon);
+        var button = Theme.Button(caption, () => { SelectSection(id); CategorySelected?.Invoke(); }, icon: icon);
         button.AutoSize = false;
         button.TextAlign = ContentAlignment.MiddleLeft;
         button.AccessibleName = caption;
@@ -352,8 +367,8 @@ internal sealed class SettingsView : UserControl
                 var show = matches.Contains(id);
                 button.Visible = show;
                 if (!show) continue;
-                button.SetBounds(Ui(7), y, Math.Max(1, categoryViewport.ViewWidth - Ui(12)), Ui(35));
-                y += Ui(37);
+                button.SetBounds(Ui(7), y, Math.Max(1, categoryViewport.ViewWidth - Ui(12)), Ui(AmberTheme.RowHeight));
+                y += Ui(AmberTheme.RowHeight);
             }
             if (matches.Length > 0) y += Ui(8);
         }
@@ -368,6 +383,7 @@ internal sealed class SettingsView : UserControl
         foreach (var (id, page) in pages)
         {
             page.Link.Selected = id == selected;
+            page.Link.AccessibleDescription = id == selected ? L("Categoria selecionada", "Selected category") : null;
             foreach (var row in page.Rows) row.Visible = id == selected;
         }
         section = selected;
@@ -383,7 +399,8 @@ internal sealed class SettingsView : UserControl
         arranging = true;
         try
         {
-            var width = Math.Min(Ui(850), Math.Max(1, viewport.ViewWidth - Ui(42)));
+            var gutter = Ui(compactHeader.Visible ? 16 : 24);
+            var width = Math.Min(Ui(896) - gutter * 2, Math.Max(1, viewport.ViewWidth - gutter * 2));
             var x = Math.Max(Ui(10), (viewport.ViewWidth - width) / 2);
             title.MaximumSize = subtitle.MaximumSize = new Size(width, 0);
             title.Location = new Point(x, Ui(31));
@@ -401,7 +418,19 @@ internal sealed class SettingsView : UserControl
     }
 
     public void FocusSearch() => search.Focus();
+    public void FocusHeading() => title.Focus();
     public void CheckForUpdates() => _ = CheckUpdatesAsync();
+
+    private sealed class SettingsHeading : Label
+    {
+        public SettingsHeading()
+        {
+            AutoSize = true;
+            TabStop = false;
+            AccessibleRole = AccessibleRole.StaticText;
+            SetStyle(ControlStyles.Selectable, true);
+        }
+    }
 
     public void RequestClose()
     {
@@ -482,8 +511,8 @@ internal sealed class SettingsView : UserControl
         }
         finally
         {
-            WindowsCredentials.Delete(address);
-            File.WriteAllBytes(path, previous);
+            try { WindowsCredentials.Delete(address); }
+            finally { File.WriteAllBytes(path, previous); }
         }
     }
 #endif
@@ -593,8 +622,8 @@ internal sealed class SettingsView : UserControl
         if (version > new Version(1, 0, 0))
         {
             var url = new Uri(Settings.OfficialRepo + "/releases/tag/nix-code-v" + version);
-            if (MessageBox.Show(this, L($"NIX Code {version} disponível. Abrir a release oficial?",
-                $"NIX Code {version} is available. Open its official release?"), "NIX Code",
+            if (MessageBox.Show(this, L($"NIX Amber {version} disponível. Abrir a release oficial?",
+                $"NIX Amber {version} is available. Open its official release?"), "NIX Amber",
                 MessageBoxButtons.YesNo) == DialogResult.Yes) MainWindow.OpenLink(url);
         }
         else status.Text = L("Nenhuma versão Windows mais recente encontrada.", "No newer Windows version found.");
@@ -607,7 +636,7 @@ internal sealed class SettingsView : UserControl
         var file = Path.Combine(Settings.StatePath, "models", asset.Name);
         if (!File.Exists(file)) return;
         if (MessageBox.Show(this, L("Remover o modelo baixado?", "Remove the downloaded model?"),
-            "NIX Code", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
+            "NIX Amber", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
         File.Delete(file);
         for (var i = 0; i < models.Length; i++)
             if (string.Equals(models[i], file, StringComparison.OrdinalIgnoreCase)) models[i] = "";

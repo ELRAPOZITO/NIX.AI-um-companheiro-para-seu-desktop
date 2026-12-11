@@ -25,6 +25,7 @@ internal sealed class ScrollViewport : Panel, IMessageFilter
     protected override void OnPaintBackground(PaintEventArgs e)
     {
         if (AmberTheme.IsOnSidebar(this)) AmberTheme.PaintSidebar(this, e.Graphics, e.ClipRectangle);
+        else if (UseAmberContent) AmberTheme.PaintContent(this, e.Graphics, e.ClipRectangle);
         else base.OnPaintBackground(e);
     }
 
@@ -33,6 +34,8 @@ internal sealed class ScrollViewport : Panel, IMessageFilter
     public int Offset => offset;
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     internal bool ReducedMotion { get; set; }
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal bool UseAmberContent { get; init; }
     private int Limit => Math.Max(0, extent - ViewHeight);
 
     public void Attach(Control view)
@@ -174,7 +177,8 @@ internal sealed class ScrollViewport : Panel, IMessageFilter
 
         protected override void OnPaint(PaintEventArgs e)
         {
-            Theme.PaintBehind(this, e.Graphics);
+            if (owner.UseAmberContent) AmberTheme.PaintContent(this, e.Graphics, e.ClipRectangle);
+            else Theme.PaintBehind(this, e.Graphics);
             if (owner.Limit == 0 || Height <= 2) return;
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
             var width = Math.Max(2, this.LogicalToDeviceUnits(3) + this.LogicalToDeviceUnits(5) * expansion);

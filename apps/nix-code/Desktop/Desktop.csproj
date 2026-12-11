@@ -5,6 +5,7 @@
     <UseWindowsForms>true</UseWindowsForms>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <AssemblyName>NIX Code</AssemblyName>
+    <Product>NIX Amber</Product>
     <ApplicationIcon>Nix.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
