@@ -59,14 +59,28 @@ internal sealed partial class MainWindow
                 await Task.Delay(160, ct);
                 Require(WindowState == FormWindowState.Maximized && faceHost.Width > 100, "Janela maximizada");
                 WindowState = FormWindowState.Normal;
-                ClientSize = new Size(790, 610);
-                await Task.Delay(160, ct);
-                Require(composer.Bottom <= readingColumn.ClientSize.Height && faceHost.Height >= 168,
-                    "Layout compacto");
+                foreach (var (width, height) in new[] { (430, 520), (550, 675) })
+                {
+                    ClientSize = new Size(Ui(width), Ui(height));
+                    await Task.Delay(160, ct);
+                    Require(composer.Bottom <= readingColumn.ClientSize.Height && faceHost.Height >= 168,
+                        $"Layout compacto de {width} DIP");
+                    Require(captionButtons.Length == 0 || titleCommands.Right <= captionButtons[0].Left,
+                        $"Barra sem sobreposição em {width} DIP");
+                    if (sendButton is not null)
+                    {
+                        var allowed = composer.RectangleToScreen(composer.ClientRectangle);
+                        var sendBounds = sendButton.RectangleToScreen(sendButton.ClientRectangle);
+                        var modelBounds = modelPicker.RectangleToScreen(modelPicker.ClientRectangle);
+                        var permissionBounds = sessionPicker.RectangleToScreen(sessionPicker.ClientRectangle);
+                        Require(allowed.Contains(sendBounds) && allowed.Contains(permissionBounds) &&
+                            permissionBounds.Right <= modelBounds.Left, $"Compositor sem sobreposição em {width} DIP");
+                    }
+                }
                 SetState(new(Stage.Idle, "Pronto"));
                 var nativeBackdrop = micaBand;
                 File.WriteAllText(Path.Combine(evidenceFolder, "validation.txt"),
-                    "PASS: WebView2, repouso, PowerShell, WSL (quando configurado), pesquisa pública azul, recuperação, cancelamento e uma conversa real com o agente.\n" +
+                    "PASS: WebView2, repouso, PowerShell, WSL (quando configurado), pesquisa pública azul, recuperação, cancelamento, janela compacta (430 e 550 DIP) e uma conversa real com o agente.\n" +
                     $"DPI: {DeviceDpi}. Faixa DWM aceita: {nativeBackdrop}. Tela: {Screen.FromControl(this).Bounds.Size}.\n");
             }
             catch (Exception ex)

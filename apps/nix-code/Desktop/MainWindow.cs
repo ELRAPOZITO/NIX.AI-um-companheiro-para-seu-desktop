@@ -583,9 +583,10 @@ internal sealed partial class MainWindow : Form
             Stage.Failed => L("Falhou", "Failed"),
             Stage.Cancelled => L("Cancelado", "Cancelled"),
             Stage.Interrupted => L("Interrompido", "Interrupted"),
-            _ => L("Pronto", "Ready")
+            _ => L("Pronto para ajudar", "Ready to help")
         };
         stateLabel.Text = label;
+        UpdateIdleFaceControls();
         stateLabel.ForeColor = update.Stage switch
         {
             Stage.Failed => Theme.Error, Stage.Online => Theme.Online,

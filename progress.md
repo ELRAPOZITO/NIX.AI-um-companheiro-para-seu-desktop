@@ -74,3 +74,7 @@ A interface usa o protótipo aprovado como referência, com navegação em duas 
 ## NIX Code · Fluent V4
 
 A navegação lateral ganhou uma única superfície, projetos expansíveis e ações por conversa. A faixa superior integra os menus às operações Win32. Foram testados Snap Layouts, a troca de tamanho da janela e o menu Editar no compositor. Os pacotes passaram na conferência SHA-256 e o instalador abriu e foi removido em ensaio isolado. [Capturas e verificação](docs/windows/FLUENT-V4.md)
+
+## NIX Code · Janela compacta
+
+A referência do NIX orientou a proporção da lateral, a posição do rosto e o compositor compacto. O DWM fornece Mica na barra de título inteira. A inspeção real foi feita a 125% e o ensaio verificou o layout em 430 e 550 DIP, o Canvas original e o turno local com ferramentas. [Capturas e validação](docs/windows/FLUENT-COMPACTO.md)

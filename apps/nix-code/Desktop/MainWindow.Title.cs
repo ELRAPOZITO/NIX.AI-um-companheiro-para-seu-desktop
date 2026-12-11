@@ -16,6 +16,7 @@ internal sealed partial class MainWindow
     private int captionPressed;
     private CaptionButton[] captionButtons = [];
     private int TitleHeight => Ui(35);
+    private int CaptionSlot => Ui(NarrowWindow ? 34 : 46);
 
     private void BuildTitleMenu()
     {
@@ -30,6 +31,7 @@ internal sealed partial class MainWindow
         {
             button.Size = new Size(Ui(29), Ui(29));
             button.MinimumSize = Size.Empty;
+            button.ShowsBackdrop = () => micaBand;
             button.Margin = new Padding(Ui(1), Ui(2), Ui(1), Ui(1));
 
         }
@@ -37,7 +39,15 @@ internal sealed partial class MainWindow
         titleMenu.ForeColor = Theme.Ink;
         titleMenu.Font = Theme.Sans;
         titleMenu.Padding = new Padding(0, 0, 0, 0);
-        titleMenu.Renderer = new TitleMenuRenderer();
+        titleMenu.Renderer = new TitleMenuRenderer(this);
+        titleCommands.Paint += (_, e) =>
+        {
+            if (micaBand) DarkTitleBar.ClearGlass(e.Graphics, titleCommands.ClientRectangle);
+        };
+        titleNavigation.Paint += (_, e) =>
+        {
+            if (micaBand) DarkTitleBar.ClearGlass(e.Graphics, titleNavigation.ClientRectangle);
+        };
         MainMenuStrip = titleMenu;
         titleMenu.MenuActivate += (_, _) => RememberEditTarget();
         titleMenu.MouseDown += (_, _) => RememberEditTarget();
@@ -200,14 +210,19 @@ internal sealed partial class MainWindow
         titleCommands.Visible = !fullScreen;
         foreach (var button in captionButtons) button.Visible = !fullScreen;
         if (fullScreen) return;
-        titleCommands.SetBounds(0, 0, Math.Min(Ui(390), Math.Max(Ui(280), ClientSize.Width - Ui(146))), TitleHeight);
+        foreach (Control button in titleNavigation.Controls)
+            button.Size = new Size(Ui(NarrowWindow ? 25 : 29), Ui(29));
+        var bareWidth = titleNavigation.GetPreferredSize(Size.Empty).Width +
+            titleMenu.GetPreferredSize(Size.Empty).Width + Ui(4);
+        var reserve = captionButtons.Length * CaptionSlot;
+        titleCommands.SetBounds(0, 0, Math.Max(0, Math.Min(bareWidth, ClientSize.Width - reserve - Ui(2))), TitleHeight);
         titleCommands.BringToFront();
         for (var i = 0; i < captionButtons.Length; i++)
         {
             var button = captionButtons[i];
             var restore = i == 1 && WindowState == FormWindowState.Maximized;
             if (i == 1) button.AccessibleName = restore ? L("Restaurar", "Restore") : L("Maximizar", "Maximize");
-            button.SetBounds(ClientSize.Width - Ui(46) * (3 - i), 0, Ui(46), TitleHeight);
+            button.SetBounds(ClientSize.Width - CaptionSlot * (3 - i), 0, CaptionSlot, TitleHeight);
             button.Invalidate();
             button.BringToFront();
         }
@@ -254,14 +269,13 @@ internal sealed partial class MainWindow
     protected override void OnPaintBackground(PaintEventArgs e)
     {
         base.OnPaintBackground(e);
-        if (micaBand && !fullScreen && TitleHeight > 0)
-            DarkTitleBar.ClearGlass(e.Graphics, new Rectangle(0, 0, ClientSize.Width, Ui(3)));
+        if (!micaBand || fullScreen) return;
+        DarkTitleBar.ClearGlass(e.Graphics, new Rectangle(0, 0, ClientSize.Width, TitleHeight));
     }
 
     private void PaintCaption(Graphics graphics, Rectangle bounds, int hit)
     {
-        using var barBackground = new SolidBrush(Theme.Panel);
-        graphics.FillRectangle(barBackground, bounds);
+        graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
             var active = captionHover == hit || captionPressed == hit;
             if (active)
             {
@@ -273,7 +287,7 @@ internal sealed partial class MainWindow
             var x = bounds.Left + (bounds.Width - size) / 2;
             var y = bounds.Top + (bounds.Height - size) / 2;
             using var ink = new Pen(active && Theme.HighContrast ? SystemColors.HighlightText : Theme.Ink,
-                Math.Max(1, Ui(1)));
+                Math.Max(1.2f, DeviceDpi / 96f));
             if (hit == 8)
                 graphics.DrawLine(ink, x, y + size / 2, x + size, y + size / 2);
             else if (hit == 9)
@@ -285,7 +299,15 @@ internal sealed partial class MainWindow
                         new(x + size, y + size - edge), new(x + size - edge, y + size - edge)]);
                     graphics.DrawRectangle(ink, x, y + edge, size - edge, size - edge);
                 }
-                else graphics.DrawRectangle(ink, x, y, size, size);
+                else
+                {
+                    using var outline = new SolidBrush(ink.Color);
+                    var edge = Math.Max(2, Ui(1));
+                    graphics.FillRectangle(outline, x, y, size, edge);
+                    graphics.FillRectangle(outline, x, y + size - edge, size, edge);
+                    graphics.FillRectangle(outline, x, y + edge, edge, size - 2 * edge);
+                    graphics.FillRectangle(outline, x + size - edge, y + edge, edge, size - 2 * edge);
+                }
             }
             else
             {
@@ -297,8 +319,8 @@ internal sealed partial class MainWindow
     private int HitCaption(Point client)
     {
         if (client.Y < 0 || client.Y >= TitleHeight ||
-            client.X < ClientSize.Width - Ui(46) * 3 || client.X >= ClientSize.Width) return 0;
-        return ((ClientSize.Width - 1 - client.X) / Ui(46)) switch { 0 => 20, 1 => 9, _ => 8 };
+            client.X < ClientSize.Width - CaptionSlot * 3 || client.X >= ClientSize.Width) return 0;
+        return ((ClientSize.Width - 1 - client.X) / CaptionSlot) switch { 0 => 20, 1 => 9, _ => 8 };
     }
 
     private void InvokeCaption(int hit)
@@ -416,7 +438,18 @@ internal sealed partial class MainWindow
 
         protected override void OnPaintBackground(PaintEventArgs e) { }
 
-        protected override void OnPaint(PaintEventArgs e) => owner.PaintCaption(e.Graphics, ClientRectangle, hit);
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            if (Width < 1 || Height < 1) return;
+            if (owner.micaBand) DarkTitleBar.ClearGlass(e.Graphics, ClientRectangle);
+            using var pixels = new Bitmap(Width, Height, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+            using (var graphics = Graphics.FromImage(pixels))
+            {
+                graphics.Clear(owner.micaBand ? Color.Transparent : Theme.Panel);
+                owner.PaintCaption(graphics, ClientRectangle, hit);
+            }
+            e.Graphics.DrawImageUnscaled(pixels, Point.Empty);
+        }
 
         protected override void WndProc(ref System.Windows.Forms.Message message)
         {
@@ -426,12 +459,16 @@ internal sealed partial class MainWindow
         }
     }
 
-    private sealed class TitleMenuRenderer : ToolStripProfessionalRenderer
+    private sealed class TitleMenuRenderer(MainWindow owner) : ToolStripProfessionalRenderer
     {
         protected override void OnRenderToolStripBackground(ToolStripRenderEventArgs e)
         {
-            using var surface = new SolidBrush(Theme.Panel);
-            e.Graphics.FillRectangle(surface, e.AffectedBounds);
+            if (owner.micaBand) DarkTitleBar.ClearGlass(e.Graphics, e.AffectedBounds);
+            else
+            {
+                using var surface = new SolidBrush(Theme.Panel);
+                e.Graphics.FillRectangle(surface, e.AffectedBounds);
+            }
         }
 
         protected override void OnRenderToolStripBorder(ToolStripRenderEventArgs e) { }

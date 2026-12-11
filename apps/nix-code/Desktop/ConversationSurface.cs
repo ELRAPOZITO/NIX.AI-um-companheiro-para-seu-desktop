@@ -11,6 +11,7 @@ internal sealed class ConversationSurface : Panel
     private readonly RoundedSurface bubble = new() { Fill = Theme.Control, Radius = 20, BottomRightRadius = 5 };
     private Control? face;
     private bool hasHistory;
+    private bool compact;
     private bool arranging;
     private bool arrangePending;
     private string userText = "";
@@ -35,6 +36,13 @@ internal sealed class ConversationSurface : Panel
         viewport.Resize += (_, _) => Arrange();
         history.MetricsChanged += QueueArrange;
         reply.MetricsChanged += QueueArrange;
+    }
+
+    public void SetCompact(bool value)
+    {
+        if (compact == value) return;
+        compact = value;
+        Arrange();
     }
 
     public void SetLanguage(bool english) => history.English = reply.English = english;
@@ -138,7 +146,11 @@ internal sealed class ConversationSurface : Panel
                 y += bubble.Height + LogicalToDeviceUnits(8);
             }
             var open = userText.Length == 0 && responseText.Length == 0 && !hasHistory;
-            var h = open ? Math.Clamp(viewport.ViewHeight - LogicalToDeviceUnits(24), LogicalToDeviceUnits(176), LogicalToDeviceUnits(385)) :
+            var faceInset = open && compact ? Math.Clamp(viewport.ViewHeight - LogicalToDeviceUnits(240), 0,
+                LogicalToDeviceUnits(39)) : 0;
+            y += faceInset;
+            var h = open ? Math.Clamp(viewport.ViewHeight - faceInset - LogicalToDeviceUnits(24), LogicalToDeviceUnits(176),
+                LogicalToDeviceUnits(compact ? 238 : 385)) :
                 viewport.ViewHeight < LogicalToDeviceUnits(425) ? LogicalToDeviceUnits(220) : LogicalToDeviceUnits(270);
             face.SetBounds(gutter, y, w, h);
             y += face.Height + LogicalToDeviceUnits(18);

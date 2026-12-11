@@ -14,7 +14,7 @@ internal enum FluentIcon
     Pane = 0xE8A0, Copy = 0xE8C8, Save = 0xE74E, Undo = 0xE7A7, Favorite = 0xE734, Info = 0xE946, Code = 0xE943
 }
 
-internal enum ButtonTone { Quiet, Surface, Primary, Avatar }
+internal enum ButtonTone { Quiet, Surface, Primary, Avatar, Home }
 
 internal static class Theme
 {
@@ -216,6 +216,11 @@ internal sealed class FluentButton : Button
     internal bool MonogramOnly { get; set; }
 
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal bool WrapTitle { get; set; }
+
+    internal Func<bool>? ShowsBackdrop;
+
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     internal string Subtitle { get; set; } = "";
 
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
@@ -258,11 +263,13 @@ internal sealed class FluentButton : Button
     protected override void OnPaint(PaintEventArgs e)
     {
         if (Width < 4 || Height < 4) return;
+        var backdrop = ShowsBackdrop?.Invoke() == true;
+        if (backdrop) DarkTitleBar.ClearGlass(e.Graphics, ClientRectangle);
         using var pixels = new Bitmap(Width, Height, PixelFormat.Format32bppPArgb);
         pixels.SetResolution(DeviceDpi, DeviceDpi);
         using (var graphics = Graphics.FromImage(pixels))
         {
-            graphics.Clear(Theme.SurfaceBehind(this));
+            graphics.Clear(backdrop ? Color.Transparent : Theme.SurfaceBehind(this));
             PaintButton(graphics);
         }
         e.Graphics.DrawImageUnscaled(pixels, Point.Empty);
@@ -273,13 +280,23 @@ internal sealed class FluentButton : Button
         graphics.SmoothingMode = SmoothingMode.AntiAlias;
         var primary = Enabled && Tone == ButtonTone.Primary;
         var fill = primary ? Theme.Gold : Enabled && down ? Theme.Pressed : Enabled && hover ? Theme.Hover :
+            Tone == ButtonTone.Home ? Theme.Control :
             Selected || Tone == ButtonTone.Surface ? Theme.Control : Color.Transparent;
         var ink = !Enabled ? (Theme.HighContrast ? SystemColors.GrayText : Color.FromArgb(160, Theme.Muted)) :
             primary ? (Theme.HighContrast ? SystemColors.HighlightText : Theme.Canvas) :
+            Tone == ButtonTone.Home ? Theme.Gold :
             Theme.HighContrast && (hover || down) ? SystemColors.HighlightText : ForeColor;
-        var radius = primary && Text.Length == 0 ? (Height - 2) / 2f : Dpi(Theme.ControlRadius);
         using var shape = new GraphicsPath();
-        shape.AddRoundedRectangle(new RectangleF(1, 1, Width - 3, Height - 3), new SizeF(radius, radius));
+        if (primary && Text.Length == 0 || Tone == ButtonTone.Home)
+        {
+            var size = Math.Min(Width, Height) - 3;
+            shape.AddEllipse((Width - size) / 2f, (Height - size) / 2f, size, size);
+        }
+        else
+        {
+            var radius = Dpi(Theme.ControlRadius);
+            shape.AddRoundedRectangle(new RectangleF(1, 1, Width - 3, Height - 3), new SizeF(radius, radius));
+        }
         if (fill != Color.Transparent)
         {
             using var background = new SolidBrush(fill);
@@ -290,7 +307,7 @@ internal sealed class FluentButton : Button
             using var focus = new Pen(Theme.Gold, Math.Max(1, Dpi(1)));
             graphics.DrawPath(focus, shape);
         }
-        if (Selected && Tone != ButtonTone.Surface)
+        if (Selected && Tone is not (ButtonTone.Surface or ButtonTone.Home))
         {
             using var indicator = new SolidBrush(Theme.Gold);
             graphics.FillRectangle(indicator, Dpi(3), Height / 2 - Dpi(7), Dpi(2), Dpi(14));
@@ -343,6 +360,7 @@ internal sealed class FluentButton : Button
         formatting.Alignment = Glyph == FluentIcon.None && TextAlign == ContentAlignment.MiddleCenter
             ? StringAlignment.Center : StringAlignment.Near;
         var textWidth = Math.Max(1, Width - left - Padding.Right - trail);
+        if (WrapTitle && Width < Dpi(190)) formatting.FormatFlags = StringFormatFlags.LineLimit;
         graphics.DrawString(Text, Font, textBrush,
             new RectangleF(left, 0, textWidth, Subtitle.Length > 0 ? Height * 0.61f : Height), formatting);
         if (Subtitle.Length > 0)

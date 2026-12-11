@@ -199,7 +199,7 @@ internal sealed partial class MainWindow
                     .Select(group => (Path: group.Key, Rows: group.ToArray())).ToList();
                 if (workspace is { } current && !projects.Any(group => SameWorkspace(group.Path, current.Root)))
                     projects.Insert(0, (current.Root, []));
-                AddSectionTitle(L("Projetos", "Projects"));
+                AddProjectsHeading();
                 foreach (var project in projects.Take(max))
                 {
                     var expanded = !collapsedProjects.Contains(project.Path);
@@ -252,11 +252,15 @@ internal sealed partial class MainWindow
 
     private void AddChatRow(ChatEntry entry, int indent)
     {
-        var row = new Panel { Height = Ui(32), Margin = new Padding(0, 1, 0, 1), BackColor = Theme.Panel };
+        var row = new Panel
+        {
+            Height = Ui(32), Margin = new Padding(0, 1, 0, 1), BackColor = Theme.Panel
+        };
         var button = RailButton(entry.Title, () => Guard(() => OpenChat(entry)), register: false);
         button.Selected = SameChat(activeChat, entry);
+        button.WrapTitle = button.Selected;
         button.Dock = DockStyle.Fill;
-        button.Padding = new Padding(Ui(10) + indent, 0, Ui(36), 0);
+        button.Padding = new Padding(Ui(9) + indent, 0, Ui(25), 0);
         var menu = Theme.Menu();
         menu.Items.Add(entry.Pinned ? L("Desafixar", "Unpin") : L("Fixar", "Pin"), null,
             (_, _) => Guard(() => ChangeChat(entry, current => current with { Pinned = !current.Pinned })));
@@ -327,6 +331,22 @@ internal sealed partial class MainWindow
         dialog.Shown += (_, _) => { DarkTitleBar.Apply(dialog.Handle); input.SelectAll(); input.Focus(); };
         if (dialog.ShowDialog(this) == DialogResult.OK && input.Text.Trim() is { Length: > 0 } title)
             ChangeChat(entry, current => current with { Title = title });
+    }
+
+    private void AddProjectsHeading()
+    {
+        var row = new Panel { Height = Ui(29), Margin = new Padding(0, Ui(9), 0, Ui(3)) };
+        var label = Theme.Label(L("Projetos", "Projects"), true);
+        label.AutoSize = false;
+        label.Location = new Point(Ui(4), Ui(3));
+        label.Size = new Size(Ui(75), Ui(24));
+        var add = Theme.IconButton(L("Abrir projeto", "Open project"), FluentIcon.Add, () => Guard(PickWorkspace));
+        add.MinimumSize = Size.Empty;
+        add.Size = new Size(Ui(25), Ui(26));
+        row.Controls.Add(label);
+        row.Controls.Add(add);
+        row.Resize += (_, _) => add.Location = new Point(Math.Max(0, row.Width - add.Width - Ui(2)), 0);
+        chatLinks.Controls.Add(row);
     }
 
     private void AddSectionTitle(string text)
