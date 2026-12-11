@@ -17,6 +17,7 @@ internal sealed class SettingsChoice : UserControl
         button.TrailingGlyph = FluentIcon.Down;
         button.Dock = DockStyle.Fill;
         button.Tone = ButtonTone.Surface;
+        button.FormField = true;
         button.TextAlign = ContentAlignment.MiddleLeft;
         menu.Closed += (_, e) =>
         {
@@ -197,8 +198,8 @@ internal sealed class SettingsRows : Panel
 
     public static RoundedSurface Field(TextBox field)
     {
-        var fill = Theme.Pick(Color.FromArgb(41, 35, 31), SystemColors.Window);
-        var surface = new RoundedSurface { Radius = 8, Fill = fill, Stroke = true, FocusStroke = true };
+        var fill = Theme.Pick(AmberTheme.Surface, SystemColors.Window);
+        var surface = new RoundedSurface { Radius = 8, Fill = fill, Stroke = true, StrokeColor = Theme.FieldEdge, FocusStroke = true };
         field.BackColor = fill;
         field.BorderStyle = BorderStyle.None;
         surface.Controls.Add(field);
@@ -226,7 +227,8 @@ internal sealed class SettingsRows : Panel
         description.Location = new Point(0, name.Bottom + Ui(4));
         var textEnd = description.Text.Length == 0 ? name.Bottom : description.Bottom;
         var rowHeight = Math.Max(Ui(58), textEnd + Ui(11));
-        var y = sideBySide ? (rowHeight - Ui(34)) / 2 : textEnd + Ui(8);
+        var standardFieldHeight = Ui(32);
+        var y = sideBySide ? (rowHeight - standardFieldHeight) / 2 : textEnd + Ui(8);
         var x = Math.Max(0, width - span);
         var lastBottom = y;
 
@@ -237,7 +239,7 @@ internal sealed class SettingsRows : Panel
             {
                 RichTextBox => Ui(190),
                 SettingsShortcuts shortcuts => shortcuts.ContentHeight,
-                _ => Ui(34)
+                _ => standardFieldHeight
             };
             if (x + widths[i] > width || span > width)
             {

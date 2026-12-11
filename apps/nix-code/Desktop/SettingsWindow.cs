@@ -54,6 +54,8 @@ internal sealed class SettingsView : UserControl
     private readonly Panel footer = new() { Dock = DockStyle.Bottom, BackColor = Theme.Canvas };
     private readonly RoundedSurface searchSurface;
     private SettingsSection section;
+    private bool sectionSelected;
+    private bool compactLayout;
     private bool arranging;
     private readonly Panel navigationHeader = new AmberSurfacePanel { Dock = DockStyle.Top };
     private readonly Label navigationTitle = Theme.Label("");
@@ -243,7 +245,7 @@ internal sealed class SettingsView : UserControl
         searchSurface.Resize += (_, _) =>
         {
             var left = Ui(32);
-            searchIcon.SetBounds(Ui(1), Ui(1), Ui(28), searchSurface.Height - Ui(2));
+            searchIcon.SetBounds(Ui(3), Ui(3), Ui(26), Math.Max(1, searchSurface.Height - Ui(6)));
             search.SetBounds(left, Math.Max(0, (searchSurface.Height - search.PreferredHeight) / 2),
                 Math.Max(0, searchSurface.Width - left - Ui(8)), search.PreferredHeight);
         };
@@ -294,8 +296,11 @@ internal sealed class SettingsView : UserControl
     private int Ui(int value) => LogicalToDeviceUnits(value);
     public void SetCompact(bool compact)
     {
+        if (compactLayout == compact) return;
+        compactLayout = compact;
         compactHeader.Height = Ui(46);
         compactHeader.Visible = compact;
+        ArrangeContent();
     }
     private string L(string pt, string english) => en ? english : pt;
     private static RoundedSurface Field(TextBox field) => SettingsRows.Field(field);
@@ -384,32 +389,49 @@ internal sealed class SettingsView : UserControl
 
     public void SelectSection(SettingsSection selected)
     {
-        foreach (var (id, page) in pages)
+        if (sectionSelected && section == selected)
         {
-            page.Link.Selected = id == selected;
-            page.Link.AccessibleDescription = id == selected ? L("Categoria selecionada", "Selected category") : null;
-            foreach (var row in page.Rows) row.Visible = id == selected;
+            viewport.ScrollTo(0);
+            return;
         }
+        var previous = sectionSelected ? pages[section] : null;
+        var next = pages[selected];
         section = selected;
-        title.Text = pages[section].Link.Text;
-        subtitle.Text = pages[section].Detail;
-        viewport.ScrollTo(0);
-        ArrangeContent();
+        sectionSelected = true;
+        content.SuspendLayout();
+        try
+        {
+            if (previous is not null)
+            {
+                previous.Link.Selected = false;
+                previous.Link.AccessibleDescription = null;
+            }
+            next.Link.Selected = true;
+            next.Link.AccessibleDescription = L("Categoria selecionada", "Selected category");
+            title.Text = next.Link.Text;
+            subtitle.Text = next.Detail;
+            viewport.ScrollTo(0);
+            ArrangeContent();
+            foreach (var row in next.Rows) row.Show();
+            if (previous is not null)
+                foreach (var row in previous.Rows) row.Hide();
+        }
+        finally { content.ResumeLayout(true); }
     }
 
     private void ArrangeContent()
     {
-        if (arranging) return;
+        if (arranging || !sectionSelected) return;
         arranging = true;
         try
         {
-            var gutter = Ui(compactHeader.Visible ? 16 : 24);
+            var gutter = Ui(compactLayout ? 16 : 24);
             var width = Math.Min(Ui(896) - gutter * 2, Math.Max(1, viewport.ViewWidth - gutter * 2));
             var x = Math.Max(Ui(10), (viewport.ViewWidth - width) / 2);
             title.MaximumSize = subtitle.MaximumSize = new Size(width, 0);
             title.Location = new Point(x, Ui(27));
             subtitle.Location = new Point(x, title.Bottom + Ui(6));
-            var y = subtitle.Bottom + Ui(23);
+            var y = subtitle.Bottom + Ui(12);
             foreach (var row in pages[section].Rows)
             {
                 row.BackColor = Theme.Canvas;

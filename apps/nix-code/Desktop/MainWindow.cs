@@ -7,7 +7,7 @@ internal sealed partial class MainWindow : Form, IMessageFilter
     private readonly Settings options;
     private readonly bool en;
     private readonly Face face = new();
-    private readonly TabControl tabs = new() { Dock = DockStyle.Fill, Padding = new(12, 6) };
+    private readonly AmberToolTabs tabs;
     private readonly ListBox files = new()
     {
         Dock = DockStyle.Fill, BackColor = Theme.Panel, ForeColor = Theme.Ink, BorderStyle = BorderStyle.None,
@@ -30,7 +30,7 @@ internal sealed partial class MainWindow : Form, IMessageFilter
     private readonly ComboBox profiles;
     private readonly FluentButton stop;
     private readonly List<Control> idleControls = [];
-    private readonly Dictionary<TabPage, (SourceFile Source, CodeEditor Editor)> editors = [];
+    private readonly Dictionary<Panel, (SourceFile Source, CodeEditor Editor)> editors = [];
     private IReadOnlyList<string> fileIndex = [];
     private List<Message> conversation = [];
     private Workspace? workspace;
@@ -46,6 +46,7 @@ internal sealed partial class MainWindow : Form, IMessageFilter
     {
         this.options = options;
         en = options.Language == "en";
+        tabs = new AmberToolTabs(en);
         Text = "NIX Amber";
         Font = Theme.Sans;
         BackColor = Theme.Panel;
@@ -133,22 +134,26 @@ internal sealed partial class MainWindow : Form, IMessageFilter
     private Control MakeExplorer()
     {
         var panel = new Panel { Dock = DockStyle.Fill };
-        pathFilter.Width = 166;
         pathFilter.PlaceholderText = L("Filtrar arquivos…", "Filter files…");
         pathFilter.TextChanged += (_, _) => ShowFiles();
         files.DoubleClick += (_, _) => Guard(OpenSelected);
         files.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter) Guard(OpenSelected); };
         var title = Theme.Label(L("PROJETO", "PROJECT"));
         title.ForeColor = Theme.Gold;
-        Theme.Place(panel, files, Theme.Row(title), Theme.Row(pathFilter),
+        var search = SettingsRows.Field(pathFilter);
+        search.Size = new Size(Ui(216), Ui(32));
+        var filterRow = Theme.Row(search);
+        filterRow.Resize += (_, _) =>
+            search.Width = Math.Max(1, Math.Min(Ui(216), filterRow.ClientSize.Width - filterRow.Padding.Horizontal - search.Margin.Horizontal));
+        Theme.Place(panel, files, Theme.Row(title), filterRow,
             Theme.Row(IdleButton(L("Atualizar", "Refresh"), RefreshFiles),
                 IdleButton("Git", () => _ = UserGitAsync("status"))));
-        return panel;
+        return ToolViewport(panel, 155, filterRow, files);
     }
 
-    private static TabPage MakeTab(string title, Control content)
+    private static Panel MakeTab(string title, Control content)
     {
-        var tab = new TabPage(title) { BackColor = Theme.Canvas };
+        var tab = new AmberContentPanel { Text = title };
         tab.Controls.Add(content);
         return tab;
     }
@@ -157,16 +162,33 @@ internal sealed partial class MainWindow : Form, IMessageFilter
     {
         var panel = new Panel { Dock = DockStyle.Fill };
         commandInput.PlaceholderText = L("Comando a confirmar no workspace…", "Command to approve for this workspace…");
-        commandInput.Width = 155;
         commandInput.MaxLength = 4096;
         commandInput.KeyDown += (_, e) =>
         {
             if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; _ = ManualShellAsync(); }
         };
-        Theme.Place(panel, terminal, Theme.Row(Theme.Label("TERMINAL", true), commandInput,
+        var command = SettingsRows.Field(commandInput);
+        command.Size = new Size(Ui(250), Ui(32));
+        var commandRow = Theme.Row(Theme.Label("TERMINAL", true), command,
             IdleButton(L("Executar…", "Run…"), () => _ = ManualShellAsync()),
-            Theme.Button(L("Limpar", "Clear"), terminal.Clear)));
-        return panel;
+            Theme.Button(L("Limpar", "Clear"), terminal.Clear));
+        commandRow.WrapContents = true;
+        commandRow.Resize += (_, _) =>
+            command.Width = Math.Max(1, Math.Min(Ui(250), commandRow.ClientSize.Width - commandRow.Padding.Horizontal - command.Margin.Horizontal));
+        Theme.Place(panel, terminal, commandRow);
+        return ToolViewport(panel, 150, commandRow, terminal);
+    }
+
+    private Control ToolViewport(Panel content, int minimumHeight, Control inputRow, Control output)
+    {
+        var viewport = new ScrollViewport { UseAmberContent = true, ReducedMotion = options.ReducedMotion };
+        content.Dock = DockStyle.None;
+        viewport.Attach(content);
+        viewport.SizeChanged += (_, _) => viewport.SetExtent(Math.Max(Ui(minimumHeight), viewport.ViewHeight));
+        inputRow.Enter += (_, _) => viewport.Reveal(inputRow);
+        output.Enter += (_, _) => viewport.Reveal(output);
+        viewport.SetExtent(Ui(minimumHeight));
+        return viewport;
     }
 
     private void PickWorkspace()
@@ -224,13 +246,13 @@ internal sealed partial class MainWindow : Form, IMessageFilter
     {
         if (workspace is null || files.SelectedItem is not string path) return;
         var existing = editors.FirstOrDefault(tab => tab.Value.Source.Path == path);
-        if (existing.Key is not null) { tabs.SelectedTab = existing.Key; return; }
+        if (existing.Key is not null) { tabs.SelectPage(existing.Key); return; }
         var source = workspace.Read(path);
         var editor = new CodeEditor(source.Text);
         var page = MakeTab(Path.GetFileName(path), editor);
         editors[page] = (source, editor);
-        tabs.TabPages.Add(page);
-        tabs.SelectedTab = page;
+        tabs.AddPage(page);
+        tabs.SelectPage(page);
         editor.Box.KeyDown += (_, e) =>
         {
             if (e.Control && e.KeyCode == Keys.S) { e.SuppressKeyPress = true; _ = SaveSelectedAsync(); }
@@ -242,18 +264,18 @@ internal sealed partial class MainWindow : Form, IMessageFilter
 
     private void CloseEditor()
     {
-        if (tabs.SelectedTab is not { } page || !editors.TryGetValue(page, out var data)) return;
+        if (tabs.SelectedPage is not { } page || !editors.TryGetValue(page, out var data)) return;
         if (data.Editor.Box.Modified && MessageBox.Show(this,
             L("Descartar sua edição pendente?", "Discard your unsaved changes?"), "NIX Amber",
             MessageBoxButtons.YesNo) != DialogResult.Yes) return;
         editors.Remove(page);
-        tabs.TabPages.Remove(page);
+        tabs.RemovePage(page);
         page.Dispose();
     }
 
     private void FindInEditor()
     {
-        if (tabs.SelectedTab is not { } page || !editors.TryGetValue(page, out var data)) return;
+        if (tabs.SelectedPage is not { } page || !editors.TryGetValue(page, out var data)) return;
         using var dialog = new Form { Text = L("Buscar no arquivo", "Find in file"), ClientSize = new(430, 50),
             StartPosition = FormStartPosition.CenterParent, FormBorderStyle = FormBorderStyle.FixedDialog, BackColor = Theme.Panel };
         var field = Theme.Field();
@@ -274,7 +296,7 @@ internal sealed partial class MainWindow : Form, IMessageFilter
 
     private async Task SaveSelectedAsync()
     {
-        if (job is not null || workspace is null || memory is null || tabs.SelectedTab is not { } page ||
+        if (job is not null || workspace is null || memory is null || tabs.SelectedPage is not { } page ||
             !editors.TryGetValue(page, out var data)) return;
         await WorkAsync(async ct =>
         {
@@ -640,7 +662,11 @@ internal sealed partial class MainWindow : Form, IMessageFilter
             railTimer.Stop();
             collapseSettingsNavigation = false;
             focusSearchAfterOpening = false;
-            var view = new SettingsView(options, en, section);
+            var view = new SettingsView(options, en, section)
+            {
+                Visible = false,
+                Bounds = conversationPage.ClientRectangle
+            };
             settingsView = view;
             view.CloseRequested += CloseSettings;
             view.CategoriesRequested += anchor => ToggleNavigation(anchor);
@@ -650,16 +676,19 @@ internal sealed partial class MainWindow : Form, IMessageFilter
                 profiles.SelectedIndex = options.Profile;
                 PopulateStatus();
             };
-            readingColumn.Hide();
-            threadHeader.Hide();
-            toolsPane.Hide();
-            chatNavigation.Hide();
-            navigation.Controls.Add(view.Navigation);
-            conversationPage.Controls.Add(view);
-            view.BringToFront();
-            ApplyPaneWidths();
-            RefreshWindowMaterial();
-            UpdateChatNavigation();
+            ApplyInternalLayout(() =>
+            {
+                navigation.Controls.Add(view.Navigation);
+                conversationPage.Controls.Add(view);
+                view.BringToFront();
+                view.Show();
+                readingColumn.Hide();
+                threadHeader.Hide();
+                toolsPane.Hide();
+                chatNavigation.Hide();
+                ApplyPaneWidths();
+                UpdateChatNavigation();
+            });
             if (NarrowWindow) view.FocusHeading();
             else view.FocusSearch();
         }
@@ -672,16 +701,20 @@ internal sealed partial class MainWindow : Form, IMessageFilter
         var view = settingsView;
         if (view is null) return;
         CloseNavigationOverlay(false);
-        settingsView = null;
+        ApplyInternalLayout(() =>
+        {
+            settingsView = null;
+            titleEditTarget = null;
+            chatNavigation.Show();
+            threadHeader.Show();
+            readingColumn.Show();
+            toolsPane.Visible = options.ShowTools;
+            view.Hide();
+            view.Navigation.Hide();
+            ApplyPaneWidths();
+            UpdateChatNavigation();
+        });
         view.Dispose();
-        titleEditTarget = null;
-        chatNavigation.Show();
-        threadHeader.Show();
-        readingColumn.Show();
-        toolsPane.Visible = options.ShowTools;
-        ApplyPaneWidths();
-        RefreshWindowMaterial();
-        UpdateChatNavigation();
         conversationView.ScrollOffset = settingsReturnOffset;
         taskInput.Focus();
         if (closeAfterSettings)

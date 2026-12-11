@@ -108,3 +108,9 @@ A referência do NIX orientou a proporção da lateral, a posição do rosto e o
 
 - A gravação de referência mostrou sobreposição de superfícies ao maximizar com Ferramentas abertas. O layout dos painéis de conversa e navegação passou a ser suspenso e retomado em conjunto. O ensaio com buffer global foi descartado após alterar a pintura estável do compositor e do filtro de arquivos.
 - A pintura opaca do gradiente usa cópia nativa em escala 1:1 quando a transformação do destino é compatível. As transições mantêm os comandos, estilos e animações do Windows. A gravação e a medição de cada quadro ficam no ESTRELINHA.
+
+## 2026-12-11 — Fidelidade e navegação interna do Amber
+
+- O HTML original e o protótipo V3 foram renderizados a 96 DPI em área cliente equivalente. A barra de título foi alinhada ao início dos menus e os campos de Configurações usam as medidas e a superfície do protótipo.
+- Ferramentas usa abas Amber no lugar da moldura nativa de TabControl, com navegação pelo teclado, páginas e editores preservados e rolagem nas áreas compactas.
+- Configurações e Ferramentas agrupam as mudanças de layout antes da repintura. As transições nativas da janela e os recursos do Organic Face mantêm a revisão-base.

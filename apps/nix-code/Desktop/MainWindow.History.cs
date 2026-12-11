@@ -97,7 +97,7 @@ internal sealed partial class MainWindow
         }
         if (switching)
         {
-            foreach (var page in editors.Keys.ToArray()) { tabs.TabPages.Remove(page); page.Dispose(); }
+            foreach (var page in editors.Keys.ToArray()) { tabs.RemovePage(page); page.Dispose(); }
             editors.Clear();
         }
         workspace = selected;

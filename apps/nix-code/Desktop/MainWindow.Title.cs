@@ -40,7 +40,7 @@ internal sealed partial class MainWindow
         goForward = Theme.IconButton(L("Avançar", "Forward"), FluentIcon.Forward, () => Guard(() => NavigateChat(forwardChats, backChats)));
         titleNavigation = Theme.Row(toggle, goBack, goForward);
         titleNavigation.Dock = DockStyle.Left;
-        titleNavigation.Padding = new Padding(Ui(5), 0, Ui(4), 0);
+
         foreach (var button in new[] { toggle, goBack, goForward })
         {
             button.Size = new Size(Ui(29), Ui(29));
@@ -261,8 +261,9 @@ internal sealed partial class MainWindow
         var metrics = (Narrow: NarrowWindow, Dpi: DeviceDpi);
         if (metrics != titleMenuMetrics)
         {
+            titleNavigation.Padding = new Padding(Ui(metrics.Narrow ? 5 : 14), Ui(4), Ui(4), 0);
             foreach (Control button in titleNavigation.Controls)
-                button.Size = new Size(Ui(metrics.Narrow ? 25 : 29), Ui(29));
+                button.Size = new Size(Ui(metrics.Narrow ? 25 : 36), Ui(29));
             titleMenuWidth = titleNavigation.GetPreferredSize(Size.Empty).Width +
                 titleMenu.GetPreferredSize(Size.Empty).Width + Ui(4);
             titleMenuMetrics = metrics;

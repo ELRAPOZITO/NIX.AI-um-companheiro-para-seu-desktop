@@ -122,8 +122,8 @@ internal sealed class ScrollViewport : Panel, IMessageFilter
             return false;
         var next = (Keys)message.WParam.ToInt32() switch
         {
-            Keys.PageDown => offset + ViewHeight,
-            Keys.PageUp => offset - ViewHeight,
+            Keys.PageDown when ModifierKeys == Keys.None => offset + ViewHeight,
+            Keys.PageUp when ModifierKeys == Keys.None => offset - ViewHeight,
             Keys.Home when ModifierKeys == Keys.Control => 0,
             Keys.End when ModifierKeys == Keys.Control => Limit,
             Keys.Up when indicator.Focused => offset - this.LogicalToDeviceUnits(25),

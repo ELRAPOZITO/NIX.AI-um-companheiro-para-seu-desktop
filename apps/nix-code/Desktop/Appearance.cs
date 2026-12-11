@@ -33,6 +33,7 @@ internal static class Theme
     public static Color Hover => Pick(AmberTheme.Composite(Color.FromArgb(13, Color.White), Control), SystemColors.Highlight);
     public static Color Pressed => Pick(AmberTheme.Composite(Color.FromArgb(24, Color.White), Control), SystemColors.Highlight);
     public static Color Edge => Pick(AmberTheme.Composite(AmberTheme.GlassEdge, Control), SystemColors.ControlDark);
+    public static Color FieldEdge => Pick(AmberTheme.Composite(Color.FromArgb(64, 202, 161, 111), AmberTheme.Surface), SystemColors.WindowText);
     public static Color Ink => Pick(AmberTheme.Text, SystemColors.WindowText);
     public static Color Muted => Pick(AmberTheme.Muted, SystemColors.WindowText);
     public static Color Gold => Pick(AmberTheme.Amber, SystemColors.Highlight);
@@ -418,7 +419,7 @@ internal static class Theme
     }
 }
 
-internal sealed class FluentButton : Button
+internal class FluentButton : Button
 {
     private bool hover;
     private bool down;
@@ -440,6 +441,8 @@ internal sealed class FluentButton : Button
     internal bool WrapTitle { get; set; }
 
     internal Func<bool>? ShowsBackdrop;
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal bool FormField { get; set; }
 
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     internal string Subtitle { get; set; } = "";
@@ -546,7 +549,8 @@ internal sealed class FluentButton : Button
         var highContrastHighlight = Enabled && Theme.HighContrast && (down || hover || Selected || primary);
         var fill = highContrastHighlight ? SystemColors.Highlight :
             Tone == ButtonTone.Swatch ? Theme.Pick(BackColor, SystemColors.Control) :
-            primary ? Theme.Gold : Tone == ButtonTone.Surface ? Theme.Control :
+            primary ? Theme.Gold : FormField ? Theme.Pick(AmberTheme.Surface, SystemColors.Window) :
+            Tone == ButtonTone.Surface ? Theme.Control :
             Selected ? Color.FromArgb(9, Color.White) : Color.Transparent;
         var ink = !Enabled ? (Theme.HighContrast ? SystemColors.GrayText : Color.FromArgb(160, Theme.Muted)) :
             highContrastHighlight ? SystemColors.HighlightText :
@@ -573,6 +577,11 @@ internal sealed class FluentButton : Button
         {
             using var highlight = new SolidBrush(Color.FromArgb(down ? 23 : (int)Math.Round(13 * hoverAmount), Color.White));
             graphics.FillPath(highlight, shape);
+        }
+        if (FormField && !Theme.HighContrast)
+        {
+            using var edge = new Pen(Theme.FieldEdge);
+            graphics.DrawPath(edge, shape);
         }
         if (Focused && ShowFocusCues || Tone == ButtonTone.Swatch && hover)
         {

@@ -113,11 +113,10 @@ internal sealed partial class MainWindow
 
         BuildFaceSlot();
 
-        tabs.TabPages.Add(MakeTab(L("Projeto", "Project"), MakeExplorer()));
-        tabs.TabPages.Add(MakeTab(L("Etapas", "Activity"), activity));
-        tabs.TabPages.Add(MakeTab(L("Alterações", "Changes"), changes));
-        tabs.TabPages.Add(MakeTab("Terminal", MakeTerminal()));
-        EnableDarkTabs();
+        tabs.AddPage(MakeTab(L("Projeto", "Project"), MakeExplorer()));
+        tabs.AddPage(MakeTab(L("Etapas", "Activity"), activity));
+        tabs.AddPage(MakeTab(L("Alterações", "Changes"), changes));
+        tabs.AddPage(MakeTab("Terminal", MakeTerminal()));
         var fileButtonBar = Theme.Row(IdleButton(L("Salvar", "Save"), () => _ = SaveSelectedAsync(), icon: FluentIcon.Save),
             IdleButton(L("Fechar", "Close tab"), CloseEditor, icon: FluentIcon.Remove),
             Theme.IconButton(L("Buscar no arquivo", "Find in file"), FluentIcon.Find, FindInEditor),
@@ -134,7 +133,7 @@ internal sealed partial class MainWindow
         }
         fileButtonBar.SizeChanged += (_, _) =>
         {
-            var iconOnly = fileButtonBar.Width < Ui(320);
+            var iconOnly = fileButtonBar.Width < Ui(440);
             foreach (var (button, caption) in fileActions)
             {
                 button.Text = iconOnly ? "" : caption;
@@ -589,19 +588,13 @@ internal sealed partial class MainWindow
         menu.Items.Add(group);
     }
 
-    private void EnableDarkTabs()
+    private void ApplyInternalLayout(Action update)
     {
-        tabs.DrawMode = TabDrawMode.OwnerDrawFixed;
-        tabs.ItemSize = new Size(88, 31);
-        tabs.DrawItem += (_, e) =>
-        {
-            var selection = e.Index == tabs.SelectedIndex;
-            using var surface = new SolidBrush(selection ? Theme.Control : Theme.Panel);
-            e.Graphics.FillRectangle(surface, e.Bounds);
-            TextRenderer.DrawText(e.Graphics, tabs.TabPages[e.Index].Text, Theme.Sans, e.Bounds,
-                selection ? Theme.Gold : Theme.Muted, TextFormatFlags.VerticalCenter |
-                    TextFormatFlags.HorizontalCenter | TextFormatFlags.EndEllipsis);
-        };
+        // Mantém as superfícies existentes até que as medidas da nova tela estejam prontas.
+        Control[] regions = [this, sideArea, navigation, conversationPage, readingColumn];
+        foreach (var region in regions) region.SuspendLayout();
+        try { update(); }
+        finally { ResumeNativePanes(regions); }
     }
 
     private void ApplyPaneWidths()
@@ -621,20 +614,23 @@ internal sealed partial class MainWindow
             if (restoreOverlayFocus) navigationToggle?.Focus();
         }
         var stackTools = compact && (ClientSize.Height >= Ui(465) || ClientSize.Width < Ui(565));
-        if (stackTools != toolsStacked)
+        var movingTools = stackTools != toolsStacked;
+        if (movingTools)
         {
             toolsStacked = stackTools;
-            var visible = settingsView is null && options.ShowTools;
             toolsPane.Hide();
             toolsPane.Dock = stackTools ? DockStyle.Top : DockStyle.Right;
-            toolsPane.Parent = stackTools ? readingColumn : this;
-            if (stackTools) toolsPane.SendToBack();
-            else Controls.SetChildIndex(toolsPane, Controls.GetChildIndex(conversationPage) + 1);
-            toolsPane.Visible = visible;
         }
         if (stackTools) toolsPane.Height = Math.Clamp((ClientSize.Height - TitleHeight) / 3, Ui(82), Ui(220));
         else toolsPane.Width = Math.Min(Math.Clamp(ClientSize.Width / 3, Ui(210), Ui(445)),
             Math.Max(Ui(160), ClientSize.Width - navRail.Width - Ui(335)));
+        if (movingTools)
+        {
+            toolsPane.Parent = stackTools ? readingColumn : this;
+            if (stackTools) toolsPane.SendToBack();
+            else Controls.SetChildIndex(toolsPane, Controls.GetChildIndex(conversationPage) + 1);
+            toolsPane.Visible = settingsView is null && options.ShowTools;
+        }
         settingsView?.SetCompact(compact);
         if (compact)
         {
@@ -674,18 +670,21 @@ internal sealed partial class MainWindow
         if (settingsView is not null)
         {
             collapseSettingsNavigation = !collapseSettingsNavigation;
-            ApplyPaneWidths();
+            ApplyInternalLayout(ApplyPaneWidths);
             return;
         }
         if (!CanExpandSidebar())
         {
-            toolsPane.Visible = false;
-            options.ShowTools = false;
-            options.ShowSidebar = true;
+            ApplyInternalLayout(() =>
+            {
+                options.ShowTools = false;
+                options.ShowSidebar = true;
+                toolsPane.Hide();
+            });
         }
         else options.ShowSidebar = !options.ShowSidebar;
         options.Save();
-        if (!Theme.Animate) { ApplyPaneWidths(); return; }
+        if (!Theme.Animate) { ApplyInternalLayout(ApplyPaneWidths); return; }
         railFrom = Math.Max(0, sideArea.Width - navRail.Width);
         railTo = options.ShowSidebar ? SidebarWidth + sideDivider.Width : 0;
         navigation.Visible = sideDivider.Visible = true;
@@ -800,15 +799,18 @@ internal sealed partial class MainWindow
     {
         if (settingsView is not null) return;
         var show = !toolsPane.Visible || tabs.SelectedIndex != tab;
-        if (show) tabs.SelectedIndex = tab;
-        SetToolsVisible(show);
+        SetToolsVisible(show, show ? tab : null);
     }
 
-    private void SetToolsVisible(bool value)
+    private void SetToolsVisible(bool value, int? selected = null)
     {
-        toolsPane.Visible = value;
-        options.ShowTools = value;
-        ApplyPaneWidths();
+        ApplyInternalLayout(() =>
+        {
+            if (selected is int page) tabs.SelectedIndex = page;
+            options.ShowTools = value;
+            toolsPane.Visible = value;
+            ApplyPaneWidths();
+        });
         options.Save();
     }
 
