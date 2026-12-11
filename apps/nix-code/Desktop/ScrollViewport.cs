@@ -36,6 +36,10 @@ internal sealed class ScrollViewport : Panel, IMessageFilter
     internal bool ReducedMotion { get; set; }
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     internal bool UseAmberContent { get; init; }
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal int ScrollbarWidth { get; init; } = 13;
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal int RestingThumbWidth { get; init; } = 3;
     private int Limit => Math.Max(0, extent - ViewHeight);
 
     public void Attach(Control view)
@@ -76,7 +80,7 @@ internal sealed class ScrollViewport : Panel, IMessageFilter
         updating = true;
         try
         {
-            if (IsHandleCreated) indicator.Width = this.LogicalToDeviceUnits(13);
+            if (IsHandleCreated) indicator.Width = this.LogicalToDeviceUnits(ScrollbarWidth);
             offset = Math.Min(offset, Limit);
             content.SetBounds(0, -offset, ViewWidth, extent);
             indicator.TabStop = Limit > 0;
@@ -181,7 +185,8 @@ internal sealed class ScrollViewport : Panel, IMessageFilter
             else Theme.PaintBehind(this, e.Graphics);
             if (owner.Limit == 0 || Height <= 2) return;
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            var width = Math.Max(2, this.LogicalToDeviceUnits(3) + this.LogicalToDeviceUnits(5) * expansion);
+            var width = Math.Max(2, this.LogicalToDeviceUnits(owner.RestingThumbWidth) +
+                this.LogicalToDeviceUnits(8 - owner.RestingThumbWidth) * expansion);
             using var thumb = new GraphicsPath();
             thumb.AddRoundedRectangle(new RectangleF((Width - width) / 2f, ThumbTop + 1, width, ThumbHeight - 2),
                 new SizeF(width / 2, width / 2));

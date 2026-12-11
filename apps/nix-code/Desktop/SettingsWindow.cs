@@ -34,15 +34,15 @@ internal sealed class SettingsView : UserControl
     private readonly SettingsNumber sleepMinutes = new(0, 60);
     private readonly SettingsSwitch kawaii = new();
     private readonly SettingsSwitch showTools = new();
-    private readonly Button[] palette = new Button[6];
+    private readonly SettingsSwatch[] palette = new SettingsSwatch[6];
     private readonly string[] models;
     private readonly string[] online;
     private int editing;
     private CancellationTokenSource? active;
     private bool closeRequested;
 
-    private readonly ScrollViewport viewport = new() { BackColor = Theme.Canvas };
-    private readonly ScrollViewport categoryViewport = new() { BackColor = Theme.Panel };
+    private readonly ScrollViewport viewport = new() { BackColor = Theme.Canvas, ScrollbarWidth = 10, RestingThumbWidth = 6 };
+    private readonly ScrollViewport categoryViewport = new() { BackColor = Theme.Panel, ScrollbarWidth = 10, RestingThumbWidth = 6 };
     private readonly Panel content = new() { BackColor = Theme.Canvas };
     private readonly Panel categoryList = new AmberSurfacePanel();
     private readonly TextBox search = Theme.Field();
@@ -76,8 +76,8 @@ internal sealed class SettingsView : UserControl
         Dock = DockStyle.Fill;
         BackColor = Theme.Canvas;
         ForeColor = Theme.Ink;
-        Font = Theme.Sans;
-        viewport.ReducedMotion = categoryViewport.ReducedMotion = options.ReducedMotion;
+        Font = SettingsStyle.Body;
+        ApplySettingsMotion(options.ReducedMotion);
         models = (string[])options.Models.Clone();
         online = (string[])options.OnlineModels.Clone();
         runtime.Text = options.Runtime;
@@ -87,7 +87,7 @@ internal sealed class SettingsView : UserControl
         endpoint.TextChanged += (_, _) => key.Clear();
         backend = new("GGUF", L("API compatível", "Compatible API"));
         backend.SelectedIndex = options.Backend == "GGUF" ? 0 : 1;
-        language = new("Português", "English");
+        language = new("Português (Brasil)", "English");
         language.SelectedIndex = options.Language == "en" ? 1 : 0;
         wsl = new("PowerShell");
         if (options.Wsl is { } distribution) { wsl.Items.Add(distribution); wsl.SelectedIndex = 1; }
@@ -103,6 +103,7 @@ internal sealed class SettingsView : UserControl
         catalog = new(Downloads.Models.Select(asset => $"{asset.Name} · {asset.Bytes / 1e9:0.00} GB").ToArray());
         vulkan.Checked = options.Vulkan;
         reduce.Checked = options.ReducedMotion;
+        reduce.CheckedChanged += (_, _) => ApplySettingsMotion(reduce.Checked);
         glow.Value = options.Glow;
         calls.Value = options.MaxCalls;
         showTools.Checked = options.ShowTools;
@@ -220,8 +221,9 @@ internal sealed class SettingsView : UserControl
         AddGroup(L("Ferramentas", "Tools"), SettingsSection.System);
         AddGroup(L("Suporte", "Support"), SettingsSection.Diagnostics);
 
-        title.Font = Theme.SettingsTitle;
-        subtitle.Font = Theme.Sans;
+        title.Font = SettingsStyle.Title;
+        title.ForeColor = SettingsStyle.Heading;
+        subtitle.Font = SettingsStyle.Body;
         content.Controls.AddRange([title, subtitle]);
         viewport.Attach(content);
         search.PlaceholderText = L("Pesquisar configurações", "Search settings");
@@ -234,12 +236,15 @@ internal sealed class SettingsView : UserControl
             if (match is not null) match.Link.PerformClick();
             e.SuppressKeyPress = true;
         };
-        searchSurface = Field(search);
+        searchSurface = SettingsRows.Field(search, 9);
+        search.Font = SettingsStyle.Body;
         navigationTitle.Text = L("Configurações", "Settings");
-        navigationTitle.Font = Theme.Subtitle;
+        navigationTitle.Font = SettingsStyle.NavigationTitle;
+        navigationTitle.ForeColor = SettingsStyle.Heading;
         navigationTitle.BackColor = Color.Transparent;
         var searchIcon = Theme.IconButton(L("Pesquisar configurações", "Search settings"), FluentIcon.Find, FocusSearch);
         searchIcon.TabStop = false;
+        searchIcon.MinimumSize = Size.Empty;
         searchIcon.ForeColor = Theme.Muted;
         searchSurface.Controls.Add(searchIcon);
         searchSurface.Resize += (_, _) =>
@@ -256,40 +261,51 @@ internal sealed class SettingsView : UserControl
         Navigation.Controls.Add(navigationHeader);
         navigationHeader.Resize += (_, _) =>
         {
-            navigationTitle.Location = new Point(Ui(13), Ui(15));
-            searchSurface.SetBounds(Ui(12), Ui(44), Math.Max(0, navigationHeader.Width - Ui(24)), Ui(36));
+            navigationTitle.Location = new Point(Ui(13), Ui(17));
+            searchSurface.SetBounds(Ui(12), Ui(48), Math.Max(0, navigationHeader.Width - Ui(24)), Ui(36));
         };
-        Navigation.Resize += (_, _) => { navigationHeader.Height = Ui(90); ArrangeCategories(); };
+        Navigation.Resize += (_, _) => { navigationHeader.Height = Ui(88); ArrangeCategories(); };
         categoryViewport.Resize += (_, _) => ArrangeCategories();
 
         var save = Theme.Button(L("Salvar", "Save"), Save, true, FluentIcon.Save);
         var back = Action(L("Voltar ao chat", "Back to chat"), RequestClose);
+        save.Font = SettingsStyle.Body;
+        save.AutoSize = back.AutoSize = false;
+        status.Font = SettingsStyle.Small;
         status.AutoEllipsis = true;
         status.AutoSize = false;
         footer.Controls.AddRange([save, back, status]);
         footer.Paint += (_, e) =>
         {
-            using var stroke = new Pen(Theme.ComposerStroke);
-            e.Graphics.DrawLine(stroke, Ui(12), 0, footer.Width - Ui(12), 0);
+            using var stroke = new Pen(SettingsStyle.Divider);
+            e.Graphics.DrawLine(stroke, 0, 0, footer.Width, 0);
         };
         footer.Resize += (_, _) =>
         {
-            save.Location = new Point(Ui(12), Ui(9));
-            back.Location = new Point(save.Right + Ui(8), Ui(9));
+            var margin = Ui(compactLayout ? 16 : 24);
+            var saveWidth = SettingsStyle.ButtonWidth(save);
+            var backWidth = SettingsStyle.ButtonWidth(back);
+            save.SetBounds(Math.Max(margin, footer.Width - margin - saveWidth), Ui(10), saveWidth, Ui(36));
+            back.SetBounds(Math.Max(margin, save.Left - Ui(8) - backWidth), Ui(10), backWidth, Ui(36));
             var separate = footer.Width < Ui(590);
-            status.SetBounds(separate ? Ui(12) : back.Right + Ui(10), separate ? Ui(47) : Ui(9),
-                Math.Max(0, footer.Width - (separate ? Ui(24) : back.Right + Ui(24))), Ui(30));
+            status.SetBounds(margin, separate ? Ui(48) : Ui(12),
+                Math.Max(0, separate ? footer.Width - 2 * margin : back.Left - margin - Ui(8)), Ui(26));
         };
         categories = Theme.Button(L("Categorias", "Categories"), () => { }, icon: FluentIcon.Pane);
+        categories.Font = SettingsStyle.Body;
+        categories.FormField = true;
+        categories.AutoSize = false;
         categories.Click += (_, _) => CategoriesRequested?.Invoke(categories);
-        categories.Location = new Point(Ui(16), Ui(7));
         compactHeader.Controls.Add(categories);
         compactHeader.Visible = false;
         Controls.Add(viewport);
         Controls.Add(footer);
         Controls.Add(compactHeader);
         viewport.Resize += (_, _) => ArrangeContent();
-        Resize += (_, _) => footer.Height = Ui(Width < Ui(590) ? 82 : 51);
+        Resize += (_, _) => ArrangeFrame();
+        DpiChangedAfterParent += (_, _) => ArrangeFrame();
+        status.TextChanged += (_, _) => ArrangeFrame();
+        ArrangeFrame();
         SelectSection(initialSection);
     }
 
@@ -300,16 +316,37 @@ internal sealed class SettingsView : UserControl
         compactLayout = compact;
         compactHeader.Height = Ui(46);
         compactHeader.Visible = compact;
+        ArrangeFrame();
+    }
+    private void ArrangeFrame()
+    {
+        var inset = compactLayout ? 0 : Math.Max(0, (Width - Ui(896)) / 2);
+        viewport.Padding = new Padding(inset, 0, inset, 0);
+        footer.Height = Ui(Width < Ui(590) && status.Text.Length > 0 ? 80 : compactLayout ? 52 : 60);
+        categories.SetBounds(Ui(16), Ui(7), SettingsStyle.ButtonWidth(categories), Ui(36));
         ArrangeContent();
     }
+
     private string L(string pt, string english) => en ? english : pt;
-    private static RoundedSurface Field(TextBox field) => SettingsRows.Field(field);
+    private static RoundedSurface Field(TextBox field)
+    {
+        field.Font = SettingsStyle.Body;
+        return SettingsRows.Field(field);
+    }
+
+    private void ApplySettingsMotion(bool reduced)
+    {
+        viewport.ReducedMotion = categoryViewport.ReducedMotion = !SettingsStyle.AllowsMotion(reduced);
+        reduce.ReducedMotion = showTools.ReducedMotion = vulkan.ReducedMotion = kawaii.ReducedMotion = reduced;
+    }
     private static SettingsRows Row(string caption, string detail, params Control[] fields) => new(caption, detail, fields);
 
     private static FluentButton Action(string text, Action click)
     {
         var button = Theme.Button(text, click);
         button.Tone = ButtonTone.Surface;
+        button.Font = SettingsStyle.Body;
+        button.FormField = true;
         return button;
     }
 
@@ -324,8 +361,10 @@ internal sealed class SettingsView : UserControl
     {
         var button = Theme.Button(caption, () => { SelectSection(id); CategorySelected?.Invoke(); }, icon: icon);
         button.AutoSize = false;
+        button.Font = SettingsStyle.Body;
         button.TextAlign = ContentAlignment.MiddleLeft;
         button.AccessibleName = caption;
+        button.GotFocus += (_, _) => categoryViewport.Reveal(button);
         categoryList.Controls.Add(button);
         pages.Add(id, new Page(button, detail, keywords, rows));
         foreach (var row in rows)
@@ -345,7 +384,7 @@ internal sealed class SettingsView : UserControl
     private void AddGroup(string name, params SettingsSection[] sections)
     {
         var label = Theme.Label(name, true);
-        label.Font = Theme.Small;
+        label.Font = SettingsStyle.Small;
         label.BackColor = Color.Transparent;
         categoryList.Controls.Add(label);
         groups.Add((label, sections));
@@ -376,8 +415,8 @@ internal sealed class SettingsView : UserControl
                 var show = matches.Contains(id);
                 button.Visible = show;
                 if (!show) continue;
-                button.SetBounds(Ui(7), y, Math.Max(1, categoryViewport.ViewWidth - Ui(12)), Ui(AmberTheme.RowHeight));
-                y += Ui(AmberTheme.RowHeight);
+                button.SetBounds(Ui(7), y, Math.Max(1, categoryViewport.ViewWidth - Ui(12)), Ui(38));
+                y += Ui(38);
             }
             if (matches.Length > 0) y += Ui(8);
         }
@@ -429,9 +468,9 @@ internal sealed class SettingsView : UserControl
             var width = Math.Min(Ui(896) - gutter * 2, Math.Max(1, viewport.ViewWidth - gutter * 2));
             var x = Math.Max(Ui(10), (viewport.ViewWidth - width) / 2);
             title.MaximumSize = subtitle.MaximumSize = new Size(width, 0);
-            title.Location = new Point(x, Ui(27));
-            subtitle.Location = new Point(x, title.Bottom + Ui(6));
-            var y = subtitle.Bottom + Ui(12);
+            title.Location = new Point(x, Ui(compactLayout ? 14 : 22));
+            subtitle.Location = new Point(x, title.Bottom + Ui(5));
+            var y = subtitle.Bottom + Ui(16);
             foreach (var row in pages[section].Rows)
             {
                 row.BackColor = Theme.Canvas;
@@ -477,12 +516,11 @@ internal sealed class SettingsView : UserControl
         base.Dispose(disposing);
     }
 
-    private Button ColorButton(string color, string original)
+    private SettingsSwatch ColorButton(string color, string original)
     {
         if (color is not { Length: 7 } || color[0] != '#' || !color.Skip(1).All(Uri.IsHexDigit))
             color = original;
-        var button = Theme.Button(color, () => { });
-        button.Tone = ButtonTone.Swatch;
+        var button = new SettingsSwatch { AccessibleDescription = L("Selecionar cor", "Choose color") };
         SetColor(button, ColorTranslator.FromHtml(color));
         button.Click += (_, _) =>
         {
@@ -492,11 +530,12 @@ internal sealed class SettingsView : UserControl
         return button;
     }
 
-    private static void SetColor(Button button, Color color)
+    private static void SetColor(SettingsSwatch button, Color color)
     {
         button.BackColor = color;
-        button.ForeColor = color.GetBrightness() > 0.55f ? Color.Black : Color.White;
         button.Text = $"#{color.R:X2}{color.G:X2}{color.B:X2}";
+        button.AccessibleName = $"{button.AccessibleDescription} · {button.Text}";
+        button.Invalidate();
     }
 
 #if DEBUG
