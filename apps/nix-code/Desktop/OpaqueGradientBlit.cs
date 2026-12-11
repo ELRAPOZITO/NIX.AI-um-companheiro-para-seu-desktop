@@ -52,9 +52,9 @@ internal sealed class OpaqueGradientBlit : IDisposable
             return false;
         using var transform = graphics.Transform;
         if (!transform.IsIdentity) return false;
-        if (!graphics.IsClipInfinite)
+        using var clip = graphics.Clip;
+        if (!clip.IsInfinite(graphics))
         {
-            using var clip = graphics.Clip;
             var rectangles = clip.GetRegionScans(transform);
             if (rectangles.Length != 1 || !rectangles[0].Contains(destination)) return false;
         }
