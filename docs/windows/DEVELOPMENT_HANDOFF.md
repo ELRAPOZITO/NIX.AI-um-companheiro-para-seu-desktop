@@ -64,3 +64,7 @@ A bateria final passou em 23 verificações no Core, incluindo Git, PowerShell e
 | NIX-Code-1.0.0-Windows-x64-Portable.zip | 52406657 | 0b4ccd64f0a6843236c042ab36a08d5034d48cb91d2ed354e6d3db9d29da7a52 |
 
 As [capturas](INTERFACE.md) foram obtidas da execução real. A comparação com a imagem mencionada no briefing está pendente porque o anexo recebido contém somente texto. A tag Windows oficial continuava disponível durante a auditoria. O repositório do site segue com os downloads Android até haver uma release Windows confirmada. Nenhum arquivo Android foi alterado.
+
+## Revisão Fluent V2
+
+As capturas, o diagnóstico do problema de animação e os testes atuais estão em [Fluent V2](FLUENT-V2.md). Os hashes acima pertencem ao candidato anterior. Use SHA256SUMS-Windows.txt da pasta da entrega V2 para conferir o candidato atual.

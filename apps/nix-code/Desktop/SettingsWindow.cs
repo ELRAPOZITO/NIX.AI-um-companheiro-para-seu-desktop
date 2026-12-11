@@ -38,7 +38,7 @@ internal sealed class SettingsWindow : Form
     private CancellationTokenSource? active;
     private bool closeRequested;
 
-    public SettingsWindow(Settings options, bool en, bool startAtProfile = false)
+    public SettingsWindow(Settings options, bool en, bool startAtProfile = false, int initialSection = -1)
     {
         this.options = options;
         this.en = en;
@@ -160,6 +160,8 @@ internal sealed class SettingsWindow : Form
         if (startAtProfile) layout.SelectedTab = account;
 
         var diagnostics = Tab(layout, L("Diagnóstico", "Diagnostics"));
+        if (initialSection >= 0 && initialSection < layout.TabCount) layout.SelectedIndex = initialSection;
+        Shown += (_, _) => DarkTitleBar.Apply(Handle, transient: true);
         diagnostics.Controls.Add(report);
         report.BringToFront();
         var actions = Row(L("Windows", "Windows"),

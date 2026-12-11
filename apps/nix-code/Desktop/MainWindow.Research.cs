@@ -14,14 +14,15 @@ internal sealed partial class MainWindow
         await WorkAsync(async ct =>
         {
             WebResearch.SearchUri(query, en);
+            BeginExchange(query);
+            taskInput.Clear();
             SetState(new(Stage.Approval, L("Enviar apenas a consulta à Wikipédia?", "Send only this query to Wikipedia?")));
             if (!Confirm(new("web_search", "Wikipedia\n\n" + query, Risk.Network), ct))
             {
+                EndExchange(L("Pesquisa recusada.", "Search declined."));
                 SetState(new(Stage.Idle, L("Pesquisa recusada", "Search declined")));
                 return;
             }
-            BeginExchange(query);
-            taskInput.Clear();
             var results = await RunResearchAsync(query, ct);
             var response = results.Count == 0 ? L("Nenhum artigo encontrado.", "No articles found.") :
                 string.Join("\n\n", results.Select(result => result.Title + "\n" + result.Url.AbsoluteUri));

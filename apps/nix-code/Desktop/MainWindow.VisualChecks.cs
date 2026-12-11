@@ -3,6 +3,8 @@ namespace NixCode;
 
 internal sealed partial class MainWindow
 {
+    private Func<Approval, bool>? visualAuthorizer;
+    private Action<Activity>? visualObserved;
     // Exercita as integrações no build Debug. As operações e a consulta são fixas e usam um fixture.
     public void EnableVisualChecks(string evidenceFolder)
     {
@@ -11,10 +13,11 @@ internal sealed partial class MainWindow
             Directory.CreateDirectory(evidenceFolder);
             try
             {
-                using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(85));
+                using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(150));
                 var ct = deadline.Token;
                 await face.WaitUntilReadyForCheckAsync(ct);
                 await face.CaptureForCheckAsync(Path.Combine(evidenceFolder, "rosto-repouso.png"));
+                await CheckRealConversationAsync(evidenceFolder, ct);
                 Require(await RunProbeAsync(null, "power", evidenceFolder, ct), "PowerShell");
                 if (options.Wsl is { } distribution)
                     Require(await RunProbeAsync(distribution, "wsl", evidenceFolder, ct), "WSL");
@@ -52,13 +55,19 @@ internal sealed partial class MainWindow
                     catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { cancelled = true; throw; }
                 });
                 Require(cancelled, "Interrupção da execução");
+                WindowState = FormWindowState.Maximized;
+                await Task.Delay(160, ct);
+                Require(WindowState == FormWindowState.Maximized && faceHost.Width > 100, "Janela maximizada");
+                WindowState = FormWindowState.Normal;
                 ClientSize = new Size(790, 610);
                 await Task.Delay(160, ct);
                 Require(composer.Bottom <= readingColumn.ClientSize.Height && faceHost.Height >= 168,
                     "Layout compacto");
                 SetState(new(Stage.Idle, "Pronto"));
+                var nativeBackdrop = DarkTitleBar.Apply(Handle);
                 File.WriteAllText(Path.Combine(evidenceFolder, "validation.txt"),
-                    "PASS: WebView2, repouso, PowerShell, WSL (quando configurado), pesquisa pública azul, recuperação e cancelamento.\n");
+                    "PASS: WebView2, repouso, PowerShell, WSL (quando configurado), pesquisa pública azul, recuperação, cancelamento e uma conversa real com o agente.\n" +
+                    $"DPI: {DeviceDpi}. Material DWM aceito: {nativeBackdrop}.\n");
             }
             catch (Exception ex)
             {
@@ -66,6 +75,69 @@ internal sealed partial class MainWindow
                 SetState(new(Stage.Failed, ex.Message));
             }
         };
+    }
+
+    private async Task CheckRealConversationAsync(string evidence, CancellationToken ct)
+    {
+        Require(workspace is not null && File.Exists(Path.Combine(workspace.Root, "test.mjs")), "Fixture de agente");
+        var previousDistro = options.Wsl;
+        options.Wsl = null;
+        mode.SelectedIndex = 0;
+        NewChat();
+        var receipts = new List<Stage>();
+        Stage current = Stage.Idle;
+        var stageAt = Environment.TickCount64;
+        visualObserved = update =>
+        {
+            if (current != update.Stage) stageAt = Environment.TickCount64;
+            current = update.Stage;
+            receipts.Add(current);
+        };
+        visualAuthorizer = request =>
+            (request.Tool == "web_search" && request.Detail.EndsWith("Vulkan", StringComparison.OrdinalIgnoreCase)) ||
+            (request.Tool == "verify" && (request.Detail == "node test.mjs" || request.Detail == "node ./test.mjs"));
+        taskInput.Text = "Analise este projeto de exemplo. Use read com README.md. Depois chame web_search com a consulta pública exata Vulkan. Em seguida use verify para executar exatamente node test.mjs. Ao concluir, informe o resultado, as fontes e os testes em português. Não edite arquivos.";
+        try
+        {
+            var run = StartAsync();
+            var samples = new Dictionary<Stage, string>
+            {
+                [Stage.Planning] = "turno-pensando.png",
+                [Stage.Online] = "turno-pesquisando.png",
+                [Stage.Verifying] = "turno-executando.png"
+            };
+            using var frame = new MemoryStream();
+            while (!run.IsCompleted)
+            {
+                await Task.Delay(95, ct);
+                if (!samples.TryGetValue(current, out var name) ||
+                    current == Stage.Planning && Environment.TickCount64 - stageAt < 430) continue;
+                var selected = current;
+                frame.Position = 0;
+                frame.SetLength(0);
+                await face.CaptureForCheckAsync(frame);
+                if (selected != current || frame.Length == 0) continue;
+                await File.WriteAllBytesAsync(Path.Combine(evidence, name), frame.ToArray(), ct);
+                if (selected == Stage.Planning) samples.Remove(selected);
+            }
+            await run;
+            var checkpoint = memory?.Load();
+            File.WriteAllText(Path.Combine(evidence, "turno-real.txt"),
+                "Etapas: " + string.Join(", ", receipts.Distinct()) + "\n" +
+                string.Join("\n", checkpoint?.Receipts.Select(item => item.Tool + ": " + item.Result) ?? []) +
+                "\nResposta:\n" + conversation.LastOrDefault()?.Content);
+            Require(checkpoint?.Receipts.Any(row => row.Tool == "read" && row.Result == "OK") == true &&
+                checkpoint.Receipts.Any(row => row.Tool == "web_search" && row.Result == "OK") &&
+                checkpoint.Receipts.Any(row => row.Tool == "verify" && row.Result == "OK"), "Turno do agente com ferramentas reais");
+            Require(conversation.LastOrDefault()?.Role == "assistant" && receipts.Contains(Stage.Replying) &&
+                receipts.Contains(Stage.Online) && receipts.Contains(Stage.Verifying), "Resposta em streaming e estados reais");
+        }
+        finally
+        {
+            visualAuthorizer = null;
+            visualObserved = null;
+            options.Wsl = previousDistro;
+        }
     }
 
     private async Task<IReadOnlyList<WebResult>> RunPublicSourceProbeAsync(CancellationToken ct)

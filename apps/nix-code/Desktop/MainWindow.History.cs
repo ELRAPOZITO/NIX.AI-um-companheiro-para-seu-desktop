@@ -57,13 +57,11 @@ internal sealed partial class MainWindow
         options.LastChat = entry;
         options.Save();
 
-        transcript.Clear();
         activity.Clear();
         changes.Clear();
         terminal.Clear();
         taskInput.Clear();
-        foreach (var message in conversation)
-            ChatText(message.Role == "assistant" ? "NIX" : L("Você", "You"), message.Content);
+        conversationView.Show(conversation, L("Você", "You"));
         if (checkpoint is not null)
         {
             if (!string.IsNullOrWhiteSpace(checkpoint.Plan)) Append(activity, checkpoint.Plan + "\n\n");
@@ -126,8 +124,8 @@ internal sealed partial class MainWindow
                     foreach (var project in group)
                     {
                         var entry = project.First();
-                        chatLinks.Controls.Add(RailButton("▸  " + Path.GetFileName(project.Key),
-                            () => Guard(() => OpenChat(entry)), register: false));
+                        chatLinks.Controls.Add(RailButton(Path.GetFileName(project.Key),
+                            () => Guard(() => OpenChat(entry)), register: false, icon: FluentIcon.Folder));
                     }
                 }
             }
@@ -136,6 +134,7 @@ internal sealed partial class MainWindow
                 AddSectionTitle(L("Nenhuma conversa encontrada", "No matching conversations"));
         }
         finally { chatLinks.ResumeLayout(); }
+        ResizeChatLinks();
     }
 
     private void AddChatSection(string group, IEnumerable<ChatEntry> entries)
@@ -145,9 +144,9 @@ internal sealed partial class MainWindow
         AddSectionTitle(group);
         foreach (var entry in rows)
         {
-            var button = RailButton(entry.Title, () => Guard(() => OpenChat(entry)), register: false);
-            if (activeChat?.Id == entry.Id && SameWorkspace(activeChat.Workspace, entry.Workspace))
-                button.BackColor = Color.FromArgb(50, 44, 36);
+            var button = RailButton(entry.Title, () => Guard(() => OpenChat(entry)), register: false,
+                icon: entry.Pinned ? FluentIcon.Pin : FluentIcon.History);
+            button.Selected = activeChat?.Id == entry.Id && SameWorkspace(activeChat.Workspace, entry.Workspace);
             chatLinks.Controls.Add(button);
         }
     }

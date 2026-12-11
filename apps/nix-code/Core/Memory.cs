@@ -3,7 +3,7 @@ using System.Text.Json;
 
 namespace NixCode;
 
-public enum Stage { Idle, Planning, Approval, Executing, Verifying, Completed, Failed, Cancelled, Interrupted, Online, Discovery }
+public enum Stage { Idle, Planning, Approval, Executing, Verifying, Completed, Failed, Cancelled, Interrupted, Online, Discovery, Replying }
 public enum Permission { ReadOnly, Assisted, Workspace, Advanced }
 public enum Risk { Read, Write, Git, Shell, Network }
 
@@ -18,6 +18,7 @@ public sealed record Activity(Stage Stage, string Detail)
         Stage.Executing or Stage.Verifying => "executing",
         Stage.Online => "online",
         Stage.Discovery => "discovery",
+        Stage.Replying => "replying",
         Stage.Completed => "success",
         Stage.Failed => "error",
         Stage.Cancelled or Stage.Interrupted => "cancelled",
@@ -44,7 +45,7 @@ public sealed class MemoryStore
     public Checkpoint? Load()
     {
         var checkpoint = Read<Checkpoint>("checkpoint.json");
-        return checkpoint is { Stage: Stage.Planning or Stage.Executing or Stage.Approval or Stage.Verifying or Stage.Online or Stage.Discovery }
+        return checkpoint is { Stage: Stage.Planning or Stage.Executing or Stage.Approval or Stage.Verifying or Stage.Online or Stage.Discovery or Stage.Replying }
             ? checkpoint with { Stage = Stage.Interrupted } : checkpoint;
     }
 

@@ -9,3 +9,4 @@ As verificações de aparelho e as próximas entregas estão no [roadmap](ROADMA
 
 - [ ] Comparar o redesign com a captura citada no briefing e registrar a decisão de publicação.
 - [ ] Validar o uso físico no ESTRELINHA.
+- [ ] Validar visualmente o Fluent V2 em 100% e 150%, em alto contraste e com movimento reduzido.

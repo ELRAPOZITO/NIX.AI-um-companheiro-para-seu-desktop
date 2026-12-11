@@ -62,3 +62,7 @@ O GitHub compilou e assinou o APK. A instalação e os novos fluxos em aparelho 
 ## NIX Code · revisão de interface Windows
 
 Redesign com motor facial da branch Cool Charm V2, 23 verificações de Core, dois testes do Canvas e validação física de processo, pesquisa, instalador e desinstalação. Consulte [a validação Windows](docs/windows/INTERFACE.md).
+
+## NIX Code · Fluent V2
+
+O Windows ganhou interface Fluent marrom e dourada, o turno em torno do rosto Android e streaming SSE. A troca entre pensamento, consulta pública e execução preserva a expressão original. Em 125% de escala, o aplicativo concluiu um turno com Qwen local, e o instalador x64 foi conferido em instalação isolada. A bateria passou em 24 verificações do núcleo e quatro do Canvas. [Capturas e validação](docs/windows/FLUENT-V2.md)

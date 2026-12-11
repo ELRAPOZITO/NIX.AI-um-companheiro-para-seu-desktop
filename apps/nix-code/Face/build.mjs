@@ -28,6 +28,6 @@ async function buildFolder(input, target) {
 }
 
 await buildFolder(android, join(output, "android"));
-for (const file of ["face.mjs", "index.html", "face.css"]) {
+for (const file of ["face.mjs", "activity-face.mjs", "index.html", "face.css"]) {
   await copyFile(join(source, file), join(output, file));
 }

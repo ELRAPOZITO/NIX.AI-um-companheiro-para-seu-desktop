@@ -11,9 +11,15 @@ public interface IIntelligence
 {
     Task<Reply> AskAsync(string system, IReadOnlyList<Message> messages, CancellationToken cancellation);
 }
+public interface IStreamingIntelligence : IIntelligence
+{
+    Task<Reply> AskStreamingAsync(string system, IReadOnlyList<Message> messages, Action<string> delta,
+        CancellationToken cancellation);
+}
+
 public sealed record Message(string Role, string Content);
 
-public sealed class ChatApi(Uri baseUri, string model, string? key = null) : IIntelligence
+public sealed class ChatApi(Uri baseUri, string model, string? key = null) : IStreamingIntelligence
 {
     public static readonly Uri OpenCodeGo = new("https://opencode.ai/inference/go/openai/v1/");
     private readonly Uri endpoint = new(Validate(baseUri), "chat/completions");
@@ -31,7 +37,14 @@ public sealed class ChatApi(Uri baseUri, string model, string? key = null) : IIn
         return new Uri(uri.AbsoluteUri.TrimEnd('/') + "/");
     }
 
-    public async Task<Reply> AskAsync(string system, IReadOnlyList<Message> messages, CancellationToken cancellation)
+    public Task<Reply> AskAsync(string system, IReadOnlyList<Message> messages, CancellationToken cancellation) =>
+        RequestAsync(system, messages, null, cancellation);
+
+    public Task<Reply> AskStreamingAsync(string system, IReadOnlyList<Message> messages, Action<string> delta,
+        CancellationToken cancellation) => RequestAsync(system, messages, delta, cancellation);
+
+    private async Task<Reply> RequestAsync(string system, IReadOnlyList<Message> messages, Action<string>? delta,
+        CancellationToken cancellation)
     {
         if (string.IsNullOrWhiteSpace(model) || model.Length > 180)
             throw new ArgumentException("Selecione um modelo.");
@@ -39,15 +52,22 @@ public sealed class ChatApi(Uri baseUri, string model, string? key = null) : IIn
         {
             Content = JsonContent.Create(new
             {
-                model, stream = false, temperature = 0.15, max_tokens = 1536,
+                model, stream = delta is not null, temperature = 0.15, max_tokens = 1536,
                 messages = messages.Prepend(new Message("system", system)).Select(m => new { role = m.Role, content = m.Content }),
             })
         };
         if (!string.IsNullOrEmpty(key))
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
-        using var response = await Http.SendAsync(request, cancellation);
+        using var response = await Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellation);
         if (!response.IsSuccessStatusCode)
             throw new IOException($"O servidor de inteligência respondeu HTTP {(int)response.StatusCode}.");
+        if (delta is not null && string.Equals(response.Content.Headers.ContentType?.MediaType,
+            "text/event-stream", StringComparison.OrdinalIgnoreCase))
+        {
+            await using var events = await response.Content.ReadAsStreamAsync(cancellation);
+            return await ChatStreaming.ReadAsync(events, delta, cancellation);
+        }
+        await response.Content.LoadIntoBufferAsync(1_048_576, cancellation);
         using var doc = JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(cancellation));
         var root = doc.RootElement;
         if (!root.TryGetProperty("choices", out var choices) || choices.GetArrayLength() == 0 ||

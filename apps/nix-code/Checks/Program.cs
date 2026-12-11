@@ -152,6 +152,22 @@ internal sealed class Checks(string root)
             Assert(new Activity(Stage.Online, "").FaceState == "online" && new Activity(Stage.Approval, "").FaceState == "approval" &&
                 new Activity(Stage.Verifying, "").FaceState == "executing");
         });
+        await Run("streaming passa apenas deltas de resposta e respeita a conclusão SSE", async () =>
+        {
+            var sse = "data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"privado\"}}]}\r\n\r\n" +
+                "data: {\"choices\":[{\"delta\":{\"content\":\"Olá\"}}]}\n\n" +
+                "data: {\"choices\":[{\"delta\":{\"content\":\" NIX\"},\"finish_reason\":\"stop\"}]}\n\n" +
+                "data: [DONE]\n\n";
+            using var stream = new MemoryStream(Encoding.UTF8.GetBytes(sse));
+            var pieces = new List<string>();
+            var response = await ChatStreaming.ReadAsync(stream, pieces.Add, Ct);
+            Assert(response.Text == "Olá NIX" && pieces.SequenceEqual(new[] { "Olá", " NIX" }));
+            Assert(ChatStreaming.AnswerPrefix("{\"tool\":\"read\",\"args\":{}}") == "");
+            Assert(ChatStreaming.AnswerPrefix("{\"answer\":\"Linha\\nparcial\\u00") == "Linha\nparcial");
+            Assert(ChatStreaming.AnswerPrefix("{\"answer\":\"Pronto ✅\",\"plan\":\"x\"}") == "Pronto ✅");
+            await ThrowsAsync<InvalidDataException>(() => ChatStreaming.ReadAsync(
+                new MemoryStream("data: {\"choices\":[{\"delta\":{\"content\":\"truncado\"}}]}\n\n"u8.ToArray()), _ => { }, Ct));
+        });
         await Run("validação de envelopes e argumentos", () =>
         {
             Assert(ToolRegistry.Parse("""{"tool":"read","args":{"path":"a.cs"}}""").Action?.Tool == "read");

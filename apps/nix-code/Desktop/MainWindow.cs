@@ -13,7 +13,7 @@ internal sealed partial class MainWindow : Form
         Dock = DockStyle.Fill, BackColor = Theme.Panel, ForeColor = Theme.Ink, BorderStyle = BorderStyle.None,
         IntegralHeight = false, Font = Theme.Code, HorizontalScrollbar = true
     };
-    private readonly RichTextBox transcript = Theme.TextPanel();
+    private readonly ConversationSurface conversationView = new();
     private readonly RichTextBox terminal = Theme.TextPanel(true);
     private readonly RichTextBox activity = Theme.TextPanel();
     private readonly RichTextBox changes = Theme.TextPanel(true);
@@ -67,7 +67,7 @@ internal sealed partial class MainWindow : Form
             options.Save();
             PopulateStatus();
         };
-        stop = Theme.Button(L("Interromper", "Stop"), () => job?.Cancel());
+        stop = Theme.IconButton(L("Interromper", "Stop"), FluentIcon.Stop, () => job?.Cancel(), true);
         stop.Enabled = false;
         idleControls.AddRange([mode, permission, profiles]);
 
@@ -77,7 +77,7 @@ internal sealed partial class MainWindow : Form
         {
             DarkTitleBar.Apply(Handle);
             _ = face.StartAsync(en);
-            navigation.Visible = options.ShowSidebar;
+            ApplyPaneWidths();
             Guard(() =>
             {
                 if (launchWorkspace is not null && Directory.Exists(launchWorkspace)) OpenProject(launchWorkspace);
@@ -99,9 +99,9 @@ internal sealed partial class MainWindow : Form
 
     private string L(string pt, string english) => en ? english : pt;
 
-    private Button IdleButton(string title, Action action, bool accent = false)
+    private FluentButton IdleButton(string title, Action action, bool accent = false, FluentIcon icon = FluentIcon.None)
     {
-        var button = Theme.Button(title, () => Guard(action), accent);
+        var button = Theme.Button(title, () => Guard(action), accent, icon);
         idleControls.Add(button);
         return button;
     }
@@ -158,14 +158,16 @@ internal sealed partial class MainWindow : Form
 
     private void PopulateStatus()
     {
-        workspaceLabel.Text = workspace is null ? L("Sem pasta", "No folder") : Path.GetFileName(workspace.Root);
-        workspaceLabel.MaximumSize = new Size(132, 24);
+        workspaceLabel.Text = workspace is null ? L("Conversa local", "Local conversation") :
+            L("Workspace  ·  ", "Workspace  ·  ") + Path.GetFileName(workspace.Root);
+        workspaceLabel.MaximumSize = new Size(280, 24);
         workspaceLabel.AutoEllipsis = true;
         title.Text = activeChat?.Title ?? "NIX Code";
         var model = ModelAt(options.Profile);
-        modelPicker.Text = model.Length == 0 ? L("Modelo ▾", "Model ▾") : model + " ▾";
+        modelPicker.Text = model.Length == 0 ? L("Modelo", "Model") : model;
         modelPicker.AutoEllipsis = true;
-        account.Text = "◉  " + (string.IsNullOrWhiteSpace(options.Alias) ? L("Perfil local", "Local profile") : options.Alias);
+        account.Text = string.IsNullOrWhiteSpace(options.Alias) ? L("Perfil local", "Local profile") : options.Alias;
+        account.AccessibleName = L("Menu do perfil local", "Local profile menu") + " · " + account.Text;
         pinChat.Text = activeChat?.Pinned == true ? L("Desafixar", "Unpin") : L("Fixar", "Pin");
         pinChat.Enabled = job is null && conversation.Count > 0;
         face.Configure(options.Appearance, options.ReducedMotion, options.Glow);
@@ -329,18 +331,36 @@ internal sealed partial class MainWindow : Form
         var companion = mode.SelectedIndex == 1 && !resume;
         await WorkAsync(async ct =>
         {
-            var chosen = await ChooseEngineAsync(ct);
-            if (chosen is null) return;
             taskInput.Clear();
             var prior = conversation.TakeLast(6).Select(message =>
                 message with { Content = ToolRegistry.Fit(message.Content, 1300) }).ToList();
             BeginExchange(goal);
+            var chosen = await ChooseEngineAsync(ct);
+            if (chosen is null)
+            {
+                EndExchange(L("A operação foi recusada.", "The operation was declined."));
+                return;
+            }
             if (companion)
             {
                 using var session = memory.Lock();
                 SetState(new(Stage.Planning, L("Respondendo", "Responding")));
                 prior.Add(new("user", goal));
-                var reply = await chosen.AskAsync(Agent.CompanionPrompt, prior, ct);
+                var streamingStarted = false;
+                var buffer = new System.Text.StringBuilder();
+                void Delta(string part)
+                {
+                    if (!streamingStarted)
+                    {
+                        streamingStarted = true;
+                        SetState(new(Stage.Replying, L("Recebendo resposta", "Receiving reply")));
+                    }
+                    buffer.Append(part);
+                    conversationView.Stream(ToolRegistry.Fit(buffer.ToString(), 6000));
+                }
+                var reply = chosen is IStreamingIntelligence stream
+                    ? await stream.AskStreamingAsync(Agent.CompanionPrompt, prior, Delta, ct)
+                    : await chosen.AskAsync(Agent.CompanionPrompt, prior, ct);
                 EndExchange(ToolRegistry.Fit(reply.Text, 6000));
                 SetState(new(Stage.Completed, L("Resposta recebida", "Reply received")));
             }
@@ -349,7 +369,8 @@ internal sealed partial class MainWindow : Form
                 tabs.SelectedIndex = 1;
                 var runner = new Agent(chosen, Registry(), memory);
                 var report = await runner.RunAsync(goal, (Permission)permission.SelectedIndex, saved,
-                    (ask, approvalTime) => Task.FromResult(Confirm(ask, approvalTime)), SetState, ct, Math.Clamp(options.MaxCalls, 2, 30));
+                    (ask, approvalTime) => Task.FromResult(Authorize(ask, approvalTime)), SetState, ct,
+                    Math.Clamp(options.MaxCalls, 2, 30), conversationView.Stream);
                 EndExchange(report.Response);
                 RefreshChanges();
                 RefreshFiles();
@@ -363,14 +384,14 @@ internal sealed partial class MainWindow : Form
         conversation.Add(new("user", input));
         conversation = conversation.TakeLast(29).ToList();
         memory!.SaveConversation(conversation);
-        ChatText(L("Você", "You"), input);
+        conversationView.Show(conversation, L("Você", "You"));
     }
 
     private void EndExchange(string output)
     {
         conversation.Add(new("assistant", output));
         memory!.SaveConversation(conversation);
-        ChatText("NIX", output);
+        conversationView.Show(conversation, L("Você", "You"));
     }
 
     private async Task<IIntelligence?> ChooseEngineAsync(CancellationToken ct)
@@ -444,6 +465,14 @@ internal sealed partial class MainWindow : Form
         });
     }
 
+    private bool Authorize(Approval approval, CancellationToken ct)
+    {
+#if DEBUG
+        if (visualAuthorizer is not null) return visualAuthorizer(approval);
+#endif
+        return Confirm(approval, ct);
+    }
+
     private bool Confirm(Approval approval, CancellationToken ct = default)
     {
         SetState(new(Stage.Approval, L("Aguardando sua decisão", "Waiting for your decision")));
@@ -451,7 +480,7 @@ internal sealed partial class MainWindow : Form
         {
             Text = L("Revisar operação", "Review action") + " · " + approval.Tool,
             BackColor = Theme.Panel, ForeColor = Theme.Ink, Font = Theme.Sans,
-            StartPosition = FormStartPosition.CenterParent, ClientSize = new(680, 375),
+            StartPosition = FormStartPosition.CenterParent, ClientSize = new(640, 360),
             MinimizeBox = false, MaximizeBox = false
         };
         var description = Theme.TextPanel(true);
@@ -467,6 +496,7 @@ internal sealed partial class MainWindow : Form
         dialog.CancelButton = cancel;
         dialog.Controls.Add(description);
         dialog.Controls.Add(buttons);
+        dialog.Shown += (_, _) => DarkTitleBar.Apply(dialog.Handle, transient: true);
         dialog.ActiveControl = cancel;
         using var expired = ct.Register(() =>
         {
@@ -501,7 +531,7 @@ internal sealed partial class MainWindow : Form
         {
             SetState(new(Stage.Failed, ex.Message));
             if (conversation.LastOrDefault()?.Role == "user") EndExchange(ex.Message);
-            else ChatText("NIX", ex.Message);
+            else conversationView.ShowNotice(ex.Message);
         }
         finally
         {
@@ -526,9 +556,13 @@ internal sealed partial class MainWindow : Form
     {
         if (InvokeRequired) { BeginInvoke(() => SetState(update)); return; }
         face.Present(update);
+#if DEBUG
+        visualObserved?.Invoke(update);
+#endif
         var label = update.Stage switch
         {
-            Stage.Planning => L("Planejando", "Planning"),
+            Stage.Planning => L("Pensando", "Thinking"),
+            Stage.Replying => L("Respondendo", "Replying"),
             Stage.Approval => L("Aguardando autorização", "Awaiting approval"),
             Stage.Executing => L("Executando", "Running"),
             Stage.Verifying => L("Executando testes", "Running tests"),
@@ -543,8 +577,8 @@ internal sealed partial class MainWindow : Form
         stateLabel.Text = label;
         stateLabel.ForeColor = update.Stage switch
         {
-            Stage.Failed => Color.Salmon, Stage.Online => Color.FromArgb(151, 211, 255),
-            Stage.Executing or Stage.Verifying => Color.FromArgb(141, 232, 167), _ => Theme.Gold
+            Stage.Failed => Theme.Error, Stage.Online => Theme.Online,
+            Stage.Executing or Stage.Verifying => Theme.Execution, _ => Theme.Gold
         };
         activityHint.Text = update.Stage == Stage.Idle ? "" : ToolRegistry.Fit(update.Detail.ReplaceLineEndings(" "), 105);
         Append(activity, $"{DateTime.Now:HH:mm:ss}   {label}   {update.Detail}\n");
@@ -557,29 +591,6 @@ internal sealed partial class MainWindow : Form
         Append(terminal, output);
     }
 
-    private void ChatText(string author, string output)
-    {
-        if (transcript.TextLength > 100_000) transcript.Clear();
-        transcript.SelectionStart = transcript.TextLength;
-        transcript.SelectionColor = Theme.Gold;
-        transcript.AppendText("\n " + author + "\n");
-        var block = false;
-        foreach (var line in output.ReplaceLineEndings("\n").Split('\n'))
-        {
-            var trimmed = line.TrimStart();
-            if (trimmed.StartsWith(new string((char)96, 3), StringComparison.Ordinal))
-            {
-                block = !block;
-                continue;
-            }
-            var heading = !block && trimmed.StartsWith("#", StringComparison.Ordinal) && trimmed.TrimStart('#').StartsWith(' ');
-            transcript.SelectionFont = block ? Theme.Code : Theme.Sans;
-            transcript.SelectionColor = block ? Color.FromArgb(181, 204, 179) : heading ? Theme.Gold : Theme.Ink;
-            transcript.AppendText((heading ? trimmed.TrimStart('#').TrimStart() : line) + "\n");
-        }
-        transcript.ScrollToCaret();
-    }
-
     private static void Append(RichTextBox panel, string value)
     {
         if (panel.TextLength > 180_000) panel.Clear();
@@ -589,9 +600,9 @@ internal sealed partial class MainWindow : Form
 
     private void EditSettings() => EditSettings(false);
 
-    private void EditSettings(bool profile)
+    private void EditSettings(bool profile, int section = -1)
     {
-        using var dialog = new SettingsWindow(options, en, profile);
+        using var dialog = new SettingsWindow(options, en, profile, section);
         dialog.ShowDialog(this);
         profiles.SelectedIndex = options.Profile;
         SetToolsVisible(options.ShowTools);
