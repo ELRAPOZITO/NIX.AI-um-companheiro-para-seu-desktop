@@ -14,6 +14,7 @@ internal sealed partial class MainWindow
     internal bool InLiveResize => liveResizeStart.HasValue;
     internal AmberTheme.GradientCache Gradients { get; } = new();
     private bool fullScreen;
+    private bool changingFullScreen;
     private FormWindowState screenRestoreState;
     private Rectangle screenRestoreBounds;
     private int captionHover;
@@ -79,7 +80,7 @@ internal sealed partial class MainWindow
         }
         Resize += (_, _) =>
         {
-            if (WindowState == FormWindowState.Minimized) return;
+            if (changingFullScreen || WindowState == FormWindowState.Minimized) return;
             if (!fullScreen && IsHandleCreated && appliedTitleHeight != TitleHeight) RefreshWindowMaterial();
             else ResizeTitleMenu();
         };
@@ -274,26 +275,44 @@ internal sealed partial class MainWindow
 
     private void ToggleFullScreen()
     {
-        if (!fullScreen)
+        changingFullScreen = true;
+        SuspendLayout();
+        try
         {
-            screenRestoreState = WindowState;
-            screenRestoreBounds = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
-            var screen = Screen.FromControl(this);
-            fullScreen = true;
-            WindowState = FormWindowState.Normal;
-            FormBorderStyle = FormBorderStyle.None;
-            Bounds = screen.Bounds;
+            if (!fullScreen)
+            {
+                screenRestoreState = WindowState;
+                screenRestoreBounds = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
+                var screen = Screen.FromControl(this);
+                fullScreen = true;
+                WindowState = FormWindowState.Normal;
+                FormBorderStyle = FormBorderStyle.None;
+                Bounds = screen.Bounds;
+            }
+            else
+            {
+                fullScreen = false;
+                FormBorderStyle = FormBorderStyle.Sizable;
+                Bounds = screenRestoreBounds;
+                WindowState = screenRestoreState;
+            }
+            ApplyPaneWidths();
+            RefreshWindowMaterial();
         }
+        finally
+        {
+            changingFullScreen = false;
+            ResumeLayout(true);
+        }
+    }
+
+    protected override void SetClientSizeCore(int width, int height)
+    {
+        // O caminho interno do WinForms usa a altura de uma legenda padrão.
+        if (usesCustomFrame && !fullScreen)
+            Size = SizeFromClientSize(new Size(width, height));
         else
-        {
-            fullScreen = false;
-            FormBorderStyle = FormBorderStyle.Sizable;
-            Bounds = screenRestoreBounds;
-            WindowState = screenRestoreState;
-        }
-        ResizeTitleMenu();
-        ApplyPaneWidths();
-        RefreshWindowMaterial();
+            base.SetClientSizeCore(width, height);
     }
 
     protected override Size SizeFromClientSize(Size clientSize)
