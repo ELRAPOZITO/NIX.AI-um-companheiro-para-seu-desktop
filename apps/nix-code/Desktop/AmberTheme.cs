@@ -42,7 +42,7 @@ internal static class AmberTheme
     internal static readonly int HomeRadius = Number("homeRadius");
     internal static readonly int FlyoutRadius = Number("flyoutRadius");
     internal static readonly int ComposerRadius = Number("composerRadius");
-    internal const int TitleHeight = 42;
+    internal const int TitleHeight = 36;
     internal const int BrandHeight = 72;
     internal const int HomeSize = 42;
     internal const int AvatarSize = 34;

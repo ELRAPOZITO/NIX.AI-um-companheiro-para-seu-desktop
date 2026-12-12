@@ -46,7 +46,7 @@ internal sealed partial class MainWindow
                 {
                     Log($"Cliente {Dip(ClientSize.Width)} × {Dip(ClientSize.Height)} DIP · barra {Dip(TitleHeight)} · " +
                         $"rail {Dip(navRail.Width)} · sidebar {Dip(navigation.Width)} · largura do card {Dip(composer.Width)}");
-                    Require(Math.Abs(Dip(TitleHeight) - 42) <= 1 && Math.Abs(Dip(navRail.Width) - 54) <= 1 &&
+                    Require(Math.Abs(Dip(TitleHeight) - 36) <= 1 && Math.Abs(Dip(navRail.Width) - 54) <= 1 &&
                         Math.Abs(Dip(navigation.Width) - 278) <= 2 && Math.Abs(Dip(composer.Width) - 840) <= 2,
                         "medidas do shell");
                     WindowState = FormWindowState.Maximized;

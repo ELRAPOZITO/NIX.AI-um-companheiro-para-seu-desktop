@@ -1,3 +1,4 @@
+using System.Drawing.Drawing2D;
 using System.Runtime.InteropServices;
 
 namespace NixCode;
@@ -5,7 +6,10 @@ namespace NixCode;
 internal sealed partial class MainWindow
 {
     private readonly Panel titleCommands = new() { BackColor = Theme.TitleSurface };
-    private readonly MenuStrip titleMenu = new() { Dock = DockStyle.Fill, GripStyle = ToolStripGripStyle.Hidden };
+    private const int TitleControlHeight = 28;
+    private const int TitleCornerRadius = 6;
+    private static readonly Font TitleMenuFont = new(Theme.Sans.FontFamily, 9.75f);
+    private readonly TitleMenuStrip titleMenu = new() { Dock = DockStyle.Fill, GripStyle = ToolStripGripStyle.Hidden };
     private FlowLayoutPanel? titleNavigation;
     private TextBoxBase? titleEditTarget;
     private readonly bool usesCustomFrame = OperatingSystem.IsWindowsVersionAtLeast(10, 0, 17763);
@@ -40,19 +44,19 @@ internal sealed partial class MainWindow
         goForward = Theme.IconButton(L("Avançar", "Forward"), FluentIcon.Forward, () => Guard(() => NavigateChat(forwardChats, backChats)));
         titleNavigation = Theme.Row(toggle, goBack, goForward);
         titleNavigation.Dock = DockStyle.Left;
+        titleNavigation.AutoSize = false;
 
         foreach (var button in new[] { toggle, goBack, goForward })
         {
-            button.Size = new Size(Ui(29), Ui(29));
             button.MinimumSize = Size.Empty;
             button.ShowsBackdrop = () => micaBand;
-            button.Margin = new Padding(Ui(1), Ui(2), Ui(1), Ui(1));
+            button.IconSize = 17;
+            button.InteractionRadius = TitleCornerRadius;
 
         }
         titleMenu.BackColor = Theme.TitleSurface;
         titleMenu.ForeColor = Theme.Pick(AmberTheme.TitleInk, SystemColors.MenuText);
-        titleMenu.Font = Theme.Sans;
-        titleMenu.Padding = Padding.Empty;
+        titleMenu.Font = TitleMenuFont;
         titleMenu.Renderer = new TitleMenuRenderer(this);
         titleCommands.Paint += (_, e) =>
         {
@@ -68,6 +72,7 @@ internal sealed partial class MainWindow
         titleMenu.Items.AddRange([
             BuildFileMenu(), BuildEditMenu(), BuildViewMenu(), BuildHelpMenu()
         ]);
+        titleMenu.TrackHover();
         titleCommands.Controls.Add(titleMenu);
         titleCommands.Controls.Add(titleNavigation);
         Controls.Add(titleCommands);
@@ -261,11 +266,32 @@ internal sealed partial class MainWindow
         var metrics = (Narrow: NarrowWindow, Dpi: DeviceDpi);
         if (metrics != titleMenuMetrics)
         {
-            titleNavigation.Padding = new Padding(Ui(metrics.Narrow ? 5 : 14), Ui(4), Ui(4), 0);
+            var itemHeight = Ui(TitleControlHeight);
+            var top = (TitleHeight - itemHeight) / 2;
+            titleNavigation.Padding = new Padding(Ui(metrics.Narrow ? 4 : 8), top, Ui(3), 0);
+            var navigationWidth = titleNavigation.Padding.Horizontal;
             foreach (Control button in titleNavigation.Controls)
-                button.Size = new Size(Ui(metrics.Narrow ? 25 : 36), Ui(29));
-            titleMenuWidth = titleNavigation.GetPreferredSize(Size.Empty).Width +
-                titleMenu.GetPreferredSize(Size.Empty).Width + Ui(4);
+            {
+                button.Size = new Size(Ui(metrics.Narrow ? 26 : 30), itemHeight);
+                button.Margin = new Padding(Ui(1), 0, Ui(1), 0);
+                navigationWidth += button.Width + button.Margin.Horizontal;
+            }
+            titleNavigation.Width = navigationWidth;
+
+            titleMenu.Padding = new Padding(0, top, 0, TitleHeight - itemHeight - top);
+            titleMenuWidth = navigationWidth;
+            using var menuGraphics = titleMenu.IsHandleCreated ? titleMenu.CreateGraphics() : null;
+            const TextFormatFlags measurement = TextFormatFlags.NoPadding | TextFormatFlags.SingleLine;
+            foreach (ToolStripItem item in titleMenu.Items)
+            {
+                var textSize = menuGraphics is null
+                    ? TextRenderer.MeasureText(item.Text, titleMenu.Font, Size.Empty, measurement)
+                    : TextRenderer.MeasureText(menuGraphics, item.Text, titleMenu.Font, Size.Empty, measurement);
+                item.AutoSize = false;
+                item.Size = new Size(textSize.Width + Ui(metrics.Narrow ? 12 : 18), itemHeight);
+                item.Margin = new Padding(Ui(1), 0, Ui(1), 0);
+                titleMenuWidth += item.Width + item.Margin.Horizontal;
+            }
             titleMenuMetrics = metrics;
         }
         var reserve = captionButtons.Length * CaptionSlot;
@@ -348,31 +374,43 @@ internal sealed partial class MainWindow
 
     private void PaintCaption(Graphics graphics, Rectangle bounds, int hit)
     {
-        graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-            var active = captionHover == hit || captionPressed == hit;
-            if (active)
-            {
-                var color = hit == 20 && !Theme.HighContrast ? Color.FromArgb(181, 47, 51) : Theme.Hover;
-                using var hover = new SolidBrush(color);
+        graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        var active = captionHover == hit;
+        var pressed = active && captionPressed == hit;
+        var close = hit == 20;
+        if (active)
+        {
+            var color = Theme.HighContrast ? SystemColors.Highlight
+                : close ? (pressed ? Color.FromArgb(167, 38, 27) : Color.FromArgb(196, 43, 28))
+                : pressed ? Theme.Pressed : Theme.Hover;
+            using var hover = new SolidBrush(color);
+            if (close)
                 graphics.FillRectangle(hover, bounds);
-            }
-            var size = Ui(AmberTheme.CaptionIconSize);
-            var x = bounds.Left + (bounds.Width - size) / 2;
-            var y = bounds.Top + (bounds.Height - size) / 2;
-            var ink = active && Theme.HighContrast ? SystemColors.HighlightText : Theme.Ink;
-            var glyph = hit == 8 ? FluentIcon.CaptionMinimize : hit == 9 ? FluentIcon.CaptionMaximize : FluentIcon.CaptionClose;
-            if (hit == 9 && WindowState == FormWindowState.Maximized)
+            else if (bounds.Width > Ui(4) && bounds.Height > Ui(6))
             {
-                var edge = Ui(3);
-                var side = size / 2;
-                using var restore = new Pen(ink, Math.Max(1, DeviceDpi / 96f));
-                var box = new Rectangle(x + edge, y + edge, side, side);
-                graphics.DrawLines(restore, [new Point(box.Left + edge, box.Top), new(box.Right, box.Top),
-                    new(box.Right, box.Bottom - edge)]);
-                box.Offset(-edge, edge);
-                graphics.DrawRectangle(restore, box);
+                var inset = Rectangle.Inflate(bounds, -Ui(2), -Ui(3));
+                using var shape = AmberTheme.Rounded(inset, Ui(TitleCornerRadius));
+                graphics.FillPath(hover, shape);
             }
-            else NavigationIcons.Draw(graphics, glyph, new RectangleF(x, y, size, size), ink);
+        }
+
+        var size = Ui(AmberTheme.CaptionIconSize);
+        var x = bounds.Left + (bounds.Width - size) / 2;
+        var y = bounds.Top + (bounds.Height - size) / 2;
+        var ink = active && Theme.HighContrast ? SystemColors.HighlightText : active && close ? Color.White : Theme.Ink;
+        var glyph = hit == 8 ? FluentIcon.CaptionMinimize : hit == 9 ? FluentIcon.CaptionMaximize : FluentIcon.CaptionClose;
+        if (hit == 9 && WindowState == FormWindowState.Maximized)
+        {
+            var edge = Ui(3);
+            var side = size / 2;
+            using var restore = new Pen(ink, Math.Max(1, DeviceDpi / 96f));
+            var box = new Rectangle(x + edge, y + edge, side, side);
+            graphics.DrawLines(restore, [new Point(box.Left + edge, box.Top), new(box.Right, box.Top),
+                new(box.Right, box.Bottom - edge)]);
+            box.Offset(-edge, edge);
+            graphics.DrawRectangle(restore, box);
+        }
+        else NavigationIcons.Draw(graphics, glyph, new RectangleF(x, y, size, size), ink);
     }
 
     private int HitCaption(Point client)
@@ -491,6 +529,7 @@ internal sealed partial class MainWindow
         if (message.Msg is 0x00A1 or 0x00A3 && HitCaption(PointToClient(Cursor.Position)) is var pressed && pressed != 0)
         {
             captionPressed = pressed;
+            SetCaptionHover(pressed);
             Capture = true;
             InvalidateCaption();
             message.Result = IntPtr.Zero;
@@ -679,6 +718,59 @@ internal sealed partial class MainWindow
         }
     }
 
+    private sealed class TitleMenuStrip : MenuStrip
+    {
+        private readonly System.Windows.Forms.Timer hoverTimer = new() { Interval = 15 };
+        private readonly Dictionary<ToolStripItem, float> progress = [];
+        private ToolStripItem? hovered;
+
+        public TitleMenuStrip() => hoverTimer.Tick += (_, _) => UpdateHover();
+
+        internal void TrackHover()
+        {
+            foreach (ToolStripItem item in Items)
+            {
+                progress.Add(item, 0);
+                item.MouseEnter += (_, _) => SetHovered(item);
+                item.MouseLeave += (_, _) => { if (hovered == item) SetHovered(null); };
+            }
+        }
+
+        private void SetHovered(ToolStripItem? item)
+        {
+            hovered = item;
+            UpdateHover();
+        }
+
+        private void UpdateHover()
+        {
+            if (Disposing || IsDisposed) return;
+            var changing = false;
+            foreach (ToolStripItem item in Items)
+            {
+                var current = progress[item];
+                var target = item == hovered ? 1f : 0f;
+                if (current == target) continue;
+                var next = Theme.Animate ? Math.Clamp(current + Math.Sign(target - current) / 6f, 0, 1) : target;
+                progress[item] = next;
+                item.Invalidate();
+                changing |= next != target;
+            }
+            hoverTimer.Enabled = changing;
+        }
+
+        internal float HoverAmount(ToolStripItem item) => progress.GetValueOrDefault(item);
+
+        internal bool HasKeyboardFocus(ToolStripItem item) =>
+            item.Selected && !item.Pressed && (ShowKeyboardCues || item != hovered);
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) hoverTimer.Dispose();
+            base.Dispose(disposing);
+        }
+    }
+
     private sealed class TitleMenuRenderer(MainWindow owner) : ToolStripProfessionalRenderer
     {
         protected override void OnRenderToolStripBackground(ToolStripRenderEventArgs e)
@@ -693,12 +785,33 @@ internal sealed partial class MainWindow
 
         protected override void OnRenderToolStripBorder(ToolStripRenderEventArgs e) { }
 
+        protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
+        {
+            if (Theme.HighContrast && (e.Item.Pressed || owner.titleMenu.HasKeyboardFocus(e.Item) ||
+                owner.titleMenu.HoverAmount(e.Item) > 0))
+                e.TextColor = SystemColors.HighlightText;
+            base.OnRenderItemText(e);
+        }
+
         protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e)
         {
-            if (!e.Item.Selected && !e.Item.Pressed) return;
-            var bounds = new Rectangle(1, 1, e.Item.Width - 2, e.Item.Height - 2);
-            using var highlight = new SolidBrush(Theme.Hover);
-            e.Graphics.FillRectangle(highlight, bounds);
+            var menu = owner.titleMenu;
+            var focus = menu.HasKeyboardFocus(e.Item);
+            var amount = e.Item.Pressed ? 1f : focus ? 0.75f : menu.HoverAmount(e.Item);
+            if (amount <= 0 || e.Item.Width < 4 || e.Item.Height < 4) return;
+            var bounds = new Rectangle(1, 1, e.Item.Width - 3, e.Item.Height - 3);
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            using var shape = AmberTheme.Rounded(bounds, owner.Ui(TitleCornerRadius));
+            var alpha = e.Item.Pressed ? 22 : (int)Math.Round(14 * amount);
+            using var highlight = new SolidBrush(Theme.HighContrast
+                ? SystemColors.Highlight
+                : Color.FromArgb(alpha, Color.White));
+            e.Graphics.FillPath(highlight, shape);
+            if (focus)
+            {
+                using var ring = new Pen(Theme.Gold, Math.Max(1, owner.Ui(1)));
+                e.Graphics.DrawPath(ring, shape);
+            }
         }
     }
 

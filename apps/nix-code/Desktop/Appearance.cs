@@ -445,6 +445,12 @@ internal class FluentButton : Button
     internal bool FormField { get; set; }
 
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal int InteractionRadius { get; set; } = Theme.ControlRadius;
+
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal int IconSize { get; set; } = AmberTheme.IconSize;
+
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     internal string Subtitle { get; set; } = "";
 
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
@@ -559,7 +565,7 @@ internal class FluentButton : Button
             Theme.HighContrast ? SystemColors.ControlText : ForeColor;
         var bounds = new RectangleF(1, 1, Width - 3, Height - 3);
         var radius = Math.Min(Math.Min(bounds.Width, bounds.Height) / 2f, Dpi(Tone == ButtonTone.Home
-            ? AmberTheme.HomeRadius : primary && Text.Length == 0 ? AmberTheme.SendRadius : Theme.ControlRadius));
+            ? AmberTheme.HomeRadius : primary && Text.Length == 0 ? AmberTheme.SendRadius : InteractionRadius));
         using var shape = AmberTheme.Rounded(bounds, radius);
         if (Tone == ButtonTone.Home && !Theme.HighContrast)
         {
@@ -627,7 +633,7 @@ internal class FluentButton : Button
             }
             else
             {
-                var drawing = Dpi(Tone == ButtonTone.Home ? AmberTheme.HomeIconSize : AmberTheme.IconSize);
+                var drawing = Dpi(Tone == ButtonTone.Home ? AmberTheme.HomeIconSize : IconSize);
                 if (!NavigationIcons.Draw(graphics, Glyph,
                     new RectangleF(iconX + (iconSize - drawing) / 2f, (Height - drawing) / 2f, drawing, drawing),
                     ink))
