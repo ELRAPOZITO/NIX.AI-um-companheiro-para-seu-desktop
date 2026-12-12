@@ -1,6 +1,6 @@
 {
   "name": "nix-amber-electron",
-  "productName": "NIX Amber Electron",
+  "productName": "NIX Amber",
   "version": "0.1.0",
   "private": true,
   "description": "Protótipo gráfico do NIX Amber para Windows",

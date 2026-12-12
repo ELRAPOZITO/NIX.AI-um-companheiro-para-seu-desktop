@@ -70,7 +70,7 @@ async function createShell() {
   await prepareAssets();
   const showTools = process.argv.includes('--amber-benchmark');
   const window = new BrowserWindow({
-    title: 'NIX Amber — Electron',
+    title: 'NIX Amber',
     width: 1120, height: 660, minWidth: 420, minHeight: 350,
     backgroundColor: material === 'none' ? '#25201C' : '#00000000',
     backgroundMaterial: material,

@@ -83,7 +83,7 @@ if (process.argv[2] === '--portable') {
   await mkdir(destination);
   const electron = join(project, 'node_modules/electron/dist');
   await cp(electron, destination, { recursive: true });
-  await rename(join(destination, 'electron.exe'), join(destination, 'NIX Amber Electron.exe'));
+  await rename(join(destination, 'electron.exe'), join(destination, 'NIX Amber.exe'));
   const packaged = join(destination, 'resources/app');
   await mkdir(packaged, { recursive: true });
   await cp(dist, join(packaged, 'dist'), { recursive: true });
