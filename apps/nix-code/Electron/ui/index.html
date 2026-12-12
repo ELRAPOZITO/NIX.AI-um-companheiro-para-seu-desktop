@@ -63,8 +63,10 @@
                 <p id="face-status">Pronto para criar.</p>
                 <button type="button" class="gestures icon-button" data-menu="gesture-menu" aria-haspopup="true" aria-expanded="false" aria-label="Expressões do NIX"><span class="icon" data-icon="favorite" aria-hidden="true"></span></button>
               </div>
-              <div id="transcript" class="transcript" role="log" aria-label="Mensagens desta conversa" hidden></div>
-              <p id="chat-notice" class="chat-notice" role="status" hidden></p>
+              <div id="chat-scroll" class="chat-scroll" role="region" aria-label="Histórico da conversa" hidden>
+                <div id="transcript" class="transcript" role="log" aria-label="Mensagens desta conversa" hidden></div>
+                <p id="chat-notice" class="chat-notice" role="status" hidden></p>
+              </div>
             </div>
             <div class="composer">
               <textarea id="draft" rows="1" maxlength="6000" placeholder="O que vamos criar hoje?" aria-label="Mensagem"></textarea>

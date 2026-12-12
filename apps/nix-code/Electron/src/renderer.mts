@@ -27,6 +27,7 @@ const surface = element('body');
 const sidebar = element('sidebar');
 const draft = element<HTMLTextAreaElement>('draft');
 const reading = element('reading');
+const chatScroll = element('chat-scroll');
 const transcript = element('transcript');
 const chatNotice = element('chat-notice');
 const sendButton = element<HTMLButtonElement>('chat-send');
@@ -271,14 +272,18 @@ function appendMessage(message: ChatMessage) {
 }
 
 function renderChat(forceScroll = false) {
-  const follow = forceScroll || reading.scrollHeight - reading.scrollTop - reading.clientHeight < 36;
+  const viewport = mode === 'amber' ? chatScroll : reading;
+  const offset = viewport.scrollTop;
+  const follow = forceScroll || viewport.scrollHeight - offset - viewport.clientHeight < 36;
   const active = replying?.mode === mode ? replying : undefined;
   const entries = messages[mode];
   const notice = active ? active.status : notices[mode] || (replying ? 'Resposta em andamento no outro modo.' : '');
   transcript.hidden = !entries.length && !active;
   chatNotice.hidden = !notice;
   chatNotice.textContent = notice;
-  reading.classList.toggle('has-chat', !transcript.hidden || !!notice);
+  chatScroll.hidden = transcript.hidden && chatNotice.hidden;
+  chatScroll.tabIndex = mode === 'amber' && !chatScroll.hidden ? 0 : -1;
+  reading.classList.toggle('has-chat', !chatScroll.hidden);
   transcript.setAttribute('aria-busy', String(Boolean(active)));
   transcript.replaceChildren();
   for (const entry of entries) appendMessage(entry);
@@ -286,7 +291,7 @@ function renderChat(forceScroll = false) {
     appendMessage({ role: 'user', content: active.question });
     if (active.text) appendMessage({ role: 'assistant', content: active.text });
   }
-  if (follow) reading.scrollTop = reading.scrollHeight;
+  viewport.scrollTop = follow ? viewport.scrollHeight : offset;
   updateSend();
 }
 

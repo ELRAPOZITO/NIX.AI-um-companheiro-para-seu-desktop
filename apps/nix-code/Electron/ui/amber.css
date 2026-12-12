@@ -104,8 +104,19 @@ input::placeholder,textarea::placeholder{color:var(--muted)}
 .conversation{display:grid;grid-template-rows:49px minmax(0,1fr) auto;min-width:0;min-height:0}
 .conversation-title{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 21px 0 26px;color:var(--muted)}
 .reading{display:grid;min-height:0;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--edge) transparent}
-.reading.has-chat{grid-template-rows:auto auto auto;align-content:start}
+.reading.has-chat{grid-template-rows:auto auto;align-content:start}
 .reading.has-chat .face-area{height:128px;width:min(320px,100%);margin-top:3px}
+.chat-scroll{display:grid;align-content:start;min-width:0;min-height:0}
+[data-mode="amber"] .reading.has-chat{
+  grid-template-rows:min(165px,45%) minmax(0,1fr);align-content:stretch;overflow:hidden
+}
+[data-mode="amber"] .reading.has-chat .face-area{
+  grid-template-rows:minmax(0,1fr) auto;height:100%;width:min(360px,100%);margin-top:0
+}
+[data-mode="amber"] .chat-scroll{
+  overflow:auto;scrollbar-width:thin;scrollbar-color:var(--edge) transparent
+}
+[data-mode="amber"] .chat-scroll:focus-visible{outline-offset:-2px}
 .transcript{display:grid;gap:13px;width:min(790px,100%);justify-self:center;padding:8px 20px 18px}
 .chat-message{min-width:0;max-width:min(92%,720px);justify-self:start}
 .chat-message.user{justify-self:end}
@@ -221,6 +232,7 @@ html[data-material="mica"] .shell,html[data-material="acrylic"] .shell{
   .home-page.has-tools{grid-template-columns:minmax(0,1fr) minmax(160px,32%);grid-template-rows:minmax(0,1fr)}
   .home-page.has-tools>.conversation{grid-row:1}
   .home-page.has-tools>.tools{grid-column:2;grid-row:1}
+  [data-mode="amber"] .reading.has-chat #face-status{font-size:12px;margin:2px 0 5px;line-height:15px}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:0s!important;transition-duration:0s!important}}
 :root[data-motion="reduced"],:root[data-motion="reduced"] *{animation-duration:0s!important;transition-duration:0s!important}
