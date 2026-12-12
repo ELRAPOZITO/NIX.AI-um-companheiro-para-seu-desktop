@@ -1,0 +1,73 @@
+{
+  "palette": {
+    "espresso": "#211C18",
+    "cocoa": "#393029",
+    "amber": "#EFD39A",
+    "vanilla": "#FFF8DB",
+    "surface": "#29231F",
+    "text": "#EEE4D8",
+    "muted": "#BDA98E",
+    "sidebarGradient": [
+      "#42352A",
+      "#29231F",
+      "#25201C"
+    ],
+    "homeGradient": [
+      "#66503A",
+      "#42352A"
+    ],
+    "flyout": "#3D332BE8",
+    "composer": "#54443765"
+  },
+  "aiPalette": {
+    "espresso": "#171521",
+    "cocoa": "#2B233C",
+    "amber": "#CEAEF6",
+    "vanilla": "#F9F2FF",
+    "surface": "#242031",
+    "text": "#F2EAFB",
+    "muted": "#BEAFD2",
+    "sidebarGradient": ["#322746", "#231E32", "#1B1827"],
+    "homeGradient": ["#665579", "#322746"],
+    "flyout": "#322746E8",
+    "composer": "#66557965",
+    "contentTint": "#14121F",
+    "composerEdge": "#CEAEF6",
+    "glassEdge": "#B49ACF",
+    "selection": "#CEAEF6",
+    "brand": "#EBD8FF",
+    "homeInk": "#EBD8FF",
+    "titleSurface": "#2B223C",
+    "sendInk": "#2A1D3A",
+    "avatar": "#9B7DBF",
+    "userMessage": "#382B50",
+    "titleInk": "#C9B9DE",
+    "scrollThumb": "#665579"
+  },
+  "geometry": {
+    "rail": 54,
+    "sidebar": 278,
+    "iconGrid": 24,
+    "iconStroke": 1.65,
+    "homeRadius": 12,
+    "flyoutRadius": 12,
+    "composerRadius": 22
+  },
+  "facePalettes": {
+    "thinking": [
+      "#FFF8DB",
+      "#FFF0B1",
+      "#DFAD5E"
+    ],
+    "online": [
+      "#E0F6FF",
+      "#97D3FF",
+      "#65B9FF"
+    ],
+    "executing": [
+      "#E0FFE8",
+      "#8DE8A7",
+      "#65D98C"
+    ]
+  }
+}

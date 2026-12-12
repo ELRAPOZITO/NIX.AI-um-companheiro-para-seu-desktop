@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="pt-BR" data-mode="amber">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NIX Amber</title>
+  <link rel="stylesheet" href="./tokens.css">
+  <link rel="stylesheet" href="./amber.css">
+  <script type="module" src="./renderer.mjs"></script>
+  <script type="module" src="./face/face.mjs"></script>
+</head>
+<body>
+  <div class="shell" id="shell">
+    <header class="chrome">
+      <nav class="title-region" aria-label="Barra de ferramentas da janela">
+        <button type="button" id="side-toggle" class="icon-button compact" aria-controls="sidebar" aria-label="Alternar barra lateral"><span class="icon" data-icon="panel" aria-hidden="true"></span></button>
+        <button type="button" id="back" class="icon-button compact" disabled aria-label="Voltar"><span class="icon" data-icon="back" aria-hidden="true"></span></button>
+        <button type="button" id="forward" class="icon-button compact" disabled aria-label="Avançar"><span class="icon" data-icon="forward" aria-hidden="true"></span></button>
+        <button type="button" class="title-command" data-menu="title-0" aria-haspopup="true" aria-expanded="false" aria-label="Arquivo"><span>Arquivo</span></button><button type="button" class="title-command" data-menu="title-1" aria-haspopup="true" aria-expanded="false" aria-label="Editar"><span>Editar</span></button><button type="button" class="title-command" data-menu="title-2" aria-haspopup="true" aria-expanded="false" aria-label="Exibir"><span>Exibir</span></button><button type="button" class="title-command" data-menu="title-3" aria-haspopup="true" aria-expanded="false" aria-label="Ajuda"><span>Ajuda</span></button>
+      </nav>
+    </header>
+
+    <div class="surface-grid" id="body">
+      <nav class="rail" aria-label="NIX">
+        <button type="button" id="home" class="home icon-button" data-page="home" aria-label="Início"><span class="icon" data-icon="home" aria-hidden="true"></span></button>
+        <button type="button" id="account" class="avatar" data-menu="profile" aria-haspopup="true" aria-expanded="false" aria-label="Menu do perfil local"><span>N</span></button>
+      </nav>
+
+      <aside class="sidebar" id="sidebar" aria-label="Barra lateral">
+        <section data-navigation="home" class="navigation-pane">
+          <div class="brand">
+            <button type="button" id="mode" class="mode" aria-label="Alternar modo · NIX Amber" aria-haspopup="true" aria-expanded="false" data-menu="mode-menu">
+              <strong>NIX</strong> <span id="mode-label">Amber</span><span class="icon" data-icon="down" aria-hidden="true"></span>
+            </button>
+            <button type="button" id="chat-search-button" class="icon-button" aria-label="Pesquisar conversas"><span class="icon" data-icon="search" aria-hidden="true"></span></button>
+          </div>
+          <button type="button" id="new-chat" class="nav-button" aria-label="Novo chat"><span class="icon" data-icon="new-chat" aria-hidden="true"></span><span>Novo chat</span></button>
+          <div class="search-field" id="chat-search-wrap" hidden><span class="icon" data-icon="search" aria-hidden="true"></span><input id="chat-search" aria-label="Pesquisar conversas" placeholder="Pesquisar"></div>
+          <button type="button" class="nav-button" data-action="tools" aria-label="Tarefas"><span class="icon" data-icon="tasks" aria-hidden="true"></span><span>Tarefas</span></button>
+          <div class="section-heading"><span>PROJETOS</span><button type="button" class="icon-button" disabled aria-label="Projetos entram na próxima etapa"><span class="icon" data-icon="plus" aria-hidden="true"></span></button></div>
+          <div id="chat-results"></div>
+        </section>
+
+        <section data-navigation="settings" class="navigation-pane settings-nav" hidden>
+          <h1>Configurações</h1>
+          <div class="search-field"><span class="icon" data-icon="search" aria-hidden="true"></span><input id="settings-search" aria-label="Pesquisar configurações" placeholder="Pesquisar configurações"></div>
+          <p class="section-heading">APLICATIVO</p>
+          <button type="button" class="nav-button selected" data-section="general" aria-label="Geral"><span class="icon" data-icon="settings" aria-hidden="true"></span><span>Geral</span></button>
+          <button type="button" class="nav-button" data-section="appearance" aria-label="Aparência"><span class="icon" data-icon="appearance" aria-hidden="true"></span><span>Aparência</span></button>
+        </section>
+      </aside>
+
+      <main class="main" id="main">
+        <section class="home-page" id="home-page">
+          <div class="conversation">
+            <div class="conversation-title">
+              <span>Conversa local</span>
+              <button type="button" class="icon-button" data-menu="conversation-menu" aria-haspopup="true" aria-expanded="false" aria-label="Mais ações da conversa"><span class="icon" data-icon="more" aria-hidden="true"></span></button>
+            </div>
+            <div class="reading" id="reading">
+              <div class="face-area">
+                <canvas id="face" aria-label="Organic Face" role="img"></canvas>
+                <p id="face-status">Pronto para criar.</p>
+                <button type="button" class="gestures icon-button" data-menu="gesture-menu" aria-haspopup="true" aria-expanded="false" aria-label="Expressões do NIX"><span class="icon" data-icon="favorite" aria-hidden="true"></span></button>
+              </div>
+              <div id="chat-scroll" class="chat-scroll" role="region" aria-label="Histórico da conversa" hidden>
+                <div id="transcript" class="transcript" role="log" aria-label="Mensagens desta conversa" hidden></div>
+                <p id="chat-notice" class="chat-notice" role="status" hidden></p>
+              </div>
+            </div>
+            <div class="composer">
+              <textarea id="draft" rows="1" maxlength="6000" placeholder="O que vamos criar hoje?" aria-label="Mensagem"></textarea>
+              <div class="composer-actions">
+                <button type="button" class="icon-button" disabled aria-label="Anexos entram na próxima etapa"><span class="icon" data-icon="plus" aria-hidden="true"></span></button>
+                <button type="button" data-menu="session-menu" aria-haspopup="true" aria-expanded="false" aria-label="Sessão e permissões"><span class="icon" data-icon="shield" aria-hidden="true"></span><span>Sessão</span></button>
+                <span class="spacer"></span>
+                <button type="button" class="model" id="chat-model" data-menu="model-menu" aria-controls="model-menu" aria-expanded="false" aria-label="Selecionar inteligência"><span class="icon" data-icon="down" aria-hidden="true"></span><span id="chat-model-label">Inteligência</span></button>
+                <button type="button" class="send icon-button" id="chat-send" disabled aria-label="Enviar mensagem"><span class="icon" data-icon="send" aria-hidden="true"></span></button>
+              </div>
+            </div>
+          </div>
+          <aside class="tools" id="tools" aria-label="Ferramentas" hidden>
+            <div class="tools-header"><button type="button" class="icon-button" data-action="tools" aria-label="Recolher ferramentas"><span class="icon" data-icon="close" aria-hidden="true"></span></button><span>Ferramentas</span></div>
+            <div class="tool-tabs" role="tablist" aria-label="Painéis de ferramentas">
+              <button type="button" role="tab" aria-controls="tool-body" data-tab="0" aria-selected="true">Projeto</button><button type="button" role="tab" aria-controls="tool-body" data-tab="1" aria-selected="false">Etapas</button><button type="button" role="tab" aria-controls="tool-body" data-tab="2" aria-selected="false">Alterações</button><button type="button" role="tab" aria-controls="tool-body" data-tab="3" aria-selected="false">Terminal</button>
+            </div>
+            <div class="tool-body" id="tool-body" role="tabpanel"></div>
+          </aside>
+        </section>
+
+        <section class="settings-page" id="settings-page" hidden>
+          <div class="settings-scroll">
+            <button type="button" id="categories" class="categories" aria-label="Categorias"><span class="icon" data-icon="panel" aria-hidden="true"></span><span>Categorias</span></button>
+            <article data-section-view="general">
+              <h2>Geral</h2>
+              <p>Ajuste a apresentação e os atalhos desta prévia.</p>
+              <div class="setting-row"><div><strong>Mostrar ferramentas</strong><small>Exibe o painel técnico ao lado da conversa.</small></div>
+                <label class="switch"><input type="checkbox" id="tools-option" aria-label="Mostrar ferramentas"><span></span></label></div>
+              <div class="setting-row"><div><strong>Movimento reduzido</strong><small>Reduz as animações da interface e do rosto.</small></div>
+                <label class="switch"><input type="checkbox" id="motion-option" aria-label="Movimento reduzido"><span></span></label></div>
+              <div class="setting-row"><div><strong>Atalhos de teclado</strong><small>Ctrl+N · Novo chat<br>Ctrl+K · Pesquisar<br>Ctrl+L · Escrever no chat<br>Ctrl+, · Configurações</small></div></div>
+            </article>
+            <article data-section-view="appearance" hidden>
+              <h2>Aparência</h2>
+              <p>Explore o Organic Face com as paletas NIX Amber e NIX AI.</p>
+              <div class="setting-row"><div><strong>Ambient Glow</strong><small>Intensidade da iluminação em torno do rosto.</small></div><input id="glow" type="range" min="0" max="100" value="70" aria-label="Ambient Glow"></div>
+              <div class="setting-row"><div><strong>Tamanho do rosto</strong><small>Ajuste de 75 a 130%.</small></div><input id="face-size" type="range" min="75" max="130" value="100" aria-label="Tamanho do rosto"></div>
+            </article>
+          </div>
+          <footer class="settings-footer"><button type="button" data-page="home" class="surface-button" aria-label="Voltar ao chat"><span class="icon" data-icon="back" aria-hidden="true"></span><span>Voltar ao chat</span></button></footer>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <div class="glass menu" id="title-0" popover role="group" aria-label="Arquivo">
+    <button type="button" class="menu-row" data-action="new"><span class="icon" data-icon="new-chat" aria-hidden="true"></span><span>Novo chat</span><kbd>Ctrl+N</kbd></button>
+    <button type="button" class="menu-row" disabled><span class="icon" data-icon="folder" aria-hidden="true"></span><span>Abrir pasta…</span><kbd>Ctrl+O</kbd></button>
+    <hr>
+    <button type="button" class="menu-row" data-action="exit"><span class="icon" data-icon="logout" aria-hidden="true"></span><span>Sair</span><kbd>Alt+F4</kbd></button>
+  </div>
+  <div class="glass menu" id="title-1" popover role="group" aria-label="Editar">
+    <button type="button" class="menu-row" data-action="select"><span class="icon" data-icon="select-all" aria-hidden="true"></span><span>Selecionar tudo</span><kbd>Ctrl+A</kbd></button>
+  </div>
+  <div class="glass menu" id="title-2" popover role="group" aria-label="Exibir">
+    <button type="button" class="menu-row" data-action="sidebar"><span class="icon" data-icon="panel" aria-hidden="true"></span><span>Barra lateral</span></button>
+    <button type="button" class="menu-row" data-action="tools"><span class="icon" data-icon="tools" aria-hidden="true"></span><span>Mostrar ferramentas</span></button>
+    <button type="button" class="menu-row" data-page="settings"><span class="icon" data-icon="settings" aria-hidden="true"></span><span>Configurações</span><kbd>Ctrl+,</kbd></button>
+  </div>
+  <div class="glass menu" id="title-3" popover role="group" aria-label="Ajuda">
+    <button type="button" class="menu-row" data-action="about"><span class="icon" data-icon="info" aria-hidden="true"></span><span>Sobre a edição experimental</span></button>
+  </div>
+  <div class="glass menu" id="profile" popover role="group" aria-label="Perfil local" data-placement="above">
+    <div class="profile-header"><span class="avatar">N</span><div><strong>NIX</strong><small>Perfil local</small></div></div>
+    <hr>
+    <button type="button" class="menu-row" data-page="settings" data-section="appearance"><span class="icon" data-icon="appearance" aria-hidden="true"></span><span>Personalização</span></button>
+    <button type="button" class="menu-row" data-page="settings"><span class="icon" data-icon="settings" aria-hidden="true"></span><span>Configurações</span><kbd>Ctrl+,</kbd></button>
+    <hr>
+    <button type="button" class="menu-row" data-action="exit"><span class="icon" data-icon="logout" aria-hidden="true"></span><span>Sair</span></button>
+  </div>
+  <div class="glass menu" id="mode-menu" popover role="group" aria-label="Alternar modo">
+    <button type="button" class="menu-row" data-pick="ai" aria-pressed="false"><span class="icon" data-icon="chat" aria-hidden="true"></span><span>NIX AI</span><span class="icon mode-check" data-icon="check" aria-hidden="true"></span></button>
+    <button type="button" class="menu-row" data-pick="amber" aria-pressed="true"><span class="icon" data-icon="terminal" aria-hidden="true"></span><span>NIX Amber</span><span class="icon mode-check" data-icon="check" aria-hidden="true"></span></button>
+  </div>
+  <div class="glass menu" id="conversation-menu" popover role="group" aria-label="Ações da conversa">
+    <button type="button" class="menu-row" data-action="tools"><span class="icon" data-icon="tools" aria-hidden="true"></span><span>Mostrar ferramentas</span></button>
+    <button type="button" class="menu-row" data-page="settings"><span class="icon" data-icon="settings" aria-hidden="true"></span><span>Configurações</span></button>
+  </div>
+  <div class="glass menu" id="session-menu" popover role="group" aria-label="Sessão" data-placement="above">
+    <button type="button" class="menu-row" data-menu="permission-menu" aria-label="Permissões" aria-haspopup="true" aria-expanded="false"><span class="icon" data-icon="shield" aria-hidden="true"></span><span>Permissões</span></button>
+    <button type="button" class="menu-row" disabled><span class="icon" data-icon="globe" aria-hidden="true"></span><span>Pesquisar na Wikipédia</span></button>
+    <button type="button" class="menu-row" disabled><span class="icon" data-icon="folder" aria-hidden="true"></span><span>Selecionar workspace</span></button>
+  </div>
+  <div class="glass menu nested-menu" id="permission-menu" popover="manual" role="group" aria-label="Permissões" data-placement="side">
+    <button type="button" class="menu-row" aria-current="true" disabled><span class="icon" data-icon="check" aria-hidden="true"></span><span>Somente leitura</span></button>
+    <button type="button" class="menu-row" disabled><span class="icon" data-icon="shield" aria-hidden="true"></span><span>Assistido</span></button>
+    <button type="button" class="menu-row" disabled><span class="icon" data-icon="tools" aria-hidden="true"></span><span>Autônomo no workspace</span></button>
+    <button type="button" class="menu-row" disabled><span class="icon" data-icon="settings" aria-hidden="true"></span><span>Avançado</span></button>
+  </div>
+  <div class="glass menu" id="gesture-menu" popover role="group" aria-label="Expressões do NIX" data-placement="above">
+    <button type="button" class="menu-row" data-face-expression="wink"><span class="icon" data-icon="favorite" aria-hidden="true"></span><span>Piscadela</span></button>
+    <button type="button" class="menu-row" data-face-expression="happy"><span class="icon" data-icon="sparkles" aria-hidden="true"></span><span>Comemorar</span></button>
+  </div>
+  <div class="glass menu model-menu" id="model-menu" popover role="group" aria-labelledby="model-title" data-placement="above-end">
+    <strong class="model-heading" id="model-title">Inteligência</strong>
+    <div id="model-list" role="group" aria-label="Modelos disponíveis" hidden></div>
+    <p id="model-status" role="status" hidden></p>
+    <button type="button" class="menu-row" id="manage-gemini" hidden><span class="icon" data-icon="settings" aria-hidden="true"></span><span>Chave do Gemini…</span></button>
+    <div id="model-files">
+      <hr>
+      <button type="button" class="menu-row" id="pick-model"><span class="icon" data-icon="plus" aria-hidden="true"></span><span>Adicionar modelo GGUF…</span></button>
+      <button type="button" class="menu-row" id="pick-runtime"><span class="icon" data-icon="settings" aria-hidden="true"></span><span id="runtime-label">Configurar llama.cpp…</span></button>
+    </div>
+  </div>
+  <dialog id="gemini-dialog" aria-labelledby="gemini-title" aria-describedby="gemini-detail">
+    <form id="gemini-form" autocomplete="off">
+      <h2 id="gemini-title">Gemini 3.5 Flash-Lite</h2>
+      <p id="gemini-detail">Com o Gemini selecionado, suas mensagens e o contexto desta conversa com o Gemini são enviados ao Google.</p>
+      <label for="gemini-key">Chave da API do Google AI Studio</label>
+      <input id="gemini-key" type="password" autocomplete="off" spellcheck="false" maxlength="512" required autofocus>
+      <p id="gemini-error" role="alert" hidden></p>
+      <div class="gemini-actions">
+        <button type="submit" id="gemini-save">Salvar e selecionar</button>
+        <button type="button" id="gemini-close">Cancelar</button>
+        <button type="button" id="gemini-remove" hidden>Remover chave</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="about"><h2>NIX Amber</h2><p>Prévia local com conversa, duas personalidades e Organic Face.</p><button type="button" data-action="dismiss">Fechar</button></dialog>
+</body>
+</html>

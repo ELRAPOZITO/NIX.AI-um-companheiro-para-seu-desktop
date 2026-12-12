@@ -1,0 +1,700 @@
+import type { ChatMessage, ChatProgress, ChatProvider, ChatResult, ModelId, ModelStatus } from './chat-contract.js';
+
+type NixMode = 'amber' | 'ai';
+type Page = 'home' | 'settings';
+type Section = 'general' | 'appearance';
+
+declare const amberWindow: {
+  readonly material: 'none' | 'mica' | 'acrylic';
+  readonly benchmark: boolean;
+  setMode(mode: NixMode): Promise<boolean>;
+  close(): Promise<boolean>;
+  chatStatus(): Promise<ModelStatus>;
+  chooseChatFile(kind: 'runtime' | 'model'): Promise<ModelStatus>;
+  selectChatModel(id: ModelId): Promise<ModelStatus>;
+  configureGemini(key: string | null): Promise<ModelStatus>;
+  chatSend(mode: NixMode, provider: ChatProvider, messages: ChatMessage[]): Promise<ChatResult>;
+  chatCancel(): Promise<void>;
+  onChatProgress(notify: (event: ChatProgress) => void): void;
+};
+
+function element<T extends HTMLElement>(id: string): T {
+  const node = document.getElementById(id);
+  if (!node) throw new Error('Elemento ausente: ' + id);
+  return node as T;
+}
+
+const root = document.documentElement;
+const surface = element('body');
+const sidebar = element('sidebar');
+const draft = element<HTMLTextAreaElement>('draft');
+const reading = element('reading');
+const chatScroll = element('chat-scroll');
+const transcript = element('transcript');
+const chatNotice = element('chat-notice');
+const sendButton = element<HTMLButtonElement>('chat-send');
+const modelMenu = element('model-menu');
+const modelButton = element<HTMLButtonElement>('chat-model');
+const modelLabel = element('chat-model-label');
+const modelList = element('model-list');
+const modelStatus = element('model-status');
+const geminiDialog = element<HTMLDialogElement>('gemini-dialog');
+const geminiForm = element<HTMLFormElement>('gemini-form');
+const geminiKey = element<HTMLInputElement>('gemini-key');
+const geminiError = element('gemini-error');
+const geminiSave = element<HTMLButtonElement>('gemini-save');
+const geminiRemove = element<HTMLButtonElement>('gemini-remove');
+const modeButton = element<HTMLButtonElement>('mode');
+const chatField = element<HTMLInputElement>('chat-search');
+const settingsField = element<HTMLInputElement>('settings-search');
+const toolsOption = element<HTMLInputElement>('tools-option');
+const motionOption = element<HTMLInputElement>('motion-option');
+const glow = element<HTMLInputElement>('glow');
+const faceSize = element<HTMLInputElement>('face-size');
+const mobile = matchMedia('(max-width: 659px)');
+const systemReduce = matchMedia('(prefers-reduced-motion: reduce)');
+const drafts: Record<NixMode, string> = { amber: '', ai: '' };
+type ChatEntry = ChatMessage & { provider: ChatProvider };
+type PendingReply = { mode: NixMode; question: string; text: string; status: string };
+type ReplyView = {
+  call: PendingReply; question: HTMLElement; answer: HTMLElement;
+  body: HTMLParagraphElement; dots: HTMLElement; text: string;
+};
+const messages: Record<NixMode, ChatEntry[]> = { amber: [], ai: [] };
+const notices: Record<NixMode, string> = { amber: '', ai: '' };
+let chatProvider: ChatProvider = 'local';
+let geminiConfigured = false;
+let replying: PendingReply | undefined;
+let renderedEntries: ChatEntry[] | undefined;
+let renderedCount = 0;
+let replyView: ReplyView | undefined;
+let scheduledChatFrame = 0;
+const backPages: Page[] = [];
+const forwardPages: Page[] = [];
+const tabs = [...document.querySelectorAll<HTMLButtonElement>('[data-tab]')];
+const settingsLinks = [...document.querySelectorAll<HTMLButtonElement>('[data-section].nav-button')];
+let page: Page = 'home';
+let section: Section = 'general';
+let mode: NixMode = 'amber';
+let sidebarOpen = true;
+let overlayOpen = false;
+let activeTab = 0;
+let faceMix = 0;
+let faceFrame = 0;
+let faceReady = false;
+const activeMenus = new Map<HTMLElement, HTMLElement>();
+const benchmark = amberWindow.benchmark;
+root.dataset.material = amberWindow.material;
+
+const postFace = (data: object) => document.dispatchEvent(new MessageEvent('message', { data }));
+const faceShown = () => page === 'home' && !document.hidden;
+const lessMotion = () => motionOption.checked || systemReduce.matches;
+
+function facePreferences() {
+  if (!faceReady) return;
+  postFace({
+    visible: faceShown(), aiPalette: faceMix,
+    prefs: {
+      glow: glow.valueAsNumber, size: faceSize.valueAsNumber, speed: 100, expression: 85,
+      sleep: 5, kawaii: true, reduced: lessMotion(), normalStart: '#FFF8DB', normalEnd: '#FFF0B1',
+      onlineStart: '#E0F6FF', onlineEnd: '#97D3FF', executionStart: '#E0FFE8', executionEnd: '#8DE8A7',
+    },
+  });
+}
+
+document.addEventListener('nix-face-ready', () => { faceReady = true; facePreferences(); }, { once: true });
+document.addEventListener('visibilitychange', () => postFace({ visible: faceShown() }));
+draft.addEventListener('input', () => {
+  postFace({ interaction: true });
+  updateSend();
+});
+
+function setMode(next: NixMode) {
+  if (mode === next) return;
+  drafts[mode] = draft.value;
+  mode = next;
+  postFace({ faceExpression: 'neutral' });
+  root.dataset.mode = mode;
+  const suffix = mode === 'ai' ? 'AI' : 'Amber';
+  element('mode-label').textContent = suffix;
+  modeButton.setAttribute('aria-label', 'Alternar modo · NIX ' + suffix);
+  document.querySelectorAll<HTMLButtonElement>('[data-pick]').forEach(button => {
+    button.setAttribute('aria-pressed', String(button.dataset.pick === mode));
+  });
+  draft.value = drafts[mode];
+  renderChat(true);
+  updateChatFace();
+  void amberWindow.setMode(mode);
+  cancelAnimationFrame(faceFrame);
+  const target = mode === 'ai' ? 1 : 0;
+  const initial = faceMix;
+  const start = performance.now();
+  const animate = !lessMotion();
+  const tick = (now: number) => {
+    const elapsed = animate ? Math.max(0, Math.min(1, (now - start) / 360)) : 1;
+    const mix = elapsed * elapsed * (3 - 2 * elapsed);
+    faceMix = initial + (target - initial) * mix;
+    postFace({ aiPalette: faceMix });
+    if (elapsed < 1) faceFrame = requestAnimationFrame(tick);
+  };
+  faceFrame = requestAnimationFrame(tick);
+  if (mobile.matches) { overlayOpen = false; updateSidebar(); }
+  draft.focus();
+}
+
+function updateSidebar(animate = false) {
+  const visible = mobile.matches ? overlayOpen : sidebarOpen;
+  surface.dataset.sidebar = sidebarOpen ? 'open' : 'closed';
+  surface.dataset.overlay = overlayOpen ? 'open' : 'closed';
+  sidebar.inert = !visible;
+  element('side-toggle').setAttribute('aria-expanded', String(visible));
+  if (visible && animate) play(sidebar, 'panel-in');
+}
+
+function toggleSidebar() {
+  if (mobile.matches) overlayOpen = !overlayOpen;
+  else sidebarOpen = !sidebarOpen;
+  updateSidebar(true);
+}
+
+function play(node: HTMLElement, effect: string) {
+  node.classList.add(effect);
+  for (const animation of node.getAnimations()) {
+    if (animation instanceof CSSAnimation && animation.animationName === effect) {
+      animation.currentTime = 0;
+      animation.play();
+    }
+  }
+}
+
+mobile.addEventListener('change', () => {
+  overlayOpen = false;
+  updateSidebar();
+  dismissMenus(false);
+});
+
+function setPage(next: Page, addHistory = true) {
+  if (page === next) return;
+  if (addHistory) { backPages.push(page); forwardPages.length = 0; }
+  page = next;
+  element<HTMLButtonElement>('back').disabled = backPages.length === 0;
+  element<HTMLButtonElement>('forward').disabled = forwardPages.length === 0;
+  const home = element('home-page');
+  const settings = element('settings-page');
+  home.hidden = page !== 'home';
+  settings.hidden = page !== 'settings';
+  document.querySelectorAll<HTMLElement>('[data-navigation]').forEach(node => {
+    node.hidden = node.dataset.navigation !== page;
+  });
+  if (mobile.matches) { overlayOpen = false; updateSidebar(); }
+  play(page === 'home' ? home : settings, 'page-in');
+  postFace({ visible: faceShown() });
+  if (page === 'settings' && !mobile.matches && sidebarOpen) settingsField.focus();
+  else if (page === 'home') draft.focus();
+}
+
+function navigatePage(from: Page[], to: Page[]) {
+  const next = from.pop();
+  if (next) { to.push(page); setPage(next, false); }
+}
+
+function selectSection(next: Section) {
+  section = next;
+  for (const link of settingsLinks) link.classList.toggle('selected', link.dataset.section === section);
+  document.querySelectorAll<HTMLElement>('[data-section-view]').forEach(node => {
+    node.hidden = node.dataset.sectionView !== section;
+  });
+  if (mobile.matches) { overlayOpen = false; updateSidebar(); }
+}
+
+function chooseTab(next: number) {
+  activeTab = next;
+  for (const [index, tab] of tabs.entries()) {
+    tab.setAttribute('aria-selected', String(index === activeTab));
+    tab.tabIndex = index === activeTab ? 0 : -1;
+  }
+  const body = element('tool-body');
+  const title = document.createElement('strong');
+  title.textContent = ['PROJETO', 'ETAPAS', 'ALTERAÇÕES', 'TERMINAL'][activeTab];
+  const text = document.createElement('div');
+  text.textContent = benchmark && activeTab === 0 ? 'leia-me.md'
+    : ['Nenhum projeto aberto.', 'Nenhuma etapa em execução.', 'Nenhuma alteração.', 'Terminal disponível após a integração.'][activeTab];
+  body.replaceChildren(title, text);
+}
+
+function setTools(visible: boolean) {
+  toolsOption.checked = visible;
+  element('tools').hidden = !visible;
+  element('home-page').classList.toggle('has-tools', visible);
+}
+
+function focusSearch() {
+  if (mobile.matches) overlayOpen = true;
+  else sidebarOpen = true;
+  updateSidebar(true);
+  if (page === 'settings') settingsField.focus();
+  else { element('chat-search-wrap').hidden = false; chatField.focus(); }
+}
+
+function newChat() {
+  if (replying?.mode === mode) return;
+  messages[mode] = [];
+  notices[mode] = '';
+  draft.value = '';
+  setPage('home');
+  renderChat(true);
+  draft.focus();
+}
+
+function updateSend() {
+  const active = replying?.mode === mode;
+  sendButton.disabled = active ? false : Boolean(replying) || !draft.value.trim();
+  sendButton.setAttribute('aria-label', active ? 'Interromper resposta' : 'Enviar mensagem');
+  sendButton.querySelector<HTMLElement>('.icon')!.dataset.icon = active ? 'stop' : 'send';
+  modelButton.disabled = Boolean(replying);
+}
+
+function updateChatFace() {
+  postFace({ faceExpression: replying?.mode === mode && !replying.text ? 'thinking' : 'neutral' });
+}
+
+function modelName(filename: string) {
+  const name = filename.replace(/\.gguf$/i, '');
+  if (/^qwen2\.5-coder-7b-instruct-q4_k_m$/i.test(name)) return 'Qwen2.5‑Coder 7B';
+  return name;
+}
+
+function showModelNotice(text: string) {
+  modelStatus.textContent = text;
+  modelStatus.hidden = !text;
+}
+
+function showModel(status: ModelStatus) {
+  chatProvider = status.provider;
+  geminiConfigured = status.geminiConfigured;
+  const name = modelName(status.model);
+  modelLabel.textContent = name || 'Inteligência';
+  modelButton.title = status.model;
+  modelButton.toggleAttribute('data-configured', Boolean(name));
+  modelButton.setAttribute('aria-label', name ? 'Selecionar inteligência. Modelo ativo: ' + name : 'Selecionar inteligência');
+  showModelNotice(status.provider === 'gemini' ? 'As mensagens do Gemini são processadas pelo Google.'
+    : status.localServer ? 'Servidor local configurado.'
+    : !status.runtime ? 'Configure o llama.cpp para usar um modelo local.' : '');
+  element('model-files').hidden = status.localServer;
+  element('manage-gemini').hidden = !geminiConfigured;
+  element('runtime-label').textContent = status.runtime ? 'Trocar runtime llama.cpp…' : 'Configurar llama.cpp…';
+  modelList.hidden = !status.models.length;
+  const options = status.models.map(model => {
+    const option = document.createElement('button');
+    option.type = 'button';
+    option.className = 'menu-row';
+    option.dataset.modelId = String(model.id);
+    option.title = model.name;
+    option.setAttribute('aria-pressed', String(model.active));
+    const label = document.createElement('span');
+    label.className = 'model-name';
+    label.textContent = modelName(model.name);
+    if (model.id === 'gemini') {
+      const source = document.createElement('small');
+      source.className = 'model-source';
+      source.textContent = 'Nuvem';
+      label.append(source);
+    }
+    const check = document.createElement('span');
+    check.className = 'icon model-selected';
+    check.dataset.icon = 'check';
+    check.setAttribute('aria-hidden', 'true');
+    option.append(label, check);
+    return option;
+  });
+  const focused = document.activeElement instanceof HTMLElement ? document.activeElement.dataset.modelId : undefined;
+  modelList.replaceChildren(...options);
+  if (focused) options.find(option => option.dataset.modelId === focused)?.focus({ preventScroll: true });
+  if (modelMenu.matches(':popover-open')) positionMenu(modelMenu, modelButton);
+}
+
+async function updateModel(request: Promise<ModelStatus>, closeMenu = false) {
+  try {
+    showModel(await request);
+    if (closeMenu) dismiss(modelMenu, true);
+  }
+  catch {
+    showModelNotice('Não foi possível atualizar o modelo. Tente novamente.');
+    if (modelMenu.matches(':popover-open')) positionMenu(modelMenu, modelButton);
+  }
+}
+
+function openGeminiDialog() {
+  dismiss(modelMenu, true);
+  geminiError.hidden = true;
+  geminiRemove.hidden = !geminiConfigured;
+  geminiDialog.showModal();
+}
+
+async function updateGeminiKey(key: string | null) {
+  if (geminiSave.disabled) return;
+  geminiSave.disabled = geminiRemove.disabled = true;
+  geminiKey.value = '';
+  geminiError.hidden = true;
+  try {
+    showModel(await amberWindow.configureGemini(key));
+    geminiDialog.close();
+  } catch {
+    geminiError.textContent = key === null ? 'Não foi possível remover a chave. Tente novamente.'
+      : 'Confira a chave copiada do Google AI Studio. Se o erro continuar, confira a proteção de credenciais do Windows.';
+    geminiError.hidden = false;
+    geminiKey.focus();
+  } finally {
+    geminiSave.disabled = geminiRemove.disabled = false;
+  }
+}
+
+geminiForm.addEventListener('submit', event => {
+  event.preventDefault();
+  void updateGeminiKey(geminiKey.value.trim());
+});
+geminiDialog.addEventListener('close', () => { geminiKey.value = ''; });
+geminiDialog.addEventListener('cancel', event => { if (geminiSave.disabled) event.preventDefault(); });
+geminiRemove.addEventListener('click', () => { void updateGeminiKey(null); });
+element('gemini-close').addEventListener('click', () => { if (!geminiSave.disabled) geminiDialog.close(); });
+
+function chatMessage(message: ChatMessage) {
+  const item = document.createElement('article');
+  item.className = 'chat-message ' + message.role;
+  const label = document.createElement('strong');
+  label.textContent = message.role === 'user' ? 'Você' : mode === 'amber' ? 'Amber' : 'NIX';
+  const body = document.createElement('p');
+  body.textContent = message.content;
+  item.append(label, body);
+  return { item, body };
+}
+
+function makeReplyView(call: PendingReply): ReplyView {
+  const { item: question } = chatMessage({ role: 'user', content: call.question });
+  const { item: answer, body } = chatMessage({ role: 'assistant', content: call.text });
+  const dots = document.createElement('div');
+  dots.className = 'chat-typing';
+  dots.setAttribute('aria-hidden', 'true');
+  dots.append(document.createElement('span'), document.createElement('span'), document.createElement('span'));
+  body.hidden = !call.text;
+  dots.hidden = Boolean(call.text);
+  answer.append(dots);
+  transcript.append(question, answer);
+  return { call, question, answer, body, dots, text: call.text };
+}
+
+function showReplyText(view: ReplyView, text: string) {
+  if (text === view.text) return;
+  if (text.startsWith(view.text)) {
+    const fragment = document.createElement('span');
+    fragment.className = 'chat-reveal';
+    fragment.textContent = text.slice(view.text.length);
+    view.body.append(fragment);
+  } else {
+    view.body.textContent = text;
+  }
+  view.text = text;
+  view.body.hidden = !text;
+  view.dots.hidden = Boolean(text);
+}
+
+function renderChat(forceScroll = false, completed?: PendingReply) {
+  const viewport = mode === 'amber' ? chatScroll : reading;
+  const offset = viewport.scrollTop;
+  const follow = forceScroll || viewport.scrollHeight - offset - viewport.clientHeight < 36;
+  const active = replying?.mode === mode ? replying : undefined;
+  const entries = messages[mode];
+  const notice = active ? active.status : notices[mode] || (replying ? 'Resposta em andamento no outro modo.' : '');
+  transcript.hidden = !entries.length && !active;
+  chatNotice.hidden = !notice;
+  chatNotice.classList.toggle('chat-notice-spoken', Boolean(active));
+  if (chatNotice.textContent !== notice) chatNotice.textContent = notice;
+  chatScroll.hidden = transcript.hidden && chatNotice.hidden;
+  chatScroll.tabIndex = mode === 'amber' && !chatScroll.hidden ? 0 : -1;
+  reading.classList.toggle('has-chat', !chatScroll.hidden);
+  if (active) transcript.setAttribute('aria-busy', 'true');
+  if (renderedEntries !== entries) {
+    transcript.replaceChildren();
+    renderedEntries = entries;
+    renderedCount = 0;
+    replyView = undefined;
+  }
+  if (replyView && replyView.call !== active) {
+    if (completed === replyView.call) {
+      showReplyText(replyView, completed.text);
+      replyView.dots.remove();
+      renderedCount += 2;
+    } else {
+      replyView.question.remove();
+      replyView.answer.remove();
+    }
+    replyView = undefined;
+  }
+  for (const entry of entries.slice(renderedCount)) transcript.append(chatMessage(entry).item);
+  renderedCount = entries.length;
+  if (active) {
+    replyView ??= makeReplyView(active);
+    showReplyText(replyView, active.text);
+  }
+  if (!active) transcript.setAttribute('aria-busy', 'false');
+  viewport.scrollTop = follow ? viewport.scrollHeight : offset;
+  updateSend();
+}
+
+async function sendChat() {
+  if (replying?.mode === mode) { await amberWindow.chatCancel(); return; }
+  const question = draft.value.trim();
+  if (replying || !question) return;
+  const session = mode;
+  const provider = chatProvider;
+  const call: PendingReply = { mode: session, question, text: '', status: 'Preparando a conversa…' };
+  replying = call;
+  notices[session] = '';
+  draft.value = '';
+  renderChat(true);
+  updateChatFace();
+
+  const history: ChatMessage[] = [{ role: 'user', content: question }];
+  let size = question.length;
+  const entries = messages[session];
+  const context = entries.filter(entry => entry.provider === provider);
+  for (let index = context.length - 2; index >= 0 && history.length < 19; index -= 2) {
+    const pair = context.slice(index, index + 2);
+    const length = pair[0].content.length + pair[1].content.length;
+    if (size + length > 20_000) break;
+    size += length;
+    history.unshift(...pair);
+  }
+
+  let result: ChatResult;
+  try { result = await amberWindow.chatSend(session, provider, history); }
+  catch { result = { kind: 'error', text: 'Não foi possível iniciar a conversa.' }; }
+  replying = undefined;
+  let completed: PendingReply | undefined;
+  if (result.kind === 'done' && result.text) {
+    call.text = result.text;
+    entries.push({ role: 'user', content: question, provider }, { role: 'assistant', content: result.text, provider });
+    completed = call;
+  } else {
+    notices[session] = result.kind === 'cancelled' ? 'Resposta interrompida.' : result.text ?? 'Sem resposta do modelo.';
+    if (mode === session && !draft.value) draft.value = question;
+    else if (mode !== session && !drafts[session]) drafts[session] = question;
+  }
+  renderChat(false, completed);
+  updateChatFace();
+}
+
+amberWindow.onChatProgress(event => {
+  if (!replying) return;
+  const firstText = !replying.text && event.kind === 'delta' && Boolean(event.text);
+  if (event.kind === 'loading') replying.status = 'Carregando o modelo local…';
+  if (event.kind === 'thinking') replying.status = 'Preparando a resposta…';
+  if (event.kind === 'delta' && event.text) {
+    replying.text += event.text;
+    replying.status = '';
+  }
+  if (replying.mode === mode) {
+    if (firstText) updateChatFace();
+    if (!scheduledChatFrame) scheduledChatFrame = requestAnimationFrame(() => {
+      scheduledChatFrame = 0;
+      renderChat();
+    });
+  }
+});
+
+function focusable(menu: HTMLElement) {
+  return [...menu.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')];
+}
+
+function positionMenu(menu: HTMLElement, trigger: HTMLElement) {
+  const anchor = trigger.getBoundingClientRect();
+  const width = menu.offsetWidth;
+  const height = menu.offsetHeight;
+  const side = menu.dataset.placement === 'side';
+  const end = menu.dataset.placement === 'above-end';
+  const above = end || menu.dataset.placement === 'above';
+  const suggestedX = side ? (anchor.right + width + 12 <= innerWidth ? anchor.right + 3 : anchor.left - width - 3)
+    : end ? anchor.right - width : anchor.left;
+  const suggestedY = side ? anchor.top : above ? anchor.top - height - 5 : anchor.bottom + 4;
+  menu.style.left = Math.max(7, Math.min(innerWidth - width - 7, suggestedX)) + 'px';
+  menu.style.top = Math.max(7, Math.min(innerHeight - height - 7, suggestedY)) + 'px';
+}
+
+function dismiss(menu: HTMLElement, restore: boolean) {
+  const trigger = activeMenus.get(menu);
+  if (!trigger) return;
+  activeMenus.delete(menu);
+  menu.hidePopover();
+  trigger.setAttribute('aria-expanded', 'false');
+  if (restore) trigger.focus();
+}
+
+function dismissMenus(restore: boolean) {
+  const current = [...activeMenus.keys()].reverse();
+  for (const [index, menu] of current.entries()) dismiss(menu, restore && index === current.length - 1);
+}
+
+function openMenu(id: string, trigger: HTMLElement) {
+  const menu = element(id);
+  if (activeMenus.has(menu)) { dismiss(menu, true); return; }
+  if (!menu.classList.contains('nested-menu')) dismissMenus(false);
+  activeMenus.set(menu, trigger);
+  menu.showPopover();
+  positionMenu(menu, trigger);
+  trigger.setAttribute('aria-expanded', 'true');
+  const selectedModel = menu === modelMenu ? modelList.querySelector<HTMLElement>('[aria-pressed="true"]') : null;
+  (selectedModel ?? focusable(menu)[0] ?? menu).focus({ preventScroll: true });
+}
+
+document.querySelectorAll<HTMLElement>('.menu').forEach(menu => {
+  menu.tabIndex = -1;
+  menu.addEventListener('toggle', () => {
+    if (menu.matches(':popover-open')) return;
+    const trigger = activeMenus.get(menu);
+    activeMenus.delete(menu);
+    trigger?.setAttribute('aria-expanded', 'false');
+    if (!menu.classList.contains('nested-menu')) {
+      for (const open of [...activeMenus.keys()]) {
+        if (open.classList.contains('nested-menu')) dismiss(open, false);
+      }
+    }
+  });
+  menu.addEventListener('keydown', event => {
+    const links = focusable(menu);
+    const current = links.indexOf(document.activeElement as HTMLButtonElement);
+    if (!links.length) return;
+    switch (event.key) {
+      case 'ArrowDown': links[(current + 1) % links.length].focus(); break;
+      case 'ArrowUp': links[(current + links.length - 1) % links.length].focus(); break;
+      case 'Home': links[0].focus(); break;
+      case 'End': links.at(-1)?.focus(); break;
+      case 'ArrowRight': {
+        const selected = links[current];
+        if (selected?.dataset.menu) openMenu(selected.dataset.menu, selected);
+        else return;
+        break;
+      }
+      case 'ArrowLeft':
+        if (!menu.classList.contains('nested-menu')) return;
+        dismiss(menu, true);
+        break;
+      default: return;
+    }
+    event.preventDefault();
+  });
+});
+
+window.addEventListener('resize', () => dismissMenus(false));
+document.addEventListener('pointerdown', event => {
+  const target = event.target;
+  if (!(target instanceof Element)) return;
+  if (mobile.matches && overlayOpen && !sidebar.contains(target)
+    && !target.closest('.menu, .chrome, .categories')) { overlayOpen = false; updateSidebar(); }
+});
+
+function action(name: string) {
+  switch (name) {
+    case 'tools': setTools(!toolsOption.checked); break;
+    case 'sidebar': toggleSidebar(); break;
+    case 'new': newChat(); break;
+    case 'select': draft.focus(); draft.select(); break;
+    case 'about': element<HTMLDialogElement>('about').showModal(); break;
+    case 'dismiss': element<HTMLDialogElement>('about').close(); break;
+    case 'exit': void amberWindow.close(); break;
+  }
+}
+
+document.addEventListener('click', event => {
+  const target = event.target;
+  if (!(target instanceof Element)) return;
+  const button = target.closest('button');
+  if (!button || button.disabled) return;
+  const data = button.dataset;
+  if (data.modelId !== undefined) {
+    if (data.modelId === 'gemini' && !geminiConfigured) openGeminiDialog();
+    else {
+      const id = data.modelId === 'local' || data.modelId === 'gemini' ? data.modelId : Number(data.modelId);
+      void updateModel(amberWindow.selectChatModel(id), true);
+    }
+    return;
+  }
+  if (button.id === 'manage-gemini') { openGeminiDialog(); return; }
+  if (button.id === 'pick-model' || button.id === 'pick-runtime') {
+    void updateModel(amberWindow.chooseChatFile(button.id === 'pick-model' ? 'model' : 'runtime'), button.id === 'pick-model');
+    return;
+  }
+  if (button === modelButton) {
+    const opening = !activeMenus.has(modelMenu);
+    openMenu('model-menu', button);
+    if (opening) void updateModel(amberWindow.chatStatus());
+    return;
+  }
+  if (data.menu) { openMenu(data.menu, button); return; }
+  if (button.closest('[popover]')) dismissMenus(false);
+  if (data.page === 'home' || data.page === 'settings') setPage(data.page);
+  if (data.section === 'general' || data.section === 'appearance') selectSection(data.section);
+  if (data.pick === 'amber' || data.pick === 'ai') setMode(data.pick);
+  if (data.action) action(data.action);
+  if (data.faceExpression) postFace({ faceExpression: data.faceExpression, facePreview: true });
+  if (data.tab !== undefined) chooseTab(Number(data.tab));
+  switch (button.id) {
+    case 'chat-send': void sendChat(); break;
+    case 'side-toggle':
+    case 'categories': toggleSidebar(); break;
+    case 'back': navigatePage(backPages, forwardPages); break;
+    case 'forward': navigatePage(forwardPages, backPages); break;
+    case 'chat-search-button': focusSearch(); break;
+    case 'new-chat': newChat(); break;
+  }
+});
+
+draft.addEventListener('keydown', event => {
+  if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
+  event.preventDefault();
+  if (!replying) void sendChat();
+});
+
+document.addEventListener('keydown', event => {
+  if (geminiDialog.open) return;
+  if (event.key === 'Escape') {
+    const menu = [...activeMenus.keys()].at(-1);
+    if (menu) { event.preventDefault(); dismiss(menu, true); }
+    else if (document.activeElement === chatField) {
+      chatField.value = '';
+      element('chat-search-wrap').hidden = true;
+      element('chat-search-button').focus();
+    } else if (mobile.matches && overlayOpen) {
+      overlayOpen = false; updateSidebar(); element('side-toggle').focus();
+    }
+    return;
+  }
+  if (!event.ctrlKey || event.altKey || event.metaKey) return;
+  switch (event.key.toLowerCase()) {
+    case 'n': newChat(); break;
+    case 'k': focusSearch(); break;
+    case 'l': setPage('home'); draft.focus(); break;
+    case ',': setPage('settings'); break;
+    default: return;
+  }
+  event.preventDefault();
+});
+
+chatField.addEventListener('input', () => {
+  element('chat-results').textContent = chatField.value.trim() ? 'Nenhuma conversa encontrada nesta prévia.' : '';
+});
+settingsField.addEventListener('input', () => {
+  const needle = settingsField.value.trim().toLocaleLowerCase('pt-BR');
+  for (const link of settingsLinks) link.hidden = !link.textContent.toLocaleLowerCase('pt-BR').includes(needle);
+});
+toolsOption.addEventListener('change', () => setTools(toolsOption.checked));
+motionOption.addEventListener('change', () => {
+  root.dataset.motion = motionOption.checked ? 'reduced' : 'normal';
+  facePreferences();
+});
+systemReduce.addEventListener('change', facePreferences);
+glow.addEventListener('input', facePreferences);
+faceSize.addEventListener('input', facePreferences);
+updateSidebar();
+setTools(benchmark);
+chooseTab(0);
+void updateModel(amberWindow.chatStatus());
