@@ -4,8 +4,8 @@ internal sealed partial class MainWindow
 {
     private static readonly Font ModeSelectorFont = new(Theme.Brand.FontFamily, 18, Theme.Brand.Style);
     private static readonly Font CompactModeSelectorFont = new(Theme.Brand.FontFamily, 16, Theme.Brand.Style);
-    private static readonly Font ModeSuffixFont = AmberFonts.CreateLight(Theme.Sans, 18);
-    private static readonly Font CompactModeSuffixFont = AmberFonts.CreateLight(Theme.Sans, 16);
+    private static readonly Font ModeSuffixFont = AmberFonts.CreateLight(Theme.Sans, 15.5f);
+    private static readonly Font CompactModeSuffixFont = AmberFonts.CreateLight(Theme.Sans, 14);
     private FluentButton? modeSelector;
     private ChatEntry? lastAiChat;
     private ChatEntry? lastAmberChat;
