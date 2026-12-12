@@ -11,6 +11,7 @@ declare const amberWindow: {
   close(): Promise<boolean>;
   chatStatus(): Promise<ModelStatus>;
   chooseChatFile(kind: 'runtime' | 'model'): Promise<ModelStatus>;
+  selectChatModel(id: number): Promise<ModelStatus>;
   chatSend(mode: NixMode, messages: ChatMessage[]): Promise<ChatResult>;
   chatCancel(): Promise<void>;
   onChatProgress(notify: (event: ChatProgress) => void): void;
@@ -31,7 +32,10 @@ const chatScroll = element('chat-scroll');
 const transcript = element('transcript');
 const chatNotice = element('chat-notice');
 const sendButton = element<HTMLButtonElement>('chat-send');
-const modelDialog = element<HTMLDialogElement>('model-dialog');
+const modelMenu = element('model-menu');
+const modelButton = element<HTMLButtonElement>('chat-model');
+const modelLabel = element('chat-model-label');
+const modelList = element('model-list');
 const modelStatus = element('model-status');
 const modeButton = element<HTMLButtonElement>('mode');
 const chatField = element<HTMLInputElement>('chat-search');
@@ -229,34 +233,66 @@ function updateSend() {
   sendButton.disabled = active ? false : Boolean(replying) || !draft.value.trim();
   sendButton.setAttribute('aria-label', active ? 'Interromper resposta' : 'Enviar mensagem');
   sendButton.querySelector<HTMLElement>('.icon')!.dataset.icon = active ? 'stop' : 'send';
+  modelButton.disabled = Boolean(replying);
 }
 
 function updateChatFace() {
   postFace({ faceExpression: replying?.mode === mode && !replying.text ? 'thinking' : 'neutral' });
 }
 
+function modelName(filename: string) {
+  const name = filename.replace(/\.gguf$/i, '');
+  if (/^qwen2\.5-coder-7b-instruct-q4_k_m$/i.test(name)) return 'Qwen2.5‑Coder 7B';
+  return name;
+}
+
+function showModelNotice(text: string) {
+  modelStatus.textContent = text;
+  modelStatus.hidden = !text;
+}
+
 function showModel(status: ModelStatus) {
-  modelStatus.textContent = status.localServer ? 'Servidor de conversa local configurado.'
-    : status.ready ? 'Modelo selecionado: ' + status.model : 'Selecione o llama-server.exe e um modelo GGUF.';
-  element('pick-runtime').hidden = status.localServer;
-  element('pick-model').hidden = status.localServer;
-  element('pick-runtime').textContent = status.runtime || 'Selecionar llama-server.exe';
-  element('pick-model').textContent = status.model || 'Selecionar modelo GGUF';
+  const name = modelName(status.model);
+  modelLabel.textContent = name || 'Inteligência';
+  modelButton.title = status.model;
+  modelButton.toggleAttribute('data-configured', Boolean(name));
+  modelButton.setAttribute('aria-label', name ? 'Selecionar inteligência. Modelo ativo: ' + name : 'Selecionar inteligência');
+  showModelNotice(status.localServer ? 'Servidor local configurado.'
+    : !status.runtime ? 'Configure o llama.cpp para usar um modelo local.' : '');
+  element('model-files').hidden = status.localServer;
+  element('runtime-label').textContent = status.runtime ? 'Trocar runtime llama.cpp…' : 'Configurar llama.cpp…';
+  modelList.hidden = !status.models.length;
+  const options = status.models.map(model => {
+    const option = document.createElement('button');
+    option.type = 'button';
+    option.className = 'menu-row';
+    option.dataset.modelId = String(model.id);
+    option.title = model.name;
+    option.setAttribute('aria-pressed', String(model.active));
+    const label = document.createElement('span');
+    label.className = 'model-name';
+    label.textContent = modelName(model.name);
+    const check = document.createElement('span');
+    check.className = 'icon model-selected';
+    check.dataset.icon = 'check';
+    check.setAttribute('aria-hidden', 'true');
+    option.append(label, check);
+    return option;
+  });
+  const focused = document.activeElement instanceof HTMLElement ? document.activeElement.dataset.modelId : undefined;
+  modelList.replaceChildren(...options);
+  if (focused) options.find(option => option.dataset.modelId === focused)?.focus({ preventScroll: true });
+  if (modelMenu.matches(':popover-open')) positionMenu(modelMenu, modelButton);
 }
 
-async function openModel() {
-  if (modelDialog.open) return;
-  modelStatus.textContent = '';
-  modelDialog.showModal();
-  try { showModel(await amberWindow.chatStatus()); }
-  catch { modelStatus.textContent = 'Não foi possível carregar a configuração de inteligência.'; }
-}
-
-async function chooseModelFile(kind: 'runtime' | 'model') {
-  try { showModel(await amberWindow.chooseChatFile(kind)); }
+async function updateModel(request: Promise<ModelStatus>, closeMenu = false) {
+  try {
+    showModel(await request);
+    if (closeMenu) dismiss(modelMenu, true);
+  }
   catch {
-    modelStatus.textContent = kind === 'runtime' ? 'Selecione o arquivo llama-server.exe.'
-      : 'Não foi possível selecionar o modelo GGUF.';
+    showModelNotice('Não foi possível atualizar a inteligência local. Confira o arquivo selecionado.');
+    if (modelMenu.matches(':popover-open')) positionMenu(modelMenu, modelButton);
   }
 }
 
@@ -360,8 +396,10 @@ function positionMenu(menu: HTMLElement, trigger: HTMLElement) {
   const width = menu.offsetWidth;
   const height = menu.offsetHeight;
   const side = menu.dataset.placement === 'side';
-  const above = menu.dataset.placement === 'above';
-  const suggestedX = side ? (anchor.right + width + 12 <= innerWidth ? anchor.right + 3 : anchor.left - width - 3) : anchor.left;
+  const end = menu.dataset.placement === 'above-end';
+  const above = end || menu.dataset.placement === 'above';
+  const suggestedX = side ? (anchor.right + width + 12 <= innerWidth ? anchor.right + 3 : anchor.left - width - 3)
+    : end ? anchor.right - width : anchor.left;
   const suggestedY = side ? anchor.top : above ? anchor.top - height - 5 : anchor.bottom + 4;
   menu.style.left = Math.max(7, Math.min(innerWidth - width - 7, suggestedX)) + 'px';
   menu.style.top = Math.max(7, Math.min(innerHeight - height - 7, suggestedY)) + 'px';
@@ -389,7 +427,8 @@ function openMenu(id: string, trigger: HTMLElement) {
   menu.showPopover();
   positionMenu(menu, trigger);
   trigger.setAttribute('aria-expanded', 'true');
-  (focusable(menu)[0] ?? menu).focus({ preventScroll: true });
+  const selectedModel = menu === modelMenu ? modelList.querySelector<HTMLElement>('[aria-pressed="true"]') : null;
+  (selectedModel ?? focusable(menu)[0] ?? menu).focus({ preventScroll: true });
 }
 
 document.querySelectorAll<HTMLElement>('.menu').forEach(menu => {
@@ -456,6 +495,20 @@ document.addEventListener('click', event => {
   const button = target.closest('button');
   if (!button || button.disabled) return;
   const data = button.dataset;
+  if (data.modelId !== undefined) {
+    void updateModel(amberWindow.selectChatModel(Number(data.modelId)), true);
+    return;
+  }
+  if (button.id === 'pick-model' || button.id === 'pick-runtime') {
+    void updateModel(amberWindow.chooseChatFile(button.id === 'pick-model' ? 'model' : 'runtime'), button.id === 'pick-model');
+    return;
+  }
+  if (button === modelButton) {
+    const opening = !activeMenus.has(modelMenu);
+    openMenu('model-menu', button);
+    if (opening) void updateModel(amberWindow.chatStatus());
+    return;
+  }
   if (data.menu) { openMenu(data.menu, button); return; }
   if (button.closest('[popover]')) dismissMenus(false);
   if (data.page === 'home' || data.page === 'settings') setPage(data.page);
@@ -466,9 +519,6 @@ document.addEventListener('click', event => {
   if (data.tab !== undefined) chooseTab(Number(data.tab));
   switch (button.id) {
     case 'chat-send': void sendChat(); break;
-    case 'chat-model': void openModel(); break;
-    case 'pick-runtime': void chooseModelFile('runtime'); break;
-    case 'pick-model': void chooseModelFile('model'); break;
     case 'side-toggle':
     case 'categories': toggleSidebar(); break;
     case 'back': navigatePage(backPages, forwardPages); break;
@@ -526,3 +576,4 @@ faceSize.addEventListener('input', facePreferences);
 updateSidebar();
 setTools(benchmark);
 chooseTab(0);
+void updateModel(amberWindow.chatStatus());

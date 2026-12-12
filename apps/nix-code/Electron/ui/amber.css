@@ -141,7 +141,9 @@ input::placeholder,textarea::placeholder{color:var(--muted)}
   border:0;outline:0;background:transparent;field-sizing:content}
 .composer-actions{display:flex;align-items:center;gap:4px;color:var(--muted)}
 .composer-actions button{min-height:32px;white-space:nowrap}
-.composer-actions .model{flex-direction:row-reverse;gap:6px}
+.composer-actions .model{flex:0 1 auto;flex-direction:row-reverse;gap:6px;min-width:0;max-width:min(52%,220px)}
+.composer-actions .model[data-configured]{color:var(--ink)}
+#chat-model-label{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .model .icon{width:13px;height:13px}
 .composer-actions .send{background:var(--accent);color:var(--send-ink);margin-left:7px;border-radius:11px;opacity:.84}
 .tools{min-height:0;min-width:0;display:grid;grid-template-rows:42px 38px minmax(0,1fr);
@@ -199,9 +201,17 @@ input::placeholder,textarea::placeholder{color:var(--muted)}
 dialog{border:1px solid var(--edge);border-radius:13px;background:var(--surface);color:var(--ink);max-width:min(410px,calc(100vw - 28px))}
 dialog::backdrop{background:#0006}
 dialog button{border:1px solid var(--edge)}
-.model-options{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
-.model-options button{min-height:36px}
-#model-dialog p{max-width:46ch;overflow-wrap:anywhere}
+.model-menu{min-width:min(288px,calc(100vw - 14px));max-width:min(350px,calc(100vw - 14px))}
+.model-heading{display:block;padding:7px 10px 4px;font-size:12px;font-weight:400;color:var(--muted)}
+#model-status{margin:3px 10px 8px;font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+#model-list .model-name{flex:1;min-width:0;overflow-wrap:anywhere}
+#model-list .model-selected{opacity:0;width:14px;height:14px}
+#model-list .menu-row[aria-pressed="true"]{
+  color:var(--brand);
+  background:color-mix(in srgb,var(--accent) 11%,transparent);
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 32%,transparent)
+}
+#model-list .menu-row[aria-pressed="true"] .model-selected{opacity:1;color:var(--accent)}
 html[data-material="mica"] .shell,html[data-material="acrylic"] .shell{
   background:radial-gradient(ellipse 135% 150% at 0 0,color-mix(in srgb,var(--side-top) 82%,transparent),
     color-mix(in srgb,var(--side-middle) 86%,transparent) 51%,color-mix(in srgb,var(--side-bottom) 86%,transparent));

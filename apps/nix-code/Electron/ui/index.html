@@ -74,7 +74,7 @@
                 <button type="button" class="icon-button" disabled aria-label="Anexos entram na próxima etapa"><span class="icon" data-icon="plus" aria-hidden="true"></span></button>
                 <button type="button" data-menu="session-menu" aria-haspopup="true" aria-expanded="false" aria-label="Sessão e permissões"><span class="icon" data-icon="shield" aria-hidden="true"></span><span>Sessão</span></button>
                 <span class="spacer"></span>
-                <button type="button" class="model" id="chat-model" aria-label="Inteligência local"><span class="icon" data-icon="down" aria-hidden="true"></span><span>Inteligência</span></button>
+                <button type="button" class="model" id="chat-model" data-menu="model-menu" aria-controls="model-menu" aria-expanded="false" aria-label="Selecionar inteligência"><span class="icon" data-icon="down" aria-hidden="true"></span><span id="chat-model-label">Inteligência</span></button>
                 <button type="button" class="send icon-button" id="chat-send" disabled aria-label="Enviar mensagem"><span class="icon" data-icon="send" aria-hidden="true"></span></button>
               </div>
             </div>
@@ -161,15 +161,16 @@
     <button type="button" class="menu-row" data-face-expression="wink"><span class="icon" data-icon="favorite" aria-hidden="true"></span><span>Piscadela</span></button>
     <button type="button" class="menu-row" data-face-expression="happy"><span class="icon" data-icon="sparkles" aria-hidden="true"></span><span>Comemorar</span></button>
   </div>
-  <dialog id="model-dialog" aria-labelledby="model-title">
-    <h2 id="model-title">Inteligência local</h2>
-    <p id="model-status" role="status"></p>
-    <div class="model-options">
-      <button type="button" id="pick-runtime">Selecionar llama-server.exe</button>
-      <button type="button" id="pick-model">Selecionar modelo GGUF</button>
+  <div class="glass menu model-menu" id="model-menu" popover role="group" aria-labelledby="model-title" data-placement="above-end">
+    <strong class="model-heading" id="model-title">Inteligência local</strong>
+    <div id="model-list" role="group" aria-label="Modelos disponíveis" hidden></div>
+    <p id="model-status" role="status" hidden></p>
+    <div id="model-files">
+      <hr>
+      <button type="button" class="menu-row" id="pick-model"><span class="icon" data-icon="plus" aria-hidden="true"></span><span>Adicionar modelo GGUF…</span></button>
+      <button type="button" class="menu-row" id="pick-runtime"><span class="icon" data-icon="settings" aria-hidden="true"></span><span id="runtime-label">Configurar llama.cpp…</span></button>
     </div>
-    <form method="dialog"><button type="submit">Voltar ao chat</button></form>
-  </dialog>
+  </div>
   <dialog id="about"><h2>NIX Amber</h2><p>Prévia local com conversa, duas personalidades e Organic Face.</p><button type="button" data-action="dismiss">Fechar</button></dialog>
 </body>
 </html>

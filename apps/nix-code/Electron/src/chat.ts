@@ -9,6 +9,7 @@ import type { ChatMessage, ChatMode, ChatProgress, ChatResult, ModelStatus } fro
 
 type ModelFile = 'runtime' | 'model';
 type ModelPaths = Partial<Record<ModelFile, string>>;
+type ModelSettings = ModelPaths & { models?: string[] };
 type Pending = { id: number; sent: boolean; progress: (event: ChatProgress) => void; finish: (event: ChatResult) => void };
 const localServer = Boolean(process.env.NIX_CHAT_ENDPOINT && process.env.NIX_CHAT_MODEL);
 
@@ -25,7 +26,7 @@ function validMessages(value: unknown): value is ChatMessage[] {
 }
 
 export class CompanionChat {
-  private paths: ModelPaths = {};
+  private paths: ModelSettings = {};
   private child?: ChildProcessWithoutNullStreams;
   private pending?: Pending;
   private choosing = false;
@@ -41,10 +42,12 @@ export class CompanionChat {
 
   private async load() {
     try {
-      const file = JSON.parse(await readFile(this.settings, 'utf8')) as ModelPaths;
+      const file = JSON.parse(await readFile(this.settings, 'utf8')) as ModelSettings;
       for (const kind of ['runtime', 'model'] as const) {
         if (validPath(file?.[kind], kind)) this.paths[kind] = file[kind];
       }
+      const models = Array.isArray(file?.models) ? file.models.filter(path => validPath(path, 'model')) : [];
+      this.paths.models = [...new Set(this.paths.model ? [...models, this.paths.model] : models)];
     } catch { /* um perfil novo começa sem modelo */ }
   }
 
@@ -52,9 +55,41 @@ export class CompanionChat {
     await this.loaded;
     const runtime = this.paths.runtime ?? '';
     const model = this.paths.model ?? '';
-    const files = await Promise.all([runtime, model].map(path => stat(path).then(file => file.isFile(), () => false)));
+    const models = this.paths.models ?? [];
+    const [files, available] = await Promise.all([
+      Promise.all([runtime, model].map(path => stat(path).then(file => file.isFile(), () => false))),
+      Promise.all(models.map(path => stat(path).then(file => file.isFile(), () => false))),
+    ]);
     return { localServer, ready: localServer || files.every(Boolean),
-      runtime: files[0] ? basename(runtime) : '', model: files[1] ? basename(model) : '' };
+      runtime: files[0] ? basename(runtime) : '',
+      model: localServer ? process.env.NIX_CHAT_MODEL ?? '' : files[1] ? basename(model) : '',
+      models: localServer ? [] : models.flatMap((path, id) =>
+        available[id] ? [{ id, name: basename(path), active: path === model }] : []),
+    };
+  }
+
+  private async save(updated: ModelSettings) {
+    await mkdir(dirname(this.settings), { recursive: true });
+    await writeFile(this.settings + '.tmp', JSON.stringify(updated), 'utf8');
+    await rename(this.settings + '.tmp', this.settings);
+    this.paths = updated;
+  }
+
+  async select(id: unknown): Promise<ModelStatus> {
+    await this.loaded;
+    if (typeof id !== 'number' || !Number.isSafeInteger(id) || id < 0
+      || this.choosing || this.pending || this.closed || localServer) return this.status();
+    const path = this.paths.models?.[id];
+    if (!path || path === this.paths.model) return this.status();
+    this.choosing = true;
+    try {
+      if (!await stat(path).then(file => file.isFile(), () => false))
+        throw new Error('O arquivo desse modelo não está mais disponível.');
+      await this.save({ ...this.paths, model: path });
+      return this.status();
+    } finally {
+      this.choosing = false;
+    }
   }
 
   async choose(window: BrowserWindow, kind: unknown): Promise<ModelStatus> {
@@ -75,10 +110,8 @@ export class CompanionChat {
         if (!validPath(path, kind))
           throw new Error(kind === 'runtime' ? 'Selecione o arquivo llama-server.exe.' : 'Selecione um arquivo .gguf.');
         const updated = { ...this.paths, [kind]: path };
-        await mkdir(dirname(this.settings), { recursive: true });
-        await writeFile(this.settings + '.tmp', JSON.stringify(updated), 'utf8');
-        await rename(this.settings + '.tmp', this.settings);
-        this.paths = updated;
+        if (kind === 'model') updated.models = [...new Set([...(updated.models ?? []), path])];
+        await this.save(updated);
       }
       return this.status();
     } finally {
@@ -108,7 +141,7 @@ export class CompanionChat {
     }
     const child = this.worker();
     this.pending.sent = true;
-    this.write(child, { op: 'send', id, mode, messages: history, ...this.paths });
+    this.write(child, { op: 'send', id, mode, messages: history, runtime: this.paths.runtime, model: this.paths.model });
   }
 
   cancel() {

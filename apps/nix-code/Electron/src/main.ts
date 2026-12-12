@@ -105,6 +105,8 @@ async function createShell() {
     trusted(event, window) && args.length === 0 ? chat.status() : null);
   ipcMain.handle('amber:chat-choose', (event, ...args: unknown[]) =>
     trusted(event, window) && args.length === 1 ? chat.choose(window, args[0]) : null);
+  ipcMain.handle('amber:chat-select', (event, ...args: unknown[]) =>
+    trusted(event, window) && args.length === 1 ? chat.select(args[0]) : null);
   ipcMain.handle('amber:chat-send', (event, ...args: unknown[]) =>
     trusted(event, window) && args.length === 2
       ? chat.send(args[0], args[1], progress => {
@@ -117,7 +119,7 @@ async function createShell() {
     chat.close();
     ipcMain.removeHandler('amber:overlay');
     ipcMain.removeHandler('amber:close');
-    for (const channel of ['status', 'choose', 'send', 'cancel']) ipcMain.removeHandler('amber:chat-' + channel);
+    for (const channel of ['status', 'choose', 'select', 'send', 'cancel']) ipcMain.removeHandler('amber:chat-' + channel);
   });
   await window.loadURL(entry);
   const diagnostics = process.env.NIX_ELECTRON_GPU_REPORT;

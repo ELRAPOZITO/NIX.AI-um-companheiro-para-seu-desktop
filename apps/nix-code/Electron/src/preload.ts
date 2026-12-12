@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('amberWindow', Object.freeze({
   close: () => ipcRenderer.invoke('amber:close'),
   chatStatus: () => ipcRenderer.invoke('amber:chat-status'),
   chooseChatFile: (kind: unknown) => ipcRenderer.invoke('amber:chat-choose', kind),
+  selectChatModel: (id: unknown) => ipcRenderer.invoke('amber:chat-select', id),
   chatSend: (mode: unknown, messages: unknown) => ipcRenderer.invoke('amber:chat-send', mode, messages),
   chatCancel: () => ipcRenderer.invoke('amber:chat-cancel'),
   onChatProgress: (notify: (event: ChatProgress) => void) =>
