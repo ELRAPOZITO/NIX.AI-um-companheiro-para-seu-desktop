@@ -57,21 +57,23 @@
               <span>Conversa local</span>
               <button type="button" class="icon-button" data-menu="conversation-menu" aria-haspopup="true" aria-expanded="false" aria-label="Mais ações da conversa"><span class="icon" data-icon="more" aria-hidden="true"></span></button>
             </div>
-            <div class="reading">
+            <div class="reading" id="reading">
               <div class="face-area">
                 <canvas id="face" aria-label="Organic Face" role="img"></canvas>
                 <p id="face-status">Pronto para criar.</p>
                 <button type="button" class="gestures icon-button" data-menu="gesture-menu" aria-haspopup="true" aria-expanded="false" aria-label="Expressões do NIX"><span class="icon" data-icon="favorite" aria-hidden="true"></span></button>
               </div>
+              <div id="transcript" class="transcript" role="log" aria-label="Mensagens desta conversa" hidden></div>
+              <p id="chat-notice" class="chat-notice" role="status" hidden></p>
             </div>
             <div class="composer">
-              <textarea id="draft" rows="1" placeholder="O que vamos criar hoje?" aria-label="Mensagem"></textarea>
+              <textarea id="draft" rows="1" maxlength="6000" placeholder="O que vamos criar hoje?" aria-label="Mensagem"></textarea>
               <div class="composer-actions">
                 <button type="button" class="icon-button" disabled aria-label="Anexos entram na próxima etapa"><span class="icon" data-icon="plus" aria-hidden="true"></span></button>
                 <button type="button" data-menu="session-menu" aria-haspopup="true" aria-expanded="false" aria-label="Sessão e permissões"><span class="icon" data-icon="shield" aria-hidden="true"></span><span>Sessão</span></button>
                 <span class="spacer"></span>
-                <button type="button" class="model" disabled aria-label="Inteligência entra na próxima etapa"><span class="icon" data-icon="down" aria-hidden="true"></span><span>Inteligência</span></button>
-                <button type="button" class="send icon-button" disabled aria-label="Envio disponível após a integração do motor"><span class="icon" data-icon="send" aria-hidden="true"></span></button>
+                <button type="button" class="model" id="chat-model" aria-label="Inteligência local"><span class="icon" data-icon="down" aria-hidden="true"></span><span>Inteligência</span></button>
+                <button type="button" class="send icon-button" id="chat-send" disabled aria-label="Enviar mensagem"><span class="icon" data-icon="send" aria-hidden="true"></span></button>
               </div>
             </div>
           </div>
@@ -157,6 +159,15 @@
     <button type="button" class="menu-row" data-face-expression="wink"><span class="icon" data-icon="favorite" aria-hidden="true"></span><span>Piscadela</span></button>
     <button type="button" class="menu-row" data-face-expression="happy"><span class="icon" data-icon="sparkles" aria-hidden="true"></span><span>Comemorar</span></button>
   </div>
-  <dialog id="about"><h2>NIX Amber</h2><p>Prévia local da interface e do Organic Face. Conversas, modelos e ferramentas reais serão conectados em uma etapa posterior.</p><button type="button" data-action="dismiss">Fechar</button></dialog>
+  <dialog id="model-dialog" aria-labelledby="model-title">
+    <h2 id="model-title">Inteligência local</h2>
+    <p id="model-status" role="status"></p>
+    <div class="model-options">
+      <button type="button" id="pick-runtime">Selecionar llama-server.exe</button>
+      <button type="button" id="pick-model">Selecionar modelo GGUF</button>
+    </div>
+    <form method="dialog"><button type="submit">Voltar ao chat</button></form>
+  </dialog>
+  <dialog id="about"><h2>NIX Amber</h2><p>Prévia local com conversa, duas personalidades e Organic Face.</p><button type="button" data-action="dismiss">Fechar</button></dialog>
 </body>
 </html>

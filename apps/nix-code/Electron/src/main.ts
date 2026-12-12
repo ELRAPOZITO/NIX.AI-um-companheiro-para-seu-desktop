@@ -3,6 +3,7 @@ import type { IpcMainInvokeEvent } from 'electron';
 import { readFile, readdir, writeFile } from 'node:fs/promises';
 import { extname, join, relative, sep } from 'node:path';
 import { release } from 'node:os';
+import { CompanionChat } from './chat.js';
 
 const origin = 'nix-amber://shell';
 const entry = origin + '/index.html';
@@ -84,6 +85,7 @@ async function createShell() {
     },
   });
   const view = window.webContents;
+  const chat = new CompanionChat(app.getPath('userData'));
   view.setWindowOpenHandler(() => ({ action: 'deny' }));
   view.on('will-navigate', event => event.preventDefault());
   view.on('will-redirect', event => event.preventDefault());
@@ -99,9 +101,23 @@ async function createShell() {
     window.close();
     return true;
   });
+  ipcMain.handle('amber:chat-status', (event, ...args: unknown[]) =>
+    trusted(event, window) && args.length === 0 ? chat.status() : null);
+  ipcMain.handle('amber:chat-choose', (event, ...args: unknown[]) =>
+    trusted(event, window) && args.length === 1 ? chat.choose(window, args[0]) : null);
+  ipcMain.handle('amber:chat-send', (event, ...args: unknown[]) =>
+    trusted(event, window) && args.length === 2
+      ? chat.send(args[0], args[1], progress => {
+        if (!view.isDestroyed()) view.send('amber:chat-progress', progress);
+      }) : { kind: 'error', text: 'Pedido de conversa inválido.' });
+  ipcMain.handle('amber:chat-cancel', (event, ...args: unknown[]) => {
+    if (trusted(event, window) && args.length === 0) chat.cancel();
+  });
   window.on('closed', () => {
+    chat.close();
     ipcMain.removeHandler('amber:overlay');
     ipcMain.removeHandler('amber:close');
+    for (const channel of ['status', 'choose', 'send', 'cancel']) ipcMain.removeHandler('amber:chat-' + channel);
   });
   await window.loadURL(entry);
   const diagnostics = process.env.NIX_ELECTRON_GPU_REPORT;

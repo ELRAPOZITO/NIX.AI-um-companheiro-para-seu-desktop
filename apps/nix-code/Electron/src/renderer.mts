@@ -1,3 +1,5 @@
+import type { ChatMessage, ChatProgress, ChatResult, ModelStatus } from './chat-contract.js';
+
 type NixMode = 'amber' | 'ai';
 type Page = 'home' | 'settings';
 type Section = 'general' | 'appearance';
@@ -7,6 +9,11 @@ declare const amberWindow: {
   readonly benchmark: boolean;
   setMode(mode: NixMode): Promise<boolean>;
   close(): Promise<boolean>;
+  chatStatus(): Promise<ModelStatus>;
+  chooseChatFile(kind: 'runtime' | 'model'): Promise<ModelStatus>;
+  chatSend(mode: NixMode, messages: ChatMessage[]): Promise<ChatResult>;
+  chatCancel(): Promise<void>;
+  onChatProgress(notify: (event: ChatProgress) => void): void;
 };
 
 function element<T extends HTMLElement>(id: string): T {
@@ -19,6 +26,12 @@ const root = document.documentElement;
 const surface = element('body');
 const sidebar = element('sidebar');
 const draft = element<HTMLTextAreaElement>('draft');
+const reading = element('reading');
+const transcript = element('transcript');
+const chatNotice = element('chat-notice');
+const sendButton = element<HTMLButtonElement>('chat-send');
+const modelDialog = element<HTMLDialogElement>('model-dialog');
+const modelStatus = element('model-status');
 const modeButton = element<HTMLButtonElement>('mode');
 const chatField = element<HTMLInputElement>('chat-search');
 const settingsField = element<HTMLInputElement>('settings-search');
@@ -29,6 +42,10 @@ const faceSize = element<HTMLInputElement>('face-size');
 const mobile = matchMedia('(max-width: 659px)');
 const systemReduce = matchMedia('(prefers-reduced-motion: reduce)');
 const drafts: Record<NixMode, string> = { amber: '', ai: '' };
+const messages: Record<NixMode, ChatMessage[]> = { amber: [], ai: [] };
+const notices: Record<NixMode, string> = { amber: '', ai: '' };
+let replying: { mode: NixMode; question: string; text: string; status: string } | undefined;
+let scheduledChatFrame = 0;
 const backPages: Page[] = [];
 const forwardPages: Page[] = [];
 const tabs = [...document.querySelectorAll<HTMLButtonElement>('[data-tab]')];
@@ -64,7 +81,10 @@ function facePreferences() {
 
 document.addEventListener('nix-face-ready', () => { faceReady = true; facePreferences(); }, { once: true });
 document.addEventListener('visibilitychange', () => postFace({ visible: faceShown() }));
-draft.addEventListener('input', () => postFace({ interaction: true }));
+draft.addEventListener('input', () => {
+  postFace({ interaction: true });
+  updateSend();
+});
 
 function setMode(next: NixMode) {
   if (mode === next) return;
@@ -79,6 +99,8 @@ function setMode(next: NixMode) {
     button.setAttribute('aria-pressed', String(button.dataset.pick === mode));
   });
   draft.value = drafts[mode];
+  renderChat(true);
+  updateChatFace();
   void amberWindow.setMode(mode);
   cancelAnimationFrame(faceFrame);
   const target = mode === 'ai' ? 1 : 0;
@@ -191,7 +213,138 @@ function focusSearch() {
   else { element('chat-search-wrap').hidden = false; chatField.focus(); }
 }
 
-function newChat() { draft.value = ''; setPage('home'); draft.focus(); }
+function newChat() {
+  if (replying?.mode === mode) return;
+  messages[mode] = [];
+  notices[mode] = '';
+  draft.value = '';
+  setPage('home');
+  renderChat(true);
+  draft.focus();
+}
+
+function updateSend() {
+  const active = replying?.mode === mode;
+  sendButton.disabled = active ? false : Boolean(replying) || !draft.value.trim();
+  sendButton.setAttribute('aria-label', active ? 'Interromper resposta' : 'Enviar mensagem');
+  sendButton.querySelector<HTMLElement>('.icon')!.dataset.icon = active ? 'stop' : 'send';
+}
+
+function updateChatFace() {
+  postFace({ faceExpression: replying?.mode === mode && !replying.text ? 'thinking' : 'neutral' });
+}
+
+function showModel(status: ModelStatus) {
+  modelStatus.textContent = status.localServer ? 'Servidor de conversa local configurado.'
+    : status.ready ? 'Modelo selecionado: ' + status.model : 'Selecione o llama-server.exe e um modelo GGUF.';
+  element('pick-runtime').hidden = status.localServer;
+  element('pick-model').hidden = status.localServer;
+  element('pick-runtime').textContent = status.runtime || 'Selecionar llama-server.exe';
+  element('pick-model').textContent = status.model || 'Selecionar modelo GGUF';
+}
+
+async function openModel() {
+  if (modelDialog.open) return;
+  modelStatus.textContent = '';
+  modelDialog.showModal();
+  try { showModel(await amberWindow.chatStatus()); }
+  catch { modelStatus.textContent = 'Não foi possível carregar a configuração de inteligência.'; }
+}
+
+async function chooseModelFile(kind: 'runtime' | 'model') {
+  try { showModel(await amberWindow.chooseChatFile(kind)); }
+  catch {
+    modelStatus.textContent = kind === 'runtime' ? 'Selecione o arquivo llama-server.exe.'
+      : 'Não foi possível selecionar o modelo GGUF.';
+  }
+}
+
+function appendMessage(message: ChatMessage) {
+  const item = document.createElement('article');
+  item.className = 'chat-message ' + message.role;
+  const label = document.createElement('strong');
+  label.textContent = message.role === 'user' ? 'Você' : mode === 'amber' ? 'Amber' : 'NIX';
+  const body = document.createElement('p');
+  body.textContent = message.content;
+  item.append(label, body);
+  transcript.append(item);
+}
+
+function renderChat(forceScroll = false) {
+  const follow = forceScroll || reading.scrollHeight - reading.scrollTop - reading.clientHeight < 36;
+  const active = replying?.mode === mode ? replying : undefined;
+  const entries = messages[mode];
+  const notice = active ? active.status : notices[mode] || (replying ? 'Resposta em andamento no outro modo.' : '');
+  transcript.hidden = !entries.length && !active;
+  chatNotice.hidden = !notice;
+  chatNotice.textContent = notice;
+  reading.classList.toggle('has-chat', !transcript.hidden || !!notice);
+  transcript.setAttribute('aria-busy', String(Boolean(active)));
+  transcript.replaceChildren();
+  for (const entry of entries) appendMessage(entry);
+  if (active) {
+    appendMessage({ role: 'user', content: active.question });
+    if (active.text) appendMessage({ role: 'assistant', content: active.text });
+  }
+  if (follow) reading.scrollTop = reading.scrollHeight;
+  updateSend();
+}
+
+async function sendChat() {
+  if (replying?.mode === mode) { await amberWindow.chatCancel(); return; }
+  const question = draft.value.trim();
+  if (replying || !question) return;
+  const session = mode;
+  const call = { mode: session, question, text: '', status: 'Preparando a conversa…' };
+  replying = call;
+  notices[session] = '';
+  draft.value = '';
+  renderChat(true);
+  updateChatFace();
+
+  const history: ChatMessage[] = [{ role: 'user', content: question }];
+  let size = question.length;
+  const entries = messages[session];
+  for (let index = entries.length - 2; index >= 0 && history.length < 19; index -= 2) {
+    const pair = entries.slice(index, index + 2);
+    const length = pair[0].content.length + pair[1].content.length;
+    if (size + length > 20_000) break;
+    size += length;
+    history.unshift(...pair);
+  }
+
+  let result: ChatResult;
+  try { result = await amberWindow.chatSend(session, history); }
+  catch { result = { kind: 'error', text: 'Não foi possível iniciar o motor local.' }; }
+  replying = undefined;
+  if (result.kind === 'done' && result.text) {
+    entries.push({ role: 'user', content: question }, { role: 'assistant', content: result.text });
+  } else {
+    notices[session] = result.kind === 'cancelled' ? 'Resposta interrompida.' : result.text ?? 'Sem resposta do modelo.';
+    if (mode === session && !draft.value) draft.value = question;
+    else if (mode !== session && !drafts[session]) drafts[session] = question;
+  }
+  renderChat();
+  updateChatFace();
+}
+
+amberWindow.onChatProgress(event => {
+  if (!replying) return;
+  const firstText = !replying.text && event.kind === 'delta' && Boolean(event.text);
+  if (event.kind === 'loading') replying.status = 'Carregando o modelo local…';
+  if (event.kind === 'thinking') replying.status = 'Preparando a resposta…';
+  if (event.kind === 'delta' && event.text) {
+    replying.text += event.text;
+    replying.status = '';
+  }
+  if (replying.mode === mode) {
+    if (firstText) updateChatFace();
+    if (!scheduledChatFrame) scheduledChatFrame = requestAnimationFrame(() => {
+      scheduledChatFrame = 0;
+      renderChat();
+    });
+  }
+});
 
 function focusable(menu: HTMLElement) {
   return [...menu.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')];
@@ -307,6 +460,10 @@ document.addEventListener('click', event => {
   if (data.faceExpression) postFace({ faceExpression: data.faceExpression, facePreview: true });
   if (data.tab !== undefined) chooseTab(Number(data.tab));
   switch (button.id) {
+    case 'chat-send': void sendChat(); break;
+    case 'chat-model': void openModel(); break;
+    case 'pick-runtime': void chooseModelFile('runtime'); break;
+    case 'pick-model': void chooseModelFile('model'); break;
     case 'side-toggle':
     case 'categories': toggleSidebar(); break;
     case 'back': navigatePage(backPages, forwardPages); break;
@@ -314,6 +471,12 @@ document.addEventListener('click', event => {
     case 'chat-search-button': focusSearch(); break;
     case 'new-chat': newChat(); break;
   }
+});
+
+draft.addEventListener('keydown', event => {
+  if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
+  event.preventDefault();
+  if (!replying) void sendChat();
 });
 
 document.addEventListener('keydown', event => {

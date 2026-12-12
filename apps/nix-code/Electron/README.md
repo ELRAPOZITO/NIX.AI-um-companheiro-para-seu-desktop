@@ -1,10 +1,10 @@
-# NIX Amber Electron
+# NIX Amber
 
-Experimento das etapas 1 e 2. A interface, os menus, a navegação, as preferências visuais da sessão e o Organic Face rodam no mesmo renderer Chromium. O Core em C# permanece disponível para a etapa de integração. O compositor e o painel de Ferramentas já têm apresentação gráfica. Envio e ações de sistema entram nas próximas etapas.
+O compositor conversa com o Core em C#. NIX e Amber usam instruções de personalidade distintas e mantêm contextos separados durante a sessão. O mesmo modelo local atende aos dois modos. A conversa desta etapa funciona sem ferramentas.
 
 ## Compilar no Windows
 
-Com Node 24.12 ou superior e npm, na pasta deste projeto:
+Com Node 24.12 ou superior, npm e .NET SDK 10 ou superior, na pasta deste projeto:
 
 ```powershell
 npm ci
@@ -13,8 +13,12 @@ npm run build
 npm start
 ```
 
-Para preparar um executável local, use `node build.mjs --portable <pasta-nova>` e execute `NIX Amber Electron.exe` dentro da pasta. O build compila o Canvas a partir da mesma fonte facial usada pelo desktop WinForms e copia os SVGs, as fontes e os tokens oficiais. A opção `--amber-material=mica` ou `--amber-material=acrylic` seleciona a experiência de material nativo no Windows 11 compatível.
+Para preparar um executável local, use `node build.mjs --portable <pasta-nova>` e execute `NIX Amber.exe`. A ponte de conversa usa o runtime .NET 10 x64. A opção `--amber-material=mica` ou `--amber-material=acrylic` seleciona o material nativo em versões compatíveis do Windows 11.
 
 ## Ponte local
 
-A página usa `nix-amber://shell` com lista de recursos de build, CSP e renderer em sandbox. O preload permite fechar a janela e mudar os símbolos da barra nativa conforme o modo. O processo principal valida a origem, a janela e os argumentos. O perfil Electron tem armazenamento próprio. Histórico, modelos, credenciais, workspace e terminal ficam fora desta prévia.
+A página usa `nix-amber://shell` com lista de recursos de build, CSP e renderer em sandbox. O processo principal valida a origem e os argumentos, abre os seletores nativos e troca mensagens JSON com a ponte C# por entrada e saída padrão.
+
+Abra **Inteligência**, selecione o `llama-server.exe` de uma distribuição local do llama.cpp e escolha o arquivo GGUF. As duas seleções pertencem ao perfil deste aplicativo. O primeiro envio pode levar mais tempo enquanto o runtime carrega o modelo. O histórico desta etapa fica em memória até fechar o aplicativo.
+
+Para desenvolvimento, `NIX_CHAT_ENDPOINT` e `NIX_CHAT_MODEL` podem apontar a um servidor compatível com Chat Completions em `http://127.0.0.1:<porta>/v1/` ou `[::1]`. A configuração fica no processo nativo.

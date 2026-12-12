@@ -104,6 +104,15 @@ input::placeholder,textarea::placeholder{color:var(--muted)}
 .conversation{display:grid;grid-template-rows:49px minmax(0,1fr) auto;min-width:0;min-height:0}
 .conversation-title{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 21px 0 26px;color:var(--muted)}
 .reading{display:grid;min-height:0;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--edge) transparent}
+.reading.has-chat{grid-template-rows:auto auto auto;align-content:start}
+.reading.has-chat .face-area{height:128px;width:min(320px,100%);margin-top:3px}
+.transcript{display:grid;gap:13px;width:min(790px,100%);justify-self:center;padding:8px 20px 18px}
+.chat-message{min-width:0;max-width:min(92%,720px);justify-self:start}
+.chat-message.user{justify-self:end}
+.chat-message strong{display:block;margin-bottom:4px;color:var(--muted);font-size:12px;font-weight:400}
+.chat-message p{margin:0;padding:9px 12px;border:1px solid var(--edge);border-radius:14px;background:var(--surface);white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}
+.chat-message.user p{background:var(--user-message)}
+.chat-notice{width:min(790px,100%);justify-self:center;margin:0;padding:8px 20px 12px;color:var(--accent)}
 .face-area{display:grid;grid-template-rows:minmax(95px,1fr) auto;align-self:center;justify-self:center;position:relative;
   width:min(540px,100%);height:clamp(124px,92%,305px);padding:0 8px}
 #face{width:100%;height:100%;min-height:0;display:block}
@@ -179,6 +188,9 @@ input::placeholder,textarea::placeholder{color:var(--muted)}
 dialog{border:1px solid var(--edge);border-radius:13px;background:var(--surface);color:var(--ink);max-width:min(410px,calc(100vw - 28px))}
 dialog::backdrop{background:#0006}
 dialog button{border:1px solid var(--edge)}
+.model-options{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
+.model-options button{min-height:36px}
+#model-dialog p{max-width:46ch;overflow-wrap:anywhere}
 html[data-material="mica"] .shell,html[data-material="acrylic"] .shell{
   background:radial-gradient(ellipse 135% 150% at 0 0,color-mix(in srgb,var(--side-top) 82%,transparent),
     color-mix(in srgb,var(--side-middle) 86%,transparent) 51%,color-mix(in srgb,var(--side-bottom) 86%,transparent));

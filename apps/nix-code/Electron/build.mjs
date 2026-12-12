@@ -13,6 +13,11 @@ function run(script, args) {
 }
 
 run(join(project, 'node_modules/typescript/bin/tsc'), ['-p', 'tsconfig.json']);
+const intelligence = spawnSync('dotnet', ['publish', join(project, 'Intelligence/NIX.ChatBridge.csproj'),
+  '-c', 'Release', '--self-contained', 'false', '--artifacts-path', join(project, '.chat-build'),
+  '-o', join(dist, 'intelligence'), '-p:DebugType=None', '-p:NuGetAudit=false',
+  '-p:NixCoreProject=' + join(shared, 'Core/Core.csproj')], { cwd: project, stdio: 'inherit' });
+if (intelligence.status !== 0) throw intelligence.error ?? new Error('Falha ao compilar o motor de conversa.');
 const site = join(dist, 'ui');
 await mkdir(site, { recursive: true });
 for (const filename of ['index.html', 'amber.css']) {
