@@ -116,9 +116,9 @@ internal sealed partial class MainWindow
         var menu = new ToolStripMenuItem(L("&Arquivo", "&File"));
         var create = Command(L("Novo chat", "New chat"), NewChat, "Ctrl+N", FluentIcon.Compose);
         var projects = new ToolStripMenuItem(L("Abrir projeto", "Open project"));
-        Theme.SetMenuIcon(projects, FluentIcon.Folder);
+        Theme.SetMenuIcon(projects, FluentIcon.Projects);
         var open = Command(L("Abrir pasta…", "Open folder…"), PickWorkspace, "Ctrl+O", FluentIcon.Folder);
-        var close = Command(L("Fechar workspace", "Close workspace"), () => OpenChat(Draft(null, true)), icon: FluentIcon.Stop);
+        var close = Command(L("Fechar workspace", "Close workspace"), () => OpenChat(Draft(null, true)), icon: FluentIcon.Remove);
         var exit = Command(L("Sair", "Exit"), Close, "Alt+F4", FluentIcon.Exit);
         menu.DropDownItems.AddRange([create, projects, open, new ToolStripSeparator(), close, exit]);
         StyleTitlePopup(projects);
@@ -147,7 +147,7 @@ internal sealed partial class MainWindow
         var redo = Command(L("Refazer", "Redo"), () =>
         {
             if (Target() is RichTextBox rich) rich.Redo();
-        }, "Ctrl+Y", FluentIcon.Forward);
+        }, "Ctrl+Y", FluentIcon.Redo);
         var cut = Command(L("Recortar", "Cut"), () => { if (Shareable()) Target()?.Cut(); }, "Ctrl+X", FluentIcon.Cut);
         var copy = Command(L("Copiar", "Copy"), () => { if (Shareable()) Target()?.Copy(); }, "Ctrl+C", FluentIcon.Copy);
         var paste = Command(L("Colar", "Paste"), () =>
@@ -183,7 +183,7 @@ internal sealed partial class MainWindow
         var terminalItem = Command("Terminal", () => ToggleTools(3), icon: FluentIcon.Terminal);
         var archived = Command(L("Conversas arquivadas", "Archived chats"), ToggleArchivedChats, icon: FluentIcon.History);
         var screen = Command(L("Tela inteira", "Full screen"), ToggleFullScreen, "F11", FluentIcon.CaptionMaximize);
-        var appearance = Command(L("Configurações de aparência", "Appearance settings"), () => EditSettings(SettingsSection.Appearance), icon: FluentIcon.Settings);
+        var appearance = Command(L("Configurações de aparência", "Appearance settings"), () => EditSettings(SettingsSection.Appearance), icon: FluentIcon.Appearance);
         menu.DropDownItems.AddRange([sidebar, terminalItem, files, activityItem, archived, new ToolStripSeparator(), screen, appearance]);
         menu.DropDownOpening += (_, _) =>
         {
@@ -408,19 +408,14 @@ internal sealed partial class MainWindow
         var x = bounds.Left + (bounds.Width - size) / 2;
         var y = bounds.Top + (bounds.Height - size) / 2;
         var ink = active && Theme.HighContrast ? SystemColors.HighlightText : active && close ? Color.White : Theme.Ink;
-        var glyph = hit == 8 ? FluentIcon.CaptionMinimize : hit == 9 ? FluentIcon.CaptionMaximize : FluentIcon.CaptionClose;
-        if (hit == 9 && WindowState == FormWindowState.Maximized)
+        var glyph = hit switch
         {
-            var edge = Ui(3);
-            var side = size / 2;
-            using var restore = new Pen(ink, Math.Max(1, DeviceDpi / 96f));
-            var box = new Rectangle(x + edge, y + edge, side, side);
-            graphics.DrawLines(restore, [new Point(box.Left + edge, box.Top), new(box.Right, box.Top),
-                new(box.Right, box.Bottom - edge)]);
-            box.Offset(-edge, edge);
-            graphics.DrawRectangle(restore, box);
-        }
-        else NavigationIcons.Draw(graphics, glyph, new RectangleF(x, y, size, size), ink);
+            8 => FluentIcon.CaptionMinimize,
+            9 when WindowState == FormWindowState.Maximized => FluentIcon.CaptionRestore,
+            9 => FluentIcon.CaptionMaximize,
+            _ => FluentIcon.CaptionClose
+        };
+        NavigationIcons.Draw(graphics, glyph, new RectangleF(x, y, size, size), ink);
     }
 
     private int HitUpperResize(Point screen)

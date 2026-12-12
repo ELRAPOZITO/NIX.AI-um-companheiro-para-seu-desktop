@@ -8,7 +8,7 @@ internal sealed partial class MainWindow
     {
         var menu = Theme.Menu();
         var heading = new ProfileHeading { AccessibleRole = AccessibleRole.StaticText };
-        var appearance = ProfileCommand(L("Personalização", "Personalization"), FluentIcon.Favorite,
+        var appearance = ProfileCommand(L("Personalização", "Personalization"), FluentIcon.Appearance,
             () => EditSettings(SettingsSection.Appearance));
         var profile = ProfileCommand(L("Perfil local", "Local profile"), FluentIcon.Person,
             () => EditSettings(SettingsSection.Profile));

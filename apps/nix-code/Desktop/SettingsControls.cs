@@ -5,13 +5,13 @@ namespace NixCode;
 
 internal static class SettingsStyle
 {
-    private static readonly string BodyFamily = Theme.Sans.FontFamily.Name;
-    private static readonly string HeadingFamily = Theme.SettingsTitle.FontFamily.Name;
+    private static readonly FontFamily BodyFamily = Theme.Sans.FontFamily;
+    private static readonly FontFamily HeadingFamily = Theme.SettingsTitle.FontFamily;
     internal static readonly Font Body = new(BodyFamily, 10.5f);
     internal static readonly Font Small = new(BodyFamily, 8.75f);
-    internal static readonly Font Label = new(HeadingFamily, 10.5f);
-    internal static readonly Font NavigationTitle = new(HeadingFamily, 12.75f);
-    internal static readonly Font Title = new(HeadingFamily, 18);
+    internal static readonly Font Label = new(HeadingFamily, 10.5f, Theme.SettingsTitle.Style);
+    internal static readonly Font NavigationTitle = new(HeadingFamily, 12.75f, Theme.SettingsTitle.Style);
+    internal static readonly Font Title = Theme.SettingsTitle;
     internal static int ButtonWidth(Control button) => button.GetPreferredSize(Size.Empty).Width + button.LogicalToDeviceUnits(10);
     internal static Color Heading => Theme.Pick(AmberTheme.Vanilla, SystemColors.WindowText);
     internal static Color Surface => Theme.Pick(AmberTheme.Surface, SystemColors.Window);

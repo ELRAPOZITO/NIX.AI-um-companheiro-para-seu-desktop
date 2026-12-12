@@ -15,6 +15,7 @@
     <FrameworkReference Include="Microsoft.WindowsDesktop.App.WPF" />
     <EmbeddedResource Include="Amber/design-tokens.json" LogicalName="Amber.design-tokens.json" />
     <EmbeddedResource Include="Amber/icons/*.svg" LogicalName="Amber.icons.%(Filename)%(Extension)" />
+    <None Update="Amber/Fonts/*.ttf;Amber/Fonts/OFL.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <Target Name="BuildOrganicFace" BeforeTargets="AssignTargetPaths"
           Inputs="../Face/build.mjs;../Face/face.mjs;../Face/activity-face.mjs;../Face/index.html;../Face/face.css;@(AndroidFaceSource)"

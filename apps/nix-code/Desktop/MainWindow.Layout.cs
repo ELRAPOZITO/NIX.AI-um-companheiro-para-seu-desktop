@@ -119,7 +119,7 @@ internal sealed partial class MainWindow
         var fileButtonBar = Theme.Row(IdleButton(L("Salvar", "Save"), () => _ = SaveSelectedAsync(), icon: FluentIcon.Save),
             IdleButton(L("Fechar", "Close tab"), CloseEditor, icon: FluentIcon.Remove),
             Theme.IconButton(L("Buscar no arquivo", "Find in file"), FluentIcon.Find, FindInEditor),
-            IdleButton("Diff", () => _ = UserGitAsync("diff"), icon: FluentIcon.Code),
+            IdleButton("Diff", () => _ = UserGitAsync("diff"), icon: FluentIcon.Diff),
             IdleButton(L("Desfazer", "Undo"), () => _ = UndoAsync(), icon: FluentIcon.Undo));
         fileButtonBar.WrapContents = true;
         var fileActions = fileButtonBar.Controls.OfType<FluentButton>()
@@ -463,7 +463,7 @@ internal sealed partial class MainWindow
         field.Controls.Add(taskInput);
         field.Controls.Add(placeholder);
         placeholder.BringToFront();
-        var attach = Theme.IconButton(L("Anexar arquivo", "Attach file"), FluentIcon.Add, () => Guard(AttachFile));
+        var attach = Theme.IconButton(L("Anexar arquivo", "Attach file"), FluentIcon.Attach, () => Guard(AttachFile));
         idleControls.AddRange([attach, modelPicker, sessionPicker]);
         var actions = Theme.Row(attach, sessionPicker);
         actions.Dock = DockStyle.Left;

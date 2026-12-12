@@ -6,7 +6,8 @@ namespace NixCode;
 
 internal enum FluentIcon
 {
-    CaptionClose = -3, CaptionMaximize = -2, CaptionMinimize = -1,
+    Appearance = -11, Diff = -10, Download = -9, Diagnostics = -8, Model = -7, CaptionRestore = -6,
+    Projects = -5, Redo = -4, CaptionClose = -3, CaptionMaximize = -2, CaptionMinimize = -1,
     None = 0, Menu = 0xE700, Add = 0xE710, Find = 0xE721, Filter = 0xE71C, Folder = 0xE8B7, Pin = 0xE718, History = 0xE81C,
     Settings = 0xE713, Person = 0xE77B, Attach = 0xE723, Send = 0xE724, Stop = 0xE71A, File = 0xE8A5,
     Terminal = 0xE756, Task = 0xE9D5, Shield = 0xEA18, Options = 0xE712, Remove = 0xE711,
@@ -47,13 +48,13 @@ internal static class Theme
     public const int SurfaceRadius = 16;
     private static readonly string FontName = Family("Segoe UI Variable Text", "Segoe UI");
     private static readonly string IconName = Family("Segoe Fluent Icons", "Segoe MDL2 Assets");
-    public static readonly Font Sans = new(FontName, 10);
-    public static readonly Font Semibold = new(FontName, 10, FontStyle.Bold);
-    public static readonly Font Brand = new(FontName, 17, FontStyle.Bold);
-    public static readonly Font Subtitle = new(FontName, 13, FontStyle.Bold);
-    public static readonly Font SettingsTitle = new(Family("Segoe UI Semibold", FontName), 18);
-    public static readonly Font Input = new(FontName, 11);
-    public static readonly Font Small = new(FontName, 9);
+    public static readonly Font Sans = AmberFonts.Create(FontName, 10);
+    public static readonly Font Semibold = AmberFonts.Create(FontName, 10, FontStyle.Bold);
+    public static readonly Font Brand = AmberFonts.Create(FontName, 17, FontStyle.Bold);
+    public static readonly Font Subtitle = AmberFonts.Create(FontName, 13, FontStyle.Bold);
+    public static readonly Font SettingsTitle = AmberFonts.Create(FontName, 18, FontStyle.Bold);
+    public static readonly Font Input = AmberFonts.Create(FontName, 11);
+    public static readonly Font Small = AmberFonts.Create(FontName, 9);
     public static readonly Font Icon = new(IconName, 13, FontStyle.Regular, GraphicsUnit.Point);
     public static readonly Font Code = new("Consolas", 10);
 

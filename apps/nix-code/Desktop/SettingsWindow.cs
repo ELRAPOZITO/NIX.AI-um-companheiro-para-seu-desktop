@@ -127,7 +127,7 @@ internal sealed class SettingsView : UserControl
                     (L("Configurações", "Settings"), ["Ctrl", ","]),
                     (L("Tela cheia", "Full screen"), ["F11"]))));
 
-        PageFor(SettingsSection.Models, FluentIcon.Code, L("Modelos locais", "Local models"),
+        PageFor(SettingsSection.Models, FluentIcon.Model, L("Modelos locais", "Local models"),
             L("Configure a inteligência do NIX e os modelos GGUF de cada perfil.", "Configure the NIX engine and GGUF models for each profile."), "inteligência intelligence llama servidor gguf gpu vulkan backend",
             Row(L("Backend", "Engine"), L("Use GGUF local ou uma API compatível.", "Use local GGUF or a compatible API."), backend),
             Row(L("Perfil de inteligência", "Intelligence profile"), L("Cada perfil guarda seu próprio modelo local e online.", "Each profile has its own local and online model."), profile),
@@ -154,7 +154,7 @@ internal sealed class SettingsView : UserControl
                     status.Text = L("Chave removida para este endpoint.", "Key removed for this endpoint.");
                 }))));
 
-        PageFor(SettingsSection.Downloads, FluentIcon.Down, "Downloads",
+        PageFor(SettingsSection.Downloads, FluentIcon.Download, "Downloads",
             L("Gerencie modelos e o runtime local. Os arquivos baixados passam por verificação SHA-256.", "Manage models and the local runtime. Downloads are verified with SHA-256."), "baixar retomar remover armazenamento storage hugging face llama",
             Row(L("Catálogo GGUF", "GGUF catalog"), L("Escolha o modelo para baixar, retomar ou remover.", "Choose the model to download, resume or remove."), catalog,
                 Action(L("Baixar ou retomar", "Download or resume"), () => _ = DownloadModelAsync()), Action(L("Remover", "Remove"), RemoveDownload)),
@@ -171,7 +171,7 @@ internal sealed class SettingsView : UserControl
         string[] savedColors = [face.NormalStart, face.NormalEnd, face.OnlineStart, face.OnlineEnd, face.ExecutionStart, face.ExecutionEnd];
         string[] baseColors = [original.NormalStart, original.NormalEnd, original.OnlineStart, original.OnlineEnd, original.ExecutionStart, original.ExecutionEnd];
         for (var i = 0; i < palette.Length; i++) palette[i] = ColorButton(savedColors[i], baseColors[i]);
-        PageFor(SettingsSection.Appearance, FluentIcon.Favorite, L("Aparência", "Appearance"),
+        PageFor(SettingsSection.Appearance, FluentIcon.Appearance, L("Aparência", "Appearance"),
             L("Ajuste o rosto, o brilho e o movimento do NIX.", "Adjust the NIX face, glow and motion."), "personalização animações face expressão brilho glow tema paleta accessibility",
             Row(L("Movimento reduzido", "Reduced motion"), L("Respeita sua preferência por efeitos visuais mais suaves.", "Use gentler visual effects."), reduce),
             Row(L("Brilho ambiente (%)", "Ambient glow (%)"), L("Intensidade da luz ao redor do rosto.", "Light intensity around the face."), glow),
@@ -207,7 +207,7 @@ internal sealed class SettingsView : UserControl
 
         report.BackColor = Theme.Control;
         report.ScrollBars = RichTextBoxScrollBars.None;
-        PageFor(SettingsSection.Diagnostics, FluentIcon.Info, L("Diagnóstico e suporte", "Diagnostics and support"),
+        PageFor(SettingsSection.Diagnostics, FluentIcon.Diagnostics, L("Diagnóstico e suporte", "Diagnostics and support"),
             L("Consulte informações do Windows, verifique atualizações e envie feedback.", "View Windows information, check for updates and send feedback."), "diagnóstico atualizações update feedback logs suporte hardware",
             Row("Windows", L("Gere um relatório das capacidades deste computador.", "Generate a report of this computer's capabilities."),
                 Action(L("Gerar diagnóstico", "Generate report"), () => Guard(() => report.Text = Diagnostics.Hardware(options, en))),
