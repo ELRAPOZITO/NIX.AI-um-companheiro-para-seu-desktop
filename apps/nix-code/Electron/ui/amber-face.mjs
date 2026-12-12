@@ -2,21 +2,17 @@ import { drawOrganicFaceFrame as drawOriginal } from './android/ui/NixOrganicFac
 import { createAmberExpressionPlayer } from './amber-expressions.mjs';
 import { drawFaceArt } from './amber-art.mjs';
 
-const amber = createAmberExpressionPlayer();
+const expressions = createAmberExpressionPlayer();
 
-export function setAmberExpression(id, preview = false) {
-  return amber.setExpression(id, { preview });
-}
-
-export function blinkFace() {
-  amber.blinkNow();
+export function setFaceExpression(id, preview = false) {
+  return expressions.setExpression(id, { preview });
 }
 
 export function drawOrganicFaceFrame(context, size, frame, colors, config, opening, layout, presentation) {
   const { aiPalette, dt, mode, reduced } = presentation;
-  const pose = amber.advance(dt, reduced);
-  // Em NIX AI, os gestos e estados do motor que têm desenhos próprios seguem pelo renderizador original.
-  if (aiPalette >= 1 && (mode !== 'idle' || frame.phase !== 'rest'
+  const pose = expressions.advance(dt, reduced);
+  // Estados internos do motor conservam seu desenho quando não há uma expressão V2 ativa.
+  if (pose.id === 'neutral' && aiPalette >= 1 && (mode !== 'idle' || frame.phase !== 'rest'
     || frame.gesture.kind !== null || frame.sleepPhase !== 'awake')) {
     drawOriginal(context, size, frame, colors, config, opening, layout);
     return;

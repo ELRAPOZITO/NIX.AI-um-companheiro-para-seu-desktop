@@ -59,11 +59,10 @@ function adaptFace(source, replacements) {
 }
 
 browserFace = adaptFace(browserFace, [
-  [faceImport, 'import { drawOrganicFaceFrame, setAmberExpression, blinkFace } from "./amber-face.mjs";'],
+  [faceImport, 'import { drawOrganicFaceFrame, setFaceExpression } from "./amber-face.mjs";'],
   [faceCall, 'undefined, { fitToContainer: true }, { aiPalette, dt: dt * speed, mode, reduced });'],
-  [facePrefs, facePrefs + '\n  if (typeof data.amberExpression === "string" && ' +
-    'setAmberExpression(data.amberExpression, data.amberPreview === true)) ensureFrame();' +
-    '\n  if (data.aiBlink === true) { blinkFace(); ensureFrame(); }'],
+  [facePrefs, facePrefs + '\n  if (typeof data.faceExpression === "string" && ' +
+    'setFaceExpression(data.faceExpression, data.facePreview === true)) ensureFrame();'],
   [desktopBridge, electronBridge],
 ]);
 for (const filename of ['amber-face.mjs', 'amber-art.mjs', 'amber-expressions.mjs', 'amber-hand.mjs']) {

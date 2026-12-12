@@ -70,7 +70,7 @@ function setMode(next: NixMode) {
   if (mode === next) return;
   drafts[mode] = draft.value;
   mode = next;
-  postFace({ amberExpression: 'neutral' });
+  postFace({ faceExpression: 'neutral' });
   root.dataset.mode = mode;
   const suffix = mode === 'ai' ? 'AI' : 'Amber';
   element('mode-label').textContent = suffix;
@@ -304,13 +304,7 @@ document.addEventListener('click', event => {
   if (data.section === 'general' || data.section === 'appearance') selectSection(data.section);
   if (data.pick === 'amber' || data.pick === 'ai') setMode(data.pick);
   if (data.action) action(data.action);
-  if (data.gesture) {
-    if (mode === 'amber') {
-      postFace({ amberExpression: data.gesture === 'celebrate' ? 'happy' : 'wink', amberPreview: true });
-    } else {
-      postFace({ gesture: data.gesture, aiBlink: data.gesture === 'wink' });
-    }
-  }
+  if (data.faceExpression) postFace({ faceExpression: data.faceExpression, facePreview: true });
   if (data.tab !== undefined) chooseTab(Number(data.tab));
   switch (button.id) {
     case 'side-toggle':

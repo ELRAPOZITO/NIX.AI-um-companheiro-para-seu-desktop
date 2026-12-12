@@ -42,10 +42,16 @@ test('a sequência neutra respira e pisca e respeita o movimento reduzido', () =
   assert.equal(reduced.rise, 0);
 });
 
-test('a piscada solicitada em NIX AI mantém a pose neutra do V2', () => {
+test('Piscadela e Comemorar usam as poses completas do V2', () => {
   const player = createAmberExpressionPlayer();
-  player.blinkNow();
-  assert.equal(player.advance(.095, false).blink, 1 - .92);
-  assert.equal(player.advance(.1, false).id, 'neutral');
-  assert.equal(player.advance(.1, true).blink, 1);
+  player.setExpression('wink', { preview: true });
+  const wink = player.advance(0, true);
+  assert.equal(wink.l.h, 101);
+  assert.equal(wink.r.h, 19);
+  assert.equal(wink.hand, 1);
+  player.setExpression('happy', { preview: true });
+  const happy = player.advance(0, true);
+  assert.equal(happy.l.h, 76);
+  assert.equal(happy.r.h, 76);
+  assert.equal(happy.mouth.w, 41);
 });
