@@ -77,10 +77,10 @@ input[type="range"]{accent-color:var(--accent);width:min(100%,210px)}
 .sidebar.panel-in{animation:panel-in 180ms var(--soft) both}
 @keyframes panel-in{from{opacity:.65;transform:translateX(-8px)}to{opacity:1;transform:none}}
 .brand{height:50px;margin:0 0 9px;display:flex;align-items:center;gap:4px}
-.mode{justify-content:flex-start;min-width:0;flex:1;padding:4px 6px;gap:5px;color:var(--brand);white-space:nowrap}
-.mode strong{font-size:24px;font-weight:700;letter-spacing:-.2px}
-.mode #mode-label{font-weight:300;font-size:20px;line-height:1}
-.mode .icon{width:13px;height:13px;margin-left:6px;color:var(--muted)}
+.mode{align-items:baseline;justify-content:flex-start;min-width:0;flex:1;padding:4px 6px;gap:5px;color:var(--brand);white-space:nowrap}
+.mode strong{font-size:24px;font-weight:700;letter-spacing:-.2px;line-height:1}
+.mode #mode-label{font-weight:300;font-size:17px;line-height:1;opacity:.87}
+.mode .icon{align-self:center;width:13px;height:13px;margin-left:6px;color:var(--muted)}
 .brand .icon-button{width:31px;color:var(--muted)}
 .nav-button{justify-content:flex-start;min-height:37px;text-align:left;gap:10px;padding-inline:10px}
 .nav-button.selected{box-shadow:inset 2px 0 var(--accent);background:color-mix(in srgb,var(--ink) 6%,transparent)}
@@ -170,7 +170,7 @@ html[data-material="mica"] .shell,html[data-material="acrylic"] .shell{
   background:radial-gradient(ellipse 135% 150% at 0 0,color-mix(in srgb,var(--side-top) 82%,transparent),
     color-mix(in srgb,var(--side-middle) 86%,transparent) 51%,color-mix(in srgb,var(--side-bottom) 86%,transparent));
 }
-@media(max-width:900px){:root{--sidebar:200px;--rail:44px}.rail .home{width:36px;height:38px}.mode strong{font-size:21px}.mode #mode-label{font-size:17px}}
+@media(max-width:900px){:root{--sidebar:200px;--rail:44px}.rail .home{width:36px;height:38px}.mode strong{font-size:21px}.mode #mode-label{font-size:15px}}
 @media(max-width:659px){
   .surface-grid,.surface-grid[data-sidebar="closed"]{grid-template-columns:var(--rail) 0 minmax(0,1fr)}
   .surface-grid:not([data-overlay="open"]) .sidebar{visibility:hidden}
