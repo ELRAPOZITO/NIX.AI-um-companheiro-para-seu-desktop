@@ -18,6 +18,7 @@ internal sealed partial class MainWindow
     private bool applyingNativeWindowState;
     private FormWindowState nativeWindowState;
     private bool nativeRedrawPending;
+    private bool composingMaximize;
     internal bool InLiveResize => liveResizeStart.HasValue;
     internal AmberTheme.GradientCache Gradients { get; } = new();
     private bool fullScreen;
@@ -490,9 +491,18 @@ internal sealed partial class MainWindow
             return;
         }
 
+        const int systemCommand = 0x0112; // WM_SYSCOMMAND
+        if (message.Msg == systemCommand && (message.WParam.ToInt64() & 0xFFF0) == 0xF030 &&
+            nativeWindowState == FormWindowState.Normal && !changingFullScreen && !composingMaximize)
+        {
+            MaximizeComposited(ref message);
+            return;
+        }
+
         const int positionChanging = 0x0046; // WM_WINDOWPOSCHANGING
         if (message.Msg == positionChanging && message.LParam != IntPtr.Zero && !changingFullScreen &&
-            !IsIconic(message.HWnd) && IsZoomed(message.HWnd) != (nativeWindowState == FormWindowState.Maximized))
+            !IsIconic(message.HWnd) && IsZoomed(message.HWnd) != (nativeWindowState == FormWindowState.Maximized) &&
+            !composingMaximize)
         {
             var position = Marshal.PtrToStructure<WindowPosition>(message.LParam);
             const uint noSize = 0x0001; // SWP_NOSIZE
@@ -602,6 +612,43 @@ internal sealed partial class MainWindow
         }
     }
 
+    private void MaximizeComposited(ref System.Windows.Forms.Message message)
+    {
+        const int styleIndex = -16; // GWL_STYLE
+        const int extendedStyleIndex = -20; // GWL_EXSTYLE
+        const int composited = 0x02000000; // WS_EX_COMPOSITED
+        const int clipChildren = 0x02000000; // WS_CLIPCHILDREN
+        var window = message.HWnd;
+        var style = GetWindowLong(window, styleIndex);
+        var extended = GetWindowLong(window, extendedStyleIndex);
+        composingMaximize = true;
+        SetWindowLong(window, extendedStyleIndex, extended | composited);
+        SetWindowLong(window, styleIndex, style & ~clipChildren);
+        const uint present = 0x0181; // RDW_INVALIDATE | RDW_ALLCHILDREN | RDW_UPDATENOW
+        try
+        {
+            // Entrega ao compositor tanto a superfície de origem quanto a do novo layout.
+            RedrawWindow(window, IntPtr.Zero, IntPtr.Zero, present);
+            DwmFlush();
+            base.WndProc(ref message);
+            if (IsHandleCreated && Handle == window && IsZoomed(window))
+            {
+                RedrawWindow(window, IntPtr.Zero, IntPtr.Zero, present);
+                DwmFlush();
+            }
+        }
+        finally
+        {
+            if (IsHandleCreated && Handle == window)
+            {
+                // Restaura o recorte de pintura sem alterar os bits de estado do Windows.
+                SetWindowLong(window, styleIndex, GetWindowLong(window, styleIndex) | (style & clipChildren));
+                SetWindowLong(window, extendedStyleIndex, (GetWindowLong(window, extendedStyleIndex) & ~composited) | (extended & composited));
+            }
+            composingMaximize = false;
+        }
+    }
+
     private void LayoutNativeWindowPosition(ref System.Windows.Forms.Message message)
     {
         if (applyingNativeWindowState)
@@ -662,7 +709,7 @@ internal sealed partial class MainWindow
             }
         }
 
-        if ((needsLayout || nativeRedrawPending) && Visible && !iconic)
+        if ((needsLayout || nativeRedrawPending) && Visible && !iconic && !composingMaximize)
         {
             const uint invalidateChildren = 0x0081; // RDW_INVALIDATE | RDW_ALLCHILDREN
             const uint updateNow = 0x0100; // RDW_UPDATENOW
@@ -940,6 +987,15 @@ internal sealed partial class MainWindow
 
     [DllImport("user32")]
     private static extern bool TrackMouseEvent(ref TrackMouse info);
+
+    [DllImport("user32", EntryPoint = "GetWindowLongW")]
+    private static extern int GetWindowLong(IntPtr window, int index);
+
+    [DllImport("user32", EntryPoint = "SetWindowLongW")]
+    private static extern int SetWindowLong(IntPtr window, int index, int value);
+
+    [DllImport("dwmapi")]
+    private static extern int DwmFlush();
 
     [DllImport("user32", EntryPoint = "SendMessageW")]
     private static extern IntPtr SendMessage(IntPtr window, uint message, IntPtr key, IntPtr data);
