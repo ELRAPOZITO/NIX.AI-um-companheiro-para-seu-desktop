@@ -741,7 +741,7 @@ internal class FluentButton : Button
             ? StringAlignment.Center : StringAlignment.Near;
         var textWidth = Math.Max(1, Width - left - Padding.Right - trail);
         if (WrapTitle && Width < Dpi(190)) formatting.FormatFlags = StringFormatFlags.LineLimit;
-        graphics.DrawString(Text, Font, textBrush,
+        DrawLabel(graphics, textBrush,
             new RectangleF(left, 0, textWidth, Subtitle.Length > 0 ? Height * 0.61f : Height), formatting);
         if (Subtitle.Length > 0)
         {
@@ -750,6 +750,9 @@ internal class FluentButton : Button
                 new RectangleF(left, Height * 0.53f, textWidth, Height * 0.42f), formatting);
         }
     }
+
+    protected virtual void DrawLabel(Graphics graphics, Brush ink, RectangleF bounds, StringFormat formatting) =>
+        graphics.DrawString(Text, Font, ink, bounds, formatting);
 
     private int Dpi(int value) => (int)Math.Round(value * DeviceDpi / 96.0);
 }

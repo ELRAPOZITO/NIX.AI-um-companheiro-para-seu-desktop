@@ -4,6 +4,8 @@ internal sealed partial class MainWindow
 {
     private static readonly Font ModeSelectorFont = new(Theme.Brand.FontFamily, 18, Theme.Brand.Style);
     private static readonly Font CompactModeSelectorFont = new(Theme.Brand.FontFamily, 16, Theme.Brand.Style);
+    private static readonly Font ModeSuffixFont = AmberFonts.CreateLight(Theme.Sans, 18);
+    private static readonly Font CompactModeSuffixFont = AmberFonts.CreateLight(Theme.Sans, 16);
     private FluentButton? modeSelector;
     private ChatEntry? lastAiChat;
     private ChatEntry? lastAmberChat;
@@ -15,7 +17,7 @@ internal sealed partial class MainWindow
         var menu = Theme.Menu();
         menu.ShowItemToolTips = true;
         menu.ShowCheckMargin = true;
-        var button = Theme.Button("", () => { });
+        var button = new ModeSelectorButton();
         modeSelector = button;
         button.AutoSize = false;
         button.MinimumSize = Size.Empty;
@@ -35,6 +37,23 @@ internal sealed partial class MainWindow
         idleControls.Add(button);
         UpdateModeSelector();
         return button;
+    }
+
+    private sealed class ModeSelectorButton : FluentButton
+    {
+        protected override void DrawLabel(Graphics graphics, Brush ink, RectangleF bounds, StringFormat formatting)
+        {
+            const string prefix = "NIX";
+            using var measure = StringFormat.GenericTypographic;
+            var width = graphics.MeasureString(prefix, Font, PointF.Empty, measure).Width;
+            var suffixLeft = bounds.Left + width + LogicalToDeviceUnits(5);
+            graphics.DrawString(prefix, Font, ink, bounds, formatting);
+            if (suffixLeft >= bounds.Right) return;
+
+            var suffixFont = Font == CompactModeSelectorFont ? CompactModeSuffixFont : ModeSuffixFont;
+            var suffix = RectangleF.FromLTRB(suffixLeft, bounds.Top, bounds.Right, bounds.Bottom);
+            graphics.DrawString(Text[(prefix.Length + 1)..], suffixFont, ink, suffix, formatting);
+        }
     }
 
     private void UpdateModeSelector()
