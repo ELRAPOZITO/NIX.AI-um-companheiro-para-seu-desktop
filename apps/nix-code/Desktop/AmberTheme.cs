@@ -126,6 +126,18 @@ internal static class AmberTheme
     internal static void PaintRoot(MainWindow window, Graphics graphics, Rectangle bounds, Rectangle area)
         => PaintRoot(window, graphics, bounds, area, Sidebar);
 
+    internal static void PaintChrome(Control control, Graphics graphics, Rectangle bounds)
+    {
+        if (Theme.HighContrast || control.FindForm() is not MainWindow window || !control.IsHandleCreated)
+        {
+            using var fill = new SolidBrush(Theme.TitleSurface);
+            graphics.FillRectangle(fill, bounds);
+            return;
+        }
+        var origin = window.PointToClient(control.PointToScreen(Point.Empty));
+        PaintRoot(window, graphics, bounds, new Rectangle(-origin.X, -origin.Y, window.ClientSize.Width, window.ClientSize.Height));
+    }
+
     private static readonly Color[] ContentGradient = Sidebar.Select(color => Composite(ContentTint, color)).ToArray();
 
     internal static void PaintContent(Control control, Graphics graphics, Rectangle bounds)
@@ -139,6 +151,28 @@ internal static class AmberTheme
         var origin = form.PointToClient(control.PointToScreen(Point.Empty));
         var area = new Rectangle(-origin.X, -origin.Y, form.ClientSize.Width, form.ClientSize.Height);
         PaintRoot(form as MainWindow, graphics, bounds, area, ContentGradient);
+        if (form is MainWindow window && window.ConversationBackdropBounds(control) is { IsEmpty: false } conversation)
+        {
+            conversation.Offset(-origin.X, -origin.Y);
+            PaintConversationJoin(control, graphics, bounds, conversation);
+        }
+    }
+
+    private static void PaintConversationJoin(Control control, Graphics graphics, Rectangle bounds, Rectangle panel)
+    {
+        var top = panel with { Height = Math.Min(panel.Height, control.LogicalToDeviceUnits(88)) };
+        var side = panel with { Width = Math.Min(panel.Width, control.LogicalToDeviceUnits(26)) };
+        PaintEdgeFade(graphics, bounds, top, 96, LinearGradientMode.Vertical);
+        PaintEdgeFade(graphics, bounds, side, 40, LinearGradientMode.Horizontal);
+    }
+
+    private static void PaintEdgeFade(Graphics graphics, Rectangle bounds, Rectangle transition, int opacity, LinearGradientMode direction)
+    {
+        var visible = Rectangle.Intersect(bounds, transition);
+        if (visible.Width <= 0 || visible.Height <= 0) return;
+        using var tint = new LinearGradientBrush(transition, Color.FromArgb(opacity, Sidebar[0]),
+            Color.FromArgb(0, Sidebar[0]), direction);
+        graphics.FillRectangle(tint, visible);
     }
 
     private static void PaintRoot(MainWindow? window, Graphics graphics, Rectangle bounds, Rectangle area, Color[] stops)

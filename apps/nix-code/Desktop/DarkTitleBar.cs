@@ -42,14 +42,12 @@ internal static class DarkTitleBar
         return accepted;
     }
 
-    public static bool ExposeBand(IntPtr window)
+    public static void ApplyMainFrame(IntPtr window)
     {
-        // O Mica da janela não fornece uma tinta fixa e já produziu uma dominante verde.
-        // O título usa o fallback Amber. Os flyouts pedem Acrylic de forma independente.
+        // O degradê Amber é pintado no cliente. Os flyouts pedem Acrylic de forma independente.
         Apply(window, transient: false, allowMaterial: false);
         var margins = new Margins();
         DwmExtendFrameIntoClientArea(window, ref margins);
-        return false;
     }
 
     internal static bool IsMenuTranslucent(ToolStrip popup) =>

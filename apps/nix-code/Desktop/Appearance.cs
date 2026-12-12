@@ -267,10 +267,13 @@ internal static class Theme
     {
         if (AmberTheme.IsOnSidebar(control))
             AmberTheme.PaintSidebar(control, graphics, control.ClientRectangle);
-        else if (control.Parent is AmberContentPanel)
-            AmberTheme.PaintContent(control, graphics, control.ClientRectangle);
         else
-            graphics.Clear(SurfaceBehind(control));
+        {
+            var surface = control.Parent;
+            while (surface is { BackColor.A: 0 }) surface = surface.Parent;
+            if (surface is AmberContentPanel) AmberTheme.PaintContent(control, graphics, control.ClientRectangle);
+            else graphics.Clear(SurfaceBehind(control));
+        }
     }
 
     private sealed class PopupRenderer : ToolStripProfessionalRenderer
@@ -528,7 +531,7 @@ internal class FluentButton : Button
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     internal bool WrapTitle { get; set; }
 
-    internal Func<bool>? ShowsBackdrop;
+    internal Action<Control, Graphics, Rectangle>? PaintBackdrop;
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     internal bool FormField { get; set; }
 
@@ -623,13 +626,11 @@ internal class FluentButton : Button
     protected override void OnPaint(PaintEventArgs e)
     {
         if (Width < 4 || Height < 4) return;
-        var backdrop = ShowsBackdrop?.Invoke() == true;
-        if (backdrop) DarkTitleBar.ClearGlass(e.Graphics, ClientRectangle);
         using var pixels = new Bitmap(Width, Height, PixelFormat.Format32bppPArgb);
         pixels.SetResolution(DeviceDpi, DeviceDpi);
         using (var graphics = Graphics.FromImage(pixels))
         {
-            if (backdrop) graphics.Clear(Color.Transparent);
+            if (PaintBackdrop is { } paint) paint(this, graphics, ClientRectangle);
             else Theme.PaintBehind(this, graphics);
             PaintButton(graphics);
         }

@@ -28,6 +28,7 @@ internal sealed partial class MainWindow
     private int captionPressed;
     private CaptionButton[] captionButtons = [];
     private int TitleHeight => Ui(AmberTheme.TitleHeight);
+    private int RestoredTopInset => Math.Max(1, Ui(1));
     private int appliedTitleHeight;
     private int titleMenuWidth;
     private (bool Narrow, int Dpi)? titleMenuMetrics;
@@ -49,7 +50,7 @@ internal sealed partial class MainWindow
         foreach (var button in new[] { toggle, goBack, goForward })
         {
             button.MinimumSize = Size.Empty;
-            button.ShowsBackdrop = () => micaBand;
+            button.PaintBackdrop = AmberTheme.PaintChrome;
             button.IconSize = 17;
             button.InteractionRadius = TitleCornerRadius;
 
@@ -58,14 +59,10 @@ internal sealed partial class MainWindow
         titleMenu.ForeColor = Theme.Pick(AmberTheme.TitleInk, SystemColors.MenuText);
         titleMenu.Font = TitleMenuFont;
         titleMenu.Renderer = new TitleMenuRenderer(this);
-        titleCommands.Paint += (_, e) =>
-        {
-            if (micaBand) DarkTitleBar.ClearGlass(e.Graphics, titleCommands.ClientRectangle);
-        };
-        titleNavigation.Paint += (_, e) =>
-        {
-            if (micaBand) DarkTitleBar.ClearGlass(e.Graphics, titleNavigation.ClientRectangle);
-        };
+        titleCommands.Paint += PaintTitleSurface;
+        titleNavigation.Paint += PaintTitleSurface;
+        foreach (Control control in new Control[] { titleCommands, titleNavigation, titleMenu, toggle, goBack, goForward })
+            _ = new TitleResizePassThrough(this, control);
         MainMenuStrip = titleMenu;
         titleMenu.MenuActivate += (_, _) => RememberEditTarget();
         titleMenu.MouseDown += (_, _) => RememberEditTarget();
@@ -93,6 +90,11 @@ internal sealed partial class MainWindow
         };
         UpdateChatNavigation();
         ResizeTitleMenu();
+    }
+
+    private static void PaintTitleSurface(object? sender, PaintEventArgs e)
+    {
+        if (sender is Control surface) AmberTheme.PaintChrome(surface, e.Graphics, e.ClipRectangle);
     }
 
     private void RememberEditTarget()
@@ -298,10 +300,12 @@ internal sealed partial class MainWindow
         }
         var reserve = captionButtons.Length * CaptionSlot;
         titleCommands.SetBounds(0, 0, Math.Max(0, Math.Min(titleMenuWidth, ClientSize.Width - reserve - Ui(2))), TitleHeight);
+        titleCommands.Invalidate(true);
         for (var i = 0; i < captionButtons.Length; i++)
         {
             var button = captionButtons[i];
             button.SetBounds(ClientSize.Width - CaptionSlot * (3 - i), 0, CaptionSlot, TitleHeight);
+            button.Invalidate();
             if (i != 1) continue;
             var name = WindowState == FormWindowState.Maximized ? L("Restaurar", "Restore") : L("Maximizar", "Maximize");
             if (name == button.AccessibleName) continue;
@@ -356,22 +360,25 @@ internal sealed partial class MainWindow
     {
         var size = base.SizeFromClientSize(clientSize);
         if (usesCustomFrame && !fullScreen)
-            size.Height -= GetSystemMetricsForDpi(4, (uint)DeviceDpi); // SM_CYCAPTION
+        {
+            var dpi = (uint)DeviceDpi;
+            size.Height -= GetSystemMetricsForDpi(4, dpi); // SM_CYCAPTION
+            if (WindowState == FormWindowState.Normal)
+                size.Height -= Math.Max(0, NativeResizeFrame(33, dpi) - RestoredTopInset);
+        }
         return size;
     }
 
     protected override void OnPaintBackground(PaintEventArgs e)
     {
-        if (Theme.HighContrast) base.OnPaintBackground(e);
-        else AmberTheme.PaintRoot(this, e.Graphics, e.ClipRectangle, ClientRectangle);
-        if (fullScreen) return;
-        var band = new Rectangle(0, 0, ClientSize.Width, TitleHeight);
-        if (micaBand) DarkTitleBar.ClearGlass(e.Graphics, band);
-        else
+        if (!Theme.HighContrast)
         {
-            using var fill = new SolidBrush(Theme.TitleSurface);
-            e.Graphics.FillRectangle(fill, band);
+            AmberTheme.PaintRoot(this, e.Graphics, e.ClipRectangle, ClientRectangle);
+            return;
         }
+
+        base.OnPaintBackground(e);
+        if (!fullScreen) AmberTheme.PaintChrome(this, e.Graphics, new Rectangle(0, 0, ClientSize.Width, TitleHeight));
     }
 
     private void PaintCaption(Graphics graphics, Rectangle bounds, int hit)
@@ -415,12 +422,37 @@ internal sealed partial class MainWindow
         else NavigationIcons.Draw(graphics, glyph, new RectangleF(x, y, size, size), ink);
     }
 
+    private int HitUpperResize(Point screen)
+    {
+        if (!usesCustomFrame || fullScreen || !IsHandleCreated || IsZoomed(Handle) || IsIconic(Handle) ||
+            !GetWindowRect(Handle, out var bounds))
+            return 0;
+        var dpi = GetDpiForWindow(Handle);
+        if (screen.Y < bounds.Top || screen.Y >= bounds.Top + NativeResizeFrame(33, dpi) ||
+            screen.X < bounds.Left || screen.X >= bounds.Right)
+            return 0;
+        var side = NativeResizeFrame(32, dpi);
+        if (screen.X < bounds.Left + side) return 13; // HTTOPLEFT
+        return screen.X >= bounds.Right - side ? 14 : 12; // HTTOPRIGHT / HTTOP
+    }
+
+    private static int NativeResizeFrame(int metric, uint dpi) =>
+        GetSystemMetricsForDpi(metric, dpi) + GetSystemMetricsForDpi(92, dpi);
+
+    private static Point HitPosition(IntPtr packed)
+    {
+        var value = packed.ToInt64();
+        return new Point(unchecked((short)value), unchecked((short)(value >> 16)));
+    }
+
     private int HitCaption(Point client)
     {
         if (client.Y < 0 || client.Y >= TitleHeight ||
             client.X < ClientSize.Width - CaptionSlot * 3 || client.X >= ClientSize.Width) return 0;
         return ((ClientSize.Width - 1 - client.X) / CaptionSlot) switch { 0 => 20, 1 => 9, _ => 8 };
     }
+
+    private int HitCaptionAt(Point screen) => HitUpperResize(screen) == 0 ? HitCaption(PointToClient(screen)) : 0;
 
     private void InvokeCaption(int hit)
     {
@@ -488,8 +520,11 @@ internal sealed partial class MainWindow
             var proposed = Marshal.PtrToStructure<NativeBounds>(message.LParam);
             base.WndProc(ref message);
             var client = Marshal.PtrToStructure<NativeBounds>(message.LParam);
-            // Estende o cliente pela legenda nativa, preservando a borda de resize.
-            client.Top = Math.Min(client.Bottom, proposed.Top + Math.Max(0, proposed.Bottom - client.Bottom));
+            // Na janela restaurada, o cliente pinta a faixa de resize até o contorno.
+            // Maximizada ou minimizada, preserva o ajuste nativo de área de trabalho.
+            var topInset = IsZoomed(message.HWnd) || IsIconic(message.HWnd)
+                ? Math.Max(0, proposed.Bottom - client.Bottom) : RestoredTopInset;
+            client.Top = Math.Min(client.Bottom, proposed.Top + topInset);
             Marshal.StructureToPtr(client, message.LParam, false);
             message.Result = IntPtr.Zero;
             return;
@@ -500,8 +535,9 @@ internal sealed partial class MainWindow
         const int moveCaption = 0x00A0;
         if (message.Msg == hitTest)
         {
-            var packed = message.LParam.ToInt64();
-            var screen = new Point(unchecked((short)packed), unchecked((short)(packed >> 16)));
+            var screen = HitPosition(message.LParam);
+            var resize = HitUpperResize(screen);
+            if (resize != 0) { message.Result = resize; return; }
             var client = PointToClient(screen);
             var hit = HitCaption(client);
             if (hit != 0) { message.Result = hit; return; }
@@ -519,7 +555,7 @@ internal sealed partial class MainWindow
         }
         if (message.Msg == moveCaption)
         {
-            var hit = HitCaption(PointToClient(Cursor.Position));
+            var hit = HitCaptionAt(Cursor.Position);
             SetCaptionHover(hit);
             if (hit != 0)
             {
@@ -528,7 +564,7 @@ internal sealed partial class MainWindow
             }
         }
         if (message.Msg == leaveCaption) SetCaptionHover(0);
-        if (message.Msg is 0x00A1 or 0x00A3 && HitCaption(PointToClient(Cursor.Position)) is var pressed && pressed != 0)
+        if (message.Msg is 0x00A1 or 0x00A3 && HitCaptionAt(Cursor.Position) is var pressed && pressed != 0)
         {
             captionPressed = pressed;
             SetCaptionHover(pressed);
@@ -542,7 +578,7 @@ internal sealed partial class MainWindow
             var hit = captionPressed;
             captionPressed = 0;
             Capture = false;
-            SetCaptionHover(HitCaption(PointToClient(Cursor.Position)));
+            SetCaptionHover(HitCaptionAt(Cursor.Position));
             InvalidateCaption();
             if (hit == captionHover) InvokeCaption(hit);
             return;
@@ -680,6 +716,29 @@ internal sealed partial class MainWindow
         foreach (var button in captionButtons) button.Invalidate();
     }
 
+    private sealed class TitleResizePassThrough : NativeWindow
+    {
+        private readonly MainWindow owner;
+
+        internal TitleResizePassThrough(MainWindow owner, Control child)
+        {
+            this.owner = owner;
+            child.HandleCreated += (_, _) => AssignHandle(child.Handle);
+            child.HandleDestroyed += (_, _) => { if (Handle != IntPtr.Zero) ReleaseHandle(); };
+            if (child.IsHandleCreated) AssignHandle(child.Handle);
+        }
+
+        protected override void WndProc(ref System.Windows.Forms.Message message)
+        {
+            if (message.Msg == 0x0084 && owner.HitUpperResize(HitPosition(message.LParam)) != 0)
+            {
+                message.Result = -1; // HTTRANSPARENT: o HWND principal redimensiona.
+                return;
+            }
+            base.WndProc(ref message);
+        }
+    }
+
     private sealed class CaptionButton : Button
     {
         private readonly MainWindow owner;
@@ -702,11 +761,10 @@ internal sealed partial class MainWindow
         protected override void OnPaint(PaintEventArgs e)
         {
             if (Width < 1 || Height < 1) return;
-            if (owner.micaBand) DarkTitleBar.ClearGlass(e.Graphics, ClientRectangle);
             using var pixels = new Bitmap(Width, Height, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
             using (var graphics = Graphics.FromImage(pixels))
             {
-                graphics.Clear(owner.micaBand ? Color.Transparent : Theme.TitleSurface);
+                AmberTheme.PaintChrome(this, graphics, ClientRectangle);
                 owner.PaintCaption(graphics, ClientRectangle, hit);
             }
             e.Graphics.DrawImageUnscaled(pixels, Point.Empty);
@@ -777,12 +835,7 @@ internal sealed partial class MainWindow
     {
         protected override void OnRenderToolStripBackground(ToolStripRenderEventArgs e)
         {
-            if (owner.micaBand) DarkTitleBar.ClearGlass(e.Graphics, e.AffectedBounds);
-            else
-            {
-                using var surface = new SolidBrush(Theme.TitleSurface);
-                e.Graphics.FillRectangle(surface, e.AffectedBounds);
-            }
+            AmberTheme.PaintChrome(e.ToolStrip, e.Graphics, e.AffectedBounds);
         }
 
         protected override void OnRenderToolStripBorder(ToolStripRenderEventArgs e) { }
@@ -823,10 +876,9 @@ internal sealed partial class MainWindow
         var values = new MonitorDetails { Size = Marshal.SizeOf<MonitorDetails>() };
         if (monitor == IntPtr.Zero || !GetMonitorInfo(monitor, ref values)) return;
         var area = Marshal.PtrToStructure<MinMax>(data);
-        var frameX = GetSystemMetricsForDpi(32, GetDpiForWindow(window)) +
-            GetSystemMetricsForDpi(92, GetDpiForWindow(window));
-        var frameY = GetSystemMetricsForDpi(33, GetDpiForWindow(window)) +
-            GetSystemMetricsForDpi(92, GetDpiForWindow(window));
+        var dpi = GetDpiForWindow(window);
+        var frameX = NativeResizeFrame(32, dpi);
+        var frameY = NativeResizeFrame(33, dpi);
         area.MaxPosition = new Point(values.Work.Left - values.Monitor.Left - frameX,
             values.Work.Top - values.Monitor.Top - frameY);
         area.MaxSize = new Point(values.Work.Right - values.Work.Left + frameX * 2,
@@ -874,6 +926,10 @@ internal sealed partial class MainWindow
 
     [DllImport("user32")]
     private static extern uint GetDpiForWindow(IntPtr window);
+
+    [DllImport("user32")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetWindowRect(IntPtr window, out NativeBounds bounds);
 
     [DllImport("dwmapi")]
     [return: MarshalAs(UnmanagedType.Bool)]

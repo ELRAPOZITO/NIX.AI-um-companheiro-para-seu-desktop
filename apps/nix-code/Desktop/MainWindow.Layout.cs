@@ -15,7 +15,6 @@ internal sealed partial class MainWindow
     private readonly Panel sideArea = new AmberSurfacePanel(isSidebarRoot: true) { Dock = DockStyle.Left };
     private readonly Panel sideDivider = new AmberSurfacePanel { Dock = DockStyle.Right, Width = 4, Cursor = Cursors.VSplit };
     private readonly Panel searchWrap = new() { Dock = DockStyle.Top, Height = 34, Visible = false };
-    private bool micaBand;
     private readonly Panel threadHeader = new AmberContentPanel { Dock = DockStyle.Top, Height = 64 };
     private readonly Panel toolsPane = new() { Dock = DockStyle.Right, Width = 445, BackColor = Theme.Panel };
     private readonly FlowLayoutPanel chatLinks = new AmberSurfaceFlowPanel()
@@ -181,8 +180,16 @@ internal sealed partial class MainWindow
         if (!IsHandleCreated) return;
         appliedTitleHeight = fullScreen ? 0 : TitleHeight;
         ResizeTitleMenu();
-        micaBand = !fullScreen && DarkTitleBar.ExposeBand(Handle);
+        if (!fullScreen) DarkTitleBar.ApplyMainFrame(Handle);
         Invalidate(new Rectangle(0, 0, ClientSize.Width, TitleHeight), true);
+    }
+
+    internal Rectangle ConversationBackdropBounds(Control surface)
+    {
+        if (settingsView is not null || !conversationPage.Visible) return Rectangle.Empty;
+        for (var control = surface; control is not null && control != toolsPane; control = control.Parent)
+            if (control == conversationPage) return conversationPage.Bounds;
+        return Rectangle.Empty;
     }
 
     private void SizeReadingColumn(int width)

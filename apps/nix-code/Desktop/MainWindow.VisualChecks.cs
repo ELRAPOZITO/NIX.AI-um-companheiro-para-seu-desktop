@@ -95,11 +95,10 @@ internal sealed partial class MainWindow
                     using var settingsProbe = new SettingsView(Settings.Load(), en, SettingsSection.Providers);
                     Require(settingsProbe.CheckSettingsPersistence(), "Rascunhos por perfil, persistência e credencial isolada");
                 }
-                var nativeBackdrop = micaBand;
                 File.WriteAllText(Path.Combine(evidenceFolder, "validation.txt"),
                     "PASS: WebView2, repouso, PowerShell, WSL (quando configurado), pesquisa pública azul, recuperação, cancelamento, janela compacta (430 e 550 DIP) e uma conversa real com o agente.\n" +
                     "Com perfil isolado: configurações integradas, pesquisa, rascunhos por perfil, persistência e credencial de teste.\n" +
-                    $"DPI: {DeviceDpi}. Faixa DWM aceita: {nativeBackdrop}. Tela: {Screen.FromControl(this).Bounds.Size}.\n");
+                    $"DPI: {DeviceDpi}. Tela: {Screen.FromControl(this).Bounds.Size}.\n");
             }
             catch (Exception ex)
             {
