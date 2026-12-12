@@ -42,13 +42,39 @@ await writeFile(join(site, 'tokens.css'), ':root{' + tokens[':root'] + '}\nhtml[
 const face = join(site, 'face');
 run(join(shared, 'Face/build.mjs'), [face]);
 const faceFile = join(face, 'face.mjs');
-const browserFace = await readFile(faceFile, 'utf8');
+const faceImport = 'import { drawOrganicFaceFrame } from "./android/ui/NixOrganicFace.mjs";';
+const faceCall = 'undefined, { fitToContainer: true });';
 const desktopBridge = 'const bridge = window.chrome?.webview;';
-if (!browserFace.includes(desktopBridge)) throw new Error('Adaptador original do Organic Face ausente.');
-// A ponte vive no mesmo documento do shell. Física, desenhos e loop continuam vindos do motor original.
-await writeFile(faceFile, browserFace.replace(desktopBridge,
-  'const bridge = { addEventListener: (...args) => document.addEventListener(...args), ' +
-  'postMessage: data => document.dispatchEvent(new CustomEvent("nix-face-ready", { detail: data })) };'));
+const electronBridge = 'const bridge = { addEventListener: (...args) => document.addEventListener(...args), ' +
+  'postMessage: data => document.dispatchEvent(new CustomEvent("nix-face-ready", { detail: data })) };';
+let browserFace = await readFile(faceFile, 'utf8');
+
+function adaptFace(source, replacements) {
+  for (const [original, adapted] of replacements) {
+    if (source.split(original).length !== 2) throw new Error('Adaptador Organic Face incompatível: ' + original);
+    source = source.replace(original, adapted);
+  }
+  return source;
+}
+
+browserFace = adaptFace(browserFace, [
+  [faceImport, 'import { drawOrganicFaceFrame } from "./amber-face.mjs";'],
+  [faceCall, 'undefined, { fitToContainer: true }, { aiPalette, dt: dt * speed, mode, reduced });'],
+  [desktopBridge, electronBridge],
+]);
+// Aplica os ganchos de apresentação somente na cópia gerada para o Electron.
+const canvasFile = join(face, 'android/ui/NixOrganicFace.mjs');
+const canvasFace = (await readFile(canvasFile, 'utf8')).replaceAll('\r\n', '\n');
+await writeFile(canvasFile, adaptFace(canvasFace, [
+  ['frame.stageOffsetY +', 'frame.stageOffsetY + (safeLayout?.verticalOffset ?? 0) * baseUnit +'],
+  [/\beye\s*, wink = 0\)/, 'eye, side, wink = 0)'],
+  ['cx.fillStyle = makeFaceGrad(-h * 0.5, h * 0.5);\n    cx.fill();',
+    'cx.fillStyle = makeFaceGrad(-h * 0.5, h * 0.5);\n    cx.fill();\n    safeLayout?.decorateEye?.(cx, w, h, side);'],
+  ['frame.leftEye);', 'frame.leftEye, -1);'],
+  ['frame.rightEye, wink);', 'frame.rightEye, 1, wink);'],
+]));
+await cp(join(project, 'ui', 'amber-face.mjs'), join(face, 'amber-face.mjs'));
+await writeFile(faceFile, browserFace);
 
 if (process.argv[2] === '--portable') {
   if (process.platform !== 'win32' || !process.argv[3]) throw new Error('Informe a pasta portátil no Windows.');
