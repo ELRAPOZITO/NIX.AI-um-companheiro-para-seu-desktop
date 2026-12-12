@@ -1,51 +1,43 @@
 import { drawOrganicFaceFrame as drawOriginal } from './android/ui/NixOrganicFace.mjs';
+import { createAmberExpressionPlayer } from './amber-expressions.mjs';
+import { drawAmberArt } from './amber-art.mjs';
 
-let idleSeconds = 0;
+const amber = createAmberExpressionPlayer();
+let originalBuffer;
 
-function drawEyeliner(context, width, height, side, opacity) {
-  const x = width / 58 * side;
-  const y = height / 90;
-  context.save();
-  context.globalAlpha *= opacity;
-  // Curvas do Delineado V3, relativas ao centro do olho e espelhadas.
-  context.beginPath();
-  context.moveTo(28 * x, -25 * y);
-  context.quadraticCurveTo(40 * x, -28 * y, 50 * x, -46 * y);
-  context.quadraticCurveTo(36 * x, -38 * y, 20 * x, -42 * y);
-  context.lineTo(14 * x, -37 * y);
-  context.quadraticCurveTo(23 * x, -31 * y, 28 * x, -25 * y);
-  context.closePath();
-  context.fill();
-  context.restore();
-}
-
-function easeInOut(progress) {
-  return (1 - Math.cos(Math.PI * progress)) / 2;
+export function setAmberExpression(id, preview = false) {
+  return amber.setExpression(id, { preview });
 }
 
 export function drawOrganicFaceFrame(context, size, frame, colors, config, opening, layout, presentation) {
-  const { aiPalette, dt, mode, reduced } = presentation;
-  const opacity = 1 - aiPalette;
-  if (opacity <= 0) {
-    idleSeconds = 0;
+  const { aiPalette, dt, reduced } = presentation;
+  if (aiPalette >= 1) {
     drawOriginal(context, size, frame, colors, config, opening, layout);
     return;
   }
+  if (size.width <= 8 || size.height <= 8) return;
 
-  const rest = !reduced && mode === 'idle' && frame.phase === 'rest'
-    && frame.sleepPhase === 'awake' && frame.gesture.kind === null;
-  idleSeconds = rest ? (idleSeconds + dt) % 20 : 0;
+  drawAmberArt(context, size, amber.advance(dt, reduced), {
+    eyeScale: config.eyeScale,
+    glowIntensity: config.glowIntensity,
+    opacity: 1 - aiPalette,
+  });
+  if (aiPalette <= 0) return;
 
-  // Respiração de 4 s e duas piscadas no ciclo de 5 s do HTML.
-  const breath = easeInOut(1 - Math.abs((idleSeconds % 4) / 2 - 1));
-  const blinkTime = idleSeconds % 5;
-  const distanceToBlink = Math.min(Math.abs(blinkTime - 2.25), Math.abs(blinkTime - 3.55));
-  const blink = easeInOut(Math.max(0, 1 - distanceToBlink / 0.1));
-  drawOriginal(context, size, frame, colors, config,
-    blink > 0 ? { blink: blink * opacity } : opening,
-    {
-      ...layout,
-      verticalOffset: -3 * breath * opacity,
-      decorateEye: (ctx, width, height, side) => drawEyeliner(ctx, width, height, side, opacity),
-    });
+  // A composição separada preserva a transparência do halo original na troca de modo.
+  const { width, height } = context.canvas;
+  originalBuffer ??= new OffscreenCanvas(width, height);
+  if (originalBuffer.width !== width) originalBuffer.width = width;
+  if (originalBuffer.height !== height) originalBuffer.height = height;
+  const original = originalBuffer.getContext('2d');
+  original.resetTransform();
+  original.clearRect(0, 0, width, height);
+  original.setTransform(context.getTransform());
+  drawOriginal(original, size, frame, colors, config, opening, layout);
+
+  context.save();
+  context.resetTransform();
+  context.globalAlpha = aiPalette;
+  context.drawImage(originalBuffer, 0, 0);
+  context.restore();
 }

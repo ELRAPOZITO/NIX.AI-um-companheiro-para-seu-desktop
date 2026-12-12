@@ -44,6 +44,7 @@ run(join(shared, 'Face/build.mjs'), [face]);
 const faceFile = join(face, 'face.mjs');
 const faceImport = 'import { drawOrganicFaceFrame } from "./android/ui/NixOrganicFace.mjs";';
 const faceCall = 'undefined, { fitToContainer: true });';
+const facePrefs = '  if (data.prefs) configure(data.prefs);';
 const desktopBridge = 'const bridge = window.chrome?.webview;';
 const electronBridge = 'const bridge = { addEventListener: (...args) => document.addEventListener(...args), ' +
   'postMessage: data => document.dispatchEvent(new CustomEvent("nix-face-ready", { detail: data })) };';
@@ -58,22 +59,15 @@ function adaptFace(source, replacements) {
 }
 
 browserFace = adaptFace(browserFace, [
-  [faceImport, 'import { drawOrganicFaceFrame } from "./amber-face.mjs";'],
-  [faceCall, 'undefined, { fitToContainer: true }, { aiPalette, dt: dt * speed, mode, reduced });'],
+  [faceImport, 'import { drawOrganicFaceFrame, setAmberExpression } from "./amber-face.mjs";'],
+  [faceCall, 'undefined, { fitToContainer: true }, { aiPalette, dt: dt * speed, reduced });'],
+  [facePrefs, facePrefs + '\n  if (typeof data.amberExpression === "string" && ' +
+    'setAmberExpression(data.amberExpression, data.amberPreview === true)) ensureFrame();'],
   [desktopBridge, electronBridge],
 ]);
-// Aplica os ganchos de apresentação somente na cópia gerada para o Electron.
-const canvasFile = join(face, 'android/ui/NixOrganicFace.mjs');
-const canvasFace = (await readFile(canvasFile, 'utf8')).replaceAll('\r\n', '\n');
-await writeFile(canvasFile, adaptFace(canvasFace, [
-  ['frame.stageOffsetY +', 'frame.stageOffsetY + (safeLayout?.verticalOffset ?? 0) * baseUnit +'],
-  [/\beye\s*, wink = 0\)/, 'eye, side, wink = 0)'],
-  ['cx.fillStyle = makeFaceGrad(-h * 0.5, h * 0.5);\n    cx.fill();',
-    'cx.fillStyle = makeFaceGrad(-h * 0.5, h * 0.5);\n    cx.fill();\n    safeLayout?.decorateEye?.(cx, w, h, side);'],
-  ['frame.leftEye);', 'frame.leftEye, -1);'],
-  ['frame.rightEye, wink);', 'frame.rightEye, 1, wink);'],
-]));
-await cp(join(project, 'ui', 'amber-face.mjs'), join(face, 'amber-face.mjs'));
+for (const filename of ['amber-face.mjs', 'amber-art.mjs', 'amber-expressions.mjs', 'amber-hand.mjs']) {
+  await cp(join(project, 'ui', filename), join(face, filename));
+}
 await writeFile(faceFile, browserFace);
 
 if (process.argv[2] === '--portable') {
