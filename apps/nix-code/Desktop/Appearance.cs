@@ -12,7 +12,7 @@ internal enum FluentIcon
     Terminal = 0xE756, Task = 0xE9D5, Shield = 0xEA18, Options = 0xE712, Remove = 0xE711,
     Down = 0xE70D, Up = 0xE70E, Back = 0xE72B, Forward = 0xE72A, Globe = 0xE774, Refresh = 0xE72C,
     SendFill = 0xE725, SendUp = 0xE74A, Home = 0xE80F, Chat = 0xE8BD, Compose = 0xE70F,
-    Pane = 0xE8A0, Copy = 0xE8C8, Save = 0xE74E, Undo = 0xE7A7, Favorite = 0xE734, Info = 0xE946, Code = 0xE943, Exit = 0xF3B1, Minus = 0xE738
+    Pane = 0xE8A0, Cut = 0xE8C6, Copy = 0xE8C8, Paste = 0xE77F, SelectAll = 0xE8B3, Save = 0xE74E, Undo = 0xE7A7, Favorite = 0xE734, Info = 0xE946, Code = 0xE943, Exit = 0xF3B1, Minus = 0xE738
 }
 
 internal enum ButtonTone { Quiet, Surface, Primary, Avatar, Home, Swatch }
@@ -39,6 +39,7 @@ internal static class Theme
     public static Color Gold => Pick(AmberTheme.Amber, SystemColors.Highlight);
     internal static bool ReducedMotion;
     internal static bool Animate => !HighContrast && !ReducedMotion && SystemInformation.IsMenuAnimationEnabled;
+    internal static bool AnimateMenus => Animate && DarkTitleBar.AllowsClientAnimation;
     public static Color Error => Pick("#FFB2A3", SystemColors.WindowText);
     public static Color Online => Pick("#97D3FF", SystemColors.WindowText);
     public static Color Execution => Pick("#8DE8A7", SystemColors.WindowText);
@@ -134,7 +135,7 @@ internal static class Theme
         popup.BackColor = PopupSurface;
         popup.ForeColor = Ink;
         popup.Font = Sans;
-        popup.Renderer = new PopupRenderer { RoundedEdges = true };
+        popup.Renderer = new PopupRenderer(popup) { RoundedEdges = true };
         popup.Opening += (_, _) =>
         {
             popup.BackColor = PopupSurface;
@@ -198,11 +199,13 @@ internal static class Theme
     internal static void ApplyMenuSpacing(ToolStripDropDown popup, bool compactRows)
     {
         var pad = popup.LogicalToDeviceUnits(AmberTheme.MenuInset);
-        var vertical = compactRows ? pad : pad + popup.LogicalToDeviceUnits(3);
+        var vertical = popup.LogicalToDeviceUnits(compactRows ? 5 : 6);
+        var iconSlot = popup.LogicalToDeviceUnits(20);
         popup.SuspendLayout();
         try
         {
             popup.Padding = new Padding(pad);
+            popup.ImageScalingSize = new Size(iconSlot, iconSlot);
             foreach (ToolStripItem item in popup.Items)
                 if (item is ToolStripMenuItem)
                     item.Padding = new Padding(popup.LogicalToDeviceUnits(12), vertical, popup.LogicalToDeviceUnits(12), vertical);
@@ -270,8 +273,79 @@ internal static class Theme
             graphics.Clear(SurfaceBehind(control));
     }
 
-    private sealed class PopupRenderer() : ToolStripProfessionalRenderer(new MenuColors())
+    private sealed class PopupRenderer : ToolStripProfessionalRenderer
     {
+        private const int RevealMilliseconds = 140;
+        private readonly ToolStripDropDown popup;
+        private readonly System.Windows.Forms.Timer animation = new() { Interval = 15 };
+        private long revealStarted;
+        private long hoverStarted;
+        private float reveal = 1;
+        private float hover = 1;
+        private ToolStripItem? hovered;
+        private ToolStripItem? previous;
+
+        internal PopupRenderer(ToolStripDropDown popup) : base(new MenuColors())
+        {
+            this.popup = popup;
+            popup.Opening += (_, _) =>
+            {
+                revealStarted = Environment.TickCount64;
+                reveal = AnimateMenus ? 0 : 1;
+                if (reveal < 1) animation.Start();
+            };
+            popup.Closed += (_, _) => ResetMotion();
+            popup.MouseMove += (_, e) => HoverItem(popup.GetItemAt(e.Location) as ToolStripMenuItem);
+            popup.MouseLeave += (_, _) => HoverItem(null);
+            popup.Disposed += (_, _) => animation.Dispose();
+            animation.Tick += (_, _) => AdvanceMotion();
+        }
+
+        private void ResetMotion()
+        {
+            animation.Stop();
+            reveal = hover = 1;
+            hovered = previous = null;
+        }
+
+        private void HoverItem(ToolStripItem? item)
+        {
+            if (item is { Enabled: false }) item = null;
+            if (hovered == item || popup.IsDisposed || popup.Disposing || !popup.Visible) return;
+            previous = hovered;
+            hovered = item;
+            hover = AnimateMenus ? 0 : 1;
+            hoverStarted = Environment.TickCount64;
+            popup.Invalidate();
+            if (hover < 1) animation.Start();
+        }
+
+        private void AdvanceMotion()
+        {
+            if (!popup.Visible) { ResetMotion(); return; }
+            var now = Environment.TickCount64;
+            var enabled = AnimateMenus;
+            if (reveal < 1) reveal = enabled ? Ease(now - revealStarted, RevealMilliseconds) : 1;
+            if (hover < 1) hover = enabled ? Ease(now - hoverStarted, AmberTheme.HoverMilliseconds) : 1;
+            if (reveal >= 1 && hover >= 1) animation.Stop();
+            popup.Invalidate();
+        }
+
+        private static float Ease(long elapsed, int duration)
+        {
+            var t = Math.Clamp(elapsed / (float)duration, 0, 1);
+            return 1 - (1 - t) * (1 - t);
+        }
+
+        private int OpeningOffset => (int)Math.Round(popup.LogicalToDeviceUnits(3) * (1 - reveal));
+
+        private Color RevealInk(Color color)
+        {
+            if (reveal >= 1 || HighContrast) return color;
+            var strength = (int)Math.Round(255 * (.45 + .55 * reveal));
+            return AmberTheme.Composite(Color.FromArgb(strength, color), PopupSurface);
+        }
+
         protected override void OnRenderArrow(ToolStripArrowRenderEventArgs e)
         {
             if (e.Direction is not (ArrowDirection.Left or ArrowDirection.Right))
@@ -288,9 +362,9 @@ internal static class Theme
             var x = e.Item is { Owner: { } owner } item
                 ? e.Direction == ArrowDirection.Right ? VisibleItemWidth(item, owner) - 16 * unit : 16 * unit
                 : e.ArrowRectangle.Left + e.ArrowRectangle.Width / 2f;
-            var y = e.ArrowRectangle.Top + e.ArrowRectangle.Height / 2f;
+            var y = (e.Item?.Height ?? e.ArrowRectangle.Height) / 2f + OpeningOffset;
             var direction = e.Direction == ArrowDirection.Right ? 1 : -1;
-            using var pen = new Pen(color, 1.5f * unit) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
+            using var pen = new Pen(RevealInk(color), 1.4f * unit) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
             var previous = e.Graphics.SmoothingMode;
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
             e.Graphics.DrawLines(pen, [new PointF(x - 2 * unit * direction, y - 4 * unit),
@@ -301,7 +375,8 @@ internal static class Theme
         protected override void OnRenderItemCheck(ToolStripItemImageRenderEventArgs e)
         {
             var bounds = e.ImageRectangle;
-            using var pen = new Pen(Pick(AmberTheme.SelectionGold, e.Item.Selected ? SystemColors.HighlightText : SystemColors.MenuText),
+            bounds.Y = (e.Item.Height - bounds.Height) / 2 + OpeningOffset;
+            using var pen = new Pen(RevealInk(Pick(AmberTheme.SelectionGold, e.Item.Selected ? SystemColors.HighlightText : SystemColors.MenuText)),
                 e.ToolStrip!.LogicalToDeviceUnits(2)) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
             e.Graphics.DrawLines(pen, [new PointF(bounds.Left + bounds.Width * .22f, bounds.Top + bounds.Height * .51f),
@@ -327,13 +402,14 @@ internal static class Theme
                 base.OnRenderItemImage(e);
                 return;
             }
-            var size = e.ToolStrip.LogicalToDeviceUnits(19);
+            var size = e.ToolStrip.LogicalToDeviceUnits(17);
             var region = e.ImageRectangle;
             var color = HighContrast
                 ? !e.Item.Enabled ? SystemColors.GrayText : e.Item.Selected ? SystemColors.HighlightText : SystemColors.MenuText
                 : !e.Item.Enabled ? Muted : e.Item.Selected ? Gold : AmberTheme.TitleInk;
-            var bounds = new RectangleF(region.Left + (region.Width - size) / 2f + e.ToolStrip.LogicalToDeviceUnits(4),
-                (e.Item.Height - size) / 2f, size, size);
+            color = RevealInk(color);
+            var bounds = new RectangleF(region.Left + (region.Width - size) / 2f + e.ToolStrip.LogicalToDeviceUnits(3),
+                (e.Item.Height - size) / 2f + OpeningOffset, size, size);
             if (NavigationIcons.Draw(e.Graphics, icon, bounds, color)) return;
             using var font = new Font(Icon.FontFamily, size * .91f, GraphicsUnit.Pixel);
             using var ink = new SolidBrush(color);
@@ -348,17 +424,26 @@ internal static class Theme
 
         protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e)
         {
-            if (!e.Item.Selected && !e.Item.Pressed) return;
-            var bounds = new Rectangle(2, 1, Math.Max(1, VisibleItemWidth(e.Item, e.ToolStrip!) - 4), Math.Max(1, e.Item.Height - 2));
-            var radius = Math.Min(e.ToolStrip!.LogicalToDeviceUnits(AmberTheme.MenuItemRadius), bounds.Height / 2f);
+            if (!e.Item.Enabled) return;
+            var cursor = popup.PointToClient(Cursor.Position);
+            var pointer = e.Item.Bounds.Contains(cursor);
+            var keyboardFocus = e.Item.Selected && !pointer;
+            var amount = e.Item.Pressed || keyboardFocus || e.Item.Selected && pointer && e.Item != hovered ? 1f
+                : e.Item == hovered ? hover : e.Item == previous ? 1 - hover : 0;
+            if (amount <= 0) return;
+
+            var inset = popup.LogicalToDeviceUnits(3);
+            var bounds = new Rectangle(inset, 1, Math.Max(1, VisibleItemWidth(e.Item, popup) - inset * 2 - 1),
+                Math.Max(1, e.Item.Height - 3));
+            var radius = Math.Min(popup.LogicalToDeviceUnits(AmberTheme.MenuItemRadius), bounds.Height / 2f);
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
             using var path = AmberTheme.Rounded(bounds, radius);
-            using var highlight = new SolidBrush(Theme.HighContrast ? SystemColors.Highlight
-                : Color.FromArgb(e.Item.Pressed ? 29 : 22, AmberTheme.Amber));
+            var alpha = e.Item.Pressed ? 34 : (int)Math.Round(21 * amount);
+            using var highlight = new SolidBrush(HighContrast ? SystemColors.Highlight : Color.FromArgb(alpha, AmberTheme.Amber));
             e.Graphics.FillPath(highlight, path);
-            if (!Theme.HighContrast && e.Item.Selected)
+            if (!HighContrast && keyboardFocus)
             {
-                using var focus = new Pen(Gold, e.ToolStrip!.LogicalToDeviceUnits(2));
+                using var focus = new Pen(Gold, Math.Max(1, popup.LogicalToDeviceUnits(1)));
                 e.Graphics.DrawPath(focus, path);
             }
         }
@@ -386,16 +471,19 @@ internal static class Theme
         {
             var shortcut = e.Item is ToolStripMenuItem { ShortcutKeyDisplayString: { Length: > 0 } display } item &&
                 e.Text == display && e.Text != item.Text;
+            var bounds = e.TextRectangle;
+            bounds.Y = OpeningOffset;
+            bounds.Height = e.Item.Height;
+            var room = Math.Max(0, VisibleItemWidth(e.Item, popup) - bounds.X - popup.LogicalToDeviceUnits(13));
+            bounds.Width = shortcut ? room : Math.Min(bounds.Width, room);
+            e.TextRectangle = bounds;
+            e.TextFormat = (e.TextFormat & ~(TextFormatFlags.Bottom | TextFormatFlags.WordBreak)) |
+                TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis;
             if (shortcut)
-            {
-                var bounds = e.TextRectangle;
-                bounds.Width = Math.Max(0, VisibleItemWidth(e.Item, e.ToolStrip!) - bounds.X - e.ToolStrip!.LogicalToDeviceUnits(14));
-                e.TextRectangle = bounds;
                 e.TextFormat = (e.TextFormat & ~TextFormatFlags.HorizontalCenter) | TextFormatFlags.Right;
-            }
-            e.TextColor = !e.Item.Enabled
+            e.TextColor = RevealInk(!e.Item.Enabled
                 ? (HighContrast ? SystemColors.GrayText : Muted)
-                : HighContrast && e.Item.Selected ? SystemColors.HighlightText : shortcut ? Muted : Ink;
+                : HighContrast && (e.Item.Selected || e.Item == hovered) ? SystemColors.HighlightText : shortcut ? Muted : Ink);
             base.OnRenderItemText(e);
         }
 

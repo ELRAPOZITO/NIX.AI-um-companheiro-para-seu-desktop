@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Drawing.Drawing2D;
-using System.Runtime.InteropServices;
 
 namespace NixCode;
 
@@ -19,14 +18,8 @@ internal static class SettingsStyle
     internal static Color Divider => Theme.Pick(
         AmberTheme.Composite(Color.FromArgb(37, 202, 161, 111), AmberTheme.Espresso), SystemColors.WindowText);
 
-    private const uint GetClientAreaAnimation = 0x1042;
-
     internal static bool AllowsMotion(bool reduced) =>
-        !reduced && !Theme.HighContrast && SystemParametersInfo(GetClientAreaAnimation, 0, out var enabled, 0) && enabled != 0;
-
-    [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool SystemParametersInfo(uint action, uint parameter, out int value, uint flags);
+        !reduced && !Theme.HighContrast && DarkTitleBar.AllowsClientAnimation;
 }
 
 internal sealed class SettingsChoice : UserControl

@@ -16,9 +16,9 @@ internal sealed partial class MainWindow
         var help = new ToolStripMenuItem(L("Ajuda", "Help"));
         Theme.SetMenuIcon(help, FluentIcon.Info);
         help.DropDownItems.AddRange([
-            Command(L("Documentação", "Documentation"), () => OpenLink(new Uri(Settings.OfficialRepo + "#readme"))),
-            Command(L("Diagnóstico e suporte", "Diagnostics and support"), () => EditSettings(SettingsSection.Diagnostics)),
-            Command(L("Sobre o NIX Amber", "About NIX Amber"), () => EditSettings(SettingsSection.Profile))
+            Command(L("Documentação", "Documentation"), () => OpenLink(new Uri(Settings.OfficialRepo + "#readme")), icon: FluentIcon.File),
+            Command(L("Diagnóstico e suporte", "Diagnostics and support"), () => EditSettings(SettingsSection.Diagnostics), icon: FluentIcon.Info),
+            Command(L("Sobre o NIX Amber", "About NIX Amber"), () => EditSettings(SettingsSection.Profile), icon: FluentIcon.Person)
         ]);
         StyleTitlePopup(help);
         var quit = ProfileCommand(L("Sair", "Exit"), FluentIcon.Exit, Close);

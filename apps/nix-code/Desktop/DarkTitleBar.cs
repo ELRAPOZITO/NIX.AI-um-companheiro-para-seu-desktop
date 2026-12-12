@@ -16,6 +16,10 @@ internal static class DarkTitleBar
     private const int NoBackdrop = 1;
     private const int WindowAccentPolicy = 19;
     private const int AcrylicBlur = 4;
+    private const uint GetClientAreaAnimation = 0x1042;
+
+    internal static bool AllowsClientAnimation =>
+        SystemParametersInfo(GetClientAreaAnimation, 0, out var enabled, 0) && enabled != 0;
     private static readonly Lazy<SetCompositionAttribute?> SetComposition = new(() =>
         NativeLibrary.TryGetExport(GetModuleHandle("user32.dll"), "SetWindowCompositionAttribute", out var entry)
             ? Marshal.GetDelegateForFunctionPointer<SetCompositionAttribute>(entry)
@@ -138,6 +142,10 @@ internal static class DarkTitleBar
 
     [DllImport("kernel32", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern IntPtr GetModuleHandle(string name);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SystemParametersInfo(uint action, uint parameter, out int value, uint flags);
 
     [DllImport("dwmapi")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);

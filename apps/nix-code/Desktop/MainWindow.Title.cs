@@ -111,11 +111,12 @@ internal sealed partial class MainWindow
     private ToolStripMenuItem BuildFileMenu()
     {
         var menu = new ToolStripMenuItem(L("&Arquivo", "&File"));
-        var create = Command(L("Novo chat", "New chat"), NewChat, "Ctrl+N");
+        var create = Command(L("Novo chat", "New chat"), NewChat, "Ctrl+N", FluentIcon.Compose);
         var projects = new ToolStripMenuItem(L("Abrir projeto", "Open project"));
-        var open = Command(L("Abrir pasta…", "Open folder…"), PickWorkspace, "Ctrl+O");
-        var close = Command(L("Fechar workspace", "Close workspace"), () => OpenChat(Draft(null, true)));
-        var exit = Command(L("Sair", "Exit"), Close, "Alt+F4");
+        Theme.SetMenuIcon(projects, FluentIcon.Folder);
+        var open = Command(L("Abrir pasta…", "Open folder…"), PickWorkspace, "Ctrl+O", FluentIcon.Folder);
+        var close = Command(L("Fechar workspace", "Close workspace"), () => OpenChat(Draft(null, true)), icon: FluentIcon.Stop);
+        var exit = Command(L("Sair", "Exit"), Close, "Alt+F4", FluentIcon.Exit);
         menu.DropDownItems.AddRange([create, projects, open, new ToolStripSeparator(), close, exit]);
         StyleTitlePopup(projects);
         menu.DropDownOpening += (_, _) =>
@@ -127,7 +128,7 @@ internal sealed partial class MainWindow
                 .Select(item => item.Workspace)).OfType<string>().Where(Directory.Exists)
                 .Distinct(StringComparer.OrdinalIgnoreCase).Order().ToArray();
             foreach (var path in known)
-                projects.DropDownItems.Add(Command(ProjectLabel(path), () => OpenProject(path)));
+                projects.DropDownItems.Add(Command(ProjectLabel(path), () => OpenProject(path), icon: FluentIcon.Folder));
             projects.Enabled = create.Enabled && known.Length > 0;
         };
         StyleTitlePopup(menu);
@@ -139,19 +140,19 @@ internal sealed partial class MainWindow
         var menu = new ToolStripMenuItem(L("&Editar", "&Edit"));
         TextBoxBase? Target() => titleEditTarget is { IsDisposed: false, Visible: true } field ? field : null;
         bool Shareable() => Target() is not TextBox { UseSystemPasswordChar: true };
-        var undo = Command(L("Desfazer", "Undo"), () => Target()?.Undo(), "Ctrl+Z");
+        var undo = Command(L("Desfazer", "Undo"), () => Target()?.Undo(), "Ctrl+Z", FluentIcon.Undo);
         var redo = Command(L("Refazer", "Redo"), () =>
         {
             if (Target() is RichTextBox rich) rich.Redo();
-        }, "Ctrl+Y");
-        var cut = Command(L("Recortar", "Cut"), () => { if (Shareable()) Target()?.Cut(); }, "Ctrl+X");
-        var copy = Command(L("Copiar", "Copy"), () => { if (Shareable()) Target()?.Copy(); }, "Ctrl+C");
+        }, "Ctrl+Y", FluentIcon.Forward);
+        var cut = Command(L("Recortar", "Cut"), () => { if (Shareable()) Target()?.Cut(); }, "Ctrl+X", FluentIcon.Cut);
+        var copy = Command(L("Copiar", "Copy"), () => { if (Shareable()) Target()?.Copy(); }, "Ctrl+C", FluentIcon.Copy);
         var paste = Command(L("Colar", "Paste"), () =>
         {
             if (Target() == taskInput) PasteComposerText();
             else Target()?.Paste();
-        }, "Ctrl+V");
-        var all = Command(L("Selecionar tudo", "Select all"), () => Target()?.SelectAll(), "Ctrl+A");
+        }, "Ctrl+V", FluentIcon.Paste);
+        var all = Command(L("Selecionar tudo", "Select all"), () => Target()?.SelectAll(), "Ctrl+A", FluentIcon.SelectAll);
         menu.DropDownItems.AddRange([undo, redo, new ToolStripSeparator(), cut, copy, paste, new ToolStripSeparator(), all]);
         menu.DropDownOpening += (_, _) =>
         {
@@ -173,13 +174,13 @@ internal sealed partial class MainWindow
     private ToolStripMenuItem BuildViewMenu()
     {
         var menu = new ToolStripMenuItem(L("E&xibir", "&View"));
-        var sidebar = Command(L("Barra lateral", "Sidebar"), () => ToggleNavigation());
-        var files = Command(L("Arquivos", "Files"), () => ToggleTools(0));
-        var activityItem = Command(L("Atividades", "Activity"), () => ToggleTools(1));
-        var terminalItem = Command("Terminal", () => ToggleTools(3));
-        var archived = Command(L("Conversas arquivadas", "Archived chats"), ToggleArchivedChats);
-        var screen = Command(L("Tela inteira", "Full screen"), ToggleFullScreen, "F11");
-        var appearance = Command(L("Configurações de aparência", "Appearance settings"), () => EditSettings(SettingsSection.Appearance));
+        var sidebar = Command(L("Barra lateral", "Sidebar"), () => ToggleNavigation(), icon: FluentIcon.Pane);
+        var files = Command(L("Arquivos", "Files"), () => ToggleTools(0), icon: FluentIcon.Folder);
+        var activityItem = Command(L("Atividades", "Activity"), () => ToggleTools(1), icon: FluentIcon.Task);
+        var terminalItem = Command("Terminal", () => ToggleTools(3), icon: FluentIcon.Terminal);
+        var archived = Command(L("Conversas arquivadas", "Archived chats"), ToggleArchivedChats, icon: FluentIcon.History);
+        var screen = Command(L("Tela inteira", "Full screen"), ToggleFullScreen, "F11", FluentIcon.CaptionMaximize);
+        var appearance = Command(L("Configurações de aparência", "Appearance settings"), () => EditSettings(SettingsSection.Appearance), icon: FluentIcon.Settings);
         menu.DropDownItems.AddRange([sidebar, terminalItem, files, activityItem, archived, new ToolStripSeparator(), screen, appearance]);
         menu.DropDownOpening += (_, _) =>
         {
@@ -200,12 +201,12 @@ internal sealed partial class MainWindow
     private ToolStripMenuItem BuildHelpMenu()
     {
         var menu = new ToolStripMenuItem(L("A&juda", "&Help"));
-        var update = Command(L("Verificar atualizações", "Check for updates"), () => EditSettings(SettingsSection.Diagnostics, checkUpdate: true));
-        var about = Command(L("Sobre o NIX Amber", "About NIX Amber"), () => EditSettings(SettingsSection.Profile));
+        var update = Command(L("Verificar atualizações", "Check for updates"), () => EditSettings(SettingsSection.Diagnostics, checkUpdate: true), icon: FluentIcon.Refresh);
+        var about = Command(L("Sobre o NIX Amber", "About NIX Amber"), () => EditSettings(SettingsSection.Profile), icon: FluentIcon.Info);
         menu.DropDownItems.AddRange([
-            Command(L("Documentação", "Documentation"), () => OpenLink(new Uri(Settings.OfficialRepo + "#readme"))),
-            Command(L("Repositório oficial", "Official repository"), () => OpenLink(new Uri(Settings.OfficialRepo))),
-            Command(L("Relatar problema", "Report a problem"), () => OpenLink(new Uri(Settings.OfficialRepo + "/issues/new"))),
+            Command(L("Documentação", "Documentation"), () => OpenLink(new Uri(Settings.OfficialRepo + "#readme")), icon: FluentIcon.File),
+            Command(L("Repositório oficial", "Official repository"), () => OpenLink(new Uri(Settings.OfficialRepo)), icon: FluentIcon.Globe),
+            Command(L("Relatar problema", "Report a problem"), () => OpenLink(new Uri(Settings.OfficialRepo + "/issues/new")), icon: FluentIcon.Task),
             new ToolStripSeparator(), update, about
         ]);
         menu.DropDownOpening += (_, _) => update.Enabled = about.Enabled = job is null;
@@ -217,7 +218,7 @@ internal sealed partial class MainWindow
     {
         // Um popup explícito mantém o renderizador de Glass ao entrar no MenuStrip do título.
         var children = item.DropDownItems.Cast<ToolStripItem>().ToArray();
-        var popup = new ToolStripDropDownMenu { ShowImageMargin = false };
+        var popup = new ToolStripDropDownMenu { ShowImageMargin = true };
         var previous = item.DropDown;
         popup.Items.AddRange(children);
         item.DropDown = popup;
@@ -238,9 +239,10 @@ internal sealed partial class MainWindow
         };
     }
 
-    private ToolStripMenuItem Command(string title, Action action, string shortcut = "")
+    private ToolStripMenuItem Command(string title, Action action, string shortcut = "", FluentIcon icon = FluentIcon.None)
     {
         var item = new ToolStripMenuItem(title) { ShortcutKeyDisplayString = shortcut, ForeColor = Theme.Ink };
+        if (icon != FluentIcon.None) Theme.SetMenuIcon(item, icon);
         item.Click += (_, _) => Guard(action);
         return item;
     }
@@ -751,7 +753,7 @@ internal sealed partial class MainWindow
                 var current = progress[item];
                 var target = item == hovered ? 1f : 0f;
                 if (current == target) continue;
-                var next = Theme.Animate ? Math.Clamp(current + Math.Sign(target - current) / 6f, 0, 1) : target;
+                var next = Theme.AnimateMenus ? Math.Clamp(current + Math.Sign(target - current) / 6f, 0, 1) : target;
                 progress[item] = next;
                 item.Invalidate();
                 changing |= next != target;
