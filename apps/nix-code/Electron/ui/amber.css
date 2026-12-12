@@ -123,7 +123,28 @@ input::placeholder,textarea::placeholder{color:var(--muted)}
 .chat-message strong{display:block;margin-bottom:4px;color:var(--muted);font-size:12px;font-weight:400}
 .chat-message p{margin:0;padding:9px 12px;border:1px solid var(--edge);border-radius:14px;background:var(--surface);white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}
 .chat-message.user p{background:var(--user-message)}
+.chat-reveal{animation:chat-text-in 180ms var(--soft)}
+.chat-typing{
+  display:inline-flex;align-items:center;gap:5px;padding:12px 13px;
+  border:1px solid var(--edge);border-radius:14px 14px 14px 5px;background:var(--glass);
+  animation:chat-typing-in 150ms var(--soft) both
+}
+.chat-typing span{
+  width:5px;height:5px;border-radius:50%;background:var(--accent);opacity:.76;
+  animation:chat-dot 960ms ease-in-out infinite
+}
+.chat-typing span:nth-child(2){animation-delay:120ms}
+.chat-typing span:nth-child(3){animation-delay:240ms}
+@keyframes chat-text-in{from{opacity:.2}to{opacity:1}}
+@keyframes chat-typing-in{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:translateY(0)}}
+@keyframes chat-dot{
+  0%,55%,100%{transform:translateY(0);opacity:.54}
+  27%{transform:translateY(-2px);opacity:1}
+}
 .chat-notice{width:min(790px,100%);justify-self:center;margin:0;padding:8px 20px 12px;color:var(--accent)}
+.chat-notice-spoken{
+  position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap
+}
 .face-area{display:grid;grid-template-rows:minmax(95px,1fr) auto;align-self:center;justify-self:center;position:relative;
   width:min(540px,100%);height:clamp(124px,92%,305px);padding:0 8px}
 #face{width:100%;height:100%;min-height:0;display:block}
@@ -205,6 +226,15 @@ dialog button{border:1px solid var(--edge)}
 .model-heading{display:block;padding:7px 10px 4px;font-size:12px;font-weight:400;color:var(--muted)}
 #model-status{margin:3px 10px 8px;font-size:12px;color:var(--muted);overflow-wrap:anywhere}
 #model-list .model-name{flex:1;min-width:0;overflow-wrap:anywhere}
+.model-source{margin-inline-start:8px;color:var(--muted);font-size:11px}
+#gemini-dialog{box-sizing:border-box;width:410px;padding:20px}
+#gemini-dialog h2{margin:0;font-size:20px}
+#gemini-dialog p{color:var(--muted);line-height:1.45}
+#gemini-dialog label{display:block;margin:14px 0 6px}
+#gemini-key{box-sizing:border-box;width:100%;user-select:text;background:var(--compose);color:var(--ink);border:1px solid var(--edge);border-radius:8px;padding:8px 10px;font:inherit}
+.gemini-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.gemini-actions button{padding:6px 10px}
+#gemini-save{background:var(--accent);color:var(--send-ink)}
 #model-list .model-selected{opacity:0;width:14px;height:14px}
 #model-list .menu-row[aria-pressed="true"]{
   color:var(--brand);
@@ -246,3 +276,5 @@ html[data-material="mica"] .shell,html[data-material="acrylic"] .shell{
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:0s!important;transition-duration:0s!important}}
 :root[data-motion="reduced"],:root[data-motion="reduced"] *{animation-duration:0s!important;transition-duration:0s!important}
+@media(prefers-reduced-motion:reduce){.chat-typing,.chat-typing span,.chat-reveal{animation:none}}
+:root[data-motion="reduced"] :is(.chat-typing,.chat-typing span,.chat-reveal){animation:none}

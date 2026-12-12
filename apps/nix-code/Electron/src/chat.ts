@@ -3,15 +3,17 @@ import type { ChildProcessWithoutNullStreams } from 'node:child_process';
 import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join } from 'node:path';
 import { createInterface } from 'node:readline';
-import { dialog } from 'electron';
+import { dialog, safeStorage } from 'electron';
 import type { BrowserWindow } from 'electron';
 import type { ChatMessage, ChatMode, ChatProgress, ChatResult, ModelStatus } from './chat-contract.js';
 
 type ModelFile = 'runtime' | 'model';
 type ModelPaths = Partial<Record<ModelFile, string>>;
-type ModelSettings = ModelPaths & { models?: string[] };
+type ModelSettings = ModelPaths & { models?: string[]; provider?: 'gemini'; geminiSecret?: string };
 type Pending = { id: number; sent: boolean; progress: (event: ChatProgress) => void; finish: (event: ChatResult) => void };
 const localServer = Boolean(process.env.NIX_CHAT_ENDPOINT && process.env.NIX_CHAT_MODEL);
+const geminiName = 'Gemini 3.5 Flash-Lite';
+const validGeminiKey = /^[A-Za-z0-9._-]{20,512}$/;
 
 function validPath(value: unknown, kind: ModelFile): value is string {
   if (typeof value !== 'string' || value.length > 2048 || !isAbsolute(value)) return false;
@@ -48,23 +50,31 @@ export class CompanionChat {
       }
       const models = Array.isArray(file?.models) ? file.models.filter(path => validPath(path, 'model')) : [];
       this.paths.models = [...new Set(this.paths.model ? [...models, this.paths.model] : models)];
+      if (file?.provider === 'gemini') this.paths.provider = 'gemini';
+      if (typeof file?.geminiSecret === 'string' && file.geminiSecret.length <= 8192)
+        this.paths.geminiSecret = file.geminiSecret;
     } catch { /* um perfil novo começa sem modelo */ }
   }
 
   async status(): Promise<ModelStatus> {
     await this.loaded;
-    const runtime = this.paths.runtime ?? '';
-    const model = this.paths.model ?? '';
-    const models = this.paths.models ?? [];
+    const { runtime = '', model = '', models = [], provider, geminiSecret } = this.paths;
     const [files, available] = await Promise.all([
       Promise.all([runtime, model].map(path => stat(path).then(file => file.isFile(), () => false))),
       Promise.all(models.map(path => stat(path).then(file => file.isFile(), () => false))),
     ]);
-    return { localServer, ready: localServer || files.every(Boolean),
+    const isGemini = provider === 'gemini';
+    const geminiConfigured = Boolean(geminiSecret);
+    const options: ModelStatus['models'] = localServer
+      ? [{ id: 'local', name: process.env.NIX_CHAT_MODEL!, active: !isGemini }]
+      : models.flatMap((path, id) =>
+        available[id] ? [{ id, name: basename(path), active: !isGemini && path === model }] : []);
+    options.push({ id: 'gemini', name: geminiName, active: isGemini });
+    return { localServer, provider: isGemini ? 'gemini' : 'local', geminiConfigured,
+      ready: isGemini ? geminiConfigured : localServer || files.every(Boolean),
       runtime: files[0] ? basename(runtime) : '',
-      model: localServer ? process.env.NIX_CHAT_MODEL ?? '' : files[1] ? basename(model) : '',
-      models: localServer ? [] : models.flatMap((path, id) =>
-        available[id] ? [{ id, name: basename(path), active: path === model }] : []),
+      model: isGemini ? geminiName : localServer ? process.env.NIX_CHAT_MODEL! : files[1] ? basename(model) : '',
+      models: options,
     };
   }
 
@@ -77,15 +87,45 @@ export class CompanionChat {
 
   async select(id: unknown): Promise<ModelStatus> {
     await this.loaded;
-    if (typeof id !== 'number' || !Number.isSafeInteger(id) || id < 0
-      || this.choosing || this.pending || this.closed || localServer) return this.status();
-    const path = this.paths.models?.[id];
-    if (!path || path === this.paths.model) return this.status();
+    if (this.choosing || this.pending || this.closed) return this.status();
     this.choosing = true;
     try {
+      if (id === 'gemini') {
+        if (this.paths.geminiSecret && this.paths.provider !== 'gemini')
+          await this.save({ ...this.paths, provider: 'gemini' });
+        return this.status();
+      }
+      if (id === 'local' && localServer) {
+        if (this.paths.provider) await this.save({ ...this.paths, provider: undefined });
+        return this.status();
+      }
+      if (localServer || typeof id !== 'number' || !Number.isSafeInteger(id) || id < 0) return this.status();
+      const path = this.paths.models?.[id];
+      if (!path || (path === this.paths.model && !this.paths.provider)) return this.status();
       if (!await stat(path).then(file => file.isFile(), () => false))
         throw new Error('O arquivo desse modelo não está mais disponível.');
-      await this.save({ ...this.paths, model: path });
+      await this.save({ ...this.paths, model: path, provider: undefined });
+      return this.status();
+    } finally {
+      this.choosing = false;
+    }
+  }
+
+  async configureGemini(key: unknown): Promise<ModelStatus> {
+    await this.loaded;
+    if (this.choosing || this.pending || this.closed) throw new Error('Aguarde a operação atual terminar.');
+    this.choosing = true;
+    try {
+      if (key === null) {
+        await this.save({ ...this.paths, provider: undefined, geminiSecret: undefined });
+      } else {
+        if (typeof key !== 'string' || !validGeminiKey.test(key))
+          throw new Error('Formato de chave inválido.');
+        if (process.platform !== 'win32' || !await safeStorage.isAsyncEncryptionAvailable())
+          throw new Error('A proteção de credenciais do Windows está indisponível.');
+        const encrypted = await safeStorage.encryptStringAsync(key);
+        await this.save({ ...this.paths, provider: 'gemini', geminiSecret: encrypted.toString('base64') });
+      }
       return this.status();
     } finally {
       this.choosing = false;
@@ -110,7 +150,10 @@ export class CompanionChat {
         if (!validPath(path, kind))
           throw new Error(kind === 'runtime' ? 'Selecione o arquivo llama-server.exe.' : 'Selecione um arquivo .gguf.');
         const updated = { ...this.paths, [kind]: path };
-        if (kind === 'model') updated.models = [...new Set([...(updated.models ?? []), path])];
+        if (kind === 'model') {
+          updated.models = [...new Set([...(updated.models ?? []), path])];
+          updated.provider = undefined;
+        }
         await this.save(updated);
       }
       return this.status();
@@ -119,11 +162,14 @@ export class CompanionChat {
     }
   }
 
-  async send(mode: unknown, messages: unknown, progress: (event: ChatProgress) => void): Promise<ChatResult> {
+  async send(mode: unknown, provider: unknown, messages: unknown, progress: (event: ChatProgress) => void): Promise<ChatResult> {
     if ((mode !== 'amber' && mode !== 'ai') || !validMessages(messages))
       return { kind: 'error', text: 'A mensagem ou o contexto excedeu o limite.' };
+    await this.loaded;
     if (this.pending || this.choosing || this.closed)
       return { kind: 'error', text: 'Aguarde a operação atual terminar.' };
+    if (provider !== (this.paths.provider ?? 'local'))
+      return { kind: 'error', text: 'O modelo mudou. Confira a seleção e envie de novo.' };
     const history = messages.map(({ role, content }) => ({ role, content }));
     const id = ++this.nextId;
     return new Promise(resolve => {
@@ -133,15 +179,33 @@ export class CompanionChat {
   }
 
   private async start(id: number, mode: ChatMode, history: ChatMessage[]) {
-    const status = await this.status();
-    if (this.pending?.id !== id) return;
-    if (!status.ready) {
-      this.finish({ kind: 'error', text: 'Configure um modelo local em Inteligência.' });
-      return;
+    let geminiKey: string | undefined;
+    if (this.paths.provider === 'gemini') {
+      try {
+        const decrypted = await safeStorage.decryptStringAsync(Buffer.from(this.paths.geminiSecret!, 'base64'));
+        if (!validGeminiKey.test(decrypted.result)) throw new Error();
+        geminiKey = decrypted.result;
+      } catch {
+        if (this.pending?.id === id)
+          this.finish({ kind: 'error', text: 'Não foi possível ler a chave do Gemini. Salve-a novamente em Inteligência.' });
+        return;
+      }
+    } else {
+      const status = await this.status();
+      if (this.pending?.id !== id) return;
+      if (!status.ready) {
+        this.finish({ kind: 'error', text: 'Configure um modelo local em Inteligência.' });
+        return;
+      }
     }
-    const child = this.worker();
-    this.pending.sent = true;
-    this.write(child, { op: 'send', id, mode, messages: history, runtime: this.paths.runtime, model: this.paths.model });
+    if (this.pending?.id !== id) return;
+    try {
+      const child = this.worker();
+      this.pending.sent = true;
+      this.write(child, { op: 'send', id, mode, messages: history, runtime: this.paths.runtime, model: this.paths.model, geminiKey });
+    } catch {
+      this.finish({ kind: 'error', text: 'Não foi possível iniciar a ponte de conversa.' });
+    }
   }
 
   cancel() {
@@ -191,7 +255,8 @@ export class CompanionChat {
   private workerStopped(child: ChildProcessWithoutNullStreams) {
     if (this.child !== child) return;
     this.child = undefined;
-    this.finish({ kind: 'error', text: 'O motor local foi encerrado. Confira se o .NET 10 x64 está disponível.' });
+    if (this.pending?.sent)
+      this.finish({ kind: 'error', text: 'A ponte de conversa foi encerrada. Confira se o .NET 10 x64 está disponível.' });
   }
 
   private finish(event: ChatResult) {

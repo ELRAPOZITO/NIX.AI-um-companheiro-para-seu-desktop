@@ -10,7 +10,8 @@ contextBridge.exposeInMainWorld('amberWindow', Object.freeze({
   chatStatus: () => ipcRenderer.invoke('amber:chat-status'),
   chooseChatFile: (kind: unknown) => ipcRenderer.invoke('amber:chat-choose', kind),
   selectChatModel: (id: unknown) => ipcRenderer.invoke('amber:chat-select', id),
-  chatSend: (mode: unknown, messages: unknown) => ipcRenderer.invoke('amber:chat-send', mode, messages),
+  configureGemini: (key: unknown) => ipcRenderer.invoke('amber:chat-gemini-key', key),
+  chatSend: (mode: unknown, provider: unknown, messages: unknown) => ipcRenderer.invoke('amber:chat-send', mode, provider, messages),
   chatCancel: () => ipcRenderer.invoke('amber:chat-cancel'),
   onChatProgress: (notify: (event: ChatProgress) => void) =>
     ipcRenderer.on('amber:chat-progress', (_event, progress: ChatProgress) => notify(progress)),

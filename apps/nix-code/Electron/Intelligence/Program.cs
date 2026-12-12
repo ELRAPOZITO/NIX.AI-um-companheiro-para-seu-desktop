@@ -7,7 +7,8 @@ Console.OutputEncoding = new UTF8Encoding(false);
 await using var bridge = new CompanionBridge();
 await bridge.ListenAsync();
 
-sealed record ChatRequest(string Op, int Id, string? Mode, Message[]? Messages, string? Runtime, string? Model);
+sealed record ChatRequest(string Op, int Id, string? Mode, Message[]? Messages, string? Runtime, string? Model,
+    string? GeminiKey);
 
 sealed class CompanionBridge : IAsyncDisposable
 {
@@ -56,6 +57,7 @@ sealed class CompanionBridge : IAsyncDisposable
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(userCancellation);
         timeout.CancelAfter(TimeSpan.FromMinutes(4));
         var ct = timeout.Token;
+        var cloud = request.GeminiKey is not null;
         try
         {
             if (request.Mode is not ("ai" or "amber") || request.Messages is not { Length: >= 1 and <= 20 }
@@ -84,18 +86,30 @@ sealed class CompanionBridge : IAsyncDisposable
         catch (OperationCanceledException)
         {
             Emit(request.Id, userCancellation.IsCancellationRequested ? "cancelled" : "error",
-                userCancellation.IsCancellationRequested ? null : "O modelo local demorou para responder.");
+                userCancellation.IsCancellationRequested ? null : cloud ? "O Gemini demorou para responder."
+                    : "O modelo local demorou para responder.");
         }
+        catch (GeminiApiException ex) { Emit(request.Id, "error", ex.Message); }
         catch (ArgumentException ex) { Emit(request.Id, "error", ex.Message); }
         catch (Exception ex) when (ex is IOException or HttpRequestException or JsonException or InvalidOperationException
             or InvalidDataException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
         {
-            Emit(request.Id, "error", "O modelo local não respondeu. Confira o runtime e o modelo selecionados.");
+            Emit(request.Id, "error", cloud ? "A conexão com o Gemini foi interrompida. Tente novamente."
+                : "O modelo local não respondeu. Confira o runtime e o modelo selecionados.");
         }
     }
 
     private async Task<IIntelligence> GetEngineAsync(ChatRequest request, CancellationToken ct)
     {
+        if (request.GeminiKey is { } key)
+        {
+            if (key.Length is < 20 or > 512 || key.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('.' or '-' or '_')))
+                throw new GeminiApiException("Confira a chave do Gemini em Inteligência.");
+            loaded = null;
+            localEngine = null;
+            await host.DisposeAsync();
+            return new GeminiChat(key);
+        }
         // A configuração de um servidor de desenvolvimento fica no processo pai.
         if (Environment.GetEnvironmentVariable("NIX_CHAT_ENDPOINT") is { Length: > 0 } address &&
             Environment.GetEnvironmentVariable("NIX_CHAT_MODEL") is { Length: > 0 } modelId)

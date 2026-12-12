@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="amber">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-__SCRIPT_HASH__'; font-src data:; base-uri 'none'; form-action 'none'">
+  <title>Instalador do NIX Amber</title>
+  <style>__STYLES__</style>
+</head>
+<body>
+  <div class="setup">
+    <aside class="portrait" aria-labelledby="brand">
+      <svg class="grid" width="100%" height="100%" aria-hidden="true"><defs><pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M32 0H0V32" fill="none" stroke="currentColor" stroke-width="1"/></pattern></defs><rect width="100%" height="100%" fill="url(#grid)"/></svg>
+      <div class="brand" id="brand"><strong>NIX</strong><span id="portrait-name">Amber</span></div>
+      <div class="figure">
+        <svg class="orbits" viewBox="0 0 380 380" aria-hidden="true">
+          <circle cx="190" cy="190" r="172"/><circle cx="190" cy="190" r="137"/><circle cx="190" cy="190" r="101"/>
+          <path d="M190 11v20m-10-10h20M18 190h20m-10-10v20M190 347v20m-10-10h20m147-177h20m-10-10v20"/>
+          <path class="stars" d="M94 65v12m-6-6h12m195 226v12m-6-6h12M321 80v8m-4-4h8"/>
+          <circle class="node" cx="290" cy="98" r="4"/><circle class="node" cx="59" cy="246" r="3"/>
+        </svg>
+        <canvas class="face" role="img" aria-label="Rosto V2 do NIX Amber com delineado"></canvas>
+      </div>
+      <div class="edition">
+        <span>Aparência da prévia</span>
+        <div class="switch" role="group" aria-label="Aparência">
+          <button type="button" data-theme-pick="amber" aria-pressed="true"><i aria-hidden="true"></i> Amber</button>
+          <button type="button" data-theme-pick="ai" aria-pressed="false"><i aria-hidden="true"></i> NIX AI</button>
+        </div>
+      </div>
+    </aside>
+    <main>
+      <header class="meta"><span class="platform"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 1h6v6H1zm8 0h6v6H9zM1 9h6v6H1zm8 0h6v6H9z"/></svg> Windows · x64</span><span class="preview-badge" id="preview-badge">Prévia interativa</span></header>
+      <nav aria-label="Etapas da instalação">
+        <ol class="steps">
+          <li aria-current="step"><i></i> Início</li>
+          <li><i></i> Opções</li>
+          <li><i></i> Instalação</li>
+        </ol>
+      </nav>
+      <div class="content">
+        <section data-step="welcome">
+          <h1 tabindex="-1">Seu novo<br><em>companheiro.</em></h1>
+          <p>Instale o NIX Amber e encontre o Organic Face, os modos Amber e NIX AI e o visual feito para o Windows.</p>
+          <div class="version"><span>NIX Amber</span><span>Build __REVISION__</span></div>
+        </section>
+        <section data-step="options" hidden>
+          <h1 tabindex="-1">Deixe do<br><em>seu jeito.</em></h1>
+          <div class="option destination">
+            <div class="destination-header">
+              <span>Pasta de instalação</span>
+              <button class="secondary browse" id="browse" type="button">Alterar pasta…</button>
+            </div>
+            <div id="destination" class="folder-path" aria-live="polite">%LOCALAPPDATA%\Programs\NIX Amber</div>
+            <p class="folder-error" id="folder-error" role="alert" hidden></p>
+          </div>
+          <label class="option toggle-row"><span>Atalho na área de trabalho</span><input id="desktop" type="checkbox" role="switch"><i aria-hidden="true"></i></label>
+          <p class="note">O menu Iniciar recebe um atalho. Escolher outra pasta mantém a instalação anterior.</p>
+        </section>
+        <section data-step="review" hidden>
+          <h1 tabindex="-1">Pronto para<br><em>instalar.</em></h1>
+          <p>O NIX Amber será instalado para sua conta do Windows.</p>
+          <div class="option destination">
+            <div class="destination-header"><span>Pasta escolhida</span></div>
+            <div id="review-destination" class="folder-path"></div>
+          </div>
+          <div class="version"><span id="shortcut-summary"></span><span>Build __REVISION__</span></div>
+          <p class="note" id="simulation-copy">Na prévia, o botão simula esta etapa sem gravar arquivos ou criar atalhos.</p>
+        </section>
+        <section data-step="installing" hidden>
+          <h1 tabindex="-1">Preparando<br><em>o NIX.</em></h1>
+          <div class="install-progress">
+            <div class="progress-caption">
+              <span id="progress-note" role="status">Preparando os arquivos.</span>
+              <span id="progress-percent" aria-hidden="true">0%</span>
+            </div>
+            <div id="progress" class="progress-track" role="progressbar" aria-label="Progresso da instalação" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+              <div id="progress-fill" class="progress-fill"></div>
+            </div>
+          </div>
+        </section>
+        <section data-step="complete" hidden>
+          <h1 tabindex="-1">Tudo <em>pronto.</em></h1>
+          <p id="complete-copy">Simulação concluída. Você pode voltar ao começo e experimentar as duas aparências.</p>
+          <div class="version"><span id="result-label">Prévia concluída</span><span>NIX Amber</span></div>
+        </section>
+        <section data-step="failure" hidden>
+          <h1 tabindex="-1">Instalação<br><em>interrompida.</em></h1>
+          <p id="failure-detail" role="alert"></p>
+        </section>
+      </div>
+      <footer><button class="secondary" type="button" id="back" hidden>Voltar</button><span class="footer-info" id="footer-info">Modo de demonstração</span><button class="primary" type="button" id="next">Começar <span aria-hidden="true">→</span></button></footer>
+    </main>
+  </div>
+  <dialog id="folder-preview" aria-labelledby="folder-title">
+    <form method="dialog">
+      <h2 id="folder-title">Alterar pasta</h2>
+      <p>Digite um caminho de exemplo para testar a escolha na prévia.</p>
+      <label for="preview-path">Pasta de instalação</label>
+      <input id="preview-path" autocomplete="off" spellcheck="false" placeholder="D:\Aplicativos\NIX Amber">
+      <div class="dialog-actions">
+        <button class="secondary" value="cancel">Cancelar</button>
+        <button class="primary" value="choose">Usar esta pasta</button>
+      </div>
+    </form>
+  </dialog>
+  <script>__SCRIPT__</script>
+</body>
+</html>

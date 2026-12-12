@@ -1,4 +1,4 @@
-import type { ChatMessage, ChatProgress, ChatResult, ModelStatus } from './chat-contract.js';
+import type { ChatMessage, ChatProgress, ChatProvider, ChatResult, ModelId, ModelStatus } from './chat-contract.js';
 
 type NixMode = 'amber' | 'ai';
 type Page = 'home' | 'settings';
@@ -11,8 +11,9 @@ declare const amberWindow: {
   close(): Promise<boolean>;
   chatStatus(): Promise<ModelStatus>;
   chooseChatFile(kind: 'runtime' | 'model'): Promise<ModelStatus>;
-  selectChatModel(id: number): Promise<ModelStatus>;
-  chatSend(mode: NixMode, messages: ChatMessage[]): Promise<ChatResult>;
+  selectChatModel(id: ModelId): Promise<ModelStatus>;
+  configureGemini(key: string | null): Promise<ModelStatus>;
+  chatSend(mode: NixMode, provider: ChatProvider, messages: ChatMessage[]): Promise<ChatResult>;
   chatCancel(): Promise<void>;
   onChatProgress(notify: (event: ChatProgress) => void): void;
 };
@@ -37,6 +38,12 @@ const modelButton = element<HTMLButtonElement>('chat-model');
 const modelLabel = element('chat-model-label');
 const modelList = element('model-list');
 const modelStatus = element('model-status');
+const geminiDialog = element<HTMLDialogElement>('gemini-dialog');
+const geminiForm = element<HTMLFormElement>('gemini-form');
+const geminiKey = element<HTMLInputElement>('gemini-key');
+const geminiError = element('gemini-error');
+const geminiSave = element<HTMLButtonElement>('gemini-save');
+const geminiRemove = element<HTMLButtonElement>('gemini-remove');
 const modeButton = element<HTMLButtonElement>('mode');
 const chatField = element<HTMLInputElement>('chat-search');
 const settingsField = element<HTMLInputElement>('settings-search');
@@ -47,9 +54,20 @@ const faceSize = element<HTMLInputElement>('face-size');
 const mobile = matchMedia('(max-width: 659px)');
 const systemReduce = matchMedia('(prefers-reduced-motion: reduce)');
 const drafts: Record<NixMode, string> = { amber: '', ai: '' };
-const messages: Record<NixMode, ChatMessage[]> = { amber: [], ai: [] };
+type ChatEntry = ChatMessage & { provider: ChatProvider };
+type PendingReply = { mode: NixMode; question: string; text: string; status: string };
+type ReplyView = {
+  call: PendingReply; question: HTMLElement; answer: HTMLElement;
+  body: HTMLParagraphElement; dots: HTMLElement; text: string;
+};
+const messages: Record<NixMode, ChatEntry[]> = { amber: [], ai: [] };
 const notices: Record<NixMode, string> = { amber: '', ai: '' };
-let replying: { mode: NixMode; question: string; text: string; status: string } | undefined;
+let chatProvider: ChatProvider = 'local';
+let geminiConfigured = false;
+let replying: PendingReply | undefined;
+let renderedEntries: ChatEntry[] | undefined;
+let renderedCount = 0;
+let replyView: ReplyView | undefined;
 let scheduledChatFrame = 0;
 const backPages: Page[] = [];
 const forwardPages: Page[] = [];
@@ -252,14 +270,18 @@ function showModelNotice(text: string) {
 }
 
 function showModel(status: ModelStatus) {
+  chatProvider = status.provider;
+  geminiConfigured = status.geminiConfigured;
   const name = modelName(status.model);
   modelLabel.textContent = name || 'Inteligência';
   modelButton.title = status.model;
   modelButton.toggleAttribute('data-configured', Boolean(name));
   modelButton.setAttribute('aria-label', name ? 'Selecionar inteligência. Modelo ativo: ' + name : 'Selecionar inteligência');
-  showModelNotice(status.localServer ? 'Servidor local configurado.'
+  showModelNotice(status.provider === 'gemini' ? 'As mensagens do Gemini são processadas pelo Google.'
+    : status.localServer ? 'Servidor local configurado.'
     : !status.runtime ? 'Configure o llama.cpp para usar um modelo local.' : '');
   element('model-files').hidden = status.localServer;
+  element('manage-gemini').hidden = !geminiConfigured;
   element('runtime-label').textContent = status.runtime ? 'Trocar runtime llama.cpp…' : 'Configurar llama.cpp…';
   modelList.hidden = !status.models.length;
   const options = status.models.map(model => {
@@ -272,6 +294,12 @@ function showModel(status: ModelStatus) {
     const label = document.createElement('span');
     label.className = 'model-name';
     label.textContent = modelName(model.name);
+    if (model.id === 'gemini') {
+      const source = document.createElement('small');
+      source.className = 'model-source';
+      source.textContent = 'Nuvem';
+      label.append(source);
+    }
     const check = document.createElement('span');
     check.className = 'icon model-selected';
     check.dataset.icon = 'check';
@@ -291,12 +319,46 @@ async function updateModel(request: Promise<ModelStatus>, closeMenu = false) {
     if (closeMenu) dismiss(modelMenu, true);
   }
   catch {
-    showModelNotice('Não foi possível atualizar a inteligência local. Confira o arquivo selecionado.');
+    showModelNotice('Não foi possível atualizar o modelo. Tente novamente.');
     if (modelMenu.matches(':popover-open')) positionMenu(modelMenu, modelButton);
   }
 }
 
-function appendMessage(message: ChatMessage) {
+function openGeminiDialog() {
+  dismiss(modelMenu, true);
+  geminiError.hidden = true;
+  geminiRemove.hidden = !geminiConfigured;
+  geminiDialog.showModal();
+}
+
+async function updateGeminiKey(key: string | null) {
+  if (geminiSave.disabled) return;
+  geminiSave.disabled = geminiRemove.disabled = true;
+  geminiKey.value = '';
+  geminiError.hidden = true;
+  try {
+    showModel(await amberWindow.configureGemini(key));
+    geminiDialog.close();
+  } catch {
+    geminiError.textContent = key === null ? 'Não foi possível remover a chave. Tente novamente.'
+      : 'Confira a chave copiada do Google AI Studio. Se o erro continuar, confira a proteção de credenciais do Windows.';
+    geminiError.hidden = false;
+    geminiKey.focus();
+  } finally {
+    geminiSave.disabled = geminiRemove.disabled = false;
+  }
+}
+
+geminiForm.addEventListener('submit', event => {
+  event.preventDefault();
+  void updateGeminiKey(geminiKey.value.trim());
+});
+geminiDialog.addEventListener('close', () => { geminiKey.value = ''; });
+geminiDialog.addEventListener('cancel', event => { if (geminiSave.disabled) event.preventDefault(); });
+geminiRemove.addEventListener('click', () => { void updateGeminiKey(null); });
+element('gemini-close').addEventListener('click', () => { if (!geminiSave.disabled) geminiDialog.close(); });
+
+function chatMessage(message: ChatMessage) {
   const item = document.createElement('article');
   item.className = 'chat-message ' + message.role;
   const label = document.createElement('strong');
@@ -304,10 +366,39 @@ function appendMessage(message: ChatMessage) {
   const body = document.createElement('p');
   body.textContent = message.content;
   item.append(label, body);
-  transcript.append(item);
+  return { item, body };
 }
 
-function renderChat(forceScroll = false) {
+function makeReplyView(call: PendingReply): ReplyView {
+  const { item: question } = chatMessage({ role: 'user', content: call.question });
+  const { item: answer, body } = chatMessage({ role: 'assistant', content: call.text });
+  const dots = document.createElement('div');
+  dots.className = 'chat-typing';
+  dots.setAttribute('aria-hidden', 'true');
+  dots.append(document.createElement('span'), document.createElement('span'), document.createElement('span'));
+  body.hidden = !call.text;
+  dots.hidden = Boolean(call.text);
+  answer.append(dots);
+  transcript.append(question, answer);
+  return { call, question, answer, body, dots, text: call.text };
+}
+
+function showReplyText(view: ReplyView, text: string) {
+  if (text === view.text) return;
+  if (text.startsWith(view.text)) {
+    const fragment = document.createElement('span');
+    fragment.className = 'chat-reveal';
+    fragment.textContent = text.slice(view.text.length);
+    view.body.append(fragment);
+  } else {
+    view.body.textContent = text;
+  }
+  view.text = text;
+  view.body.hidden = !text;
+  view.dots.hidden = Boolean(text);
+}
+
+function renderChat(forceScroll = false, completed?: PendingReply) {
   const viewport = mode === 'amber' ? chatScroll : reading;
   const offset = viewport.scrollTop;
   const follow = forceScroll || viewport.scrollHeight - offset - viewport.clientHeight < 36;
@@ -316,17 +407,36 @@ function renderChat(forceScroll = false) {
   const notice = active ? active.status : notices[mode] || (replying ? 'Resposta em andamento no outro modo.' : '');
   transcript.hidden = !entries.length && !active;
   chatNotice.hidden = !notice;
-  chatNotice.textContent = notice;
+  chatNotice.classList.toggle('chat-notice-spoken', Boolean(active));
+  if (chatNotice.textContent !== notice) chatNotice.textContent = notice;
   chatScroll.hidden = transcript.hidden && chatNotice.hidden;
   chatScroll.tabIndex = mode === 'amber' && !chatScroll.hidden ? 0 : -1;
   reading.classList.toggle('has-chat', !chatScroll.hidden);
-  transcript.setAttribute('aria-busy', String(Boolean(active)));
-  transcript.replaceChildren();
-  for (const entry of entries) appendMessage(entry);
-  if (active) {
-    appendMessage({ role: 'user', content: active.question });
-    if (active.text) appendMessage({ role: 'assistant', content: active.text });
+  if (active) transcript.setAttribute('aria-busy', 'true');
+  if (renderedEntries !== entries) {
+    transcript.replaceChildren();
+    renderedEntries = entries;
+    renderedCount = 0;
+    replyView = undefined;
   }
+  if (replyView && replyView.call !== active) {
+    if (completed === replyView.call) {
+      showReplyText(replyView, completed.text);
+      replyView.dots.remove();
+      renderedCount += 2;
+    } else {
+      replyView.question.remove();
+      replyView.answer.remove();
+    }
+    replyView = undefined;
+  }
+  for (const entry of entries.slice(renderedCount)) transcript.append(chatMessage(entry).item);
+  renderedCount = entries.length;
+  if (active) {
+    replyView ??= makeReplyView(active);
+    showReplyText(replyView, active.text);
+  }
+  if (!active) transcript.setAttribute('aria-busy', 'false');
   viewport.scrollTop = follow ? viewport.scrollHeight : offset;
   updateSend();
 }
@@ -336,7 +446,8 @@ async function sendChat() {
   const question = draft.value.trim();
   if (replying || !question) return;
   const session = mode;
-  const call = { mode: session, question, text: '', status: 'Preparando a conversa…' };
+  const provider = chatProvider;
+  const call: PendingReply = { mode: session, question, text: '', status: 'Preparando a conversa…' };
   replying = call;
   notices[session] = '';
   draft.value = '';
@@ -346,8 +457,9 @@ async function sendChat() {
   const history: ChatMessage[] = [{ role: 'user', content: question }];
   let size = question.length;
   const entries = messages[session];
-  for (let index = entries.length - 2; index >= 0 && history.length < 19; index -= 2) {
-    const pair = entries.slice(index, index + 2);
+  const context = entries.filter(entry => entry.provider === provider);
+  for (let index = context.length - 2; index >= 0 && history.length < 19; index -= 2) {
+    const pair = context.slice(index, index + 2);
     const length = pair[0].content.length + pair[1].content.length;
     if (size + length > 20_000) break;
     size += length;
@@ -355,17 +467,20 @@ async function sendChat() {
   }
 
   let result: ChatResult;
-  try { result = await amberWindow.chatSend(session, history); }
-  catch { result = { kind: 'error', text: 'Não foi possível iniciar o motor local.' }; }
+  try { result = await amberWindow.chatSend(session, provider, history); }
+  catch { result = { kind: 'error', text: 'Não foi possível iniciar a conversa.' }; }
   replying = undefined;
+  let completed: PendingReply | undefined;
   if (result.kind === 'done' && result.text) {
-    entries.push({ role: 'user', content: question }, { role: 'assistant', content: result.text });
+    call.text = result.text;
+    entries.push({ role: 'user', content: question, provider }, { role: 'assistant', content: result.text, provider });
+    completed = call;
   } else {
     notices[session] = result.kind === 'cancelled' ? 'Resposta interrompida.' : result.text ?? 'Sem resposta do modelo.';
     if (mode === session && !draft.value) draft.value = question;
     else if (mode !== session && !drafts[session]) drafts[session] = question;
   }
-  renderChat();
+  renderChat(false, completed);
   updateChatFace();
 }
 
@@ -496,9 +611,14 @@ document.addEventListener('click', event => {
   if (!button || button.disabled) return;
   const data = button.dataset;
   if (data.modelId !== undefined) {
-    void updateModel(amberWindow.selectChatModel(Number(data.modelId)), true);
+    if (data.modelId === 'gemini' && !geminiConfigured) openGeminiDialog();
+    else {
+      const id = data.modelId === 'local' || data.modelId === 'gemini' ? data.modelId : Number(data.modelId);
+      void updateModel(amberWindow.selectChatModel(id), true);
+    }
     return;
   }
+  if (button.id === 'manage-gemini') { openGeminiDialog(); return; }
   if (button.id === 'pick-model' || button.id === 'pick-runtime') {
     void updateModel(amberWindow.chooseChatFile(button.id === 'pick-model' ? 'model' : 'runtime'), button.id === 'pick-model');
     return;
@@ -535,6 +655,7 @@ draft.addEventListener('keydown', event => {
 });
 
 document.addEventListener('keydown', event => {
+  if (geminiDialog.open) return;
   if (event.key === 'Escape') {
     const menu = [...activeMenus.keys()].at(-1);
     if (menu) { event.preventDefault(); dismiss(menu, true); }
