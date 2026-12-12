@@ -1,0 +1,119 @@
+import { app, BrowserWindow, ipcMain, Menu, nativeTheme, protocol, session } from 'electron';
+import type { IpcMainInvokeEvent } from 'electron';
+import { readFile, readdir, writeFile } from 'node:fs/promises';
+import { extname, join, relative, sep } from 'node:path';
+import { release } from 'node:os';
+
+const origin = 'nix-amber://shell';
+const entry = origin + '/index.html';
+const assets = join(__dirname, 'ui');
+const types = new Map([
+  ['.html', 'text/html; charset=utf-8'], ['.css', 'text/css; charset=utf-8'],
+  ['.js', 'text/javascript; charset=utf-8'], ['.mjs', 'text/javascript; charset=utf-8'],
+  ['.svg', 'image/svg+xml'], ['.ttf', 'font/ttf'],
+]);
+const pagePolicy = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; " +
+  "connect-src 'none'; frame-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'";
+type Mode = 'amber' | 'ai';
+
+protocol.registerSchemesAsPrivileged([{ scheme: 'nix-amber', privileges: { standard: true, secure: true } }]);
+
+const materialArgument = process.argv.find(argument => argument.startsWith('--amber-material='))?.split('=')[1];
+const material = process.platform === 'win32' && Number(release().split('.')[2]) >= 22621
+  && (materialArgument === 'mica' || materialArgument === 'acrylic') ? materialArgument : 'none';
+if (process.env.NIX_ELECTRON_PROFILE) {
+  app.setPath('userData', process.env.NIX_ELECTRON_PROFILE);
+} else {
+  app.setPath('userData', join(app.getPath('appData'), 'NIX Amber Electron Experiment'));
+}
+
+function overlay(mode: Mode) {
+  return { color: '#00000000', symbolColor: mode === 'ai' ? '#F2EAFB' : '#EEE4D8', height: 36 };
+}
+
+function trusted(event: IpcMainInvokeEvent, window: BrowserWindow): boolean {
+  const frame = event.senderFrame;
+  return event.sender === window.webContents && frame !== null && frame === event.sender.mainFrame && frame.url === entry;
+}
+
+async function prepareAssets() {
+  const entries = await readdir(assets, { recursive: true, withFileTypes: true });
+  const files = new Map<string, string>();
+  for (const item of entries) {
+    const path = join(item.parentPath, item.name);
+    if (item.isFile() && types.has(extname(path))) {
+      files.set('/' + relative(assets, path).split(sep).map(encodeURIComponent).join('/'), path);
+    }
+  }
+  protocol.handle('nix-amber', async request => {
+    const url = new URL(request.url);
+    const path = request.method === 'GET' && url.host === 'shell' && !url.username && !url.password
+      && !url.search ? files.get(url.pathname) : undefined;
+    if (!path) return new Response(null, { status: 404 });
+    const body = new Uint8Array(await readFile(path));
+    return new Response(body, { headers: {
+      'Content-Type': types.get(extname(path))!,
+      'Content-Security-Policy': pagePolicy,
+      'X-Content-Type-Options': 'nosniff',
+    }});
+  });
+}
+
+async function createShell() {
+  nativeTheme.themeSource = 'dark';
+  Menu.setApplicationMenu(null);
+  const webSession = session.defaultSession;
+  webSession.setPermissionCheckHandler(() => false);
+  webSession.setPermissionRequestHandler((_contents, _permission, reply) => reply(false));
+  webSession.on('will-download', event => event.preventDefault());
+  webSession.webRequest.onBeforeRequest((details, reply) => reply({ cancel: !details.url.startsWith(origin + '/') }));
+  await prepareAssets();
+  const showTools = process.argv.includes('--amber-benchmark');
+  const window = new BrowserWindow({
+    title: 'NIX Amber — Electron',
+    width: 1120, height: 660, minWidth: 420, minHeight: 350,
+    backgroundColor: material === 'none' ? '#25201C' : '#00000000',
+    backgroundMaterial: material,
+    titleBarStyle: 'hidden',
+    titleBarOverlay: overlay('amber'),
+    webPreferences: {
+      preload: join(__dirname, 'preload.js'), contextIsolation: true,
+      sandbox: true, nodeIntegration: false, webSecurity: true,
+      devTools: false, webviewTag: false,
+      additionalArguments: ['--nix-material=' + material, ...(showTools ? ['--nix-benchmark'] : [])],
+    },
+  });
+  const view = window.webContents;
+  view.setWindowOpenHandler(() => ({ action: 'deny' }));
+  view.on('will-navigate', event => event.preventDefault());
+  view.on('will-redirect', event => event.preventDefault());
+  view.on('will-attach-webview', event => event.preventDefault());
+
+  ipcMain.handle('amber:overlay', (event, ...args: unknown[]) => {
+    if (!trusted(event, window) || args.length !== 1 || (args[0] !== 'amber' && args[0] !== 'ai')) return false;
+    window.setTitleBarOverlay(overlay(args[0]));
+    return true;
+  });
+  ipcMain.handle('amber:close', (event, ...args: unknown[]) => {
+    if (!trusted(event, window) || args.length !== 0) return false;
+    window.close();
+    return true;
+  });
+  window.on('closed', () => {
+    ipcMain.removeHandler('amber:overlay');
+    ipcMain.removeHandler('amber:close');
+  });
+  await window.loadURL(entry);
+  const diagnostics = process.env.NIX_ELECTRON_GPU_REPORT;
+  if (diagnostics) {
+    const data = { requestedMaterial: material, versions: process.versions,
+      features: app.getGPUFeatureStatus(), hardware: await app.getGPUInfo('basic') };
+    await writeFile(diagnostics, JSON.stringify(data, null, 2), 'utf8');
+  }
+}
+
+void app.whenReady().then(createShell).catch(error => {
+  console.error(error);
+  app.exit(1);
+});
+app.on('window-all-closed', () => app.quit());

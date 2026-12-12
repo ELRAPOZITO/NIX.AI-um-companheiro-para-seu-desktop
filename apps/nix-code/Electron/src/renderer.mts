@@ -1,0 +1,359 @@
+type NixMode = 'amber' | 'ai';
+type Page = 'home' | 'settings';
+type Section = 'general' | 'appearance';
+
+declare const amberWindow: {
+  readonly material: 'none' | 'mica' | 'acrylic';
+  readonly benchmark: boolean;
+  setMode(mode: NixMode): Promise<boolean>;
+  close(): Promise<boolean>;
+};
+
+function element<T extends HTMLElement>(id: string): T {
+  const node = document.getElementById(id);
+  if (!node) throw new Error('Elemento ausente: ' + id);
+  return node as T;
+}
+
+const root = document.documentElement;
+const surface = element('body');
+const sidebar = element('sidebar');
+const draft = element<HTMLTextAreaElement>('draft');
+const modeButton = element<HTMLButtonElement>('mode');
+const chatField = element<HTMLInputElement>('chat-search');
+const settingsField = element<HTMLInputElement>('settings-search');
+const toolsOption = element<HTMLInputElement>('tools-option');
+const motionOption = element<HTMLInputElement>('motion-option');
+const glow = element<HTMLInputElement>('glow');
+const faceSize = element<HTMLInputElement>('face-size');
+const mobile = matchMedia('(max-width: 659px)');
+const systemReduce = matchMedia('(prefers-reduced-motion: reduce)');
+const drafts: Record<NixMode, string> = { amber: '', ai: '' };
+const backPages: Page[] = [];
+const forwardPages: Page[] = [];
+const tabs = [...document.querySelectorAll<HTMLButtonElement>('[data-tab]')];
+const settingsLinks = [...document.querySelectorAll<HTMLButtonElement>('[data-section].nav-button')];
+let page: Page = 'home';
+let section: Section = 'general';
+let mode: NixMode = 'amber';
+let sidebarOpen = true;
+let overlayOpen = false;
+let activeTab = 0;
+let faceMix = 0;
+let faceFrame = 0;
+let faceReady = false;
+const activeMenus = new Map<HTMLElement, HTMLElement>();
+const benchmark = amberWindow.benchmark;
+root.dataset.material = amberWindow.material;
+
+const postFace = (data: object) => document.dispatchEvent(new MessageEvent('message', { data }));
+const faceShown = () => page === 'home' && !document.hidden;
+const lessMotion = () => motionOption.checked || systemReduce.matches;
+
+function facePreferences() {
+  if (!faceReady) return;
+  postFace({
+    visible: faceShown(), aiPalette: faceMix,
+    prefs: {
+      glow: glow.valueAsNumber, size: faceSize.valueAsNumber, speed: 100, expression: 85,
+      sleep: 5, kawaii: true, reduced: lessMotion(), normalStart: '#FFF8DB', normalEnd: '#FFF0B1',
+      onlineStart: '#E0F6FF', onlineEnd: '#97D3FF', executionStart: '#E0FFE8', executionEnd: '#8DE8A7',
+    },
+  });
+}
+
+document.addEventListener('nix-face-ready', () => { faceReady = true; facePreferences(); }, { once: true });
+document.addEventListener('visibilitychange', () => postFace({ visible: faceShown() }));
+draft.addEventListener('input', () => postFace({ interaction: true }));
+
+function setMode(next: NixMode) {
+  if (mode === next) return;
+  drafts[mode] = draft.value;
+  mode = next;
+  root.dataset.mode = mode;
+  const suffix = mode === 'ai' ? 'AI' : 'Amber';
+  element('mode-label').textContent = suffix;
+  modeButton.setAttribute('aria-label', 'Alternar modo · NIX ' + suffix);
+  document.querySelectorAll<HTMLButtonElement>('[data-pick]').forEach(button => {
+    button.setAttribute('aria-pressed', String(button.dataset.pick === mode));
+  });
+  draft.value = drafts[mode];
+  void amberWindow.setMode(mode);
+  cancelAnimationFrame(faceFrame);
+  const target = mode === 'ai' ? 1 : 0;
+  const initial = faceMix;
+  const start = performance.now();
+  const animate = !lessMotion();
+  const tick = (now: number) => {
+    const elapsed = animate ? Math.max(0, Math.min(1, (now - start) / 360)) : 1;
+    const mix = elapsed * elapsed * (3 - 2 * elapsed);
+    faceMix = initial + (target - initial) * mix;
+    postFace({ aiPalette: faceMix });
+    if (elapsed < 1) faceFrame = requestAnimationFrame(tick);
+  };
+  faceFrame = requestAnimationFrame(tick);
+  if (mobile.matches) { overlayOpen = false; updateSidebar(); }
+  draft.focus();
+}
+
+function updateSidebar(animate = false) {
+  const visible = mobile.matches ? overlayOpen : sidebarOpen;
+  surface.dataset.sidebar = sidebarOpen ? 'open' : 'closed';
+  surface.dataset.overlay = overlayOpen ? 'open' : 'closed';
+  sidebar.inert = !visible;
+  element('side-toggle').setAttribute('aria-expanded', String(visible));
+  if (visible && animate) play(sidebar, 'panel-in');
+}
+
+function toggleSidebar() {
+  if (mobile.matches) overlayOpen = !overlayOpen;
+  else sidebarOpen = !sidebarOpen;
+  updateSidebar(true);
+}
+
+function play(node: HTMLElement, effect: string) {
+  node.classList.add(effect);
+  for (const animation of node.getAnimations()) {
+    if (animation instanceof CSSAnimation && animation.animationName === effect) {
+      animation.currentTime = 0;
+      animation.play();
+    }
+  }
+}
+
+mobile.addEventListener('change', () => {
+  overlayOpen = false;
+  updateSidebar();
+  dismissMenus(false);
+});
+
+function setPage(next: Page, addHistory = true) {
+  if (page === next) return;
+  if (addHistory) { backPages.push(page); forwardPages.length = 0; }
+  page = next;
+  element<HTMLButtonElement>('back').disabled = backPages.length === 0;
+  element<HTMLButtonElement>('forward').disabled = forwardPages.length === 0;
+  const home = element('home-page');
+  const settings = element('settings-page');
+  home.hidden = page !== 'home';
+  settings.hidden = page !== 'settings';
+  document.querySelectorAll<HTMLElement>('[data-navigation]').forEach(node => {
+    node.hidden = node.dataset.navigation !== page;
+  });
+  if (mobile.matches) { overlayOpen = false; updateSidebar(); }
+  play(page === 'home' ? home : settings, 'page-in');
+  postFace({ visible: faceShown() });
+  if (page === 'settings' && !mobile.matches && sidebarOpen) settingsField.focus();
+  else if (page === 'home') draft.focus();
+}
+
+function navigatePage(from: Page[], to: Page[]) {
+  const next = from.pop();
+  if (next) { to.push(page); setPage(next, false); }
+}
+
+function selectSection(next: Section) {
+  section = next;
+  for (const link of settingsLinks) link.classList.toggle('selected', link.dataset.section === section);
+  document.querySelectorAll<HTMLElement>('[data-section-view]').forEach(node => {
+    node.hidden = node.dataset.sectionView !== section;
+  });
+  if (mobile.matches) { overlayOpen = false; updateSidebar(); }
+}
+
+function chooseTab(next: number) {
+  activeTab = next;
+  for (const [index, tab] of tabs.entries()) {
+    tab.setAttribute('aria-selected', String(index === activeTab));
+    tab.tabIndex = index === activeTab ? 0 : -1;
+  }
+  const body = element('tool-body');
+  const title = document.createElement('strong');
+  title.textContent = ['PROJETO', 'ETAPAS', 'ALTERAÇÕES', 'TERMINAL'][activeTab];
+  const text = document.createElement('div');
+  text.textContent = benchmark && activeTab === 0 ? 'leia-me.md'
+    : ['Nenhum projeto aberto.', 'Nenhuma etapa em execução.', 'Nenhuma alteração.', 'Terminal disponível após a integração.'][activeTab];
+  body.replaceChildren(title, text);
+}
+
+function setTools(visible: boolean) {
+  toolsOption.checked = visible;
+  element('tools').hidden = !visible;
+  element('home-page').classList.toggle('has-tools', visible);
+}
+
+function focusSearch() {
+  if (mobile.matches) overlayOpen = true;
+  else sidebarOpen = true;
+  updateSidebar(true);
+  if (page === 'settings') settingsField.focus();
+  else { element('chat-search-wrap').hidden = false; chatField.focus(); }
+}
+
+function newChat() { draft.value = ''; setPage('home'); draft.focus(); }
+
+function focusable(menu: HTMLElement) {
+  return [...menu.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')];
+}
+
+function positionMenu(menu: HTMLElement, trigger: HTMLElement) {
+  const anchor = trigger.getBoundingClientRect();
+  const width = menu.offsetWidth;
+  const height = menu.offsetHeight;
+  const side = menu.dataset.placement === 'side';
+  const above = menu.dataset.placement === 'above';
+  const suggestedX = side ? (anchor.right + width + 12 <= innerWidth ? anchor.right + 3 : anchor.left - width - 3) : anchor.left;
+  const suggestedY = side ? anchor.top : above ? anchor.top - height - 5 : anchor.bottom + 4;
+  menu.style.left = Math.max(7, Math.min(innerWidth - width - 7, suggestedX)) + 'px';
+  menu.style.top = Math.max(7, Math.min(innerHeight - height - 7, suggestedY)) + 'px';
+}
+
+function dismiss(menu: HTMLElement, restore: boolean) {
+  const trigger = activeMenus.get(menu);
+  if (!trigger) return;
+  activeMenus.delete(menu);
+  menu.hidePopover();
+  trigger.setAttribute('aria-expanded', 'false');
+  if (restore) trigger.focus();
+}
+
+function dismissMenus(restore: boolean) {
+  const current = [...activeMenus.keys()].reverse();
+  for (const [index, menu] of current.entries()) dismiss(menu, restore && index === current.length - 1);
+}
+
+function openMenu(id: string, trigger: HTMLElement) {
+  const menu = element(id);
+  if (activeMenus.has(menu)) { dismiss(menu, true); return; }
+  if (!menu.classList.contains('nested-menu')) dismissMenus(false);
+  activeMenus.set(menu, trigger);
+  menu.showPopover();
+  positionMenu(menu, trigger);
+  trigger.setAttribute('aria-expanded', 'true');
+  (focusable(menu)[0] ?? menu).focus({ preventScroll: true });
+}
+
+document.querySelectorAll<HTMLElement>('.menu').forEach(menu => {
+  menu.tabIndex = -1;
+  menu.addEventListener('toggle', () => {
+    if (menu.matches(':popover-open')) return;
+    const trigger = activeMenus.get(menu);
+    activeMenus.delete(menu);
+    trigger?.setAttribute('aria-expanded', 'false');
+    if (!menu.classList.contains('nested-menu')) {
+      for (const open of [...activeMenus.keys()]) {
+        if (open.classList.contains('nested-menu')) dismiss(open, false);
+      }
+    }
+  });
+  menu.addEventListener('keydown', event => {
+    const links = focusable(menu);
+    const current = links.indexOf(document.activeElement as HTMLButtonElement);
+    if (!links.length) return;
+    switch (event.key) {
+      case 'ArrowDown': links[(current + 1) % links.length].focus(); break;
+      case 'ArrowUp': links[(current + links.length - 1) % links.length].focus(); break;
+      case 'Home': links[0].focus(); break;
+      case 'End': links.at(-1)?.focus(); break;
+      case 'ArrowRight': {
+        const selected = links[current];
+        if (selected?.dataset.menu) openMenu(selected.dataset.menu, selected);
+        else return;
+        break;
+      }
+      case 'ArrowLeft':
+        if (!menu.classList.contains('nested-menu')) return;
+        dismiss(menu, true);
+        break;
+      default: return;
+    }
+    event.preventDefault();
+  });
+});
+
+window.addEventListener('resize', () => dismissMenus(false));
+document.addEventListener('pointerdown', event => {
+  const target = event.target;
+  if (!(target instanceof Element)) return;
+  if (mobile.matches && overlayOpen && !sidebar.contains(target)
+    && !target.closest('.menu, .chrome, .categories')) { overlayOpen = false; updateSidebar(); }
+});
+
+function action(name: string) {
+  switch (name) {
+    case 'tools': setTools(!toolsOption.checked); break;
+    case 'sidebar': toggleSidebar(); break;
+    case 'new': newChat(); break;
+    case 'select': draft.focus(); draft.select(); break;
+    case 'about': element<HTMLDialogElement>('about').showModal(); break;
+    case 'dismiss': element<HTMLDialogElement>('about').close(); break;
+    case 'exit': void amberWindow.close(); break;
+  }
+}
+
+document.addEventListener('click', event => {
+  const target = event.target;
+  if (!(target instanceof Element)) return;
+  const button = target.closest('button');
+  if (!button || button.disabled) return;
+  const data = button.dataset;
+  if (data.menu) { openMenu(data.menu, button); return; }
+  if (button.closest('[popover]')) dismissMenus(false);
+  if (data.page === 'home' || data.page === 'settings') setPage(data.page);
+  if (data.section === 'general' || data.section === 'appearance') selectSection(data.section);
+  if (data.pick === 'amber' || data.pick === 'ai') setMode(data.pick);
+  if (data.action) action(data.action);
+  if (data.gesture) postFace({ gesture: data.gesture });
+  if (data.tab !== undefined) chooseTab(Number(data.tab));
+  switch (button.id) {
+    case 'side-toggle':
+    case 'categories': toggleSidebar(); break;
+    case 'back': navigatePage(backPages, forwardPages); break;
+    case 'forward': navigatePage(forwardPages, backPages); break;
+    case 'chat-search-button': focusSearch(); break;
+    case 'new-chat': newChat(); break;
+  }
+});
+
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape') {
+    const menu = [...activeMenus.keys()].at(-1);
+    if (menu) { event.preventDefault(); dismiss(menu, true); }
+    else if (document.activeElement === chatField) {
+      chatField.value = '';
+      element('chat-search-wrap').hidden = true;
+      element('chat-search-button').focus();
+    } else if (mobile.matches && overlayOpen) {
+      overlayOpen = false; updateSidebar(); element('side-toggle').focus();
+    }
+    return;
+  }
+  if (!event.ctrlKey || event.altKey || event.metaKey) return;
+  switch (event.key.toLowerCase()) {
+    case 'n': newChat(); break;
+    case 'k': focusSearch(); break;
+    case 'l': setPage('home'); draft.focus(); break;
+    case ',': setPage('settings'); break;
+    default: return;
+  }
+  event.preventDefault();
+});
+
+chatField.addEventListener('input', () => {
+  element('chat-results').textContent = chatField.value.trim() ? 'Nenhuma conversa encontrada nesta prévia.' : '';
+});
+settingsField.addEventListener('input', () => {
+  const needle = settingsField.value.trim().toLocaleLowerCase('pt-BR');
+  for (const link of settingsLinks) link.hidden = !link.textContent.toLocaleLowerCase('pt-BR').includes(needle);
+});
+toolsOption.addEventListener('change', () => setTools(toolsOption.checked));
+motionOption.addEventListener('change', () => {
+  root.dataset.motion = motionOption.checked ? 'reduced' : 'normal';
+  facePreferences();
+});
+systemReduce.addEventListener('change', facePreferences);
+glow.addEventListener('input', facePreferences);
+faceSize.addEventListener('input', facePreferences);
+updateSidebar();
+setTools(benchmark);
+chooseTab(0);
