@@ -45,7 +45,7 @@ internal sealed class OpaqueGradientBlit : IDisposable
         }
     }
 
-    public bool Draw(Graphics graphics, Rectangle destination, Point source)
+    public bool Draw(Graphics graphics, Rectangle destination, Point source, byte alpha = 255)
     {
         if (canvas == IntPtr.Zero || graphics.PageScale != 1 ||
             graphics.PageUnit is not (GraphicsUnit.Display or GraphicsUnit.Pixel))
@@ -62,6 +62,10 @@ internal sealed class OpaqueGradientBlit : IDisposable
         var handle = graphics.GetHdc();
         try
         {
+            if (alpha != byte.MaxValue)
+                return AlphaBlend(handle, destination.X, destination.Y, destination.Width, destination.Height,
+                    canvas, source.X, source.Y, destination.Width, destination.Height, (uint)alpha << 16);
+
             const uint sourceCopy = 0x00CC0020; // SRCCOPY
             return BitBlt(handle, destination.X, destination.Y, destination.Width, destination.Height,
                 canvas, source.X, source.Y, sourceCopy);
@@ -78,6 +82,8 @@ internal sealed class OpaqueGradientBlit : IDisposable
         canvas = IntPtr.Zero;
     }
 
+    [DllImport("msimg32")] private static extern bool AlphaBlend(IntPtr destination, int x, int y, int width, int height,
+        IntPtr source, int sourceX, int sourceY, int sourceWidth, int sourceHeight, uint blend);
     [DllImport("gdi32")] private static extern IntPtr CreateCompatibleDC(IntPtr canvas);
     [DllImport("gdi32")] private static extern IntPtr SelectObject(IntPtr canvas, IntPtr bitmap);
     [DllImport("gdi32")] private static extern bool DeleteObject(IntPtr bitmap);

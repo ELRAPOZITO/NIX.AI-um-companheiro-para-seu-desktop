@@ -8,20 +8,20 @@ internal sealed partial class MainWindow : Form, IMessageFilter
     private readonly bool en;
     private readonly Face face = new();
     private readonly AmberToolTabs tabs;
-    private readonly ListBox files = new()
+    private readonly ListBox files = new ListBox
     {
-        Dock = DockStyle.Fill, BackColor = Theme.Panel, ForeColor = Theme.Ink, BorderStyle = BorderStyle.None,
+        Dock = DockStyle.Fill, BorderStyle = BorderStyle.None,
         IntegralHeight = false, Font = Theme.Code, HorizontalScrollbar = true
-    };
+    }.WithColors(() => Theme.Panel, () => Theme.Ink);
     private readonly ConversationSurface conversationView = new();
     private readonly RichTextBox terminal = Theme.TextPanel(true);
     private readonly RichTextBox activity = Theme.TextPanel();
     private readonly RichTextBox changes = Theme.TextPanel(true);
     private readonly TextBox pathFilter = Theme.Field();
-    private readonly RichTextBox taskInput = new()
+    private readonly RichTextBox taskInput = new RichTextBox
     {
-        DetectUrls = false, WordWrap = true, ForeColor = Theme.Ink
-    };
+        DetectUrls = false, WordWrap = true
+    }.WithColors(foreground: () => Theme.Ink);
     private readonly TextBox commandInput = Theme.Field();
     private readonly Label workspaceLabel = Theme.Label("", true);
     private readonly Label stateLabel = Theme.Label("");
@@ -48,8 +48,7 @@ internal sealed partial class MainWindow : Form, IMessageFilter
         tabs = new AmberToolTabs(en);
         Text = "NIX Amber";
         Font = Theme.Sans;
-        BackColor = Theme.Panel;
-        ForeColor = Theme.Ink;
+        this.WithColors(() => Theme.Panel, () => Theme.Ink);
         ResizeRedraw = true;
         SetStyle(ControlStyles.AllPaintingInWmPaint, true);
         ClientSize = new(1350, 820);
@@ -77,6 +76,8 @@ internal sealed partial class MainWindow : Form, IMessageFilter
 
         BuildLayout();
         FormClosing += OnClosingWindow;
+        paletteTimer.Tick += (_, _) => AnimateModePalette();
+        Disposed += (_, _) => paletteTimer.Dispose();
         Disposed += (_, _) => Gradients.Dispose();
         Load += (_, _) =>
         {
@@ -136,7 +137,7 @@ internal sealed partial class MainWindow : Form, IMessageFilter
         files.DoubleClick += (_, _) => Guard(OpenSelected);
         files.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter) Guard(OpenSelected); };
         var title = Theme.Label(L("PROJETO", "PROJECT"));
-        title.ForeColor = Theme.Gold;
+        title.WithColors(foreground: () => Theme.Gold);
         var search = SettingsRows.Field(pathFilter);
         search.Size = new Size(Ui(216), Ui(32));
         var filterRow = Theme.Row(search);
@@ -625,11 +626,12 @@ internal sealed partial class MainWindow : Form, IMessageFilter
         };
         stateLabel.Text = label;
         UpdateIdleFaceControls();
-        stateLabel.ForeColor = update.Stage switch
+        var stage = update.Stage;
+        stateLabel.WithColors(foreground: () => stage switch
         {
             Stage.Failed => Theme.Error, Stage.Online => Theme.Online,
             Stage.Executing or Stage.Verifying => Theme.Execution, _ => Theme.Muted
-        };
+        });
         activityHint.Text = update.Stage == Stage.Idle ? "" : ToolRegistry.Fit(update.Detail.ReplaceLineEndings(" "), 105);
         Append(activity, $"{DateTime.Now:HH:mm:ss}   {label}   {update.Detail}\n");
     }

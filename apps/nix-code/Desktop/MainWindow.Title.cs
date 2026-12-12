@@ -5,7 +5,7 @@ namespace NixCode;
 
 internal sealed partial class MainWindow
 {
-    private readonly Panel titleCommands = new() { BackColor = Theme.TitleSurface };
+    private readonly Panel titleCommands = new Panel().WithColors(() => Theme.TitleSurface);
     private const int TitleControlHeight = 28;
     private const int TitleCornerRadius = 6;
     private static readonly Font TitleMenuFont = new(Theme.Sans.FontFamily, 9.75f);
@@ -56,8 +56,7 @@ internal sealed partial class MainWindow
             button.InteractionRadius = TitleCornerRadius;
 
         }
-        titleMenu.BackColor = Theme.TitleSurface;
-        titleMenu.ForeColor = Theme.Pick(AmberTheme.TitleInk, SystemColors.MenuText);
+        titleMenu.WithColors(() => Theme.TitleSurface, () => Theme.Pick(AmberTheme.TitleInk, SystemColors.MenuText));
         titleMenu.Font = TitleMenuFont;
         titleMenu.Renderer = new TitleMenuRenderer(this);
         titleCommands.Paint += PaintTitleSurface;
@@ -602,6 +601,7 @@ internal sealed partial class MainWindow
             {
                 appliedHighContrast = Theme.HighContrast;
                 RefreshControlContrast();
+                ApplyModePaletteFrame(AmberTheme.AiAmount);
             }
             RefreshWindowMaterial();
         }

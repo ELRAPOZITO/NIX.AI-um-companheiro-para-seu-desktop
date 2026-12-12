@@ -41,9 +41,9 @@ internal sealed class SettingsView : UserControl
     private CancellationTokenSource? active;
     private bool closeRequested;
 
-    private readonly ScrollViewport viewport = new() { BackColor = Theme.Canvas, ScrollbarWidth = 10, RestingThumbWidth = 6 };
-    private readonly ScrollViewport categoryViewport = new() { BackColor = Theme.Panel, ScrollbarWidth = 10, RestingThumbWidth = 6 };
-    private readonly Panel content = new() { BackColor = Theme.Canvas };
+    private readonly ScrollViewport viewport = new ScrollViewport { ScrollbarWidth = 10, RestingThumbWidth = 6 }.WithColors(() => Theme.Canvas);
+    private readonly ScrollViewport categoryViewport = new ScrollViewport { ScrollbarWidth = 10, RestingThumbWidth = 6 }.WithColors(() => Theme.Panel);
+    private readonly Panel content = new Panel().WithColors(() => Theme.Canvas);
     private readonly Panel categoryList = new AmberSurfacePanel();
     private readonly TextBox search = Theme.Field();
     private readonly Label title = new SettingsHeading();
@@ -51,7 +51,7 @@ internal sealed class SettingsView : UserControl
     private readonly Label noResults = Theme.Label("", true);
     private readonly Dictionary<SettingsSection, Page> pages = [];
     private readonly List<(Label Label, SettingsSection[] Sections)> groups = [];
-    private readonly Panel footer = new() { Dock = DockStyle.Bottom, BackColor = Theme.Canvas };
+    private readonly Panel footer = new Panel { Dock = DockStyle.Bottom }.WithColors(() => Theme.Canvas);
     private readonly RoundedSurface searchSurface;
     private SettingsSection section;
     private bool sectionSelected;
@@ -74,8 +74,7 @@ internal sealed class SettingsView : UserControl
         this.options = options;
         this.en = en;
         Dock = DockStyle.Fill;
-        BackColor = Theme.Canvas;
-        ForeColor = Theme.Ink;
+        this.WithColors(() => Theme.Canvas, () => Theme.Ink);
         Font = SettingsStyle.Body;
         ApplySettingsMotion(options.ReducedMotion);
         models = (string[])options.Models.Clone();
@@ -205,7 +204,7 @@ internal sealed class SettingsView : UserControl
             Row(L("Limite de chamadas por tarefa", "Model calls per task"),
                 L("Número máximo de chamadas do agente ao modelo.", "Maximum number of agent calls to the model."), calls));
 
-        report.BackColor = Theme.Control;
+        report.WithColors(() => Theme.Control);
         report.ScrollBars = RichTextBoxScrollBars.None;
         PageFor(SettingsSection.Diagnostics, FluentIcon.Diagnostics, L("Diagnóstico e suporte", "Diagnostics and support"),
             L("Consulte informações do Windows, verifique atualizações e envie feedback.", "View Windows information, check for updates and send feedback."), "diagnóstico atualizações update feedback logs suporte hardware",
@@ -222,7 +221,7 @@ internal sealed class SettingsView : UserControl
         AddGroup(L("Suporte", "Support"), SettingsSection.Diagnostics);
 
         title.Font = SettingsStyle.Title;
-        title.ForeColor = SettingsStyle.Heading;
+        title.WithColors(foreground: () => SettingsStyle.Heading);
         subtitle.Font = SettingsStyle.Body;
         content.Controls.AddRange([title, subtitle]);
         viewport.Attach(content);
@@ -240,12 +239,12 @@ internal sealed class SettingsView : UserControl
         search.Font = SettingsStyle.Body;
         navigationTitle.Text = L("Configurações", "Settings");
         navigationTitle.Font = SettingsStyle.NavigationTitle;
-        navigationTitle.ForeColor = SettingsStyle.Heading;
+        navigationTitle.WithColors(foreground: () => SettingsStyle.Heading);
         navigationTitle.BackColor = Color.Transparent;
         var searchIcon = Theme.IconButton(L("Pesquisar configurações", "Search settings"), FluentIcon.Find, FocusSearch);
         searchIcon.TabStop = false;
         searchIcon.MinimumSize = Size.Empty;
-        searchIcon.ForeColor = Theme.Muted;
+        searchIcon.WithColors(foreground: () => Theme.Muted);
         searchSurface.Controls.Add(searchIcon);
         searchSurface.Resize += (_, _) =>
         {
@@ -473,7 +472,7 @@ internal sealed class SettingsView : UserControl
             var y = subtitle.Bottom + Ui(16);
             foreach (var row in pages[section].Rows)
             {
-                row.BackColor = Theme.Canvas;
+                row.WithColors(() => Theme.Canvas);
                 row.SetBounds(x, y, width, row.Arrange(width));
                 y = row.Bottom;
             }

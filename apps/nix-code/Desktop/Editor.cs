@@ -8,7 +8,7 @@ internal sealed partial class CodeEditor : UserControl
 {
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public RichTextBox Box { get; } = Theme.TextPanel(code: true);
-    private readonly Panel numbers = new() { Width = 48, Dock = DockStyle.Left, BackColor = Theme.Panel };
+    private readonly Panel numbers = new Panel { Width = 48, Dock = DockStyle.Left }.WithColors(() => Theme.Panel);
 
     public CodeEditor(string text)
     {

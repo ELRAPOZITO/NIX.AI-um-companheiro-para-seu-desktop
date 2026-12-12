@@ -22,7 +22,7 @@ internal sealed partial class MainWindow
         button.AutoSize = false;
         button.MinimumSize = Size.Empty;
         button.Font = ModeSelectorFont;
-        button.ForeColor = Theme.Pick(AmberTheme.BrandGold, SystemColors.WindowText);
+        button.WithColors(foreground: () => Theme.Pick(AmberTheme.BrandGold, SystemColors.WindowText));
         button.TextAlign = ContentAlignment.MiddleLeft;
         button.TrailingGlyph = FluentIcon.Down;
         button.Click += (_, _) =>

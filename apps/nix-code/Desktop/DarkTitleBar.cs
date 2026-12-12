@@ -34,12 +34,21 @@ internal static class DarkTitleBar
         var material = allowMaterial && AllowsTransparency() ? (transient ? TransientWindow : MainWindow) : NoBackdrop;
         Set(window, CornerPreference, 2);
         var accepted = Set(window, SystemBackdropType, material) == 0 && material != NoBackdrop;
-        if (!transient)
-        {
-            var color = Theme.TitleSurface;
-            Set(window, CaptionColor, accepted || Theme.HighContrast ? -1 : color.R | color.G << 8 | color.B << 16);
-        }
+        if (!transient) SetCaptionTint(window, accepted);
         return accepted;
+    }
+
+    internal static void SetCaptionTint(IntPtr window, bool hasBackdrop = false)
+    {
+        if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22621)) return;
+        var color = Theme.TitleSurface;
+        Set(window, CaptionColor, hasBackdrop || Theme.HighContrast ? -1 : color.R | color.G << 8 | color.B << 16);
+    }
+
+    internal static void RefreshPopupTint(ToolStrip popup)
+    {
+        if (popup.Tag is MenuMaterial.TintedAcrylic && SetComposition.Value is { } composition)
+            SetAcrylicAccent(popup.Handle, composition, AcrylicBlur);
     }
 
     public static void ApplyMainFrame(IntPtr window)

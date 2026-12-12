@@ -8,7 +8,7 @@ internal sealed class ConversationSurface : AmberContentPanel
     private readonly MarkdownBody reply = new() { BackColor = Color.Transparent };
     private readonly Label replyName = Theme.Label("NIX");
     private readonly Label prompt = Theme.Label("");
-    private readonly RoundedSurface bubble = new() { Fill = Theme.Pick(AmberTheme.UserMessage, SystemColors.Control), Radius = 13 };
+    private readonly RoundedSurface bubble = new() { Fill = () => Theme.Pick(AmberTheme.UserMessage, SystemColors.Control), Radius = 13 };
     private Control? face;
     private bool hasHistory;
     private bool compact;
@@ -22,7 +22,7 @@ internal sealed class ConversationSurface : AmberContentPanel
     public ConversationSurface()
     {
         Dock = DockStyle.Fill;
-        BackColor = Theme.Canvas;
+        this.WithColors(() => Theme.Canvas);
         viewport.Attach(stack);
         Controls.Add(viewport);
         prompt.AutoSize = false;
@@ -33,7 +33,7 @@ internal sealed class ConversationSurface : AmberContentPanel
         prompt.BackColor = Color.Transparent;
         bubble.Controls.Add(prompt);
         stack.Controls.AddRange([history, bubble, replyName, reply]);
-        replyName.ForeColor = Theme.Gold;
+        replyName.WithColors(foreground: () => Theme.Gold);
         replyName.Font = Theme.Semibold;
         viewport.Resize += (_, _) => Arrange();
         history.MetricsChanged += QueueArrange;
@@ -47,6 +47,7 @@ internal sealed class ConversationSurface : AmberContentPanel
         Arrange();
     }
 
+    public void SetMode(bool ai) => history.Ai = reply.Ai = ai;
     public void SetLanguage(bool english) => history.English = reply.English = english;
     public void SetReducedMotion(bool reduce) => viewport.ReducedMotion = reduce;
 

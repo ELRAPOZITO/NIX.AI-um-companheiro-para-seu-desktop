@@ -23,7 +23,14 @@ internal sealed class MarkdownBody : Panel
 
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     internal bool English { get; set; }
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal bool Ai { get; set; }
     public event Action? MetricsChanged;
+
+    private Color Ink => Theme.Pick(AmberTheme.ConversationInk(Ai), SystemColors.WindowText);
+    private Color Muted => Theme.Pick(AmberTheme.ConversationMuted(Ai), SystemColors.WindowText);
+    private Color Accent => Theme.Pick(AmberTheme.ConversationAccent(Ai), SystemColors.Highlight);
+    private Color InlineCodeFill => Theme.Pick(AmberTheme.ConversationCodeFill(Ai), SystemColors.Control);
 
     public void Reset()
     {
@@ -35,10 +42,10 @@ internal sealed class MarkdownBody : Panel
     public void AddTitle(string value)
     {
         var view = Paragraphs();
-        Append(view, value + "\n", Theme.Semibold, Theme.Gold);
+        Append(view, value + "\n", Theme.Semibold, Accent);
     }
 
-    public void AddPlainText(string value) => Append(Paragraphs(), value, Theme.Sans, Theme.Ink);
+    public void AddPlainText(string value) => Append(Paragraphs(), value, Theme.Sans, Ink);
 
     public void AddMarkdown(string value)
     {
@@ -73,7 +80,7 @@ internal sealed class MarkdownBody : Panel
     private RichTextBox Paragraphs()
     {
         if (sections.LastOrDefault() is { Header: 0 } previous) return previous.Text;
-        var view = TextView(Theme.Canvas);
+        var view = TextView(() => Theme.Canvas);
         AddSection(new Section(view, view, 0, 0));
         return view;
     }
@@ -121,17 +128,17 @@ internal sealed class MarkdownBody : Panel
         }
         if (block is ThematicBreakBlock)
         {
-            Append(Paragraphs(), "────────\n", Theme.Sans, Theme.Muted);
+            Append(Paragraphs(), "────────\n", Theme.Sans, Muted);
             return;
         }
         if (block is not LeafBlock { Inline: { } inline }) return;
         var heading = block is HeadingBlock;
         var font = block is HeadingBlock { Level: 1 or 2 } ? Theme.Subtitle : heading ? Theme.Semibold : Theme.Sans;
-        var ink = heading ? Theme.Gold : Theme.Ink;
+        var ink = heading ? Accent : Ink;
         var view = Paragraphs();
-        Append(view, prefix, Theme.Sans, Theme.Muted);
+        Append(view, prefix, Theme.Sans, Muted);
         DrawInline(view, inline, font, ink);
-        Append(view, prefix.Length > 0 ? "\n" : "\n\n", Theme.Sans, Theme.Ink);
+        Append(view, prefix.Length > 0 ? "\n" : "\n\n", Theme.Sans, Ink);
     }
 
     private void DrawInline(RichTextBox view, Inline node, Font font, Color color)
@@ -142,7 +149,7 @@ internal sealed class MarkdownBody : Panel
                 Append(view, literal.Content.ToString(), font, color);
                 break;
             case CodeInline code:
-                Append(view, code.Content, Theme.Code, Theme.Gold, Theme.Control);
+                Append(view, code.Content, Theme.Code, Accent, InlineCodeFill);
                 break;
             case LineBreakInline line:
                 Append(view, line.IsHard ? "\n" : " ", font, color);
@@ -225,8 +232,8 @@ internal sealed class MarkdownBody : Panel
 
     private void DrawCode(string code, string? language)
     {
-        var panel = new RoundedSurface { Fill = Theme.Control, Radius = 10 };
-        var toolbar = new Panel { Dock = DockStyle.Top, Height = LogicalToDeviceUnits(34), BackColor = Theme.Control };
+        var panel = new RoundedSurface { Fill = () => Theme.Control, Radius = 10 };
+        var toolbar = new Panel { Dock = DockStyle.Top, Height = LogicalToDeviceUnits(34) }.WithColors(() => Theme.Control);
         var format = Theme.Label(string.IsNullOrWhiteSpace(language) ? (English ? "Code" : "Código") : language, true);
         format.AutoEllipsis = true;
         format.MaximumSize = new Size(LogicalToDeviceUnits(165), 0);
@@ -251,7 +258,7 @@ internal sealed class MarkdownBody : Panel
         };
         toolbar.Controls.Add(format);
         toolbar.Controls.Add(copy);
-        var view = TextView(Theme.Control);
+        var view = TextView(() => Theme.Control);
         view.Font = Theme.Code;
         view.Text = code;
         panel.Controls.Add(view);
@@ -259,11 +266,11 @@ internal sealed class MarkdownBody : Panel
         AddSection(new Section(panel, view, 34, 9));
     }
 
-    private static RichTextBox TextView(Color background) => new()
+    private RichTextBox TextView(Func<Color> background) => new RichTextBox
     {
-        BorderStyle = BorderStyle.None, BackColor = background, ForeColor = Theme.Ink, Font = Theme.Sans,
+        BorderStyle = BorderStyle.None, ForeColor = Ink, Font = Theme.Sans,
         ReadOnly = true, DetectUrls = false, ScrollBars = RichTextBoxScrollBars.None, WordWrap = true
-    };
+    }.WithColors(background);
 
     private static void Append(RichTextBox box, string text, Font font, Color ink, Color? fill = null)
     {
@@ -271,7 +278,7 @@ internal sealed class MarkdownBody : Panel
         box.SelectionStart = box.TextLength;
         box.SelectionFont = font;
         box.SelectionColor = ink;
-        box.SelectionBackColor = fill ?? box.BackColor;
+        box.SelectionBackColor = fill ?? Color.Empty;
         box.AppendText(text);
     }
 }

@@ -1,6 +1,7 @@
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Drawing.Text;
+using System.Runtime.CompilerServices;
 
 namespace NixCode;
 
@@ -27,14 +28,14 @@ internal static class Theme
     public static Color TitleSurface => Pick(AmberTheme.TitleSurface, SystemColors.Control);
     public static Color PopupSurface => Pick(AmberTheme.Cocoa, SystemColors.Menu);
     public static Color PopupEdge => Pick(AmberTheme.Composite(AmberTheme.GlassEdge, PopupSurface), SystemColors.MenuText);
-    public static Color ScrollThumb => Pick("#6A5947", SystemColors.WindowText);
+    public static Color ScrollThumb => Pick(AmberTheme.ScrollThumb, SystemColors.WindowText);
     public static Color ComposerFill => Pick(AmberTheme.Composer, SystemColors.Control);
     public static Color ComposerStroke => Pick(AmberTheme.ComposerEdge, SystemColors.ControlDark);
     public static Color AvatarFill => Pick(AmberTheme.Avatar, SystemColors.Highlight);
     public static Color Hover => Pick(AmberTheme.Composite(Color.FromArgb(13, Color.White), Control), SystemColors.Highlight);
     public static Color Pressed => Pick(AmberTheme.Composite(Color.FromArgb(24, Color.White), Control), SystemColors.Highlight);
     public static Color Edge => Pick(AmberTheme.Composite(AmberTheme.GlassEdge, Control), SystemColors.ControlDark);
-    public static Color FieldEdge => Pick(AmberTheme.Composite(Color.FromArgb(64, 202, 161, 111), AmberTheme.Surface), SystemColors.WindowText);
+    public static Color FieldEdge => Pick(AmberTheme.Composite(Color.FromArgb(64, AmberTheme.GlassEdge), AmberTheme.Surface), SystemColors.WindowText);
     public static Color Ink => Pick(AmberTheme.Text, SystemColors.WindowText);
     public static Color Muted => Pick(AmberTheme.Muted, SystemColors.WindowText);
     public static Color Gold => Pick(AmberTheme.Amber, SystemColors.Highlight);
@@ -66,6 +67,51 @@ internal static class Theme
 
     private static Color Pick(string hex, Color accessible) => Pick(ColorTranslator.FromHtml(hex), accessible);
     internal static Color Pick(Color color, Color accessible) => HighContrast ? accessible : color;
+
+    private sealed class ColorBinding
+    {
+        public Func<Color>? Background;
+        public Func<Color>? Foreground;
+    }
+
+    private static readonly ConditionalWeakTable<Control, ColorBinding> ControlColors = new();
+    private static readonly HashSet<ToolStripDropDown> OpenPopups = [];
+
+    internal static T WithColors<T>(this T control, Func<Color>? background = null, Func<Color>? foreground = null)
+        where T : Control
+    {
+        var colors = ControlColors.GetOrCreateValue(control);
+        if (background is not null) colors.Background = background;
+        if (foreground is not null) colors.Foreground = foreground;
+        RefreshColors(control);
+        return control;
+    }
+
+    internal static void RefreshColors(Control control)
+    {
+        if (!ControlColors.TryGetValue(control, out var colors)) return;
+        if (colors.Background is { } background)
+        {
+            var color = background();
+            if (color != control.BackColor) control.BackColor = color;
+        }
+        if (colors.Foreground is { } foreground)
+        {
+            var color = foreground();
+            if (color != control.ForeColor) control.ForeColor = color;
+        }
+    }
+
+    internal static void RefreshOpenPopups()
+    {
+        foreach (var popup in OpenPopups.ToArray())
+        {
+            popup.BackColor = PopupSurface;
+            popup.ForeColor = Ink;
+            DarkTitleBar.RefreshPopupTint(popup);
+            popup.Invalidate(true);
+        }
+    }
 
     public static FluentButton Button(string title, Action click, bool accent = false, FluentIcon icon = FluentIcon.None)
     {
@@ -103,24 +149,23 @@ internal static class Theme
         return row;
     }
 
-    public static Label Label(string text, bool muted = false) => new()
+    public static Label Label(string text, bool muted = false) => new Label
     {
-        Text = text, AutoSize = true, ForeColor = muted ? Muted : Ink,
-        Margin = new(0, 7, 8, 0), Font = Sans
-    };
+        Text = text, AutoSize = true, Margin = new(0, 7, 8, 0), Font = Sans
+    }.WithColors(foreground: () => muted ? Muted : Ink);
 
-    public static TextBox Field(string placeholder = "") => new()
+    public static TextBox Field(string placeholder = "") => new TextBox
     {
-        BorderStyle = BorderStyle.FixedSingle, BackColor = Control, ForeColor = Ink, PlaceholderText = placeholder,
+        BorderStyle = BorderStyle.FixedSingle, PlaceholderText = placeholder,
         Font = Sans, Margin = new(0, 3, 6, 0)
-    };
+    }.WithColors(() => Control, () => Ink);
 
-    public static RichTextBox TextPanel(bool code = false) => new()
+    public static RichTextBox TextPanel(bool code = false) => new RichTextBox
     {
-        Dock = DockStyle.Fill, BackColor = Canvas, ForeColor = Ink, Font = code ? Code : Sans,
+        Dock = DockStyle.Fill, Font = code ? Code : Sans,
         BorderStyle = BorderStyle.None, ReadOnly = true, WordWrap = !code,
         HideSelection = false, DetectUrls = false, ScrollBars = RichTextBoxScrollBars.Both
-    };
+    }.WithColors(() => Canvas, () => Ink);
 
     public static ContextMenuStrip Menu(bool compactRows = false)
     {
@@ -146,6 +191,7 @@ internal static class Theme
         };
         popup.Opened += (_, _) =>
         {
+            OpenPopups.Add(popup);
             UpdateMenuShape(popup);
             foreach (var label in popup.Controls.OfType<Label>().Where(label => label.Image is not null))
                 StyleMenuScrollLabel(popup, label);
@@ -153,6 +199,8 @@ internal static class Theme
                 if (popup.GetItemAt(popup.Width / 2, y) is ToolStripControlHost { Control: Label { Image: not null } label })
                     StyleMenuScrollLabel(popup, label);
         };
+        popup.Closed += (_, _) => OpenPopups.Remove(popup);
+        popup.Disposed += (_, _) => OpenPopups.Remove(popup);
         popup.SizeChanged += (_, _) => { if (popup.Visible) UpdateMenuShape(popup); };
         popup.ControlAdded += (_, args) =>
         {
@@ -240,8 +288,8 @@ internal static class Theme
         var box = new ComboBox
         {
             DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat,
-            BackColor = Control, ForeColor = Ink, Font = Sans, Margin = new(0, 3, 6, 0)
-        };
+            Font = Sans, Margin = new(0, 3, 6, 0)
+        }.WithColors(() => Control, () => Ink);
         box.Items.AddRange(choices);
         if (choices.Length > 0) box.SelectedIndex = 0;
         return box;
@@ -249,7 +297,7 @@ internal static class Theme
 
     public static void Place(Panel parent, Control body, params Control[] rows)
     {
-        parent.BackColor = Panel;
+        parent.WithColors(() => Panel);
         parent.Controls.Add(body);
         foreach (var control in rows.Reverse()) parent.Controls.Add(control);
     }
@@ -258,7 +306,7 @@ internal static class Theme
     {
         for (var parent = control.Parent; parent is not null; parent = parent.Parent)
         {
-            if (parent is RoundedSurface surface) return Pick(surface.Fill, SystemColors.Control);
+            if (parent is RoundedSurface surface) return Pick(surface.Fill(), SystemColors.Control);
             if (parent.BackColor.A == byte.MaxValue) return parent.BackColor;
         }
         return Canvas;
@@ -466,7 +514,7 @@ internal static class Theme
         protected override void OnRenderSeparator(ToolStripSeparatorRenderEventArgs e)
         {
             var inset = e.ToolStrip!.LogicalToDeviceUnits(12);
-            using var border = new Pen(Pick(AmberTheme.Composite(Color.FromArgb(25, 202, 161, 111), PopupSurface), SystemColors.MenuText));
+            using var border = new Pen(Pick(AmberTheme.Composite(Color.FromArgb(25, AmberTheme.GlassEdge), PopupSurface), SystemColors.MenuText));
             var y = e.Item.Height / 2;
             e.Graphics.DrawLine(border, inset, y, VisibleItemWidth(e.Item, e.ToolStrip) - inset, y);
         }
@@ -566,7 +614,7 @@ internal class FluentButton : Button
     {
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.ResizeRedraw, true);
         SetStyle(ControlStyles.DoubleBuffer | ControlStyles.OptimizedDoubleBuffer, false);
-        ForeColor = Theme.Ink;
+        this.WithColors(foreground: () => Theme.Ink);
         Font = Theme.Sans;
         FlatStyle = FlatStyle.Flat;
         FlatAppearance.BorderSize = 0;
@@ -760,7 +808,7 @@ internal class FluentButton : Button
 internal class RoundedSurface : Panel
 {
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
-    internal Color Fill { get; init; } = Theme.Control;
+    internal Func<Color> Fill { get; init; } = () => Theme.Control;
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     internal int Radius { get; init; } = Theme.SurfaceRadius;
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
@@ -770,7 +818,7 @@ internal class RoundedSurface : Panel
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     internal bool FocusStroke { get; init; }
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
-    internal Color StrokeColor { get; init; } = Theme.Edge;
+    internal Func<Color> StrokeColor { get; init; } = () => Theme.Edge;
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     internal bool ComposerFinish { get; init; }
 
@@ -778,7 +826,7 @@ internal class RoundedSurface : Panel
     {
         DoubleBuffered = true;
         ResizeRedraw = true;
-        BackColor = Theme.Control;
+        this.WithColors(() => Theme.Control);
     }
 
     protected override void OnPaintBackground(PaintEventArgs e)
@@ -802,12 +850,12 @@ internal class RoundedSurface : Panel
                 e.Graphics.FillPath(shade, silhouette);
             }
         }
-        using var fill = new SolidBrush(Theme.Pick(Fill, SystemColors.Control));
+        using var fill = new SolidBrush(Theme.Pick(Fill(), SystemColors.Control));
         e.Graphics.FillPath(fill, shape);
         if (Stroke)
         {
             var focused = FocusStroke && ContainsFocus;
-            using var pen = new Pen(focused ? Theme.Gold : Theme.Pick(StrokeColor, SystemColors.WindowText),
+            using var pen = new Pen(focused ? Theme.Gold : Theme.Pick(StrokeColor(), SystemColors.WindowText),
                 focused ? Math.Max(1, LogicalToDeviceUnits(2)) : 1);
             e.Graphics.DrawPath(pen, shape);
         }

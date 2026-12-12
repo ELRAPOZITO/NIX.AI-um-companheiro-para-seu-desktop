@@ -103,6 +103,8 @@ internal sealed partial class MainWindow
         workspace = selected;
         memory = selectedMemory;
         activeChat = entry;
+        if (before?.Companion != entry.Companion) ChangeModePalette(entry.Companion, before is not null);
+        conversationView.SetMode(entry.Companion);
         conversation = previous;
         options.LastWorkspace = selected?.Root;
         options.LastChat = entry.Archived ? null : entry;

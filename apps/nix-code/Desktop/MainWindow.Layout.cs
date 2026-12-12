@@ -11,17 +11,17 @@ internal sealed partial class MainWindow
     private bool collapseSettingsNavigation;
     private readonly AmberSurfacePanel navigation = new(isSidebarRoot: true) { Dock = DockStyle.Left, Width = AmberTheme.SidebarWidth };
     private readonly Panel navRail = new AmberSurfacePanel { Dock = DockStyle.Left, Width = AmberTheme.RailWidth };
-    private readonly ScrollViewport chatViewport = new() { BackColor = Theme.Panel };
+    private readonly ScrollViewport chatViewport = new ScrollViewport().WithColors(() => Theme.Panel);
     private readonly Panel sideArea = new AmberSurfacePanel(isSidebarRoot: true) { Dock = DockStyle.Left };
     private readonly Panel sideDivider = new AmberSurfacePanel { Dock = DockStyle.Right, Width = 4, Cursor = Cursors.VSplit };
     private readonly Panel searchWrap = new() { Dock = DockStyle.Top, Height = 34, Visible = false };
     private readonly Panel threadHeader = new AmberContentPanel { Dock = DockStyle.Top, Height = 64 };
-    private readonly Panel toolsPane = new() { Dock = DockStyle.Right, Width = 445, BackColor = Theme.Panel };
+    private readonly Panel toolsPane = new Panel { Dock = DockStyle.Right, Width = 445 }.WithColors(() => Theme.Panel);
     private readonly FlowLayoutPanel chatLinks = new AmberSurfaceFlowPanel()
     {
-        WrapContents = false, FlowDirection = FlowDirection.TopDown, BackColor = Theme.Panel,
+        WrapContents = false, FlowDirection = FlowDirection.TopDown,
         Padding = new(13, 5, 2, 8)
-    };
+    }.WithColors(() => Theme.Panel);
     private readonly TextBox searchChats = Theme.Field();
     private readonly FluentButton account = Theme.Button("", () => { }, icon: FluentIcon.Person);
     private readonly FluentButton modelPicker = Theme.Button("", () => { });
@@ -30,11 +30,11 @@ internal sealed partial class MainWindow
     private readonly Button pinChat = Theme.Button("", () => { }, icon: FluentIcon.Pin);
     private readonly Button resumeTask = Theme.Button("", () => { }, icon: FluentIcon.Refresh);
     private readonly Label title = Theme.Label("");
-    private readonly Label activityHint = new()
+    private readonly Label activityHint = new Label
     {
         Dock = DockStyle.Top, Height = 19, TextAlign = ContentAlignment.MiddleCenter,
-        ForeColor = Theme.Muted, Font = Theme.Small
-    };
+        Font = Theme.Small
+    }.WithColors(foreground: () => Theme.Muted);
     private readonly Panel faceHost = new AmberContentPanel();
     private readonly Panel readingColumn = new AmberContentPanel { Dock = DockStyle.Fill };
     private readonly Panel composer = new AmberContentPanel { Dock = DockStyle.Bottom, Height = 127 };
@@ -84,7 +84,7 @@ internal sealed partial class MainWindow
         headerTools.BackColor = Color.Transparent;
         headerTools.Dock = DockStyle.Right;
         title.Font = Theme.Sans;
-        title.ForeColor = Theme.Muted;
+        title.WithColors(foreground: () => Theme.Muted);
         title.MaximumSize = new Size(Ui(390), Ui(28));
         title.AutoEllipsis = true;
         title.Margin = new Padding(Ui(2), Ui(12), Ui(5), 0);
@@ -252,7 +252,7 @@ internal sealed partial class MainWindow
         show.AutoSize = false;
         show.MinimumSize = Size.Empty;
         show.Height = Ui(29);
-        show.ForeColor = Theme.Muted;
+        show.WithColors(foreground: () => Theme.Muted);
         show.Font = Theme.Small;
         footer.Controls.Add(activityHint);
         footer.Controls.Add(stateLabel);
@@ -316,7 +316,7 @@ internal sealed partial class MainWindow
         BuildCompactRail();
         var create = RailButton(L("Novo chat", "New chat"), NewChat, icon: FluentIcon.Compose);
         var tasks = RailButton(L("Tarefas", "Tasks"), () => ToggleTools(1), icon: FluentIcon.Task);
-        var searchBox = new RoundedSurface { Dock = DockStyle.Fill, Radius = Theme.ControlRadius, Fill = Theme.Panel };
+        var searchBox = new RoundedSurface { Dock = DockStyle.Fill, Radius = Theme.ControlRadius, Fill = () => Theme.Panel };
         searchWrap.Padding = new Padding(Ui(11), 1, Ui(8), 1);
         searchWrap.Controls.Add(searchBox);
         var searchIcon = Theme.IconButton(L("Pesquisar conversas", "Search conversations"), FluentIcon.Find, () => searchChats.Focus());
@@ -324,10 +324,10 @@ internal sealed partial class MainWindow
         searchIcon.Width = 33;
         searchBox.Padding = new Padding(0, 1, 8, 0);
         searchChats.BorderStyle = BorderStyle.None;
-        searchChats.BackColor = Theme.Panel;
+        searchChats.WithColors(() => Theme.Panel);
         searchChats.PlaceholderText = L("Pesquisar", "Search");
         searchChats.AccessibleName = searchChats.PlaceholderText;
-        var searchField = new Panel { Dock = DockStyle.Fill, BackColor = Theme.Panel, Padding = new Padding(0, 8, 0, 0) };
+        var searchField = new Panel { Dock = DockStyle.Fill, Padding = new Padding(0, 8, 0, 0) }.WithColors(() => Theme.Panel);
         searchChats.Dock = DockStyle.Top;
         searchChats.TextChanged += (_, _) => { chatListLimit = 8; Guard(RenderChats); chatViewport.ScrollTo(0); };
         searchChats.KeyDown += (_, e) =>
@@ -439,8 +439,8 @@ internal sealed partial class MainWindow
     {
         var box = new RoundedSurface
         {
-            Dock = DockStyle.Fill, Stroke = true, StrokeColor = Theme.ComposerStroke,
-            Fill = Theme.ComposerFill, Radius = AmberTheme.ComposerRadius, ComposerFinish = true
+            Dock = DockStyle.Fill, Stroke = true, StrokeColor = () => Theme.ComposerStroke,
+            Fill = () => Theme.ComposerFill, Radius = AmberTheme.ComposerRadius, ComposerFinish = true
         };
         composer.Controls.Add(box);
         composer.Resize += (_, _) => PlaceNavigationOverlay();
@@ -449,7 +449,7 @@ internal sealed partial class MainWindow
         taskInput.MaxLength = 6000;
         taskInput.ScrollBars = RichTextBoxScrollBars.Vertical;
         taskInput.BorderStyle = BorderStyle.None;
-        taskInput.BackColor = Theme.ComposerFill;
+        taskInput.WithColors(() => Theme.ComposerFill);
         taskInput.Font = Theme.Input;
         taskInput.AccessibleName = L("Envie uma mensagem ao NIX", "Message NIX");
         var placeholder = Theme.Label(L("O que vamos criar hoje?", "What are we creating today?"), true);
@@ -471,7 +471,8 @@ internal sealed partial class MainWindow
             placeholder.Visible = taskInput.TextLength == 0;
             if (job is null) face.Interact();
         };
-        var field = new Panel { Dock = DockStyle.Top, Height = Ui(AmberTheme.ComposerInputHeight), BackColor = Theme.ComposerFill };
+        var field = new Panel { Dock = DockStyle.Top, Height = Ui(AmberTheme.ComposerInputHeight) }
+            .WithColors(() => Theme.ComposerFill);
         field.Controls.Add(taskInput);
         field.Controls.Add(placeholder);
         placeholder.BringToFront();

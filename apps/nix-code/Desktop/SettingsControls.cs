@@ -16,7 +16,7 @@ internal static class SettingsStyle
     internal static Color Heading => Theme.Pick(AmberTheme.Vanilla, SystemColors.WindowText);
     internal static Color Surface => Theme.Pick(AmberTheme.Surface, SystemColors.Window);
     internal static Color Divider => Theme.Pick(
-        AmberTheme.Composite(Color.FromArgb(37, 202, 161, 111), AmberTheme.Espresso), SystemColors.WindowText);
+        AmberTheme.Composite(AmberTheme.GlassEdge, AmberTheme.Espresso), SystemColors.WindowText);
 
     internal static bool AllowsMotion(bool reduced) =>
         !reduced && !Theme.HighContrast && DarkTitleBar.AllowsClientAnimation;
@@ -141,7 +141,7 @@ internal sealed class SettingsSwitch : CheckBox
         using var shape = AmberTheme.Rounded(track, height / 2f);
         var trackColor = Checked ? Theme.Gold : Theme.Pick(AmberTheme.Cocoa, SystemColors.Window);
         var knobColor = Checked ? Theme.Pick(AmberTheme.Espresso, SystemColors.HighlightText) : Theme.Muted;
-        var rim = Theme.Pick(AmberTheme.Composite(Color.FromArgb(101, 202, 161, 111), trackColor), SystemColors.WindowText);
+        var rim = Theme.Pick(AmberTheme.Composite(Color.FromArgb(101, AmberTheme.GlassEdge), trackColor), SystemColors.WindowText);
         if (!Enabled)
         {
             trackColor = Theme.Pick(AmberTheme.Surface, SystemColors.Control);
@@ -254,15 +254,15 @@ internal sealed class SettingsNumber : UserControl
         var minus = Theme.IconButton("−", FluentIcon.Minus, () => Value--);
         var plus = Theme.IconButton("+", FluentIcon.Add, () => Value++);
         minus.MinimumSize = plus.MinimumSize = Size.Empty;
-        var surface = new RoundedSurface { Dock = DockStyle.Fill, Radius = 8, Fill = SettingsStyle.Surface,
-            Stroke = true, StrokeColor = Theme.FieldEdge, FocusStroke = true, BackColor = SettingsStyle.Surface };
+        var surface = new RoundedSurface { Dock = DockStyle.Fill, Radius = 8, Fill = () => SettingsStyle.Surface,
+            Stroke = true, StrokeColor = () => Theme.FieldEdge, FocusStroke = true }.WithColors(() => SettingsStyle.Surface);
         SetStyle(ControlStyles.Selectable, false);
         TabStop = false;
         minus.TabIndex = 0;
         input.TabIndex = 1;
         plus.TabIndex = 2;
         input.Font = SettingsStyle.Body;
-        input.BackColor = SettingsStyle.Surface;
+        input.WithColors(() => SettingsStyle.Surface);
         input.BorderStyle = BorderStyle.None;
         input.MaxLength = 3;
         input.TextAlign = HorizontalAlignment.Center;
@@ -311,7 +311,7 @@ internal sealed class SettingsRows : Panel
     private readonly Label name;
     private readonly Label description;
     private readonly Control[] fields;
-    private readonly Panel divider = new() { BackColor = SettingsStyle.Divider };
+    private readonly Panel divider = new Panel().WithColors(() => SettingsStyle.Divider);
 
     public SettingsRows(string title, string detail, Control[] fields)
     {
@@ -334,9 +334,12 @@ internal sealed class SettingsRows : Panel
 
     public static RoundedSurface Field(TextBox field, int radius = 8)
     {
-        var fill = Theme.Pick(AmberTheme.Surface, SystemColors.Window);
-        var surface = new RoundedSurface { Radius = radius, Fill = fill, Stroke = true, StrokeColor = Theme.FieldEdge, FocusStroke = true };
-        field.BackColor = fill;
+        var surface = new RoundedSurface
+        {
+            Radius = radius, Fill = () => SettingsStyle.Surface, Stroke = true,
+            StrokeColor = () => Theme.FieldEdge, FocusStroke = true
+        };
+        field.WithColors(() => SettingsStyle.Surface);
         field.BorderStyle = BorderStyle.None;
         surface.Controls.Add(field);
         surface.Resize += (_, _) =>
@@ -420,7 +423,7 @@ internal sealed class SettingsShortcuts : Label
     public SettingsShortcuts(params (string Caption, string[] Keys)[] shortcuts)
     {
         Font = SettingsStyle.Small;
-        ForeColor = Theme.Muted;
+        this.WithColors(foreground: () => Theme.Muted);
         Text = string.Join("   ", shortcuts.Select(shortcut => string.Join("+", shortcut.Keys) + " · " + shortcut.Caption.Replace(' ', '\u00A0')));
         AccessibleName = Text;
         AccessibleRole = AccessibleRole.StaticText;

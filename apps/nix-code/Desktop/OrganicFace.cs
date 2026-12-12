@@ -14,14 +14,15 @@ internal sealed class Face : UserControl
     private const string Origin = "https://nix-face.invalid";
     private static readonly JsonSerializerOptions Wire = new(JsonSerializerDefaults.Web);
     private readonly WebView2 browser = new() { Dock = DockStyle.Fill, TabStop = false };
-    private readonly Label fallback = new()
+    private readonly Label fallback = new Label
     {
-        Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, ForeColor = Theme.Gold,
+        Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter,
         Font = Theme.Sans, BackColor = Color.Transparent
-    };
+    }.WithColors(foreground: () => Theme.Gold);
     private object? preferences;
     private string state = "idle";
     private bool ready;
+    private float aiPalette;
     private bool visibleFace = true;
 #if DEBUG
     private TaskCompletionSource<JsonElement>? snapshot;
@@ -32,7 +33,7 @@ internal sealed class Face : UserControl
     {
         Dock = DockStyle.Fill;
         AccessibleName = "NIX";
-        BackColor = Theme.Canvas;
+        this.WithColors(() => Theme.Canvas);
         ResizeRedraw = true;
         browser.DefaultBackgroundColor = Color.Transparent;
         browser.Visible = false;
@@ -94,7 +95,7 @@ internal sealed class Face : UserControl
                 Invalidate();
                 Update();
                 browser.Visible = true;
-                Send(new { mode = state, prefs = preferences, visible = visibleFace });
+                Send(new { mode = state, prefs = preferences, visible = visibleFace, aiPalette });
             };
             web.ProcessFailed += (_, _) => ShowFailure();
             web.NavigationCompleted += (_, e) => { if (!e.IsSuccess) ShowFailure(); };
@@ -165,6 +166,13 @@ internal sealed class Face : UserControl
         if (visibleFace == visible) return;
         visibleFace = visible;
         Send(new { visible });
+    }
+
+    public void SetModePalette(float amount)
+    {
+        if (aiPalette == amount) return;
+        aiPalette = amount;
+        Send(new { aiPalette });
     }
 
     public void Gesture(string gesture) => Send(new { gesture });

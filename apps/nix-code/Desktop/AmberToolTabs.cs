@@ -65,7 +65,7 @@ internal sealed class AmberToolTabs : Panel
             {
                 item.Selected = item == tab;
                 item.TabStop = item == tab;
-                item.ForeColor = item == tab ? Theme.Gold : Theme.Ink;
+                Theme.RefreshColors(item);
                 item.AccessibleDescription = item == tab ? selectedDescription : null;
             }
             LayoutTabs(revealSelection: true);
@@ -80,6 +80,7 @@ internal sealed class AmberToolTabs : Panel
     internal void AddPage(Panel page)
     {
         var button = new TabButton { Text = page.Text };
+        button.WithColors(foreground: () => button.Selected ? Theme.Gold : Theme.Ink);
         button.Click += (_, _) => SelectPage(page);
         button.AutoSize = false;
         button.MinimumSize = Size.Empty;

@@ -1,6 +1,6 @@
 import {
   NixOrganicFaceEngine,
-  resolveOrganicFacePalette, resolveOnlineAwarenessPalette,
+  resolveOrganicFacePalette, resolveOnlineAwarenessPalette, blendOrganicFacePalettes,
 } from "./android/nix-organic-face-physics.mjs";
 import { NixContextualExpressionCoordinator } from "./android/nix-contextual-expressions.mjs";
 import { drawOrganicFaceFrame } from "./android/ui/NixOrganicFace.mjs";
@@ -19,6 +19,9 @@ let reduced = false;
 let speed = 1;
 let intensity = 0.85;
 let palette = resolveOrganicFacePalette();
+const lavender = { ...resolveOrganicFacePalette("custom", "#CEAEF6"), gradStart: "#F9F2FF", gradEnd: "#CEAEF6" };
+let aiNormal = lavender;
+let aiPalette = 0;
 let blue = resolveOnlineAwarenessPalette();
 let green = resolveOnlineAwarenessPalette("#E0FFE8", "#8DE8A7");
 let last = performance.now();
@@ -38,6 +41,10 @@ function configure(prefs) {
     const custom = resolveOrganicFacePalette("custom", prefs.normalEnd);
     palette = { ...custom, gradStart: prefs.normalStart, gradEnd: prefs.normalEnd };
   }
+  const aiGradStart = prefs.normalStart === "#FFF8DB" ? lavender.gradStart : prefs.normalStart;
+  const aiGradEnd = prefs.normalEnd === "#FFF0B1" ? lavender.gradEnd : prefs.normalEnd;
+  const aiGlow = prefs.normalEnd === "#FFF0B1" ? lavender : palette;
+  aiNormal = { ...aiGlow, gradStart: aiGradStart, gradEnd: aiGradEnd };
   blue = resolveOnlineAwarenessPalette(prefs.onlineStart, prefs.onlineEnd);
   green = resolveOnlineAwarenessPalette(prefs.executionStart, prefs.executionEnd);
   engine.setConfig({
@@ -86,7 +93,8 @@ function draw() {
   if (canvas.width !== pixelsWide) canvas.width = pixelsWide;
   if (canvas.height !== pixelsHigh) canvas.height = pixelsHigh;
   const frame = engine.step(dt * speed);
-  const colors = activity.palette(dt, palette, blue, green, reduced);
+  const normal = blendOrganicFacePalettes(palette, aiNormal, aiPalette);
+  const colors = activity.palette(dt, normal, blue, green, reduced);
   const config = engine.getConfig();
   // O Canvas continua inteiro. A área lógica menor reserva espaço físico para
   // o halo dos olhos inclinados, o deslocamento das molas e os acessórios.
@@ -112,6 +120,7 @@ function ensureFrame() {
 bridge?.addEventListener("message", ({ data }) => {
   if (data.snapshot === true) bridge.postMessage({ faceSnapshot: engine.getSnapshot() });
   if (data.prefs) configure(data.prefs);
+  if (Number.isFinite(data.aiPalette)) aiPalette = Math.min(1, Math.max(0, data.aiPalette));
   if (typeof data.mode === "string") present(data.mode);
   if (typeof data.visible === "boolean") {
     visible = data.visible;
