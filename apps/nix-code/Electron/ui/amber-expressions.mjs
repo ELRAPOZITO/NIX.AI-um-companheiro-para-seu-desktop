@@ -117,5 +117,10 @@ export function createAmberExpressionPlayer() {
     };
   }
 
-  return { setExpression, advance };
+  function blinkNow() {
+    blinkStart = clock;
+    nextBlink = clock + 4.1;
+  }
+
+  return { setExpression, advance, blinkNow };
 }

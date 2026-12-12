@@ -70,7 +70,7 @@ function setMode(next: NixMode) {
   if (mode === next) return;
   drafts[mode] = draft.value;
   mode = next;
-  if (mode === 'amber') postFace({ amberExpression: 'neutral' });
+  postFace({ amberExpression: 'neutral' });
   root.dataset.mode = mode;
   const suffix = mode === 'ai' ? 'AI' : 'Amber';
   element('mode-label').textContent = suffix;
@@ -308,7 +308,7 @@ document.addEventListener('click', event => {
     if (mode === 'amber') {
       postFace({ amberExpression: data.gesture === 'celebrate' ? 'happy' : 'wink', amberPreview: true });
     } else {
-      postFace({ gesture: data.gesture });
+      postFace({ gesture: data.gesture, aiBlink: data.gesture === 'wink' });
     }
   }
   if (data.tab !== undefined) chooseTab(Number(data.tab));

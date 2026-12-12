@@ -41,3 +41,11 @@ test('a sequência neutra respira e pisca e respeita o movimento reduzido', () =
   assert.equal(reduced.blink, 1);
   assert.equal(reduced.rise, 0);
 });
+
+test('a piscada solicitada em NIX AI mantém a pose neutra do V2', () => {
+  const player = createAmberExpressionPlayer();
+  player.blinkNow();
+  assert.equal(player.advance(.095, false).blink, 1 - .92);
+  assert.equal(player.advance(.1, false).id, 'neutral');
+  assert.equal(player.advance(.1, true).blink, 1);
+});

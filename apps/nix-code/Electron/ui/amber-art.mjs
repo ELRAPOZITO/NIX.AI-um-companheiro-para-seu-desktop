@@ -5,8 +5,21 @@ for (const outline of amberHandPaths) handPath.addPath(new Path2D(outline));
 const largeSparkle = new Path2D('M0 -10 Q2 -2 10 0 Q2 2 0 10 Q-2 2 -10 0 Q-2 -2 0 -10Z');
 const smallSparkle = new Path2D('M0 -7 Q1.5 -1.5 7 0 Q1.5 1.5 0 7 Q-1.5 1.5 -7 0 Q-1.5 -1.5 0 -7Z');
 const mix = (a, b, opacity) => a + (b - a) * opacity;
+const amberColors = ['#fff8e2', '#fff3bd', '#ffe774', '#e69a34', '#ffd161'];
+const lavenderColors = ['#f9f2ff', '#ead8fc', '#ceaef6', '#9365cd', '#debcff'];
 
-function eyePath(width, height) {
+function mixColors(from, to, progress) {
+  if (progress <= 0) return from;
+  if (progress >= 1) return to;
+  const channels = [1, 3, 5].map(index => Math.round(mix(
+    Number.parseInt(from.slice(index, index + 2), 16),
+    Number.parseInt(to.slice(index, index + 2), 16),
+    progress,
+  )));
+  return 'rgb(' + channels.join(', ') + ')';
+}
+
+function eyePath(width, height, liner) {
   const x = Math.max(2, width) / 2;
   const y = Math.max(2, height) / 2;
   const radius = Math.min(width * .35, y);
@@ -15,9 +28,16 @@ function eyePath(width, height) {
   const path = new Path2D();
   path.moveTo(0, -y);
   path.lineTo(-x + radius, -y);
-  path.quadraticCurveTo(-x + 2, -y, -x - extension, -y - 1.2);
-  path.quadraticCurveTo(-x - extension * .68, -y + depth * .48, -x - 1.5, -y + depth * .89);
-  path.quadraticCurveTo(-x, -y + depth, -x, -y + radius);
+  // O canto arredondado e a ponta do V2 usam o mesmo contorno durante a troca.
+  path.quadraticCurveTo(
+    -x + mix(radius * 2 / 3, 2, liner), -y,
+    -x + mix(radius * 4 / 9, -extension, liner), -y + mix(radius / 9, -1.2, liner),
+  );
+  path.quadraticCurveTo(
+    -x + mix(radius * 2 / 9, -extension * .68, liner), -y + mix(radius * 2 / 9, depth * .48, liner),
+    -x + mix(radius / 9, -1.5, liner), -y + mix(radius * 4 / 9, depth * .89, liner),
+  );
+  path.quadraticCurveTo(-x, -y + mix(radius * 2 / 3, depth, liner), -x, -y + radius);
   path.lineTo(-x, y - radius);
   path.quadraticCurveTo(-x, y, -x + radius, y);
   path.lineTo(x - radius, y);
@@ -49,30 +69,33 @@ function matrix(x, y, angle = 0, side = 1) {
   return new DOMMatrix().translateSelf(x, y).rotateSelf(angle).scaleSelf(side, 1);
 }
 
-function paint(context, path, transform, top, bottom, opacity = 1) {
+function paint(context, colors, path, transform, top, bottom, opacity = 1) {
   context.save();
   context.globalAlpha *= opacity;
   context.transform(transform.a, transform.b, transform.c, transform.d, transform.e, transform.f);
   const gradient = context.createLinearGradient(0, top, 0, bottom);
-  gradient.addColorStop(0, '#fff8e2');
-  gradient.addColorStop(.48, '#fff3bd');
-  gradient.addColorStop(1, '#ffe774');
+  gradient.addColorStop(0, colors[0]);
+  gradient.addColorStop(.48, colors[1]);
+  gradient.addColorStop(1, colors[2]);
   context.fillStyle = gradient;
   context.fill(path);
   context.restore();
 }
 
-function eyeArt(eye, side, blink) {
+function eyeArt(eye, side, blink, liner, offset, aiMix) {
   const height = Math.max(2, eye.h * (eye.h < 35 ? 1 : blink));
-  return [eyePath(eye.w, height), matrix(eye.x, eye.y, eye.angle, side), -height / 2 - 1.2, height / 2];
+  const x = eye.x + (offset?.x ?? 0) * aiMix;
+  const y = eye.y + (offset?.y ?? 0) * aiMix;
+  return [eyePath(eye.w, height, liner), matrix(x, y, eye.angle, side), -height / 2 - 1.2 * liner, height / 2];
 }
 
-export function drawAmberArt(context, size, frame, { eyeScale, glowIntensity, opacity, showStars = false }) {
+export function drawFaceArt(context, size, frame, { eyeScale, glowIntensity, aiMix, motion, showStars = false }) {
   if (size.width <= 8 || size.height <= 8) return;
   const unit = Math.max(.42, Math.min(size.width / 235, size.height / 195, 1.85)) * eyeScale;
   const scale = Math.min(unit, size.width / mix(215, 315, frame.hand));
+  const colors = amberColors.map((color, index) => mixColors(color, lavenderColors[index], aiMix));
+  const liner = 1 - aiMix;
   context.save();
-  context.globalAlpha *= opacity;
   context.translate(size.width / 2, size.height * .43);
   context.scale(scale, scale);
   context.translate(-216, -87.5 + frame.rise);
@@ -82,8 +105,8 @@ export function drawAmberArt(context, size, frame, { eyeScale, glowIntensity, op
 
   const mouth = frame.mouth;
   const parts = [
-    eyeArt(frame.l, 1, frame.blink),
-    eyeArt(frame.r, -1, frame.blink),
+    eyeArt(frame.l, 1, frame.blink, liner, motion?.leftEye, aiMix),
+    eyeArt(frame.r, -1, frame.blink, liner, motion?.rightEye, aiMix),
     [mouthPath(mouth.w, mouth.h, mouth.tip), matrix(mouth.x, mouth.y), -mouth.h / 2, mouth.h / 2],
   ];
   if (frame.hand > .001) {
@@ -99,7 +122,7 @@ export function drawAmberArt(context, size, frame, { eyeScale, glowIntensity, op
     const shape = new Path2D();
     for (const [path, transform] of parts) shape.addPath(path, transform);
     const pixelsPerUnit = Math.hypot(context.getTransform().a, context.getTransform().b);
-    for (const [color, blur, alpha] of [['#e69a34', 7.5, .36], ['#ffd161', 3.8, .84]]) {
+    for (const [color, blur, alpha] of [[colors[3], 7.5, .36], [colors[4], 3.8, .84]]) {
       context.save();
       context.globalAlpha *= glowIntensity * alpha;
       context.fillStyle = color;
@@ -108,6 +131,6 @@ export function drawAmberArt(context, size, frame, { eyeScale, glowIntensity, op
       context.restore();
     }
   }
-  for (const part of parts) paint(context, ...part);
+  for (const part of parts) paint(context, colors, ...part);
   context.restore();
 }
