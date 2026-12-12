@@ -289,17 +289,29 @@ internal sealed partial class MainWindow
 
     private void BuildNavigation()
     {
-        var brand = new AmberBrand { Text = "NIX Amber", Dock = DockStyle.Fill };
+        var selector = BuildModeSelector();
         var badge = brandBar = new AmberSurfacePanel
         {
-            Dock = DockStyle.Top, Height = Ui(AmberTheme.BrandHeight), Padding = new Padding(Ui(14), 0, Ui(12), 0)
+            Dock = DockStyle.Top, Height = Ui(AmberTheme.BrandHeight), Padding = new Padding(Ui(6), 0, Ui(12), 0)
         };
         var search = Theme.IconButton(L("Pesquisar conversas", "Search conversations"), FluentIcon.Find, FocusChatSearch);
         search.Dock = DockStyle.Right;
         search.Width = Ui(26);
         search.MinimumSize = Size.Empty;
-        badge.Controls.Add(brand);
+        badge.Controls.Add(selector);
         badge.Controls.Add(search);
+        void FitSelector()
+        {
+            var inset = Ui(8);
+            selector.Padding = new Padding(inset, 0, inset, 0);
+            var height = Ui(39);
+            var width = Math.Min(Ui(174), badge.ClientSize.Width - badge.Padding.Horizontal - search.Width - Ui(4));
+            selector.Font = width < Ui(163) ? CompactModeSelectorFont : ModeSelectorFont;
+            selector.SetBounds(badge.Padding.Left, Math.Max(0, (badge.Height - height) / 2), Math.Max(1, width), height);
+        }
+        badge.Resize += (_, _) => FitSelector();
+        badge.DpiChangedAfterParent += (_, _) => FitSelector();
+        FitSelector();
 
         BuildCompactRail();
         var create = RailButton(L("Novo chat", "New chat"), NewChat, icon: FluentIcon.Compose);
@@ -476,7 +488,10 @@ internal sealed partial class MainWindow
         sessionPicker.Click += (_, _) =>
         {
             ClearMenu(sessionMenu.Items);
-            AddChoice(sessionMenu, mode, L("Modo", "Mode"), FluentIcon.Task);
+            var modes = new ComposerSubmenu(this, L("Modo", "Mode"), FluentIcon.Task);
+            if (modes.DropDown is ToolStripDropDownMenu modeMenu) modeMenu.ShowCheckMargin = true;
+            AddModeOptions(modes.DropDownItems);
+            sessionMenu.Items.Add(modes);
             AddChoice(sessionMenu, permission, L("Permissões", "Permissions"), FluentIcon.Shield);
             sessionMenu.Items.Add(new ToolStripSeparator());
             var research = new ToolStripMenuItem(L("Pesquisar na Wikipédia", "Search Wikipedia"), null, (_, _) => _ = SearchFromComposerAsync());
@@ -894,7 +909,7 @@ internal sealed partial class MainWindow
 
     protected override bool ProcessCmdKey(ref System.Windows.Forms.Message msg, Keys keyData)
     {
-        if (keyData == Keys.Down && ActiveControl is FluentButton focused && (focused == sessionPicker || focused == modelPicker || focused == account))
+        if (keyData == Keys.Down && ActiveControl is FluentButton focused && (focused == sessionPicker || focused == modelPicker || focused == account || focused == modeSelector))
         {
             focused.PerformClick();
             return true;

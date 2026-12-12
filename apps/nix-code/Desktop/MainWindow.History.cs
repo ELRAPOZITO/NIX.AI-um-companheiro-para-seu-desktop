@@ -52,7 +52,7 @@ internal sealed partial class MainWindow
     private void NewChat()
     {
         var selected = workspace?.Root;
-        OpenChat(Draft(selected, selected is null || mode.SelectedIndex == 1));
+        OpenChat(Draft(selected, InAiMode));
         taskInput.Focus();
     }
 
@@ -104,7 +104,6 @@ internal sealed partial class MainWindow
         memory = selectedMemory;
         activeChat = entry;
         conversation = previous;
-        mode.SelectedIndex = entry.Companion ? 1 : 0;
         options.LastWorkspace = selected?.Root;
         options.LastChat = entry.Archived ? null : entry;
         options.Save();
@@ -143,11 +142,11 @@ internal sealed partial class MainWindow
 
     private void RememberChat(string goal)
     {
-        var current = activeChat ?? Draft(workspace?.Root, mode.SelectedIndex == 1);
+        var current = activeChat ?? Draft(workspace?.Root, InAiMode);
         if (conversation.Count == 0) current = current with { Title = ChatTitle(goal) };
         activeChat = chatCatalog.Commit(current with
         {
-            Updated = DateTimeOffset.UtcNow, Companion = mode.SelectedIndex == 1
+            Updated = DateTimeOffset.UtcNow
         });
         options.LastChat = activeChat;
         options.Save();

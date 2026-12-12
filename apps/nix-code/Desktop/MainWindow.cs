@@ -25,7 +25,6 @@ internal sealed partial class MainWindow : Form, IMessageFilter
     private readonly TextBox commandInput = Theme.Field();
     private readonly Label workspaceLabel = Theme.Label("", true);
     private readonly Label stateLabel = Theme.Label("");
-    private readonly ComboBox mode;
     private readonly ComboBox permission;
     private readonly ComboBox profiles;
     private readonly FluentButton stop;
@@ -58,8 +57,6 @@ internal sealed partial class MainWindow : Form, IMessageFilter
         StartPosition = FormStartPosition.CenterScreen;
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
 
-        mode = Theme.Combo("NIX Amber", "NIX Companion");
-        mode.Width = 135;
         permission = Theme.Combo(L("Somente leitura", "Read-only"), L("Assistido", "Assisted"),
             L("Autônomo no workspace", "Workspace autonomy"), L("Avançado", "Advanced"));
         permission.Width = 195;
@@ -76,7 +73,7 @@ internal sealed partial class MainWindow : Form, IMessageFilter
         };
         stop = Theme.IconButton(L("Interromper", "Stop"), FluentIcon.Stop, () => job?.Cancel(), true);
         stop.Enabled = false;
-        idleControls.AddRange([mode, permission, profiles]);
+        idleControls.AddRange([permission, profiles]);
 
         BuildLayout();
         FormClosing += OnClosingWindow;
@@ -204,6 +201,7 @@ internal sealed partial class MainWindow : Form, IMessageFilter
 
     private void PopulateStatus()
     {
+        UpdateModeSelector();
         workspaceLabel.Text = workspace is null ? L("Conversa local", "Local conversation") :
             L("Workspace  ·  ", "Workspace  ·  ") + Path.GetFileName(workspace.Root);
         workspaceLabel.MaximumSize = new Size(280, 24);
@@ -343,7 +341,7 @@ internal sealed partial class MainWindow : Form, IMessageFilter
         using var picker = new OpenFileDialog { InitialDirectory = workspace.Root, CheckFileExists = true };
         if (picker.ShowDialog(this) != DialogResult.OK) return;
         var file = workspace.Read(Path.GetRelativePath(workspace.Root, picker.FileName));
-        if (mode.SelectedIndex == 0)
+        if (!InAiMode)
             taskInput.AppendText($"\n{L("Arquivo de referência", "Reference file")}: {file.Path}");
         else
             taskInput.AppendText($"\n{file.Path}\n" + ToolRegistry.Fit(file.Text, 2500));
@@ -353,7 +351,7 @@ internal sealed partial class MainWindow : Form, IMessageFilter
     {
         if (job is not null) return;
         var draft = taskInput.Text;
-        if (mode.SelectedIndex == 0 && workspace is null)
+        if (!InAiMode && workspace is null)
         {
             try
             {
@@ -379,7 +377,7 @@ internal sealed partial class MainWindow : Form, IMessageFilter
         var goal = saved?.Goal ?? taskInput.Text.Trim();
         if (goal.Length == 0) return;
         if (saved is not null && Confirm(new("resume", saved.Goal + "\n" + (saved.InFlight ?? ""), Risk.Read)) == false) return;
-        var companion = mode.SelectedIndex == 1 && !resume;
+        var companion = InAiMode && !resume;
         await WorkAsync(async ct =>
         {
             taskInput.Clear();

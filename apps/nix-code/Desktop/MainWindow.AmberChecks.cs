@@ -221,8 +221,7 @@ internal sealed partial class MainWindow
                 {
                     if (!File.Exists(options.Runtime) || !File.Exists(options.Models[options.Profile]))
                         throw new InvalidOperationException("runtime e modelo do perfil de teste indisponíveis");
-                    NewChat();
-                    mode.SelectedIndex = 1;
+                    OpenChat(Draft(workspace?.Root, true));
                     taskInput.Text = "Escreva uma frase curta e direta sobre o céu azul em português.";
                     Stage stage = Stage.Idle;
                     visualObserved = activity => stage = activity.Stage;

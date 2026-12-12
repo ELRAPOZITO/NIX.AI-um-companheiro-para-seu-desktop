@@ -113,8 +113,7 @@ internal sealed partial class MainWindow
         Require(workspace is not null && File.Exists(Path.Combine(workspace.Root, "test.mjs")), "Fixture de agente");
         var previousDistro = options.Wsl;
         options.Wsl = null;
-        mode.SelectedIndex = 0;
-        NewChat();
+        OpenChat(Draft(workspace?.Root, false));
         var receipts = new List<Stage>();
         Stage current = Stage.Idle;
         var stageAt = Environment.TickCount64;

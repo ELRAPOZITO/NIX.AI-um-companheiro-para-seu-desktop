@@ -348,23 +348,3 @@ internal sealed class AmberSurfaceFlowPanel : FlowLayoutPanel
     protected override void OnPaintBackground(PaintEventArgs e) =>
         AmberTheme.PaintSidebar(this, e.Graphics, e.ClipRectangle);
 }
-
-internal sealed class AmberBrand : Label
-{
-    protected override void OnPaint(PaintEventArgs e)
-    {
-        if (Width < 2 || Height < 2) return;
-        AmberTheme.PaintSidebar(this, e.Graphics, ClientRectangle);
-        const TextFormatFlags flags = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix;
-        var primary = Theme.Brand;
-        var name = TextRenderer.MeasureText(e.Graphics, "NIX", primary, Size.Empty, flags);
-        var suffix = TextRenderer.MeasureText(e.Graphics, "Amber", Theme.Sans, Size.Empty, flags);
-        var gap = LogicalToDeviceUnits(6);
-        var stack = name.Width + gap + suffix.Width > Width;
-        var y = (Height - name.Height - (stack ? suffix.Height : 0)) / 2;
-        TextRenderer.DrawText(e.Graphics, "NIX", primary, new Point(0, y), Theme.HighContrast ? Theme.Ink : AmberTheme.BrandGold, flags);
-        TextRenderer.DrawText(e.Graphics, "Amber", Theme.Sans,
-            new Point(stack ? 0 : name.Width + gap, stack ? y + name.Height : y + (name.Height - suffix.Height) / 2),
-            Theme.Muted, flags);
-    }
-}
