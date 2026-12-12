@@ -46,6 +46,8 @@ internal static class AmberTheme
     private static readonly Color[] Sidebar = (Color[])AmberSidebar.Clone();
     private static readonly Color[] ContentGradient = (Color[])AmberContent.Clone();
 
+    private static int paletteRevision;
+
     internal static float AiAmount { get; private set; }
     internal static Color Espresso => EspressoColor.Current;
     internal static Color Cocoa => CocoaColor.Current;
@@ -80,6 +82,7 @@ internal static class AmberTheme
     {
         if (AiAmount == amount) return;
         AiAmount = amount;
+        paletteRevision++;
         for (var index = 0; index < SidebarStops.Length; index++)
         {
             Sidebar[index] = Mix(AmberSidebar[index], AiSidebar[index], amount);
@@ -246,105 +249,76 @@ internal static class AmberTheme
 
     internal sealed class GradientCache : IDisposable
     {
-        private readonly GradientLayer amberSidebar = new();
-        private readonly GradientLayer aiSidebar = new();
-        private readonly GradientLayer amberContent = new();
-        private readonly GradientLayer aiContent = new();
+        private Bitmap? sidebar;
+        private Bitmap? content;
+        private OpaqueGradientBlit? sidebarBlit;
+        private OpaqueGradientBlit? contentBlit;
+        private int sidebarRevision;
+        private int contentRevision;
 
         internal void Paint(Graphics graphics, Rectangle bounds, Rectangle area, Color[] stops, bool sizing)
         {
-            var sidebar = ReferenceEquals(stops, Sidebar);
-            var amber = sidebar ? amberSidebar : amberContent;
-            var ai = sidebar ? aiSidebar : aiContent;
-            var amberStops = sidebar ? AmberSidebar : AmberContent;
-            var aiStops = sidebar ? AiSidebar : AiContent;
-
-            if (AiAmount == 0)
-                amber.Paint(graphics, bounds, area, amberStops, sizing);
-            else if (AiAmount == 1)
-                ai.Paint(graphics, bounds, area, aiStops, sizing);
-            else
+            var isSidebar = ReferenceEquals(stops, Sidebar);
+            ref var cache = ref (isSidebar ? ref sidebar : ref content);
+            ref var blit = ref (isSidebar ? ref sidebarBlit : ref contentBlit);
+            ref var revision = ref (isSidebar ? ref sidebarRevision : ref contentRevision);
+            if (cache is null || revision != paletteRevision || (!sizing && cache.Size != area.Size))
             {
-                // Os dois degradês compartilham a geometria. Mistura as cópias opacas já renderizadas
-                // para evitar alocar bitmaps do tamanho da janela a cada quadro da transição.
-                amber.Ensure(area.Size, amberStops, sizing);
-                ai.Ensure(area.Size, aiStops, sizing);
-                var origin = new Point(bounds.X - area.X, bounds.Y - area.Y);
-                var alpha = (byte)MathF.Round(AiAmount * 255);
-                if (amber.Size != area.Size || ai.Size != area.Size ||
-                    !amber.Draw(graphics, bounds, origin) || !ai.Draw(graphics, bounds, origin, alpha))
-                    PaintRootDirect(graphics, bounds, area, stops);
+                var next = Render(area.Size, stops);
+                blit?.Dispose();
+                cache?.Dispose();
+                cache = next;
+                revision = paletteRevision;
+                blit = OpaqueGradientBlit.Create(next);
             }
+
+            if (cache.Size == area.Size &&
+                blit?.Draw(graphics, bounds, new Point(bounds.X - area.X, bounds.Y - area.Y)) == true)
+                return;
+
+            // Durante o arraste, usa o degradê nas mesmas coordenadas relativas.
+            var scaleX = (float)cache.Width / area.Width;
+            var scaleY = (float)cache.Height / area.Height;
+            var source = new RectangleF((bounds.X - area.X) * scaleX, (bounds.Y - area.Y) * scaleY,
+                bounds.Width * scaleX, bounds.Height * scaleY);
+            // Os dois degradês são opacos. A cópia não precisa mesclar o destino.
+            var state = graphics.Save();
+            try
+            {
+                graphics.CompositingMode = CompositingMode.SourceCopy;
+                graphics.InterpolationMode = InterpolationMode.NearestNeighbor;
+                graphics.PixelOffsetMode = PixelOffsetMode.Half;
+                graphics.DrawImage(cache, bounds, source, GraphicsUnit.Pixel);
+            }
+            finally { graphics.Restore(state); }
+        }
+
+        private static Bitmap Render(Size size, Color[] stops)
+        {
+            var next = new Bitmap(size.Width, size.Height,
+                System.Drawing.Imaging.PixelFormat.Format32bppRgb);
+
+            try
+            {
+                using var target = Graphics.FromImage(next);
+                var full = new Rectangle(Point.Empty, size);
+                PaintRootDirect(target, full, full, stops);
+                return next;
+            }
+            catch
+            {
+                next.Dispose();
+                throw;
+            }
+
         }
 
         public void Dispose()
         {
-            amberSidebar.Dispose();
-            aiSidebar.Dispose();
-            amberContent.Dispose();
-            aiContent.Dispose();
-        }
-
-        private sealed class GradientLayer : IDisposable
-        {
-            private Bitmap? cache;
-            private OpaqueGradientBlit? blit;
-
-            internal Size Size => cache?.Size ?? Size.Empty;
-
-            internal void Ensure(Size size, Color[] stops, bool sizing)
-            {
-                if (cache is not null && (sizing || cache.Size == size)) return;
-
-                var next = new Bitmap(size.Width, size.Height, System.Drawing.Imaging.PixelFormat.Format32bppRgb);
-                try
-                {
-                    using var target = Graphics.FromImage(next);
-                    var full = new Rectangle(Point.Empty, size);
-                    PaintRootDirect(target, full, full, stops);
-                }
-                catch
-                {
-                    next.Dispose();
-                    throw;
-                }
-
-                Dispose();
-                cache = next;
-                blit = OpaqueGradientBlit.Create(next);
-            }
-
-            internal bool Draw(Graphics graphics, Rectangle bounds, Point origin, byte alpha = 255) =>
-                blit?.Draw(graphics, bounds, origin, alpha) == true;
-
-            internal void Paint(Graphics graphics, Rectangle bounds, Rectangle area, Color[] stops, bool sizing)
-            {
-                Ensure(area.Size, stops, sizing);
-                var bitmap = cache!;
-                if (bitmap.Size == area.Size && Draw(graphics, bounds, new Point(bounds.X - area.X, bounds.Y - area.Y)))
-                    return;
-
-                // Durante o arraste, usa o degradê nas mesmas coordenadas relativas.
-                var scaleX = (float)bitmap.Width / area.Width;
-                var scaleY = (float)bitmap.Height / area.Height;
-                var source = new RectangleF((bounds.X - area.X) * scaleX, (bounds.Y - area.Y) * scaleY,
-                    bounds.Width * scaleX, bounds.Height * scaleY);
-                var state = graphics.Save();
-                try
-                {
-                    graphics.CompositingMode = CompositingMode.SourceCopy;
-                    graphics.InterpolationMode = InterpolationMode.NearestNeighbor;
-                    graphics.PixelOffsetMode = PixelOffsetMode.Half;
-                    graphics.DrawImage(bitmap, bounds, source, GraphicsUnit.Pixel);
-                }
-                finally { graphics.Restore(state); }
-            }
-
-            public void Dispose()
-            {
-                blit?.Dispose();
-                cache?.Dispose();
-            }
+            sidebarBlit?.Dispose();
+            contentBlit?.Dispose();
+            sidebar?.Dispose();
+            content?.Dispose();
         }
     }
 
