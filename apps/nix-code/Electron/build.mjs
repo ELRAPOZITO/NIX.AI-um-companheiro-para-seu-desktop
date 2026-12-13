@@ -6,6 +6,9 @@ import { fileURLToPath } from 'node:url';
 const project = dirname(fileURLToPath(import.meta.url));
 const shared = resolve(process.env.NIX_AMBER_SOURCE ?? join(project, '..'));
 const dist = join(project, 'dist');
+const cloudOrigin = process.env.NIX_CLOUD_ORIGIN ?? '';
+if (cloudOrigin && !/^https:\/\/[a-z0-9-]+\.[a-z0-9-]+\.workers\.dev$/.test(cloudOrigin))
+  throw new Error('Informe uma origem HTTPS workers.dev para o NIX Cloud.');
 
 function run(script, args) {
   const result = spawnSync(process.execPath, [script, ...args], { cwd: project, stdio: 'inherit' });
@@ -13,6 +16,7 @@ function run(script, args) {
 }
 
 run(join(project, 'node_modules/typescript/bin/tsc'), ['-p', 'tsconfig.json']);
+await writeFile(join(dist, 'nix-cloud-origin.json'), JSON.stringify({ origin: cloudOrigin }));
 const intelligence = spawnSync('dotnet', ['publish', join(project, 'Intelligence/NIX.ChatBridge.csproj'),
   '-c', 'Release', '--self-contained', 'false', '--artifacts-path', join(project, '.chat-build'),
   '-o', join(dist, 'intelligence'), '-p:DebugType=None', '-p:NuGetAudit=false',

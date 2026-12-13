@@ -1,18 +1,25 @@
 import { spawn } from 'node:child_process';
 import type { ChildProcessWithoutNullStreams } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { dialog, safeStorage } from 'electron';
 import type { BrowserWindow } from 'electron';
 import type { ChatMessage, ChatMode, ChatProgress, ChatResult, ModelStatus } from './chat-contract.js';
+import { activateNixCloud, isNixTicket, nixCloudOrigin } from './nix-cloud.js';
 
 type ModelFile = 'runtime' | 'model';
 type ModelPaths = Partial<Record<ModelFile, string>>;
-type ModelSettings = ModelPaths & { models?: string[]; provider?: 'gemini'; geminiSecret?: string };
+type CloudSession = { origin: string; secret: string; expiresAt: number };
+type ModelSettings = ModelPaths & {
+  models?: string[]; provider?: 'gemini' | 'nix-cloud'; geminiSecret?: string;
+  nixCloud?: CloudSession; nixVerifier?: string;
+};
 type Pending = { id: number; sent: boolean; progress: (event: ChatProgress) => void; finish: (event: ChatResult) => void };
 const localServer = Boolean(process.env.NIX_CHAT_ENDPOINT && process.env.NIX_CHAT_MODEL);
 const geminiName = 'Gemini 3.5 Flash-Lite';
+const cloudName = 'Gemini 3.5 Flash-Lite · NIX';
 const validGeminiKey = /^[A-Za-z0-9._-]{20,512}$/;
 
 function validPath(value: unknown, kind: ModelFile): value is string {
@@ -35,6 +42,7 @@ export class CompanionChat {
   private closed = false;
   private nextId = 0;
   private readonly settings: string;
+  private readonly cloudOrigin = nixCloudOrigin();
   private readonly loaded: Promise<void>;
 
   constructor(profile: string) {
@@ -50,9 +58,15 @@ export class CompanionChat {
       }
       const models = Array.isArray(file?.models) ? file.models.filter(path => validPath(path, 'model')) : [];
       this.paths.models = [...new Set(this.paths.model ? [...models, this.paths.model] : models)];
-      if (file?.provider === 'gemini') this.paths.provider = 'gemini';
+      if (file?.provider === 'gemini' || (file?.provider === 'nix-cloud' && this.cloudOrigin))
+        this.paths.provider = file.provider;
       if (typeof file?.geminiSecret === 'string' && file.geminiSecret.length <= 8192)
         this.paths.geminiSecret = file.geminiSecret;
+      if (typeof file?.nixCloud?.origin === 'string' && typeof file.nixCloud.secret === 'string'
+        && file.nixCloud.secret.length <= 8192 && Number.isSafeInteger(file.nixCloud.expiresAt))
+        this.paths.nixCloud = file.nixCloud;
+      if (typeof file?.nixVerifier === 'string' && file.nixVerifier.length <= 8192)
+        this.paths.nixVerifier = file.nixVerifier;
     } catch { /* um perfil novo começa sem modelo */ }
   }
 
@@ -63,19 +77,26 @@ export class CompanionChat {
       Promise.all([runtime, model].map(path => stat(path).then(file => file.isFile(), () => false))),
       Promise.all(models.map(path => stat(path).then(file => file.isFile(), () => false))),
     ]);
-    const isGemini = provider === 'gemini';
     const geminiConfigured = Boolean(geminiSecret);
+    const nixCloudConfigured = this.nixCloudReady();
     const options: ModelStatus['models'] = localServer
-      ? [{ id: 'local', name: process.env.NIX_CHAT_MODEL!, active: !isGemini }]
+      ? [{ id: 'local', name: process.env.NIX_CHAT_MODEL!, active: !provider }]
       : models.flatMap((path, id) =>
-        available[id] ? [{ id, name: basename(path), active: !isGemini && path === model }] : []);
-    options.push({ id: 'gemini', name: geminiName, active: isGemini });
-    return { localServer, provider: isGemini ? 'gemini' : 'local', geminiConfigured,
-      ready: isGemini ? geminiConfigured : localServer || files.every(Boolean),
+        available[id] ? [{ id, name: basename(path), active: !provider && path === model }] : []);
+    if (this.cloudOrigin) options.unshift({ id: 'nix-cloud', name: cloudName, active: provider === 'nix-cloud' });
+    options.push({ id: 'gemini', name: geminiName, active: provider === 'gemini' });
+    return { localServer, provider: provider ?? 'local', geminiConfigured, nixCloudConfigured,
+      ready: provider === 'nix-cloud' ? nixCloudConfigured : provider === 'gemini' ? geminiConfigured : localServer || files.every(Boolean),
       runtime: files[0] ? basename(runtime) : '',
-      model: isGemini ? geminiName : localServer ? process.env.NIX_CHAT_MODEL! : files[1] ? basename(model) : '',
+      model: provider === 'nix-cloud' ? cloudName : provider === 'gemini' ? geminiName
+        : localServer ? process.env.NIX_CHAT_MODEL! : files[1] ? basename(model) : '',
       models: options,
     };
+  }
+
+  private nixCloudReady() {
+    const cloud = this.paths.nixCloud;
+    return Boolean(cloud && cloud.origin === this.cloudOrigin && cloud.expiresAt > Date.now() / 1000);
   }
 
   private async save(updated: ModelSettings) {
@@ -93,6 +114,11 @@ export class CompanionChat {
       if (id === 'gemini') {
         if (this.paths.geminiSecret && this.paths.provider !== 'gemini')
           await this.save({ ...this.paths, provider: 'gemini' });
+        return this.status();
+      }
+      if (id === 'nix-cloud') {
+        if (this.nixCloudReady() && this.paths.provider !== 'nix-cloud')
+          await this.save({ ...this.paths, provider: 'nix-cloud' });
         return this.status();
       }
       if (id === 'local' && localServer) {
@@ -117,7 +143,8 @@ export class CompanionChat {
     this.choosing = true;
     try {
       if (key === null) {
-        await this.save({ ...this.paths, provider: undefined, geminiSecret: undefined });
+        const provider = this.paths.provider === 'gemini' ? undefined : this.paths.provider;
+        await this.save({ ...this.paths, provider, geminiSecret: undefined });
       } else {
         if (typeof key !== 'string' || !validGeminiKey.test(key))
           throw new Error('Formato de chave inválido.');
@@ -125,6 +152,39 @@ export class CompanionChat {
           throw new Error('A proteção de credenciais do Windows está indisponível.');
         const encrypted = await safeStorage.encryptStringAsync(key);
         await this.save({ ...this.paths, provider: 'gemini', geminiSecret: encrypted.toString('base64') });
+      }
+      return this.status();
+    } finally {
+      this.choosing = false;
+    }
+  }
+
+  async configureNixCloud(code: unknown): Promise<ModelStatus> {
+    await this.loaded;
+    if (!this.cloudOrigin || this.choosing || this.pending || this.closed) throw new Error('A ativação está indisponível.');
+    this.choosing = true;
+    try {
+      if (code === null) {
+        const provider = this.paths.provider === 'nix-cloud' ? undefined : this.paths.provider;
+        await this.save({ ...this.paths, provider, nixCloud: undefined, nixVerifier: undefined });
+      } else {
+        if (!isNixTicket(code)) throw new Error('Confira o formato do convite NIX.');
+        if (process.platform !== 'win32' || !await safeStorage.isAsyncEncryptionAvailable())
+          throw new Error('A proteção de credenciais do Windows está indisponível.');
+        let verifier = '';
+        if (this.paths.nixVerifier) {
+          const encrypted = Buffer.from(this.paths.nixVerifier, 'base64');
+          verifier = (await safeStorage.decryptStringAsync(encrypted).catch(() => undefined))?.result ?? '';
+        }
+        if (!/^[A-Za-z0-9_-]{43}$/.test(verifier)) {
+          verifier = randomBytes(32).toString('base64url');
+          const encrypted = await safeStorage.encryptStringAsync(verifier);
+          await this.save({ ...this.paths, nixVerifier: encrypted.toString('base64') });
+        }
+        const session = await activateNixCloud(this.cloudOrigin, code, verifier);
+        const encrypted = await safeStorage.encryptStringAsync(session.token);
+        await this.save({ ...this.paths, provider: 'nix-cloud', nixVerifier: undefined,
+          nixCloud: { origin: this.cloudOrigin, secret: encrypted.toString('base64'), expiresAt: session.expiresAt } });
       }
       return this.status();
     } finally {
@@ -180,6 +240,8 @@ export class CompanionChat {
 
   private async start(id: number, mode: ChatMode, history: ChatMessage[]) {
     let geminiKey: string | undefined;
+    let nixCloudToken: string | undefined;
+    let nixCloudUrl: string | undefined;
     if (this.paths.provider === 'gemini') {
       try {
         const decrypted = await safeStorage.decryptStringAsync(Buffer.from(this.paths.geminiSecret!, 'base64'));
@@ -188,6 +250,18 @@ export class CompanionChat {
       } catch {
         if (this.pending?.id === id)
           this.finish({ kind: 'error', text: 'Não foi possível ler a chave do Gemini. Salve-a novamente em Inteligência.' });
+        return;
+      }
+    } else if (this.paths.provider === 'nix-cloud') {
+      try {
+        if (!this.nixCloudReady()) throw new Error();
+        const decrypted = await safeStorage.decryptStringAsync(Buffer.from(this.paths.nixCloud!.secret, 'base64'));
+        if (!isNixTicket(decrypted.result)) throw new Error();
+        nixCloudToken = decrypted.result;
+        nixCloudUrl = this.cloudOrigin;
+      } catch {
+        if (this.pending?.id === id)
+          this.finish({ kind: 'error', text: 'Ative o NIX Cloud no seletor de Inteligência.' });
         return;
       }
     } else {
@@ -202,7 +276,8 @@ export class CompanionChat {
     try {
       const child = this.worker();
       this.pending.sent = true;
-      this.write(child, { op: 'send', id, mode, messages: history, runtime: this.paths.runtime, model: this.paths.model, geminiKey });
+      this.write(child, { op: 'send', id, mode, messages: history, runtime: this.paths.runtime, model: this.paths.model,
+        geminiKey, nixCloudToken, nixCloudUrl });
     } catch {
       this.finish({ kind: 'error', text: 'Não foi possível iniciar a ponte de conversa.' });
     }

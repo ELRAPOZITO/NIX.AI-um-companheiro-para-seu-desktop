@@ -1,0 +1,4 @@
+/.dev.vars*
+/.wrangler/
+/.npm-cache/
+/node_modules/

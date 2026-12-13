@@ -1,0 +1,22 @@
+name = "nix-amber-gemini"
+main = "worker.mjs"
+compatibility_date = "2026-11-30"
+workers_dev = true
+preview_urls = false
+
+[observability]
+enabled = false
+
+[vars]
+NIX_RPM = "4"
+NIX_RPD = "20"
+NIX_PERSON_RPM = "2"
+NIX_PERSON_RPD = "8"
+
+[[durable_objects.bindings]]
+name = "QUOTAS"
+class_name = "NixQuotas"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["NixQuotas"]

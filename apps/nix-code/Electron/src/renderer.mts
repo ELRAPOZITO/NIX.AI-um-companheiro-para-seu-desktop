@@ -13,6 +13,7 @@ declare const amberWindow: {
   chooseChatFile(kind: 'runtime' | 'model'): Promise<ModelStatus>;
   selectChatModel(id: ModelId): Promise<ModelStatus>;
   configureGemini(key: string | null): Promise<ModelStatus>;
+  configureNixCloud(code: string | null): Promise<ModelStatus>;
   chatSend(mode: NixMode, provider: ChatProvider, messages: ChatMessage[]): Promise<ChatResult>;
   chatCancel(): Promise<void>;
   onChatProgress(notify: (event: ChatProgress) => void): void;
@@ -54,7 +55,7 @@ const faceSize = element<HTMLInputElement>('face-size');
 const mobile = matchMedia('(max-width: 659px)');
 const systemReduce = matchMedia('(prefers-reduced-motion: reduce)');
 const drafts: Record<NixMode, string> = { amber: '', ai: '' };
-type ChatEntry = ChatMessage & { provider: ChatProvider };
+type ChatEntry = ChatMessage & { provider: ChatProvider; cloudSession?: number };
 type PendingReply = { mode: NixMode; question: string; text: string; status: string };
 type ReplyView = {
   call: PendingReply; question: HTMLElement; answer: HTMLElement;
@@ -64,6 +65,9 @@ const messages: Record<NixMode, ChatEntry[]> = { amber: [], ai: [] };
 const notices: Record<NixMode, string> = { amber: '', ai: '' };
 let chatProvider: ChatProvider = 'local';
 let geminiConfigured = false;
+let nixCloudConfigured = false;
+let activatingNixCloud = false;
+let cloudSession = 0;
 let replying: PendingReply | undefined;
 let renderedEntries: ChatEntry[] | undefined;
 let renderedCount = 0;
@@ -272,16 +276,19 @@ function showModelNotice(text: string) {
 function showModel(status: ModelStatus) {
   chatProvider = status.provider;
   geminiConfigured = status.geminiConfigured;
+  nixCloudConfigured = status.nixCloudConfigured;
   const name = modelName(status.model);
   modelLabel.textContent = name || 'Inteligência';
   modelButton.title = status.model;
   modelButton.toggleAttribute('data-configured', Boolean(name));
   modelButton.setAttribute('aria-label', name ? 'Selecionar inteligência. Modelo ativo: ' + name : 'Selecionar inteligência');
-  showModelNotice(status.provider === 'gemini' ? 'As mensagens do Gemini são processadas pelo Google.'
+  showModelNotice(status.provider === 'nix-cloud' ? 'As mensagens passam pelo servidor do NIX e são processadas pelo Google.'
+    : status.provider === 'gemini' ? 'As mensagens do Gemini são processadas pelo Google.'
     : status.localServer ? 'Servidor local configurado.'
     : !status.runtime ? 'Configure o llama.cpp para usar um modelo local.' : '');
   element('model-files').hidden = status.localServer;
   element('manage-gemini').hidden = !geminiConfigured;
+  element('manage-nix-cloud').hidden = !nixCloudConfigured;
   element('runtime-label').textContent = status.runtime ? 'Trocar runtime llama.cpp…' : 'Configurar llama.cpp…';
   modelList.hidden = !status.models.length;
   const options = status.models.map(model => {
@@ -294,10 +301,10 @@ function showModel(status: ModelStatus) {
     const label = document.createElement('span');
     label.className = 'model-name';
     label.textContent = modelName(model.name);
-    if (model.id === 'gemini') {
+    if (model.id === 'gemini' || model.id === 'nix-cloud') {
       const source = document.createElement('small');
       source.className = 'model-source';
-      source.textContent = 'Nuvem';
+      source.textContent = model.id === 'nix-cloud' ? 'Convite NIX' : 'Chave própria';
       label.append(source);
     }
     const check = document.createElement('span');
@@ -324,10 +331,19 @@ async function updateModel(request: Promise<ModelStatus>, closeMenu = false) {
   }
 }
 
-function openGeminiDialog() {
+function openGeminiDialog(nix = false) {
   dismiss(modelMenu, true);
+  activatingNixCloud = nix;
   geminiError.hidden = true;
-  geminiRemove.hidden = !geminiConfigured;
+  element('gemini-title').textContent = nix ? 'Gemini pelo NIX' : 'Gemini 3.5 Flash-Lite';
+  element('gemini-detail').textContent = nix
+    ? 'Use o convite do NIX uma vez. As mensagens deste modo passam pelo NIX e pelo Google.'
+    : 'Com o Gemini selecionado, suas mensagens e o contexto desta conversa com o Gemini são enviados ao Google.';
+  element('gemini-label').textContent = nix ? 'Convite do NIX' : 'Chave da API do Google AI Studio';
+  geminiSave.textContent = nix ? 'Ativar e selecionar' : 'Salvar e selecionar';
+  geminiRemove.textContent = nix ? 'Desconectar' : 'Remover chave';
+  geminiKey.maxLength = nix ? 950 : 512;
+  geminiRemove.hidden = nix ? !nixCloudConfigured : !geminiConfigured;
   geminiDialog.showModal();
 }
 
@@ -337,11 +353,15 @@ async function updateGeminiKey(key: string | null) {
   geminiKey.value = '';
   geminiError.hidden = true;
   try {
-    showModel(await amberWindow.configureGemini(key));
+    showModel(await (activatingNixCloud ? amberWindow.configureNixCloud(key) : amberWindow.configureGemini(key)));
+    if (activatingNixCloud) cloudSession++;
     geminiDialog.close();
   } catch {
-    geminiError.textContent = key === null ? 'Não foi possível remover a chave. Tente novamente.'
-      : 'Confira a chave copiada do Google AI Studio. Se o erro continuar, confira a proteção de credenciais do Windows.';
+    geminiError.textContent = activatingNixCloud
+      ? (key === null ? 'Não foi possível desconectar. Tente novamente.'
+        : 'Não foi possível ativar. Confira se o convite ainda está válido e se o serviço NIX está online.')
+      : (key === null ? 'Não foi possível remover a chave. Tente novamente.'
+        : 'Confira a chave copiada do Google AI Studio. Se o erro continuar, confira a proteção de credenciais do Windows.');
     geminiError.hidden = false;
     geminiKey.focus();
   } finally {
@@ -447,6 +467,7 @@ async function sendChat() {
   if (replying || !question) return;
   const session = mode;
   const provider = chatProvider;
+  const cloudContext = provider === 'nix-cloud' ? cloudSession : undefined;
   const call: PendingReply = { mode: session, question, text: '', status: 'Preparando a conversa…' };
   replying = call;
   notices[session] = '';
@@ -457,7 +478,7 @@ async function sendChat() {
   const history: ChatMessage[] = [{ role: 'user', content: question }];
   let size = question.length;
   const entries = messages[session];
-  const context = entries.filter(entry => entry.provider === provider);
+  const context = entries.filter(entry => entry.provider === provider && entry.cloudSession === cloudContext);
   for (let index = context.length - 2; index >= 0 && history.length < 19; index -= 2) {
     const pair = context.slice(index, index + 2);
     const length = pair[0].content.length + pair[1].content.length;
@@ -473,7 +494,8 @@ async function sendChat() {
   let completed: PendingReply | undefined;
   if (result.kind === 'done' && result.text) {
     call.text = result.text;
-    entries.push({ role: 'user', content: question, provider }, { role: 'assistant', content: result.text, provider });
+    entries.push({ role: 'user', content: question, provider, cloudSession: cloudContext },
+      { role: 'assistant', content: result.text, provider, cloudSession: cloudContext });
     completed = call;
   } else {
     notices[session] = result.kind === 'cancelled' ? 'Resposta interrompida.' : result.text ?? 'Sem resposta do modelo.';
@@ -611,14 +633,17 @@ document.addEventListener('click', event => {
   if (!button || button.disabled) return;
   const data = button.dataset;
   if (data.modelId !== undefined) {
-    if (data.modelId === 'gemini' && !geminiConfigured) openGeminiDialog();
+    if (data.modelId === 'nix-cloud' && !nixCloudConfigured) openGeminiDialog(true);
+    else if (data.modelId === 'gemini' && !geminiConfigured) openGeminiDialog();
     else {
-      const id = data.modelId === 'local' || data.modelId === 'gemini' ? data.modelId : Number(data.modelId);
+      const id = data.modelId === 'local' || data.modelId === 'gemini' || data.modelId === 'nix-cloud'
+        ? data.modelId : Number(data.modelId);
       void updateModel(amberWindow.selectChatModel(id), true);
     }
     return;
   }
   if (button.id === 'manage-gemini') { openGeminiDialog(); return; }
+  if (button.id === 'manage-nix-cloud') { openGeminiDialog(true); return; }
   if (button.id === 'pick-model' || button.id === 'pick-runtime') {
     void updateModel(amberWindow.chooseChatFile(button.id === 'pick-model' ? 'model' : 'runtime'), button.id === 'pick-model');
     return;

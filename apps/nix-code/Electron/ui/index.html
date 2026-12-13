@@ -165,6 +165,7 @@
     <strong class="model-heading" id="model-title">Inteligência</strong>
     <div id="model-list" role="group" aria-label="Modelos disponíveis" hidden></div>
     <p id="model-status" role="status" hidden></p>
+    <button type="button" class="menu-row" id="manage-nix-cloud" hidden><span class="icon" data-icon="settings" aria-hidden="true"></span><span>Acesso NIX Cloud…</span></button>
     <button type="button" class="menu-row" id="manage-gemini" hidden><span class="icon" data-icon="settings" aria-hidden="true"></span><span>Chave do Gemini…</span></button>
     <div id="model-files">
       <hr>
@@ -176,7 +177,7 @@
     <form id="gemini-form" autocomplete="off">
       <h2 id="gemini-title">Gemini 3.5 Flash-Lite</h2>
       <p id="gemini-detail">Com o Gemini selecionado, suas mensagens e o contexto desta conversa com o Gemini são enviados ao Google.</p>
-      <label for="gemini-key">Chave da API do Google AI Studio</label>
+      <label for="gemini-key" id="gemini-label">Chave da API do Google AI Studio</label>
       <input id="gemini-key" type="password" autocomplete="off" spellcheck="false" maxlength="512" required autofocus>
       <p id="gemini-error" role="alert" hidden></p>
       <div class="gemini-actions">

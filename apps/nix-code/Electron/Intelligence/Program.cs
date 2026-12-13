@@ -8,7 +8,7 @@ await using var bridge = new CompanionBridge();
 await bridge.ListenAsync();
 
 sealed record ChatRequest(string Op, int Id, string? Mode, Message[]? Messages, string? Runtime, string? Model,
-    string? GeminiKey);
+    string? GeminiKey, string? NixCloudToken, string? NixCloudUrl);
 
 sealed class CompanionBridge : IAsyncDisposable
 {
@@ -57,7 +57,7 @@ sealed class CompanionBridge : IAsyncDisposable
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(userCancellation);
         timeout.CancelAfter(TimeSpan.FromMinutes(4));
         var ct = timeout.Token;
-        var cloud = request.GeminiKey is not null;
+        var cloud = request.GeminiKey is not null || request.NixCloudToken is not null;
         try
         {
             if (request.Mode is not ("ai" or "amber") || request.Messages is not { Length: >= 1 and <= 20 }
@@ -101,13 +101,23 @@ sealed class CompanionBridge : IAsyncDisposable
 
     private async Task<IIntelligence> GetEngineAsync(ChatRequest request, CancellationToken ct)
     {
-        if (request.GeminiKey is { } key)
+        if (request.NixCloudToken is not null || request.GeminiKey is not null)
         {
-            if (key.Length is < 20 or > 512 || key.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('.' or '-' or '_')))
-                throw new GeminiApiException("Confira a chave do Gemini em Inteligência.");
             loaded = null;
             localEngine = null;
             await host.DisposeAsync();
+            if (request.NixCloudToken is { } token)
+            {
+                if (!ValidCredential(token, 1024) || !Uri.TryCreate(request.NixCloudUrl, UriKind.Absolute, out var origin)
+                    || origin.AbsolutePath != "/" || origin.UserInfo.Length != 0 || origin.Query.Length != 0
+                    || origin.Fragment.Length != 0 || !(
+                        origin.Scheme == "https" && origin.IsDefaultPort && origin.Host.EndsWith(".workers.dev", StringComparison.Ordinal)
+                        || origin.Scheme == "http" && origin.Host == "127.0.0.1"))
+                    throw new GeminiApiException("A configuração do NIX Cloud não é válida.");
+                return new GeminiChat(token, gateway: new Uri(origin, "v1/chat/stream"));
+            }
+            var key = request.GeminiKey!;
+            if (!ValidCredential(key, 512)) throw new GeminiApiException("Confira a chave do Gemini em Inteligência.");
             return new GeminiChat(key);
         }
         // A configuração de um servidor de desenvolvimento fica no processo pai.
@@ -130,6 +140,10 @@ sealed class CompanionBridge : IAsyncDisposable
         loaded = selection;
         return localEngine;
     }
+
+    private static bool ValidCredential(string value, int maximum) =>
+        value.Length >= 20 && value.Length <= maximum
+        && value.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '_');
 
     private static void Emit(int id, string kind, string? text = null) =>
         Console.WriteLine(JsonSerializer.Serialize(new { id, kind, text }, Json));
