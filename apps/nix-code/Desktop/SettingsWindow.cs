@@ -122,10 +122,14 @@ internal sealed class SettingsView : UserControl
         alias.MaxLength = 48;
         UpdateProfile();
 
+        var storeInfo = StoreRuntime.Detect("NIX Code", Settings.StatePath);
         PageFor(SettingsSection.Profile, FluentIcon.Person, L("Perfil local", "Local profile"),
             L("Personalize seu nome neste computador e consulte a versão do NIX Amber.", "Change your name on this computer and check the NIX Amber version."), "conta account avatar sobre about nome name",
             Row(L("Nome de exibição", "Display name"), L("Aparece no menu do avatar. As iniciais acompanham o nome.", "Shown in the avatar menu. Initials follow your name."), Field(alias)),
-            Row(L("Sobre o NIX Amber", "About NIX Amber"), "NIX Amber 1.0.0 · Windows x64 · GPL-3.0"));
+            Row(L("Sobre o NIX Amber", "About NIX Amber"),
+                storeInfo.IsPackagedMsix
+                    ? "NIX Amber 1.0.0 · Microsoft Store Edition (MSIX x64) · GPL-3.0"
+                    : "NIX Amber 1.0.0 · Windows x64 (Standalone) · GPL-3.0"));
 
         PageFor(SettingsSection.General, FluentIcon.Settings, L("Geral", "General"),
             L("Ajuste o idioma, a área de trabalho e os atalhos do aplicativo.", "Manage language, workspace layout and keyboard shortcuts."), "idioma language atalhos shortcuts acessibilidade",
@@ -675,6 +679,15 @@ internal sealed class SettingsView : UserControl
 
     private Task DownloadRuntimeAsync() => RunAsync(async (ct, progress) =>
     {
+        var store = StoreRuntime.Detect("NIX Code", Settings.StatePath);
+        if (!store.AllowRuntimeExecutableDownload)
+        {
+            var bundled = store.PreferredBundledRuntime(vulkan.Checked)
+                ?? throw new IOException(L("Runtime local embutido não encontrado no pacote.", "Bundled local runtime not found in package."));
+            runtime.Text = bundled;
+            status.Text = L("Runtime local embutido da Microsoft Store selecionado.", "Microsoft Store bundled local runtime selected.");
+            return;
+        }
         runtime.Text = await Downloads.GetLlamaAsync(Settings.StatePath, vulkan.Checked, progress, ct);
         status.Text = L("Runtime verificado e selecionado.", "Runtime verified and selected.");
     });
@@ -702,6 +715,13 @@ internal sealed class SettingsView : UserControl
 
     private Task CheckUpdatesAsync() => RunAsync(async (ct, progress) =>
     {
+        var store = StoreRuntime.Detect("NIX Code", Settings.StatePath);
+        if (store.UpdatesManagedByStore)
+        {
+            status.Text = L("Atualizações gerenciadas automaticamente pela Microsoft Store.",
+                "Updates are managed automatically by the Microsoft Store.");
+            return;
+        }
         using var client = new HttpClient { MaxResponseContentBufferSize = 2_000_000 };
         client.DefaultRequestHeaders.UserAgent.ParseAdd("NIX-Code/1.0");
         var path = Settings.OfficialRepo.Replace("https://github.com/", "https://api.github.com/repos/", StringComparison.Ordinal);

@@ -19,6 +19,8 @@ contextBridge.exposeInMainWorld('amberWindow', Object.freeze({
   hardwareReport: (refresh = false) => ipcRenderer.invoke('amber:hardware', refresh === true),
   downloadRecommended: (assetName: unknown) => ipcRenderer.invoke('amber:download-model', assetName),
   cancelDownload: () => ipcRenderer.invoke('amber:download-cancel'),
+  deleteDownloadedModel: (assetName: unknown) => ipcRenderer.invoke('amber:delete-model', assetName),
+  openNixCode: () => ipcRenderer.invoke('amber:open-nix-code'),
   onDownloadProgress: (notify: (event: DownloadProgress) => void) =>
     ipcRenderer.on('amber:download-progress', (_event, progress: DownloadProgress) => notify(progress)),
 }));

@@ -1,0 +1,2 @@
+fdc6ada8548624b636ad2927fa6f83d4f4f2cb6c94b1f18ef289510c187fd06c  Nix-Amber-BETA-1.0.0.0-x64-StoreSubmission.msix
+e3ef02535f0f116d20e6e4158090f36cd4bedb6e43c7261ec44021da490b6634  Nix-Amber-BETA-1.0.0.0-x64-LocalTest.msix

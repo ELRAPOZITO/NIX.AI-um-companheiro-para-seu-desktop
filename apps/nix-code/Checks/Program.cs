@@ -380,6 +380,41 @@ internal sealed class Checks(string root)
             Assert(!string.IsNullOrWhiteSpace(live.RecommendedModelName) && live.Models.Length == Downloads.Models.Length);
             return Task.CompletedTask;
         });
+        await Run("StoreRuntime diferencia MSIX vs Standalone, localiza runtimes embutidos e gerencia GGUF", () =>
+        {
+            var fakeInstall = Path.Combine(root, "msix-install");
+            var fakeData = Path.Combine(root, "msix-data");
+            var vkDir = Path.Combine(fakeInstall, "runtimes", "llama-vulkan");
+            var cpuDir = Path.Combine(fakeInstall, "runtimes", "llama-cpu");
+            var nestedAppDir = Path.Combine(fakeInstall, "amber", "resources", "app", "dist", "intelligence");
+            var modelsDir = Path.Combine(fakeData, "models");
+            Directory.CreateDirectory(vkDir);
+            Directory.CreateDirectory(cpuDir);
+            Directory.CreateDirectory(nestedAppDir);
+            Directory.CreateDirectory(modelsDir);
+            var vkExe = Path.Combine(vkDir, "llama-server.exe");
+            var cpuExe = Path.Combine(cpuDir, "llama-server.exe");
+            File.WriteAllText(vkExe, "stub");
+            File.WriteAllText(cpuExe, "stub");
+            File.WriteAllText(Path.Combine(modelsDir, "teste.gguf"), "GGUF123456");
+
+            var storeInfo = StoreRuntime.Inspect(true, "NixAmber_1.0.0.0_x64__test", "NixAmber_test", nestedAppDir, fakeData);
+            Assert(storeInfo.Channel == "microsoft-store" && storeInfo.IsPackagedMsix);
+            Assert(!storeInfo.AllowRuntimeExecutableDownload && storeInfo.UpdatesManagedByStore);
+            Assert(string.Equals(storeInfo.PreferredBundledRuntime(true), vkExe, StringComparison.OrdinalIgnoreCase));
+            Assert(string.Equals(storeInfo.PreferredBundledRuntime(false), cpuExe, StringComparison.OrdinalIgnoreCase));
+            Assert(storeInfo.DownloadedModels.Length == 1 && storeInfo.TotalModelsBytes > 0);
+
+            var standaloneInfo = StoreRuntime.Inspect(false, null, null, nestedAppDir, fakeData);
+            Assert(standaloneInfo.Channel == "standalone" && !standaloneInfo.IsPackagedMsix);
+            Assert(standaloneInfo.AllowRuntimeExecutableDownload && !standaloneInfo.UpdatesManagedByStore);
+
+            Throws<ArgumentException>(() => StoreRuntime.DeleteDownloadedModel(modelsDir, "../escape.gguf"));
+            Throws<ArgumentException>(() => StoreRuntime.DeleteDownloadedModel(modelsDir, "not-a-model.exe"));
+            Assert(StoreRuntime.DeleteDownloadedModel(modelsDir, "teste.gguf"));
+            Assert(StoreRuntime.ListDownloadedModels(modelsDir).Length == 0);
+            return Task.CompletedTask;
+        });
         Console.WriteLine($"{passed} verificações aprovadas.");
     }
 

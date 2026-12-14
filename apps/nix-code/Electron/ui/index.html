@@ -102,7 +102,7 @@
                 <label class="switch"><input type="checkbox" id="micro-ai-option" checked aria-label="Reações da Micro-IA embutida"><span></span></label></div>
               <div class="setting-row hardware-card" id="hardware-panel">
                 <div class="hardware-head">
-                  <div><strong>Hardware e GGUF recomendado</strong><small id="hardware-summary">Analisando CPU, GPU, VRAM e RAM deste computador…</small></div>
+                  <div><strong>Hardware e GGUF recomendado</strong><small id="hardware-summary">Analisando CPU, GPU, VRAM e RAM deste computador…</small><small id="distribution-summary"></small></div>
                   <button type="button" class="surface-button compact-btn" id="hardware-refresh" aria-label="Atualizar detecção de hardware">Atualizar</button>
                 </div>
                 <div id="hardware-models" class="hardware-models" role="list" aria-label="Modelos GGUF avaliados para este PC"></div>
@@ -128,7 +128,7 @@
 
   <div class="glass menu" id="title-0" popover role="group" aria-label="Arquivo">
     <button type="button" class="menu-row" data-action="new"><span class="icon" data-icon="new-chat" aria-hidden="true"></span><span>Novo chat</span><kbd>Ctrl+N</kbd></button>
-    <button type="button" class="menu-row" disabled><span class="icon" data-icon="folder" aria-hidden="true"></span><span>Abrir pasta…</span><kbd>Ctrl+O</kbd></button>
+    <button type="button" class="menu-row" data-action="open-nix-code"><span class="icon" data-icon="terminal" aria-hidden="true"></span><span>Abrir NIX Code (Workspace &amp; Terminal)</span></button>
     <hr>
     <button type="button" class="menu-row" data-action="exit"><span class="icon" data-icon="logout" aria-hidden="true"></span><span>Sair</span><kbd>Alt+F4</kbd></button>
   </div>
@@ -210,6 +210,6 @@
       </div>
     </form>
   </dialog>
-  <dialog id="about"><h2>NIX Amber</h2><p>Prévia local com conversa, duas personalidades e Organic Face.</p><button type="button" data-action="dismiss">Fechar</button></dialog>
+  <dialog id="about"><h2>NIX Amber</h2><p id="about-detail">Edição Windows com IA local, Micro-IA facial embutida, duas personalidades e Organic Face. Licença GPL-3.0.</p><button type="button" data-action="dismiss">Fechar</button></dialog>
 </body>
 </html>

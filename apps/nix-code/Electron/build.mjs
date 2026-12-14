@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { cp, mkdir, readFile, writeFile, readdir, rename } from 'node:fs/promises';
+import { cp, mkdir, readFile, writeFile, readdir, rename, rm } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -17,10 +17,15 @@ function run(script, args) {
 
 run(join(project, 'node_modules/typescript/bin/tsc'), ['-p', 'tsconfig.json']);
 await writeFile(join(dist, 'nix-cloud-origin.json'), JSON.stringify({ origin: cloudOrigin }));
-const intelligence = spawnSync('dotnet', ['publish', join(project, 'Intelligence/NIX.ChatBridge.csproj'),
-  '-c', 'Release', '--self-contained', 'false', '--artifacts-path', join(project, '.chat-build'),
+const selfContained = process.argv.includes('--self-contained');
+await rm(join(dist, 'intelligence'), { recursive: true, force: true });
+const intelligenceArgs = ['publish', join(project, 'Intelligence/NIX.ChatBridge.csproj'),
+  '-c', 'Release', '--self-contained', selfContained ? 'true' : 'false',
+  ...(selfContained ? ['-r', 'win-x64'] : []),
+  '--artifacts-path', join(project, '.chat-build'),
   '-o', join(dist, 'intelligence'), '-p:DebugType=None', '-p:NuGetAudit=false',
-  '-p:NixCoreProject=' + join(shared, 'Core/Core.csproj')], { cwd: project, stdio: 'inherit' });
+  '-p:NixCoreProject=' + join(shared, 'Core/Core.csproj')];
+const intelligence = spawnSync('dotnet', intelligenceArgs, { cwd: project, stdio: 'inherit' });
 if (intelligence.status !== 0) throw intelligence.error ?? new Error('Falha ao compilar o motor de conversa.');
 const site = join(dist, 'ui');
 await mkdir(site, { recursive: true });
@@ -80,9 +85,10 @@ for (const filename of ['amber-face.mjs', 'amber-art.mjs', 'amber-expressions.mj
 }
 await writeFile(faceFile, browserFace);
 
-if (process.argv[2] === '--portable') {
-  if (process.platform !== 'win32' || !process.argv[3]) throw new Error('Informe a pasta portátil no Windows.');
-  const destination = resolve(process.argv[3]);
+const portableIndex = process.argv.indexOf('--portable');
+if (portableIndex !== -1) {
+  if (process.platform !== 'win32' || !process.argv[portableIndex + 1]) throw new Error('Informe a pasta portátil no Windows.');
+  const destination = resolve(process.argv[portableIndex + 1]);
   await mkdir(dirname(destination), { recursive: true });
   await mkdir(destination);
   const electron = join(project, 'node_modules/electron/dist');

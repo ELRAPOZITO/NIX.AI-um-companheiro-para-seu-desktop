@@ -1,10 +1,19 @@
+using System.Runtime.InteropServices;
+
 namespace NixCode;
 
 internal static class Program
 {
+    private static readonly nint DpiAwarenessContextPerMonitorAwareV2 = -4;
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetProcessDpiAwarenessContext(nint value);
+
     [STAThread]
     private static void Main(string[] args)
     {
+        try { SetProcessDpiAwarenessContext(DpiAwarenessContextPerMonitorAwareV2); } catch { }
         ApplicationConfiguration.Initialize();
 #if DEBUG
         if (args is [var amberCheck, var amberOutput, var amberWorkspace] &&

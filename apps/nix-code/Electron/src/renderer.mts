@@ -22,6 +22,8 @@ declare const amberWindow: {
   hardwareReport(refresh?: boolean): Promise<HardwareReport | null>;
   downloadRecommended(assetName: string): Promise<ModelStatus>;
   cancelDownload(): Promise<void>;
+  deleteDownloadedModel(assetName: string): Promise<ModelStatus>;
+  openNixCode(): Promise<boolean>;
   onDownloadProgress(notify: (event: DownloadProgress) => void): void;
 };
 
@@ -59,6 +61,7 @@ const motionOption = element<HTMLInputElement>('motion-option');
 const microAiOption = element<HTMLInputElement>('micro-ai-option');
 const faceStatus = element('face-status');
 const hardwareSummary = element('hardware-summary');
+const distributionSummary = element('distribution-summary');
 const hardwareModels = element('hardware-models');
 const downloadBar = element('download-bar');
 const downloadStatus = element('download-status');
@@ -340,6 +343,20 @@ function renderHardwareReport(report: HardwareReport) {
   const engineLabel = hw.recommendedBackend === 'vulkan' ? 'Vulkan GPU' : 'CPU';
   hardwareSummary.textContent = `${hw.cpuName} · ${gpuText} · ${ramGb} GB RAM · Motor ideal: ${engineLabel}`;
 
+  const dist = report.distribution;
+  const downloadedSet = new Set((dist?.downloadedModels ?? []).map(m => m.name.toLowerCase()));
+  if (dist) {
+    const usedGb = (dist.totalModelsBytes / 1e9).toFixed(2);
+    const runtimeNote = dist.bundledVulkanRuntimePath || dist.bundledCpuRuntimePath
+      ? ' · Runtime llama.cpp embutido'
+      : '';
+    distributionSummary.textContent = `${dist.updateChannelLabel}${runtimeNote} · Modelos baixados: ${dist.downloadedModels.length} (${usedGb} GB)`;
+    element('about-detail').textContent = dist.isPackagedMsix
+      ? 'NIX Amber — Microsoft Store Edition (MSIX x64). IA local-first, Micro-IA facial embutida e atualizações gerenciadas pela Microsoft Store. Licença GPL-3.0.'
+      : 'NIX Amber — Edição Standalone Windows x64. IA local-first, Micro-IA facial embutida, duas personalidades e Organic Face. Licença GPL-3.0.';
+    element('pick-runtime').hidden = dist.isPackagedMsix && Boolean(dist.bundledVulkanRuntimePath || dist.bundledCpuRuntimePath);
+  }
+
   const rec = report.models.find(m => m.recommended);
   if (rec) {
     recommendedShortcutLabel.textContent = `★ ${rec.label} (${engineLabel})…`;
@@ -361,7 +378,9 @@ function renderHardwareReport(report: HardwareReport) {
     badge.className = 'hw-badge';
     badge.dataset.tier = item.tier;
     badge.dataset.fit = item.fit;
-    badge.textContent = item.recommended ? '★ Recomendado'
+    const isDownloaded = downloadedSet.has(item.name.toLowerCase());
+    badge.textContent = isDownloaded ? '✓ Baixado'
+      : item.recommended ? '★ Recomendado'
       : item.tier === 'fast' ? '⚡ Rápido'
       : item.tier === 'max' ? '🧠 Máxima'
       : item.fit === 'too_heavy' ? '⚠ Pesado p/ PC'
@@ -379,13 +398,37 @@ function renderHardwareReport(report: HardwareReport) {
     btn.dataset.downloadModel = item.name;
     btn.dataset.modelFit = item.fit;
     btn.dataset.modelGb = (item.sizeBytes / 1e9).toFixed(2);
-    btn.disabled = downloadingModel || !item.enoughDisk;
-    btn.textContent = !item.enoughDisk ? 'Sem espaço' : 'Baixar e ativar';
+    btn.disabled = downloadingModel || (!isDownloaded && !item.enoughDisk);
+    btn.textContent = isDownloaded ? 'Ativar' : !item.enoughDisk ? 'Sem espaço' : 'Baixar e ativar';
 
-    row.append(info, btn);
+    if (isDownloaded) {
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'surface-button compact-btn';
+      del.dataset.deleteModel = item.name;
+      del.disabled = downloadingModel;
+      del.textContent = 'Remover';
+      row.append(info, btn, del);
+    } else {
+      row.append(info, btn);
+    }
     return row;
   });
   hardwareModels.replaceChildren(...rows);
+}
+
+async function removeDownloadedModel(assetName: string) {
+  if (downloadingModel) return;
+  try {
+    const status = await amberWindow.deleteDownloadedModel(assetName);
+    showModel(status);
+    downloadBar.hidden = false;
+    downloadStatus.textContent = `${assetName} removido do armazenamento local.`;
+    await loadHardware(true);
+  } catch (err) {
+    downloadBar.hidden = false;
+    downloadStatus.textContent = err instanceof Error ? err.message : 'Não foi possível remover o modelo.';
+  }
 }
 
 async function loadHardware(refresh = false) {
@@ -411,6 +454,7 @@ async function startRecommendedDownload(assetName: string, fit: string, sizeGb: 
     showModel(status);
     downloadStatus.textContent = `${assetName} baixado, verificado (SHA-256) e ativado!`;
     triggerMicroReaction({ signal: 'success' });
+    await loadHardware(true);
   } catch (err) {
     downloadStatus.textContent = err instanceof Error ? err.message : 'Download não concluído.';
     triggerMicroReaction({ signal: 'error' });
@@ -786,6 +830,7 @@ function action(name: string) {
     case 'tools': setTools(!toolsOption.checked); break;
     case 'sidebar': toggleSidebar(); break;
     case 'new': newChat(); break;
+    case 'open-nix-code': void amberWindow.openNixCode(); break;
     case 'select': draft.focus(); draft.select(); break;
     case 'about': element<HTMLDialogElement>('about').showModal(); break;
     case 'dismiss': element<HTMLDialogElement>('about').close(); break;
@@ -828,6 +873,10 @@ document.addEventListener('click', event => {
   }
   if (data.downloadModel) {
     void startRecommendedDownload(data.downloadModel, data.modelFit ?? 'ideal', Number(data.modelGb ?? 0));
+    return;
+  }
+  if (data.deleteModel) {
+    void removeDownloadedModel(data.deleteModel);
     return;
   }
   if (button.id === 'pick-model' || button.id === 'pick-runtime') {

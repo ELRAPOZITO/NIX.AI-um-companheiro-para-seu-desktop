@@ -6,7 +6,7 @@ import { basename, dirname, isAbsolute, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { dialog, safeStorage } from 'electron';
 import type { BrowserWindow } from 'electron';
-import type { ChatMessage, ChatMode, ChatProgress, ChatResult, DownloadProgress, HardwareReport, ModelStatus } from './chat-contract.js';
+import type { ChatMessage, ChatMode, ChatProgress, ChatResult, DownloadProgress, HardwareReport, ModelStatus, StoreRuntimeInfo } from './chat-contract.js';
 import { activateNixCloud, isNixTicket, nixCloudOrigin } from './nix-cloud.js';
 
 type ModelFile = 'runtime' | 'model';
@@ -22,6 +22,11 @@ type PendingDownload = {
   id: number;
   onProgress: (event: DownloadProgress) => void;
   resolve: (data: { runtime?: string; model?: string }) => void;
+  reject: (err: Error) => void;
+};
+type PendingDelete = {
+  id: number;
+  resolve: (data: { removed: boolean; distribution?: StoreRuntimeInfo }) => void;
   reject: (err: Error) => void;
 };
 const localServer = Boolean(process.env.NIX_CHAT_ENDPOINT && process.env.NIX_CHAT_MODEL);
@@ -47,6 +52,7 @@ export class CompanionChat {
   private pending?: Pending;
   private pendingHardware?: PendingHardware;
   private pendingDownload?: PendingDownload;
+  private pendingDelete?: PendingDelete;
   private cachedHardware?: HardwareReport;
   private choosing = false;
   private closed = false;
@@ -84,7 +90,14 @@ export class CompanionChat {
 
   async status(): Promise<ModelStatus> {
     await this.loaded;
-    const { runtime = '', model = '', models = [], provider, geminiSecret } = this.paths;
+    const dist = this.cachedHardware?.distribution;
+    const bundledRuntime = dist
+      ? (this.cachedHardware?.hardware.recommendedBackend === 'vulkan'
+        ? dist.bundledVulkanRuntimePath ?? dist.bundledCpuRuntimePath
+        : dist.bundledCpuRuntimePath ?? dist.bundledVulkanRuntimePath)
+      : null;
+    const runtime = this.paths.runtime || bundledRuntime || '';
+    const { model = '', models = [], provider, geminiSecret } = this.paths;
     const [files, available] = await Promise.all([
       Promise.all([runtime, model].map(path => stat(path).then(file => file.isFile(), () => false))),
       Promise.all(models.map(path => stat(path).then(file => file.isFile(), () => false))),
@@ -289,7 +302,7 @@ export class CompanionChat {
       const child = this.worker();
       this.pending.sent = true;
       this.write(child, { op: 'send', id, mode, messages: history, runtime: this.paths.runtime, model: this.paths.model,
-        geminiKey, nixCloudToken, nixCloudUrl });
+        dataDir: this.profile, geminiKey, nixCloudToken, nixCloudUrl });
     } catch {
       this.finish({ kind: 'error', text: 'Não foi possível iniciar a ponte de conversa.' });
     }
@@ -346,6 +359,30 @@ export class CompanionChat {
       updated.provider = undefined;
     }
     await this.save(updated);
+    this.cachedHardware = undefined;
+    return this.status();
+  }
+
+  async deleteDownloadedModel(assetName: unknown): Promise<ModelStatus> {
+    if (typeof assetName !== 'string' || !/^[A-Za-z0-9._-]+\.gguf$/i.test(assetName))
+      throw new Error('Nome de modelo inválido.');
+    await this.loaded;
+    if (this.pendingDelete || this.pendingDownload || this.choosing || this.closed)
+      throw new Error('Aguarde a operação atual terminar.');
+    const id = ++this.nextId;
+    const child = this.worker();
+    await new Promise<{ removed: boolean; distribution?: StoreRuntimeInfo }>((resolve, reject) => {
+      this.pendingDelete = { id, resolve, reject };
+      this.write(child, { op: 'delete_model', id, dataDir: this.profile, assetName });
+    });
+    const remaining = (this.paths.models ?? []).filter(p => basename(p).toLowerCase() !== assetName.toLowerCase());
+    const activeRemoved = this.paths.model && basename(this.paths.model).toLowerCase() === assetName.toLowerCase();
+    await this.save({
+      ...this.paths,
+      models: remaining,
+      model: activeRemoved ? remaining[0] : this.paths.model,
+    });
+    this.cachedHardware = undefined;
     return this.status();
   }
 
@@ -368,6 +405,8 @@ export class CompanionChat {
     this.pendingHardware = undefined;
     this.pendingDownload?.reject(new Error('Encerrado.'));
     this.pendingDownload = undefined;
+    this.pendingDelete?.reject(new Error('Encerrado.'));
+    this.pendingDelete = undefined;
     this.child?.stdin.end();
   }
 
@@ -402,6 +441,13 @@ export class CompanionChat {
           else dl.reject(new Error(typeof event.text === 'string' ? event.text : 'Download interrompido.'));
           return;
         }
+        if (this.pendingDelete && event.id === this.pendingDelete.id) {
+          const del = this.pendingDelete;
+          this.pendingDelete = undefined;
+          if (event.kind === 'delete_done' && event.data) del.resolve(event.data);
+          else del.reject(new Error(typeof event.text === 'string' ? event.text : 'Não foi possível remover o modelo.'));
+          return;
+        }
         if (event.id !== this.pending?.id || !this.pending) return;
         const text = typeof event.text === 'string' ? event.text : undefined;
         switch (event.kind) {
@@ -434,6 +480,10 @@ export class CompanionChat {
     if (this.pendingDownload) {
       this.pendingDownload.reject(new Error('O download foi interrompido.'));
       this.pendingDownload = undefined;
+    }
+    if (this.pendingDelete) {
+      this.pendingDelete.reject(new Error('A remoção foi interrompida.'));
+      this.pendingDelete = undefined;
     }
     if (this.pending?.sent)
       this.finish({ kind: 'error', text: 'A ponte de conversa foi encerrada. Confira se o .NET 10 x64 está disponível.' });

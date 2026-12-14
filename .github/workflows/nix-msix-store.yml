@@ -1,0 +1,86 @@
+name: NIX Windows (Standalone EXE + Microsoft Store MSIX x64)
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'MSIX 4-part version (e.g. 1.0.0.0)'
+        required: true
+        default: '1.0.0.0'
+      package_identity_name:
+        description: 'Partner Center Package/Identity/Name (leave blank to use store-identity.json)'
+        required: false
+        default: ''
+      publisher:
+        description: 'Partner Center Publisher CN=... (leave blank to use store-identity.json)'
+        required: false
+        default: ''
+      publisher_display_name:
+        description: 'Partner Center PublisherDisplayName (leave blank to use store-identity.json)'
+        required: false
+        default: ''
+
+# Manual build artifact pipeline only — NEVER auto-publishes to Microsoft Store or GitHub Releases.
+permissions:
+  contents: read
+
+jobs:
+  build-windows-editions:
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Install Inno Setup 6 (for Standalone EXE)
+        shell: pwsh
+        run: choco install innosetup --no-progress -y
+
+      - name: Build & verify Standalone Edition (NIX Code EXE + Portable ZIP)
+        shell: pwsh
+        run: |
+          $iscc = 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
+          & .\apps\nix-code\build.ps1 -InnoCompiler $iscc
+
+      - name: Build Microsoft Store Edition (MSIX x64 unsigned submission package)
+        shell: pwsh
+        run: |
+          $params = @{
+            Version = '${{ inputs.version }}'
+            RuntimeCacheRoot = Join-Path $env:RUNNER_TEMP 'nix-llama-cache'
+            StorePromoDirectory = Join-Path $pwd 'apps\nix-code\dist\msix\promo'
+          }
+          if ('${{ inputs.package_identity_name }}') { $params['PackageIdentityName'] = '${{ inputs.package_identity_name }}' }
+          if ('${{ inputs.publisher }}') { $params['Publisher'] = '${{ inputs.publisher }}' }
+          if ('${{ inputs.publisher_display_name }}') { $params['PublisherDisplayName'] = '${{ inputs.publisher_display_name }}' }
+          & .\apps\nix-code\msix\build-msix.ps1 @params
+
+      - name: Upload Standalone Edition artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: nix-windows-standalone-x64
+          path: |
+            apps/nix-code/dist/NIX-Code-*-Windows-x64-Setup.exe
+            apps/nix-code/dist/NIX-Code-*-Windows-x64-Portable.zip
+            apps/nix-code/dist/SHA256SUMS-Windows.txt
+          retention-days: 14
+
+      - name: Upload Microsoft Store MSIX submission artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: nix-microsoft-store-msix-x64
+          path: |
+            apps/nix-code/dist/msix/*-x64-StoreSubmission.msix
+            apps/nix-code/dist/msix/SHA256SUMS-MSIX.txt
+            apps/nix-code/dist/msix/promo/**
+          retention-days: 14

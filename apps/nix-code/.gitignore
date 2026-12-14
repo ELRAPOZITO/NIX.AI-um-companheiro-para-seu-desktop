@@ -2,3 +2,11 @@
 **/obj/
 /dist/
 /results/
+/msix/stage/
+/msix/out/
+*.msix
+*.msixbundle
+*.appx
+*.appxsym
+*.cer
+*.pfx

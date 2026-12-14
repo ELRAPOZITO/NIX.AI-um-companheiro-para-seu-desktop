@@ -34,6 +34,7 @@ internal sealed class Settings
 
     public static Settings Load()
     {
+        Settings settings;
         try
         {
             if (File.Exists(PathToSettings))
@@ -41,11 +42,27 @@ internal sealed class Settings
                 var result = JsonSerializer.Deserialize<Settings>(File.ReadAllText(PathToSettings));
                 if (result is not null && result.Models is { Length: 3 } && result.OnlineModels is { Length: 3 } &&
                     result.Profile is >= 0 and <= 2)
-                    return result;
+                {
+                    settings = result;
+                    ApplyBundledRuntimeIfNeeded(settings);
+                    return settings;
+                }
             }
         }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException) { }
-        return new Settings();
+        settings = new Settings();
+        ApplyBundledRuntimeIfNeeded(settings);
+        return settings;
+    }
+
+    private static void ApplyBundledRuntimeIfNeeded(Settings settings)
+    {
+        var store = StoreRuntime.Detect("NIX Code", StatePath);
+        if ((string.IsNullOrWhiteSpace(settings.Runtime) || !File.Exists(settings.Runtime)) &&
+            store.PreferredBundledRuntime(settings.Vulkan) is { } bundled)
+        {
+            settings.Runtime = bundled;
+        }
     }
 
     public void Save()
@@ -154,10 +171,14 @@ internal static class Diagnostics
                 : m.Fit is "too_heavy" or "no_disk" ? (en ? "[HEAVY]" : "[PESADO]") : "";
             return $"  • {m.Label} ({m.SizeBytes / 1e9:0.00} GB) {tag} — {m.Reason}";
         }));
-        return $"NIX Amber 1.0.0 · {RuntimeInformation.OSDescription} · {RuntimeInformation.OSArchitecture}\n{hw.CpuName} ({hw.LogicalCores} threads)\n" +
+        var store = StoreRuntime.Detect("NIX Code", Settings.StatePath);
+        var edition = store.IsPackagedMsix ? "Microsoft Store Edition (MSIX)" : "Standalone Edition";
+        return $"NIX Amber 1.0.0 · {edition} · {RuntimeInformation.OSDescription} · {RuntimeInformation.OSArchitecture}\n{hw.CpuName} ({hw.LogicalCores} threads)\n" +
             $"RAM {(hw.TotalRamBytes > 0 ? $"{hw.TotalRamBytes / Gib:0.0} GiB · {hw.AvailableRamBytes / Gib:0.0} GiB {(en ? "free" : "livres")}" : "?")}\n" +
             $"{gpuLines}\n{hw.StorageDrive} {hw.FreeDiskBytes / Gib:0.0} GiB {(en ? "free" : "livres")}\n" +
             $"Vulkan / CUDA DLL: {hw.HasVulkanDll} / {hw.HasCudaDll}\n" +
+            (en ? $"Distribution channel: {store.Channel} ({store.UpdateChannelLabel})\n"
+                : $"Canal de distribuição: {store.Channel} ({store.UpdateChannelLabel})\n") +
             (en ? $"Recommended GGUF: {rec.Label} ({(rec.UseVulkan ? $"Vulkan · {rec.SuggestedGpuLayers} GPU layers" : "CPU")})\n"
                 : $"GGUF recomendado: {rec.Label} ({(rec.UseVulkan ? $"Vulkan · {rec.SuggestedGpuLayers} camadas GPU" : "CPU")})\n") +
             modelLines +

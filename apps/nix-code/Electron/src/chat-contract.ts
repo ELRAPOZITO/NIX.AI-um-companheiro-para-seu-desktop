@@ -38,6 +38,27 @@ export type ModelRecommendation = {
   enoughDisk: boolean;
   reason: string;
 };
+export type DownloadedModelInfo = {
+  name: string;
+  fullPath: string;
+  sizeBytes: number;
+};
+export type StoreRuntimeInfo = {
+  channel: 'microsoft-store' | 'standalone';
+  isPackagedMsix: boolean;
+  packageFullName: string | null;
+  packageFamilyName: string | null;
+  installRoot: string;
+  dataRoot: string;
+  modelsDirectory: string;
+  bundledVulkanRuntimePath: string | null;
+  bundledCpuRuntimePath: string | null;
+  allowRuntimeExecutableDownload: boolean;
+  updatesManagedByStore: boolean;
+  updateChannelLabel: string;
+  downloadedModels: DownloadedModelInfo[];
+  totalModelsBytes: number;
+};
 export type HardwareReport = {
   hardware: HardwareProfile;
   models: ModelRecommendation[];
@@ -45,5 +66,6 @@ export type HardwareReport = {
   fastModelName: string;
   maxModelName: string | null;
   summary: string;
+  distribution?: StoreRuntimeInfo;
 };
 export type DownloadProgress = { text: string; percent: number };

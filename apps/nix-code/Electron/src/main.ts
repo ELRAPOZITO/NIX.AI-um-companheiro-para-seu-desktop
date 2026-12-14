@@ -1,7 +1,9 @@
 import { app, BrowserWindow, ipcMain, Menu, nativeTheme, protocol, session } from 'electron';
 import type { IpcMainInvokeEvent } from 'electron';
+import { existsSync } from 'node:fs';
+import { spawn } from 'node:child_process';
 import { readFile, readdir, writeFile } from 'node:fs/promises';
-import { extname, join, relative, sep } from 'node:path';
+import { dirname, extname, join, relative, resolve, sep } from 'node:path';
 import { release } from 'node:os';
 import { CompanionChat } from './chat.js';
 
@@ -24,6 +26,8 @@ const material = process.platform === 'win32' && Number(release().split('.')[2])
   && (materialArgument === 'mica' || materialArgument === 'acrylic') ? materialArgument : 'none';
 if (process.env.NIX_ELECTRON_PROFILE) {
   app.setPath('userData', process.env.NIX_ELECTRON_PROFILE);
+} else if (process.windowsStore) {
+  app.setPath('userData', join(app.getPath('appData'), 'NIX Amber'));
 } else {
   app.setPath('userData', join(app.getPath('appData'), 'NIX Amber Electron Experiment'));
 }
@@ -130,10 +134,31 @@ async function createShell() {
   ipcMain.handle('amber:download-cancel', (event, ...args: unknown[]) => {
     if (trusted(event, window) && args.length === 0) chat.cancelDownload();
   });
+  ipcMain.handle('amber:delete-model', (event, ...args: unknown[]) =>
+    trusted(event, window) && args.length === 1
+      ? chat.deleteDownloadedModel(args[0])
+      : Promise.reject(new Error('Pedido de remoção inválido.')));
+  ipcMain.handle('amber:open-nix-code', (event, ...args: unknown[]) => {
+    if (!trusted(event, window) || args.length !== 0) return false;
+    const candidates = [
+      resolve(dirname(process.execPath), '..', 'code', 'NIX Code.exe'),
+      resolve(dirname(process.execPath), 'NIX Code.exe'),
+    ];
+    const target = candidates.find(candidate => existsSync(candidate));
+    if (!target) return false;
+    const child = spawn(target, [], { detached: true, stdio: 'ignore', windowsHide: false });
+    child.unref();
+    return true;
+  });
   window.on('closed', () => {
     chat.close();
     ipcMain.removeHandler('amber:overlay');
     ipcMain.removeHandler('amber:close');
+    ipcMain.removeHandler('amber:open-nix-code');
+    ipcMain.removeHandler('amber:hardware');
+    ipcMain.removeHandler('amber:download-model');
+    ipcMain.removeHandler('amber:download-cancel');
+    ipcMain.removeHandler('amber:delete-model');
     for (const channel of ['status', 'choose', 'select', 'gemini-key', 'nix-cloud', 'send', 'cancel'])
       ipcMain.removeHandler('amber:chat-' + channel);
   });

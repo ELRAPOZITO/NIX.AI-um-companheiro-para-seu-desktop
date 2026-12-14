@@ -62,3 +62,14 @@ render.experimental.xml
 
 # Transporte criptografado de assinatura
 *.p7m
+
+# Pacotes MSIX, certificados locais de teste e relatorios/licencas binarias pesados gerados
+*.msix
+*.msixbundle
+*.appx
+*.appxsym
+*.cer
+*.pfx
+Microsoft-Store-Submission/certification/WACK-Report-*.xml
+Microsoft-Store-Submission/certification/*.json
+Microsoft-Store-Submission/LICENSES/ELECTRON-LICENSES.chromium.html

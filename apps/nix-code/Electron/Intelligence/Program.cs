@@ -42,12 +42,37 @@ sealed class CompanionBridge : IAsyncDisposable
             {
                 try
                 {
-                    var report = HardwareAdvisor.Analyze(request.DataDir);
-                    EmitPayload(request.Id, "hardware", report);
+                    var store = StoreRuntime.Detect("NIX Amber", request.DataDir);
+                    var report = HardwareAdvisor.Analyze(store.DataRoot);
+                    EmitPayload(request.Id, "hardware", new
+                    {
+                        report.Hardware,
+                        report.Models,
+                        report.RecommendedModelName,
+                        report.FastModelName,
+                        report.MaxModelName,
+                        report.Summary,
+                        distribution = store,
+                    });
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
                 {
                     Emit(request.Id, "error", "Não foi possível ler o hardware deste computador.");
+                }
+                continue;
+            }
+            if (request.Op == "delete_model")
+            {
+                try
+                {
+                    var store = StoreRuntime.Detect("NIX Amber", request.DataDir);
+                    var removed = StoreRuntime.DeleteDownloadedModel(store.ModelsDirectory, request.AssetName ?? "");
+                    var refreshed = StoreRuntime.Detect("NIX Amber", request.DataDir);
+                    EmitPayload(request.Id, "delete_done", new { removed, distribution = refreshed });
+                }
+                catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException)
+                {
+                    Emit(request.Id, "error", ex.Message);
                 }
                 continue;
             }
@@ -91,18 +116,28 @@ sealed class CompanionBridge : IAsyncDisposable
     {
         try
         {
-            var folder = request.DataDir;
-            if (string.IsNullOrWhiteSpace(folder) || !Path.IsPathFullyQualified(folder))
-                throw new ArgumentException("Pasta de destino inválida para o download.");
+            var store = StoreRuntime.Detect("NIX Amber", request.DataDir);
+            var folder = store.DataRoot;
+            var useVulkan = request.UseVulkan ?? HardwareAdvisor.Detect(folder).RecommendedBackend == "vulkan";
 
             string? runtimePath = request.Runtime;
             if (string.IsNullOrWhiteSpace(runtimePath) || !File.Exists(runtimePath))
             {
-                var useVulkan = request.UseVulkan ?? HardwareAdvisor.Detect(folder).RecommendedBackend == "vulkan";
-                EmitProgress(request.Id, "download_progress", useVulkan ? "Baixando llama.cpp (Vulkan GPU)…" : "Baixando llama.cpp (CPU)…", 0);
-                var progress = new Progress<int>(p => EmitProgress(request.Id, "download_progress",
-                    useVulkan ? $"Baixando llama.cpp Vulkan… {p}%" : $"Baixando llama.cpp CPU… {p}%", p));
-                runtimePath = await Downloads.GetLlamaAsync(folder, useVulkan, progress, ct);
+                if (store.PreferredBundledRuntime(useVulkan) is { } bundled)
+                {
+                    runtimePath = bundled;
+                }
+                else if (!store.AllowRuntimeExecutableDownload)
+                {
+                    throw new IOException("Na edição Microsoft Store, o runtime llama.cpp deve estar embutido no pacote MSIX.");
+                }
+                else
+                {
+                    EmitProgress(request.Id, "download_progress", useVulkan ? "Baixando llama.cpp (Vulkan GPU)…" : "Baixando llama.cpp (CPU)…", 0);
+                    var progress = new Progress<int>(p => EmitProgress(request.Id, "download_progress",
+                        useVulkan ? $"Baixando llama.cpp Vulkan… {p}%" : $"Baixando llama.cpp CPU… {p}%", p));
+                    runtimePath = await Downloads.GetLlamaAsync(folder, useVulkan, progress, ct);
+                }
             }
 
             string? modelPath = null;
@@ -114,7 +149,7 @@ sealed class CompanionBridge : IAsyncDisposable
                 EmitProgress(request.Id, "download_progress", $"Baixando {asset.Name}… 0%", 0);
                 var progress = new Progress<int>(p => EmitProgress(request.Id, "download_progress",
                     $"Baixando {asset.Name}… {p}%", p));
-                modelPath = await Downloads.GetAsync(asset, Path.Combine(folder, "models"), progress, ct);
+                modelPath = await Downloads.GetAsync(asset, store.ModelsDirectory, progress, ct);
             }
 
             EmitPayload(request.Id, "download_done", new { runtime = runtimePath, model = modelPath });
@@ -206,14 +241,21 @@ sealed class CompanionBridge : IAsyncDisposable
                 throw new ArgumentException("Informe um servidor de conversa no endereço local do computador.");
             return new ChatApi(ChatApi.Validate(uri), modelId);
         }
-        if (string.IsNullOrWhiteSpace(request.Runtime) || string.IsNullOrWhiteSpace(request.Model))
+        var runtimePath = request.Runtime;
+        if (string.IsNullOrWhiteSpace(runtimePath) || !File.Exists(runtimePath))
+        {
+            var store = StoreRuntime.Detect("NIX Amber", request.DataDir);
+            var preferVulkan = HardwareAdvisor.Detect(store.DataRoot).RecommendedBackend == "vulkan";
+            runtimePath = store.PreferredBundledRuntime(preferVulkan);
+        }
+        if (string.IsNullOrWhiteSpace(runtimePath) || string.IsNullOrWhiteSpace(request.Model))
             throw new ArgumentException("Selecione um runtime llama.cpp e um modelo GGUF em Inteligência.");
-        var runtimeDir = Path.GetDirectoryName(request.Runtime) ?? "";
+        var runtimeDir = Path.GetDirectoryName(runtimePath) ?? "";
         var runtimeHasVulkan = File.Exists(Path.Combine(runtimeDir, "ggml-vulkan.dll"));
         var gpuLayers = request.GpuLayers is >= 0 and <= 200
             ? request.GpuLayers.Value
             : runtimeHasVulkan ? HardwareAdvisor.Detect().RecommendedGpuLayers : 0;
-        var selection = (request.Runtime, request.Model, gpuLayers);
+        var selection = (Runtime: runtimePath, Model: request.Model, GpuLayers: gpuLayers);
         if (loaded == selection && localEngine is not null) return localEngine;
         Emit(request.Id, "loading");
         loaded = null;
