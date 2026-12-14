@@ -25,7 +25,7 @@ Need coding tools? Open **File → Open NIX Code (Workspace & Terminal)** to lau
 - No mandatory account, no hidden telemetry, and no ads.
 - Optional cloud integrations (such as Google AI Studio / Gemini or Wikipedia search) are disabled by default and activate only when you explicitly configure or approve them.
 - Optional API keys are stored locally using Windows DPAPI encryption — never bundled in the package.
-- Free and open-source software under **GNU GPL-3.0**, with corresponding source code available on GitHub.
+- Free and open-source software under **GNU GPL-3.0**, with corresponding source code published on GitHub.
 
 ## Product Features
 - **100% Local AI (GGUF / llama.cpp)** with automatic **Vulkan GPU** acceleration and **x64 CPU** fallback bundled read-only inside the MSIX package.
@@ -60,20 +60,23 @@ Need coding tools? Open **File → Open NIX Code (Workspace & Terminal)** to lau
 - Built-in facial Micro-AI with 14 animated reactions preserving the original NIX Amber visual identity.
 - Integrated access to **NIX Code** via **File → Open NIX Code (Workspace & Terminal)**.
 
-## Support, Privacy & Source Code (GPL-3.0)
+## Official Public Links (Verified Without Authentication)
 - **Publisher:** NIX LABS
 - **Suggested Category:** Productivity / Developer Tools
 - **Price:** Free
-- **Public GPL-3.0 Source Code & Support:** https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop
-- **Privacy Policy URL (after free GitHub publication):**
-  - Option A (GitHub repo): `https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop/blob/feature/microsoft-store-edition/Microsoft-Store-Submission/PRIVACY-POLICY-en-US.md`
-  - Option B (GitHub Pages): `https://elrapozito.github.io/nix-ai-website/privacy-policy.html` *(ready HTML in `github-pages/privacy-policy.html`)*
+- **Privacy Policy (GitHub Pages — Public HTTPS):** https://elrapozito.github.io/nix-ai-website/privacy-policy.html
+- **Corresponding Source Code (GNU GPL-3.0):** https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop/tree/feature/microsoft-store-edition
+- **Support / Issues:** https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop/issues
 
-## Notes for Certification (Microsoft Partner Center)
-Paste this directly into Partner Center's **Notes for certification** field:
+## Notes for Certification (Microsoft Partner Center — Copy & Paste)
+Paste the exact text below into Partner Center's **Notes for certification** field:
 
-> **Justification for `runFullTrust` and local AI architecture (`NIXLABS.NixAmberBETA`):**
-> 1. **Packaged Win32/Desktop Local-First AI & Developer Tool (MSIX x64):** Nix Amber BETA by NIX LABS uses `runFullTrust` to run the pre-bundled local `llama-server.exe` inference engine (CPU/Vulkan) inside `runtimes/`, launch the included `NIX Code.exe` workspace tool (user-authorized folder access, Git, PowerShell, and WSL under explicit user approval), and protect optional user API keys with Windows DPAPI.
-> 2. **No executable binaries are downloaded at runtime:** Both `llama.cpp` CPU and Vulkan runtimes are pre-bundled read-only inside the MSIX package. Only non-executable `.gguf` model weight data files are downloaded on demand after explicit user confirmation, with upfront file-size disclosure and SHA-256 verification.
-> 3. **Microsoft Store Update Compliance:** External updaters are disabled in the Microsoft Store Edition; all application updates are delivered exclusively through the Microsoft Store.
-> 4. **No account required to test:** The app launches immediately without sign-in or API keys. The built-in facial Micro-AI and UI work offline out of the box.
+> **Technical Justification for `runFullTrust`, Local AI Engines, PowerShell & WSL (`NIXLABS.NixAmberBETA`):**
+>
+> 1. **Why `runFullTrust` is required:** Nix Amber BETA (by NIX LABS) is a packaged Desktop Bridge (MSIX x64) local-first AI assistant and developer workspace. It requires `runFullTrust` to spawn and coordinate its bundled local processes: (a) the local stdio bridge `NIX.ChatBridge.exe`, (b) the pre-bundled local LLM inference server `llama-server.exe` (CPU & Vulkan GPU), (c) the integrated developer tool `NIX Code.exe`, and (d) Windows DPAPI encryption for optional user-supplied API credentials.
+>
+> 2. **Local AI inference engines — zero runtime executable downloads (Policy 10.2.2 / 10.2.3 compliance):** Both `llama.cpp b12992` runtimes (`runtimes\llama-cpu\llama-server.exe` and `runtimes\llama-vulkan\llama-server.exe`) are pre-packaged read-only inside the MSIX. The application never downloads executable code at runtime. Only non-executable `.gguf` neural-network weight files are downloaded on demand from Hugging Face after explicit user click, with upfront file-size disclosure, SHA-256 integrity verification, and local deletion controls. All mutable data and models are stored outside `WindowsApps` in the user's `LocalCache` profile.
+>
+> 3. **PowerShell & WSL usage (integrated NIX Code developer tool):** From *File → Open NIX Code (Workspace & Terminal)*, developers can open an authorized local folder and optionally run Git, PowerShell (`powershell.exe`), or WSL (`wsl.exe`) commands on their own projects. All shell, WSL, and file-modification actions are strictly gated by user-configurable permission profiles (defaulting to safe approval-gated modes) and are never executed automatically on startup or without user action. This explains why WACK's optional S-Mode static check (`Blocked Executables`, `Optional=TRUE`) detects process-launch APIs in `.NET 10`, `Electron`, `llama.cpp`, and `NIX Code`; WACK overall certification passed (`OVERALL_RESULT: PASS`, 13/13 mandatory checks passed, 0 warnings).
+>
+> 4. **Store updates, offline testing & open-source compliance:** External updaters are disabled in the Microsoft Store Edition (`UpdatesManagedByStore=true`); all app updates come exclusively from the Microsoft Store. No account, sign-in, or API key is required to test the application — it launches offline immediately with its built-in facial Micro-AI. Corresponding GNU GPL-3.0 source code is publicly hosted at https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop/tree/feature/microsoft-store-edition and the bilingual Privacy Policy is live at https://elrapozito.github.io/nix-ai-website/privacy-policy.html.

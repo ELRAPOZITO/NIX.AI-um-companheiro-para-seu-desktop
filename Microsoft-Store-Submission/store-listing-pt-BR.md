@@ -25,7 +25,7 @@ Precisa programar? Pelo menu **Arquivo → Abrir NIX Code (Workspace & Terminal)
 - Nenhuma conta obrigatória, nenhuma telemetria oculta e nenhum anúncio.
 - Conexões externas opcionais (como Google AI Studio / Gemini ou pesquisa na Wikipédia) ficam desativadas por padrão e só são usadas quando você escolhe e autoriza explicitamente.
 - Chaves de API opcionais são armazenadas localmente com proteção criptográfica do Windows (DPAPI) — nunca embutidas no pacote.
-- Software livre sob licença **GNU GPL-3.0**, com código-fonte disponível publicamente no GitHub.
+- Software livre sob licença **GNU GPL-3.0**, com código-fonte correspondente publicado no GitHub.
 
 ## Lista de funcionalidades (Product Features)
 - **IA 100% local (GGUF / llama.cpp)** com aceleração automática por **GPU Vulkan** e fallback **CPU x64**, pré-empacotados em modo somente-leitura no MSIX.
@@ -60,15 +60,19 @@ Precisa programar? Pelo menu **Arquivo → Abrir NIX Code (Workspace & Terminal)
 - Micro-IA facial embutida com 14 reações orgânicas, delineado feminino e Ambient Glow preservados.
 - Acesso integrado ao **NIX Code** pelo menu **Arquivo → Abrir NIX Code (Workspace & Terminal)**.
 
-## Informações de suporte, privacidade e código-fonte (GPL-3.0)
+## Links oficiais públicos (verificados sem autenticação)
 - **Publicador:** NIX LABS
 - **Categoria sugerida:** Produtividade / Ferramentas de desenvolvedor
 - **Preço:** Gratuito
-- **Código-fonte público (GPL-3.0) e suporte:** https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop
-- **Política de privacidade (após publicação gratuita no GitHub):**
-  - Opção A (GitHub repo): `https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop/blob/feature/microsoft-store-edition/Microsoft-Store-Submission/PRIVACY-POLICY-pt-BR.md`
-  - Opção B (GitHub Pages): `https://elrapozito.github.io/nix-ai-website/privacy-policy.html` *(HTML pronto em `github-pages/privacy-policy.html`)*
+- **Política de Privacidade (GitHub Pages — HTTPS público):** https://elrapozito.github.io/nix-ai-website/privacy-policy.html
+- **Código-Fonte Correspondente (GNU GPL-3.0):** https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop/tree/feature/microsoft-store-edition
+- **Suporte / Issues:** https://github.com/ELRAPOZITO/NIX.AI-um-companheiro-para-seu-desktop/issues
 
-## Notas para certificação (Microsoft Partner Center)
-Veja o bloco pronto em inglês em `store-listing-en-US.md` (recomendado para os revisores do Partner Center) ou utilize o resumo abaixo:
-> O aplicativo **Nix Amber BETA** (`NIXLABS.NixAmberBETA`) utiliza `runFullTrust` para executar o servidor local `llama-server.exe` pré-empacotado em `runtimes/` (CPU/Vulkan), abrir o módulo integrado `NIX Code.exe` (acesso a workspace, Git, PowerShell e WSL somente mediante aprovação explícita do usuário) e criptografar chaves opcionais via Windows DPAPI. Nenhum binário executável é baixado em tempo de execução — apenas arquivos de dados `.gguf` sob demanda com verificação SHA-256. Atualizadores externos estão desativados na edição Microsoft Store. O app abre imediatamente sem login e funciona offline.
+## Notas para a equipe de certificação (Partner Center — versão PT-BR)
+*(No campo "Notes for certification" do Partner Center recomenda-se colar a versão em inglês contida em `store-listing-en-US.md`.)*
+
+> **Justificativa técnica de `runFullTrust`, motores locais de IA, PowerShell e WSL (`NIXLABS.NixAmberBETA`):**
+> 1. **Aplicativo desktop de IA local-first e desenvolvimento (`runFullTrust`):** o Nix Amber BETA (NIX LABS) requer `runFullTrust` porque coordena processos filhos locais essenciais: (a) a ponte local `NIX.ChatBridge.exe`, (b) o servidor de inferência local `llama-server.exe` embutido no pacote, (c) o módulo de programação integrado `NIX Code.exe`, e (d) proteção de chaves de API opcionais via Windows DPAPI.
+> 2. **Motores locais de IA sem download de executáveis:** os runtimes `llama.cpp b12992` (CPU em `runtimes\llama-cpu\` e GPU Vulkan em `runtimes\llama-vulkan\`) estão pré-empacotados em modo somente-leitura dentro do MSIX. Nenhum binário executável é baixado em tempo de execução. Apenas arquivos de dados de pesos de modelos (`.gguf`, não executáveis) são baixados sob demanda mediante clique explícito do usuário, com aviso prévio de tamanho e verificação SHA-256.
+> 3. **PowerShell e WSL sob aprovação explícita (NIX Code):** o módulo `NIX Code.exe` (acessível em *Arquivo → Abrir NIX Code*) é uma ferramenta de desenvolvimento para pastas autorizadas pelo usuário. Ele pode invocar `powershell.exe`, `git.exe` e `wsl.exe` exclusivamente quando o usuário abre um workspace e autoriza a ação segundo o perfil de permissão selecionado (o padrão seguro exige aprovação antes de comandos ou edições). Nenhum comando é executado automaticamente na inicialização.
+> 4. **Conformidade com atualizações e testes sem login:** na edição Microsoft Store, atualizadores externos ficam desativados (`UpdatesManagedByStore=true`). O aplicativo inicia imediatamente sem login, sem chave de API e funciona offline com a Micro-IA facial embutida.
