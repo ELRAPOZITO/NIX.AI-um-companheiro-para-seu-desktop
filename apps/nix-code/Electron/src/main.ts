@@ -119,6 +119,17 @@ async function createShell() {
   ipcMain.handle('amber:chat-cancel', (event, ...args: unknown[]) => {
     if (trusted(event, window) && args.length === 0) chat.cancel();
   });
+  ipcMain.handle('amber:hardware', (event, ...args: unknown[]) =>
+    trusted(event, window) && args.length <= 1 ? chat.hardware(args[0] === true) : null);
+  ipcMain.handle('amber:download-model', (event, ...args: unknown[]) =>
+    trusted(event, window) && args.length === 1
+      ? chat.downloadRecommended(args[0], progress => {
+        if (!view.isDestroyed()) view.send('amber:download-progress', progress);
+      })
+      : Promise.reject(new Error('Pedido de download inválido.')));
+  ipcMain.handle('amber:download-cancel', (event, ...args: unknown[]) => {
+    if (trusted(event, window) && args.length === 0) chat.cancelDownload();
+  });
   window.on('closed', () => {
     chat.close();
     ipcMain.removeHandler('amber:overlay');

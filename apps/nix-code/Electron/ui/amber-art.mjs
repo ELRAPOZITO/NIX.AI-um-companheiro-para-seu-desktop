@@ -93,12 +93,15 @@ export function drawFaceArt(context, size, frame, { eyeScale, glowIntensity, aiM
   if (size.width <= 8 || size.height <= 8) return;
   const unit = Math.max(.42, Math.min(size.width / 235, size.height / 195, 1.85)) * eyeScale;
   const scale = Math.min(unit, size.width / mix(215, 315, frame.hand));
-  const colors = amberColors.map((color, index) => mixColors(color, lavenderColors[index], aiMix));
+  const baseColors = amberColors.map((color, index) => mixColors(color, lavenderColors[index], aiMix));
+  const colors = frame.tint && frame.tintMix > .005
+    ? baseColors.map((color, index) => mixColors(color, frame.tint[index] ?? color, frame.tintMix))
+    : baseColors;
   const liner = 1 - aiMix;
   context.save();
   context.translate(size.width / 2, size.height * .43);
   context.scale(scale, scale);
-  context.translate(-216, -87.5 + frame.rise);
+  context.translate(-216 + (frame.offsetX ?? 0), -87.5 + frame.rise);
   context.translate(217, 116);
   context.rotate(frame.tilt * Math.PI / 180);
   context.translate(-217, -116);
@@ -114,9 +117,11 @@ export function drawFaceArt(context, size, frame, { eyeScale, glowIntensity, aiM
       .scaleSelf(frame.hand, frame.hand).scaleSelf(.25, .25).translateSelf(-412, -588);
     parts.push([handPath, hand, 404, 770, frame.hand]);
   }
-  if (showStars) {
-    const stars = (frame.id === 'original' ? 1 : Math.max(.35, frame.stars)) * frame.shine;
-    parts.push([largeSparkle, matrix(96, 38), -10, 10, stars], [smallSparkle, matrix(326, 43), -7, 7, stars]);
+  if (showStars || (frame.stars ?? 0) > .05) {
+    const stars = (frame.id === 'original' ? 1 : Math.max(showStars ? .35 : 0, frame.stars ?? 0)) * frame.shine;
+    if (stars > .02) {
+      parts.push([largeSparkle, matrix(96, 38), -10, 10, stars], [smallSparkle, matrix(326, 43), -7, 7, stars]);
+    }
   }
   if (glowIntensity > .01) {
     const shape = new Path2D();

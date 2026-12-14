@@ -98,6 +98,19 @@
                 <label class="switch"><input type="checkbox" id="tools-option" aria-label="Mostrar ferramentas"><span></span></label></div>
               <div class="setting-row"><div><strong>Movimento reduzido</strong><small>Reduz as animações da interface e do rosto.</small></div>
                 <label class="switch"><input type="checkbox" id="motion-option" aria-label="Movimento reduzido"><span></span></label></div>
+              <div class="setting-row"><div><strong>Reações da Micro-IA embutida</strong><small>IA ultraleve já instalada no NIX que controla expressões e cores do rosto sem baixar nada.</small></div>
+                <label class="switch"><input type="checkbox" id="micro-ai-option" checked aria-label="Reações da Micro-IA embutida"><span></span></label></div>
+              <div class="setting-row hardware-card" id="hardware-panel">
+                <div class="hardware-head">
+                  <div><strong>Hardware e GGUF recomendado</strong><small id="hardware-summary">Analisando CPU, GPU, VRAM e RAM deste computador…</small></div>
+                  <button type="button" class="surface-button compact-btn" id="hardware-refresh" aria-label="Atualizar detecção de hardware">Atualizar</button>
+                </div>
+                <div id="hardware-models" class="hardware-models" role="list" aria-label="Modelos GGUF avaliados para este PC"></div>
+                <div id="download-bar" class="download-bar" hidden>
+                  <small id="download-status" role="status"></small>
+                  <button type="button" class="surface-button compact-btn" id="download-cancel">Pausar</button>
+                </div>
+              </div>
               <div class="setting-row"><div><strong>Atalhos de teclado</strong><small>Ctrl+N · Novo chat<br>Ctrl+K · Pesquisar<br>Ctrl+L · Escrever no chat<br>Ctrl+, · Configurações</small></div></div>
             </article>
             <article data-section-view="appearance" hidden>
@@ -160,6 +173,15 @@
   <div class="glass menu" id="gesture-menu" popover role="group" aria-label="Expressões do NIX" data-placement="above">
     <button type="button" class="menu-row" data-face-expression="wink"><span class="icon" data-icon="favorite" aria-hidden="true"></span><span>Piscadela</span></button>
     <button type="button" class="menu-row" data-face-expression="happy"><span class="icon" data-icon="sparkles" aria-hidden="true"></span><span>Comemorar</span></button>
+    <hr>
+    <button type="button" class="menu-row" data-face-reaction="web_search"><span class="icon" data-icon="globe" aria-hidden="true"></span><span>Pesquisando na web (azul)</span></button>
+    <button type="button" class="menu-row" data-face-reaction="scared_horror"><span class="icon" data-icon="warning" aria-hidden="true"></span><span>Medo · Terror / susto</span></button>
+    <button type="button" class="menu-row" data-face-reaction="scared_heavy"><span class="icon" data-icon="download" aria-hidden="true"></span><span>Medo · Arquivo gigante (GB)</span></button>
+    <button type="button" class="menu-row" data-face-reaction="idea_spark"><span class="icon" data-icon="sparkles" aria-hidden="true"></span><span>Ideia brilhante</span></button>
+    <button type="button" class="menu-row" data-face-reaction="coding_focus"><span class="icon" data-icon="code" aria-hidden="true"></span><span>Foco em código</span></button>
+    <button type="button" class="menu-row" data-face-reaction="affection_kawaii"><span class="icon" data-icon="favorite" aria-hidden="true"></span><span>Carinho kawaii</span></button>
+    <button type="button" class="menu-row" data-face-reaction="bug_dizzy"><span class="icon" data-icon="error" aria-hidden="true"></span><span>Bug / Tonto</span></button>
+    <button type="button" class="menu-row" data-face-reaction="vibing_music"><span class="icon" data-icon="play" aria-hidden="true"></span><span>Música / Ritmo</span></button>
   </div>
   <div class="glass menu model-menu" id="model-menu" popover role="group" aria-labelledby="model-title" data-placement="above-end">
     <strong class="model-heading" id="model-title">Inteligência</strong>
@@ -169,6 +191,7 @@
     <button type="button" class="menu-row" id="manage-gemini" hidden><span class="icon" data-icon="settings" aria-hidden="true"></span><span>Chave do Gemini…</span></button>
     <div id="model-files">
       <hr>
+      <button type="button" class="menu-row" id="open-hardware-models"><span class="icon" data-icon="diagnostics" aria-hidden="true"></span><span id="recommended-shortcut-label">GGUF recomendado para este PC…</span></button>
       <button type="button" class="menu-row" id="pick-model"><span class="icon" data-icon="plus" aria-hidden="true"></span><span>Adicionar modelo GGUF…</span></button>
       <button type="button" class="menu-row" id="pick-runtime"><span class="icon" data-icon="settings" aria-hidden="true"></span><span id="runtime-label">Configurar llama.cpp…</span></button>
     </div>

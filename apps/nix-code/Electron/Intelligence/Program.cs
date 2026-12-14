@@ -8,7 +8,8 @@ await using var bridge = new CompanionBridge();
 await bridge.ListenAsync();
 
 sealed record ChatRequest(string Op, int Id, string? Mode, Message[]? Messages, string? Runtime, string? Model,
-    string? GeminiKey, string? NixCloudToken, string? NixCloudUrl);
+    string? GeminiKey, string? NixCloudToken, string? NixCloudUrl, int? GpuLayers, string? DataDir,
+    string? AssetName, bool? UseVulkan);
 
 sealed class CompanionBridge : IAsyncDisposable
 {
@@ -20,10 +21,13 @@ sealed class CompanionBridge : IAsyncDisposable
         """;
     private readonly LlamaHost host = new();
     private IIntelligence? localEngine;
-    private (string Runtime, string Model)? loaded;
+    private (string Runtime, string Model, int GpuLayers)? loaded;
     private Task? running;
     private CancellationTokenSource? cancellation;
     private int activeId;
+    private Task? downloading;
+    private CancellationTokenSource? downloadCancellation;
+    private int downloadId;
 
     public async Task ListenAsync()
     {
@@ -34,6 +38,37 @@ sealed class CompanionBridge : IAsyncDisposable
             try { request = JsonSerializer.Deserialize<ChatRequest>(line, Json); }
             catch (JsonException) { continue; }
             if (request is null || request.Id < 1) continue;
+            if (request.Op == "hardware")
+            {
+                try
+                {
+                    var report = HardwareAdvisor.Analyze(request.DataDir);
+                    EmitPayload(request.Id, "hardware", report);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+                {
+                    Emit(request.Id, "error", "Não foi possível ler o hardware deste computador.");
+                }
+                continue;
+            }
+            if (request.Op == "download_cancel" && downloadId == request.Id)
+            {
+                downloadCancellation?.Cancel();
+                continue;
+            }
+            if (request.Op == "download")
+            {
+                if (downloading is { IsCompleted: false })
+                {
+                    Emit(request.Id, "error", "Já existe um download em andamento.");
+                    continue;
+                }
+                downloadCancellation?.Dispose();
+                downloadCancellation = new CancellationTokenSource();
+                downloadId = request.Id;
+                downloading = DownloadAsync(request, downloadCancellation.Token);
+                continue;
+            }
             if (request.Op == "cancel" && activeId == request.Id)
             {
                 cancellation?.Cancel();
@@ -49,6 +84,48 @@ sealed class CompanionBridge : IAsyncDisposable
             cancellation = new CancellationTokenSource();
             activeId = request.Id;
             running = ReplyAsync(request, cancellation.Token);
+        }
+    }
+
+    private async Task DownloadAsync(ChatRequest request, CancellationToken ct)
+    {
+        try
+        {
+            var folder = request.DataDir;
+            if (string.IsNullOrWhiteSpace(folder) || !Path.IsPathFullyQualified(folder))
+                throw new ArgumentException("Pasta de destino inválida para o download.");
+
+            string? runtimePath = request.Runtime;
+            if (string.IsNullOrWhiteSpace(runtimePath) || !File.Exists(runtimePath))
+            {
+                var useVulkan = request.UseVulkan ?? HardwareAdvisor.Detect(folder).RecommendedBackend == "vulkan";
+                EmitProgress(request.Id, "download_progress", useVulkan ? "Baixando llama.cpp (Vulkan GPU)…" : "Baixando llama.cpp (CPU)…", 0);
+                var progress = new Progress<int>(p => EmitProgress(request.Id, "download_progress",
+                    useVulkan ? $"Baixando llama.cpp Vulkan… {p}%" : $"Baixando llama.cpp CPU… {p}%", p));
+                runtimePath = await Downloads.GetLlamaAsync(folder, useVulkan, progress, ct);
+            }
+
+            string? modelPath = null;
+            if (!string.IsNullOrWhiteSpace(request.AssetName))
+            {
+                var asset = Downloads.Models.FirstOrDefault(m =>
+                    m.Name.Equals(request.AssetName, StringComparison.OrdinalIgnoreCase))
+                    ?? throw new ArgumentException("Modelo não encontrado no catálogo verificado.");
+                EmitProgress(request.Id, "download_progress", $"Baixando {asset.Name}… 0%", 0);
+                var progress = new Progress<int>(p => EmitProgress(request.Id, "download_progress",
+                    $"Baixando {asset.Name}… {p}%", p));
+                modelPath = await Downloads.GetAsync(asset, Path.Combine(folder, "models"), progress, ct);
+            }
+
+            EmitPayload(request.Id, "download_done", new { runtime = runtimePath, model = modelPath });
+        }
+        catch (OperationCanceledException)
+        {
+            Emit(request.Id, "cancelled", "Download pausado.");
+        }
+        catch (Exception ex) when (ex is IOException or HttpRequestException or ArgumentException or UnauthorizedAccessException)
+        {
+            Emit(request.Id, "error", ex.Message);
         }
     }
 
@@ -131,12 +208,17 @@ sealed class CompanionBridge : IAsyncDisposable
         }
         if (string.IsNullOrWhiteSpace(request.Runtime) || string.IsNullOrWhiteSpace(request.Model))
             throw new ArgumentException("Selecione um runtime llama.cpp e um modelo GGUF em Inteligência.");
-        var selection = (request.Runtime, request.Model);
+        var runtimeDir = Path.GetDirectoryName(request.Runtime) ?? "";
+        var runtimeHasVulkan = File.Exists(Path.Combine(runtimeDir, "ggml-vulkan.dll"));
+        var gpuLayers = request.GpuLayers is >= 0 and <= 200
+            ? request.GpuLayers.Value
+            : runtimeHasVulkan ? HardwareAdvisor.Detect().RecommendedGpuLayers : 0;
+        var selection = (request.Runtime, request.Model, gpuLayers);
         if (loaded == selection && localEngine is not null) return localEngine;
         Emit(request.Id, "loading");
         loaded = null;
         localEngine = null;
-        (localEngine, _) = await host.StartAsync(selection.Runtime, selection.Model, 0, ct);
+        (localEngine, _) = await host.StartAsync(selection.Runtime, selection.Model, gpuLayers, ct);
         loaded = selection;
         return localEngine;
     }
@@ -148,11 +230,20 @@ sealed class CompanionBridge : IAsyncDisposable
     private static void Emit(int id, string kind, string? text = null) =>
         Console.WriteLine(JsonSerializer.Serialize(new { id, kind, text }, Json));
 
+    private static void EmitProgress(int id, string kind, string text, int percent) =>
+        Console.WriteLine(JsonSerializer.Serialize(new { id, kind, text, percent }, Json));
+
+    private static void EmitPayload(int id, string kind, object data) =>
+        Console.WriteLine(JsonSerializer.Serialize(new { id, kind, data }, Json));
+
     public async ValueTask DisposeAsync()
     {
         cancellation?.Cancel();
+        downloadCancellation?.Cancel();
         if (running is not null) await running;
+        if (downloading is not null) await downloading;
         cancellation?.Dispose();
+        downloadCancellation?.Dispose();
         await host.DisposeAsync();
     }
 }

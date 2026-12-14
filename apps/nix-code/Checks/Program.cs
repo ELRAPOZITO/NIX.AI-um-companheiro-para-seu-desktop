@@ -343,6 +343,43 @@ internal sealed class Checks(string root)
             Assert(result.Checkpoint.Stage == Stage.Failed && result.Checkpoint.PendingVerification && result.Checkpoint.Receipts.Count == 1 &&
                 result.Checkpoint.Receipts[0].Tool == "read");
         });
+        await Run("recomendador de GGUF adapta modelo e Vulkan ao hardware", () =>
+        {
+            const long gib = 1024L * 1024L * 1024L;
+            // Perfil NASA: RX 5700 XT 8 GB VRAM + 32 GB RAM + Vulkan -> recomenda Qwen3 8B em Vulkan (99 camadas)
+            var nasa = HardwareAdvisor.Recommend(new("AMD Ryzen 5 5500", 12, 32 * gib, 18 * gib, 100 * gib, "C:\\",
+                [new("AMD Radeon RX 5700 XT", 8 * gib, true)], new("AMD Radeon RX 5700 XT", 8 * gib, true),
+                true, false, "vulkan", 99));
+            Assert(nasa.RecommendedModelName == "Qwen3-8B-Q4_K_M.gguf");
+            Assert(nasa.Models.Single(m => m.Name == "Qwen3-8B-Q4_K_M.gguf") is { Fit: "ideal", UseVulkan: true, SuggestedGpuLayers: 99 });
+            Assert(nasa.MaxModelName == "Qwen3-14B-Q4_K_M.gguf");
+            Assert(nasa.Models.Single(m => m.Name == "Qwen3-14B-Q4_K_M.gguf").Fit == "hybrid");
+
+            // Perfil ESTRELINHA: Iris Xe integrada + 12 GB RAM -> recomenda Qwen3 4B em CPU e marca 14B como pesado demais
+            var estrelinha = HardwareAdvisor.Recommend(new("Intel Core i5", 8, 12 * gib, 6 * gib, 60 * gib, "C:\\",
+                [new("Intel(R) Iris(R) Xe Graphics", 128L * 1024 * 1024, false)],
+                new("Intel(R) Iris(R) Xe Graphics", 128L * 1024 * 1024, false), true, false, "cpu", 0));
+            Assert(estrelinha.RecommendedModelName == "Qwen3-4B-Instruct-2507-Q4_K_M.gguf");
+            Assert(!estrelinha.Models.Single(m => m.Recommended).UseVulkan);
+            Assert(estrelinha.Models.Single(m => m.Name == "Qwen3-14B-Q4_K_M.gguf").Fit == "too_heavy");
+
+            // Perfil modesto 6 GB RAM sem GPU -> recomenda Qwen3 0.6B
+            var modest = HardwareAdvisor.Recommend(new("Dual Core", 4, 6 * gib, 3 * gib, 30 * gib, "C:\\",
+                [], null, false, false, "cpu", 0));
+            Assert(modest.RecommendedModelName == "Qwen3-0.6B-Q8_0.gguf");
+
+            // Disco quase cheio (2 GB livres) -> marca modelos grandes como no_disk
+            var tightDisk = HardwareAdvisor.Recommend(new("AMD Ryzen 5 5500", 12, 32 * gib, 18 * gib, 2 * gib, "C:\\",
+                [new("AMD Radeon RX 5700 XT", 8 * gib, true)], new("AMD Radeon RX 5700 XT", 8 * gib, true),
+                true, false, "vulkan", 99));
+            Assert(tightDisk.RecommendedModelName == "Qwen3-0.6B-Q8_0.gguf");
+            Assert(tightDisk.Models.Single(m => m.Name == "Qwen3-8B-Q4_K_M.gguf").Fit == "no_disk");
+
+            // Detecção real na máquina atual não lança exceção e retorna recomendação válida
+            var live = HardwareAdvisor.Analyze();
+            Assert(!string.IsNullOrWhiteSpace(live.RecommendedModelName) && live.Models.Length == Downloads.Models.Length);
+            return Task.CompletedTask;
+        });
         Console.WriteLine($"{passed} verificações aprovadas.");
     }
 

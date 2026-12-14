@@ -1,7 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
-using Microsoft.Win32;
 
 namespace NixCode;
 
@@ -138,29 +137,30 @@ internal static class Diagnostics
     private const double Gib = 1024 * 1024 * 1024d;
     public static string Hardware(Settings options, bool en)
     {
-        var cpu = Registry.GetValue(@"HKEY_LOCAL_MACHINE\HARDWARE\DESCRIPTION\System\CentralProcessor\0", "ProcessorNameString", null)
-            as string ?? "CPU";
-        var gpu = new List<string>();
-        using var adapters = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}");
-        foreach (var name in adapters?.GetSubKeyNames() ?? [])
+        var report = HardwareAdvisor.Analyze(Settings.StatePath);
+        var hw = report.Hardware;
+        var gpuLines = hw.Gpus.Length > 0
+            ? string.Join("\n", hw.Gpus.Select(g =>
+                g.VramBytes > 0
+                    ? $"{g.Name} · {g.VramBytes / Gib:0.0} GiB VRAM ({(g.Dedicated ? (en ? "dedicated" : "dedicada") : (en ? "integrated" : "integrada"))})"
+                    : g.Name))
+            : (en ? "No GPU detected" : "Nenhuma GPU detectada");
+        var rec = report.Models.First(m => m.Recommended);
+        var modelLines = string.Join("\n", report.Models.Select(m =>
         {
-            using var adapter = adapters?.OpenSubKey(name);
-            if (adapter?.GetValue("DriverDesc") is not string description) continue;
-            var value = adapter.GetValue("HardwareInformation.qwMemorySize");
-            gpu.Add(value is long bytes && bytes > 0 ? $"{description} · {bytes / Gib:0.0} GiB VRAM" : description);
-        }
-        var ram = new MemoryStatus { Length = (uint)Marshal.SizeOf<MemoryStatus>() };
-        var available = GlobalMemoryStatusEx(ref ram);
-        var disk = new DriveInfo(Path.GetPathRoot(Settings.StatePath)!);
-        var suggested = !available ? "1–4B Q4" : ram.TotalPhysical / Gib >= 24 ? "7–14B Q4" :
-            ram.TotalPhysical / Gib >= 14 ? "4–7B Q4" : "1–4B Q4";
-        var system = Environment.GetFolderPath(Environment.SpecialFolder.System);
-        return $"NIX Amber 1.0.0 · {RuntimeInformation.OSDescription} · {RuntimeInformation.OSArchitecture}\n{cpu.Trim()}\n" +
-            $"RAM {(available ? $"{ram.TotalPhysical / Gib:0.0} GiB · {ram.AvailablePhysical / Gib:0.0} GiB {(en ? "free" : "livres")}" : "?")}\n" +
-            $"{string.Join("\n", gpu)}\n{disk.Name} {disk.AvailableFreeSpace / Gib:0.0} GiB {(en ? "free" : "livres")}\n" +
-            $"Vulkan / CUDA DLL: {File.Exists(Path.Combine(system, "vulkan-1.dll"))} / {File.Exists(Path.Combine(system, "nvcuda.dll"))}\n" +
-            (en ? "DLL detection does not validate acceleration. Suggested model size: " :
-                "A presença da DLL não valida a aceleração. Faixa de modelo sugerida: ") + suggested +
+            var tag = m.Recommended ? (en ? "[RECOMMENDED]" : "[RECOMENDADO]")
+                : m.Tier == "fast" ? (en ? "[FAST]" : "[RÁPIDO]")
+                : m.Tier == "max" ? (en ? "[MAX]" : "[MÁXIMA]")
+                : m.Fit is "too_heavy" or "no_disk" ? (en ? "[HEAVY]" : "[PESADO]") : "";
+            return $"  • {m.Label} ({m.SizeBytes / 1e9:0.00} GB) {tag} — {m.Reason}";
+        }));
+        return $"NIX Amber 1.0.0 · {RuntimeInformation.OSDescription} · {RuntimeInformation.OSArchitecture}\n{hw.CpuName} ({hw.LogicalCores} threads)\n" +
+            $"RAM {(hw.TotalRamBytes > 0 ? $"{hw.TotalRamBytes / Gib:0.0} GiB · {hw.AvailableRamBytes / Gib:0.0} GiB {(en ? "free" : "livres")}" : "?")}\n" +
+            $"{gpuLines}\n{hw.StorageDrive} {hw.FreeDiskBytes / Gib:0.0} GiB {(en ? "free" : "livres")}\n" +
+            $"Vulkan / CUDA DLL: {hw.HasVulkanDll} / {hw.HasCudaDll}\n" +
+            (en ? $"Recommended GGUF: {rec.Label} ({(rec.UseVulkan ? $"Vulkan · {rec.SuggestedGpuLayers} GPU layers" : "CPU")})\n"
+                : $"GGUF recomendado: {rec.Label} ({(rec.UseVulkan ? $"Vulkan · {rec.SuggestedGpuLayers} camadas GPU" : "CPU")})\n") +
+            modelLines +
             $"\n{(en ? "Backend" : "Motor")}: {options.Backend}\nWSL: {options.Wsl ?? "—"}";
     }
 
@@ -181,16 +181,4 @@ internal static class Diagnostics
             .Where(name => !string.IsNullOrWhiteSpace(name)).Select(name => name!).ToArray();
         return (report.Stdout.Trim(), names);
     }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct MemoryStatus
-    {
-        public uint Length, Load;
-        public ulong TotalPhysical, AvailablePhysical, TotalPageFile, AvailablePageFile,
-            TotalVirtual, AvailableVirtual, AvailableExtendedVirtual;
-    }
-
-    [DllImport("kernel32", SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool GlobalMemoryStatusEx(ref MemoryStatus information);
 }

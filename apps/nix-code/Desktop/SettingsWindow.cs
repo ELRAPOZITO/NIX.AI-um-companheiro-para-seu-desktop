@@ -99,7 +99,19 @@ internal sealed class SettingsView : UserControl
             editing = profile.SelectedIndex;
             UpdateProfile();
         };
-        catalog = new(Downloads.Models.Select(asset => $"{asset.Name} · {asset.Bytes / 1e9:0.00} GB").ToArray());
+        var hwReport = HardwareAdvisor.Analyze(Settings.StatePath);
+        catalog = new(Downloads.Models.Select(asset =>
+        {
+            var rec = hwReport.Models.FirstOrDefault(m => m.Name == asset.Name);
+            var badge = rec is null ? ""
+                : rec.Recommended ? L(" · ★ Recomendado", " · ★ Recommended")
+                : rec.Tier == "fast" ? L(" · Rápido", " · Fast")
+                : rec.Tier == "max" ? L(" · Máxima", " · Max")
+                : rec.Fit is "too_heavy" or "no_disk" ? L(" · Pesado", " · Heavy") : "";
+            return $"{asset.Name} · {asset.Bytes / 1e9:0.00} GB{badge}";
+        }).ToArray());
+        var recommendedIndex = Array.FindIndex(Downloads.Models, a => a.Name == hwReport.RecommendedModelName);
+        if (recommendedIndex >= 0) catalog.SelectedIndex = recommendedIndex;
         vulkan.Checked = options.Vulkan;
         reduce.Checked = options.ReducedMotion;
         reduce.CheckedChanged += (_, _) => ApplySettingsMotion(reduce.Checked);
@@ -154,7 +166,8 @@ internal sealed class SettingsView : UserControl
                 }))));
 
         PageFor(SettingsSection.Downloads, FluentIcon.Download, "Downloads",
-            L("Gerencie modelos e o runtime local. Os arquivos baixados passam por verificação SHA-256.", "Manage models and the local runtime. Downloads are verified with SHA-256."), "baixar retomar remover armazenamento storage hugging face llama",
+            L("Gerencie modelos e o runtime local. Os arquivos baixados passam por verificação SHA-256.", "Manage models and the local runtime. Downloads are verified with SHA-256."), "baixar retomar remover armazenamento storage hugging face llama hardware recomendação",
+            Row(L("Recomendação do hardware", "Hardware recommendation"), hwReport.Summary),
             Row(L("Catálogo GGUF", "GGUF catalog"), L("Escolha o modelo para baixar, retomar ou remover.", "Choose the model to download, resume or remove."), catalog,
                 Action(L("Baixar ou retomar", "Download or resume"), () => _ = DownloadModelAsync()), Action(L("Remover", "Remove"), RemoveDownload)),
             Row("llama.cpp", L("Baixe o runtime ou pause a transferência em andamento.", "Download the runtime or pause the current transfer."),

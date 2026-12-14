@@ -1,4 +1,6 @@
-import type { ChatMessage, ChatProgress, ChatProvider, ChatResult, ModelId, ModelStatus } from './chat-contract.js';
+import type { ChatMessage, ChatProgress, ChatProvider, ChatResult, DownloadProgress, HardwareReport, ModelId, ModelRecommendation, ModelStatus } from './chat-contract.js';
+import { classifyMicroReaction, MICRO_REACTION_META } from './amber-micro-ai.mjs';
+import type { MicroReactionId, MicroReactionInput } from './amber-micro-ai.mjs';
 
 type NixMode = 'amber' | 'ai';
 type Page = 'home' | 'settings';
@@ -17,6 +19,10 @@ declare const amberWindow: {
   chatSend(mode: NixMode, provider: ChatProvider, messages: ChatMessage[]): Promise<ChatResult>;
   chatCancel(): Promise<void>;
   onChatProgress(notify: (event: ChatProgress) => void): void;
+  hardwareReport(refresh?: boolean): Promise<HardwareReport | null>;
+  downloadRecommended(assetName: string): Promise<ModelStatus>;
+  cancelDownload(): Promise<void>;
+  onDownloadProgress(notify: (event: DownloadProgress) => void): void;
 };
 
 function element<T extends HTMLElement>(id: string): T {
@@ -50,6 +56,13 @@ const chatField = element<HTMLInputElement>('chat-search');
 const settingsField = element<HTMLInputElement>('settings-search');
 const toolsOption = element<HTMLInputElement>('tools-option');
 const motionOption = element<HTMLInputElement>('motion-option');
+const microAiOption = element<HTMLInputElement>('micro-ai-option');
+const faceStatus = element('face-status');
+const hardwareSummary = element('hardware-summary');
+const hardwareModels = element('hardware-models');
+const downloadBar = element('download-bar');
+const downloadStatus = element('download-status');
+const recommendedShortcutLabel = element('recommended-shortcut-label');
 const glow = element<HTMLInputElement>('glow');
 const faceSize = element<HTMLInputElement>('face-size');
 const mobile = matchMedia('(max-width: 659px)');
@@ -86,6 +99,11 @@ let activeTab = 0;
 let faceMix = 0;
 let faceFrame = 0;
 let faceReady = false;
+let reactionResetTimer = 0;
+let typingReactionTimer = 0;
+let lastTypingReactionId = '';
+let lastHardwareReport: HardwareReport | null = null;
+let downloadingModel = false;
 const activeMenus = new Map<HTMLElement, HTMLElement>();
 const benchmark = amberWindow.benchmark;
 root.dataset.material = amberWindow.material;
@@ -106,18 +124,63 @@ function facePreferences() {
   });
 }
 
+function defaultFaceCaption() {
+  return mode === 'amber' ? 'Pronta para criar.' : 'Pronto para criar.';
+}
+
+function playFaceReaction(id: MicroReactionId, duration: number, intensity: number, caption: string) {
+  postFace({ faceReaction: { id, duration, intensity } });
+  faceStatus.textContent = caption;
+  clearTimeout(reactionResetTimer);
+  reactionResetTimer = window.setTimeout(() => {
+    reactionResetTimer = 0;
+    if (!replying) faceStatus.textContent = defaultFaceCaption();
+  }, Math.round(duration * 1000));
+}
+
+function triggerMicroReaction(input: MicroReactionInput, force = false) {
+  if (!force && !microAiOption.checked) return null;
+  const normalized: MicroReactionInput = typeof input === 'string'
+    ? { text: input, mode }
+    : { ...input, mode };
+  const result = classifyMicroReaction(normalized);
+  if (!result) return null;
+  playFaceReaction(result.id, result.duration, result.intensity, result.caption);
+  return result;
+}
+
 document.addEventListener('nix-face-ready', () => { faceReady = true; facePreferences(); }, { once: true });
 document.addEventListener('visibilitychange', () => postFace({ visible: faceShown() }));
 draft.addEventListener('input', () => {
   postFace({ interaction: true });
   updateSend();
+  clearTimeout(typingReactionTimer);
+  const text = draft.value.trim();
+  if (!text) {
+    lastTypingReactionId = '';
+    if (!replying) {
+      postFace({ faceReaction: null });
+      faceStatus.textContent = defaultFaceCaption();
+    }
+    return;
+  }
+  if (!microAiOption.checked || replying) return;
+  typingReactionTimer = window.setTimeout(() => {
+    const predicted = classifyMicroReaction({ text, mode });
+    if (predicted && predicted.id !== lastTypingReactionId) {
+      lastTypingReactionId = predicted.id;
+      playFaceReaction(predicted.id, predicted.duration, predicted.intensity, predicted.caption);
+    }
+  }, 260);
 });
 
 function setMode(next: NixMode) {
   if (mode === next) return;
   drafts[mode] = draft.value;
   mode = next;
-  postFace({ faceExpression: 'neutral' });
+  lastTypingReactionId = '';
+  postFace({ faceExpression: 'neutral', faceReaction: null });
+  if (!replying) faceStatus.textContent = defaultFaceCaption();
   root.dataset.mode = mode;
   const suffix = mode === 'ai' ? 'AI' : 'Amber';
   element('mode-label').textContent = suffix;
@@ -259,8 +322,108 @@ function updateSend() {
 }
 
 function updateChatFace() {
-  postFace({ faceExpression: replying?.mode === mode && !replying.text ? 'thinking' : 'neutral' });
+  if (replying?.mode === mode && !replying.text) {
+    postFace({ faceExpression: 'thinking' });
+  } else if (!reactionResetTimer) {
+    postFace({ faceExpression: 'neutral' });
+  }
 }
+
+function renderHardwareReport(report: HardwareReport) {
+  lastHardwareReport = report;
+  const hw = report.hardware;
+  const gib = 1024 ** 3;
+  const ramGb = hw.totalRamBytes > 0 ? (hw.totalRamBytes / gib).toFixed(1) : '?';
+  const gpuText = hw.primaryGpu
+    ? hw.primaryGpu.name + (hw.primaryGpu.vramBytes > 0 ? ` (${(hw.primaryGpu.vramBytes / gib).toFixed(1)} GB VRAM)` : '')
+    : 'Sem GPU dedicada';
+  const engineLabel = hw.recommendedBackend === 'vulkan' ? 'Vulkan GPU' : 'CPU';
+  hardwareSummary.textContent = `${hw.cpuName} · ${gpuText} · ${ramGb} GB RAM · Motor ideal: ${engineLabel}`;
+
+  const rec = report.models.find(m => m.recommended);
+  if (rec) {
+    recommendedShortcutLabel.textContent = `★ ${rec.label} (${engineLabel})…`;
+  }
+
+  const rows = report.models.map((item: ModelRecommendation) => {
+    const row = document.createElement('div');
+    row.className = 'hw-model-row';
+    row.setAttribute('role', 'listitem');
+    row.dataset.recommended = String(item.recommended);
+
+    const info = document.createElement('div');
+    info.className = 'hw-model-info';
+    const title = document.createElement('div');
+    title.className = 'hw-model-title';
+    const name = document.createElement('span');
+    name.textContent = `${item.label} · ${(item.sizeBytes / 1e9).toFixed(2)} GB`;
+    const badge = document.createElement('span');
+    badge.className = 'hw-badge';
+    badge.dataset.tier = item.tier;
+    badge.dataset.fit = item.fit;
+    badge.textContent = item.recommended ? '★ Recomendado'
+      : item.tier === 'fast' ? '⚡ Rápido'
+      : item.tier === 'max' ? '🧠 Máxima'
+      : item.fit === 'too_heavy' ? '⚠ Pesado p/ PC'
+      : item.fit === 'no_disk' ? '⚠ Sem espaço'
+      : 'Compatível';
+    title.append(name, badge);
+
+    const detail = document.createElement('small');
+    detail.textContent = item.reason;
+    info.append(title, detail);
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'surface-button compact-btn';
+    btn.dataset.downloadModel = item.name;
+    btn.dataset.modelFit = item.fit;
+    btn.dataset.modelGb = (item.sizeBytes / 1e9).toFixed(2);
+    btn.disabled = downloadingModel || !item.enoughDisk;
+    btn.textContent = !item.enoughDisk ? 'Sem espaço' : 'Baixar e ativar';
+
+    row.append(info, btn);
+    return row;
+  });
+  hardwareModels.replaceChildren(...rows);
+}
+
+async function loadHardware(refresh = false) {
+  try {
+    const report = await amberWindow.hardwareReport(refresh);
+    if (report) renderHardwareReport(report);
+  } catch {
+    hardwareSummary.textContent = 'Não foi possível ler o hardware automaticamente.';
+  }
+}
+
+async function startRecommendedDownload(assetName: string, fit: string, sizeGb: number) {
+  if (downloadingModel) return;
+  if (fit === 'too_heavy' || fit === 'no_disk') {
+    triggerMicroReaction({ modelFit: fit, fileSizeGb: sizeGb });
+  }
+  downloadingModel = true;
+  downloadBar.hidden = false;
+  downloadStatus.textContent = `Preparando download verificado de ${assetName}…`;
+  if (lastHardwareReport) renderHardwareReport(lastHardwareReport);
+  try {
+    const status = await amberWindow.downloadRecommended(assetName);
+    showModel(status);
+    downloadStatus.textContent = `${assetName} baixado, verificado (SHA-256) e ativado!`;
+    triggerMicroReaction({ signal: 'success' });
+  } catch (err) {
+    downloadStatus.textContent = err instanceof Error ? err.message : 'Download não concluído.';
+    triggerMicroReaction({ signal: 'error' });
+  } finally {
+    downloadingModel = false;
+    if (lastHardwareReport) renderHardwareReport(lastHardwareReport);
+  }
+}
+
+amberWindow.onDownloadProgress(progress => {
+  downloadBar.hidden = false;
+  downloadStatus.textContent = progress.text;
+});
 
 function modelName(filename: string) {
   const name = filename.replace(/\.gguf$/i, '');
@@ -472,6 +635,8 @@ async function sendChat() {
   replying = call;
   notices[session] = '';
   draft.value = '';
+  lastTypingReactionId = '';
+  triggerMicroReaction({ text: question });
   renderChat(true);
   updateChatFace();
 
@@ -497,8 +662,10 @@ async function sendChat() {
     entries.push({ role: 'user', content: question, provider, cloudSession: cloudContext },
       { role: 'assistant', content: result.text, provider, cloudSession: cloudContext });
     completed = call;
+    triggerMicroReaction({ text: result.text });
   } else {
     notices[session] = result.kind === 'cancelled' ? 'Resposta interrompida.' : result.text ?? 'Sem resposta do modelo.';
+    if (result.kind === 'error') triggerMicroReaction({ signal: 'error' });
     if (mode === session && !draft.value) draft.value = question;
     else if (mode !== session && !drafts[session]) drafts[session] = question;
   }
@@ -644,6 +811,25 @@ document.addEventListener('click', event => {
   }
   if (button.id === 'manage-gemini') { openGeminiDialog(); return; }
   if (button.id === 'manage-nix-cloud') { openGeminiDialog(true); return; }
+  if (button.id === 'open-hardware-models') {
+    dismiss(modelMenu, false);
+    setPage('settings');
+    selectSection('general');
+    void loadHardware(false);
+    return;
+  }
+  if (button.id === 'hardware-refresh') {
+    void loadHardware(true);
+    return;
+  }
+  if (button.id === 'download-cancel') {
+    void amberWindow.cancelDownload();
+    return;
+  }
+  if (data.downloadModel) {
+    void startRecommendedDownload(data.downloadModel, data.modelFit ?? 'ideal', Number(data.modelGb ?? 0));
+    return;
+  }
   if (button.id === 'pick-model' || button.id === 'pick-runtime') {
     void updateModel(amberWindow.chooseChatFile(button.id === 'pick-model' ? 'model' : 'runtime'), button.id === 'pick-model');
     return;
@@ -661,6 +847,11 @@ document.addEventListener('click', event => {
   if (data.pick === 'amber' || data.pick === 'ai') setMode(data.pick);
   if (data.action) action(data.action);
   if (data.faceExpression) postFace({ faceExpression: data.faceExpression, facePreview: true });
+  if (data.faceReaction && Object.hasOwn(MICRO_REACTION_META, data.faceReaction)) {
+    const id = data.faceReaction as MicroReactionId;
+    const meta = MICRO_REACTION_META[id];
+    playFaceReaction(id, meta.duration, 0.92, mode === 'ai' ? meta.captionAi : meta.captionAmber);
+  }
   if (data.tab !== undefined) chooseTab(Number(data.tab));
   switch (button.id) {
     case 'chat-send': void sendChat(); break;
@@ -705,7 +896,15 @@ document.addEventListener('keydown', event => {
 });
 
 chatField.addEventListener('input', () => {
-  element('chat-results').textContent = chatField.value.trim() ? 'Nenhuma conversa encontrada nesta prévia.' : '';
+  const q = chatField.value.trim();
+  element('chat-results').textContent = q ? 'Nenhuma conversa encontrada nesta prévia.' : '';
+  if (q && microAiOption.checked) triggerMicroReaction({ signal: 'web_search' });
+});
+microAiOption.addEventListener('change', () => {
+  if (!microAiOption.checked) {
+    postFace({ faceReaction: null });
+    if (!replying) faceStatus.textContent = defaultFaceCaption();
+  }
 });
 settingsField.addEventListener('input', () => {
   const needle = settingsField.value.trim().toLocaleLowerCase('pt-BR');
@@ -723,3 +922,4 @@ updateSidebar();
 setTools(benchmark);
 chooseTab(0);
 void updateModel(amberWindow.chatStatus());
+void loadHardware(false);

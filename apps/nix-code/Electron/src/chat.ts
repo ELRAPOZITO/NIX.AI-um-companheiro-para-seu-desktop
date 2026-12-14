@@ -6,7 +6,7 @@ import { basename, dirname, isAbsolute, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { dialog, safeStorage } from 'electron';
 import type { BrowserWindow } from 'electron';
-import type { ChatMessage, ChatMode, ChatProgress, ChatResult, ModelStatus } from './chat-contract.js';
+import type { ChatMessage, ChatMode, ChatProgress, ChatResult, DownloadProgress, HardwareReport, ModelStatus } from './chat-contract.js';
 import { activateNixCloud, isNixTicket, nixCloudOrigin } from './nix-cloud.js';
 
 type ModelFile = 'runtime' | 'model';
@@ -17,6 +17,13 @@ type ModelSettings = ModelPaths & {
   nixCloud?: CloudSession; nixVerifier?: string;
 };
 type Pending = { id: number; sent: boolean; progress: (event: ChatProgress) => void; finish: (event: ChatResult) => void };
+type PendingHardware = { id: number; resolve: (report: HardwareReport) => void; reject: (err: Error) => void };
+type PendingDownload = {
+  id: number;
+  onProgress: (event: DownloadProgress) => void;
+  resolve: (data: { runtime?: string; model?: string }) => void;
+  reject: (err: Error) => void;
+};
 const localServer = Boolean(process.env.NIX_CHAT_ENDPOINT && process.env.NIX_CHAT_MODEL);
 const geminiName = 'Gemini 3.5 Flash-Lite';
 const cloudName = 'Gemini 3.5 Flash-Lite · NIX';
@@ -38,14 +45,19 @@ export class CompanionChat {
   private paths: ModelSettings = {};
   private child?: ChildProcessWithoutNullStreams;
   private pending?: Pending;
+  private pendingHardware?: PendingHardware;
+  private pendingDownload?: PendingDownload;
+  private cachedHardware?: HardwareReport;
   private choosing = false;
   private closed = false;
   private nextId = 0;
+  private readonly profile: string;
   private readonly settings: string;
   private readonly cloudOrigin = nixCloudOrigin();
   private readonly loaded: Promise<void>;
 
   constructor(profile: string) {
+    this.profile = profile;
     this.settings = join(profile, 'chat-model.json');
     this.loaded = this.load();
   }
@@ -283,6 +295,66 @@ export class CompanionChat {
     }
   }
 
+  async hardware(refresh = false): Promise<HardwareReport> {
+    if (!refresh && this.cachedHardware) return this.cachedHardware;
+    if (this.closed) throw new Error('Aplicativo encerrado.');
+    const id = ++this.nextId;
+    const child = this.worker();
+    const report = await new Promise<HardwareReport>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        if (this.pendingHardware?.id === id) {
+          this.pendingHardware = undefined;
+          reject(new Error('Tempo esgotado ao detectar hardware.'));
+        }
+      }, 15_000);
+      this.pendingHardware = {
+        id,
+        resolve: data => { clearTimeout(timer); resolve(data); },
+        reject: err => { clearTimeout(timer); reject(err); },
+      };
+      this.write(child, { op: 'hardware', id, dataDir: this.profile });
+    });
+    this.cachedHardware = report;
+    return report;
+  }
+
+  async downloadRecommended(assetName: unknown, onProgress: (event: DownloadProgress) => void): Promise<ModelStatus> {
+    if (typeof assetName !== 'string' || !/^[A-Za-z0-9._-]+\.gguf$/i.test(assetName))
+      throw new Error('Nome de modelo inválido.');
+    await this.loaded;
+    if (this.pendingDownload || this.choosing || this.closed)
+      throw new Error('Aguarde a operação atual terminar.');
+    const hw = await this.hardware().catch(() => undefined);
+    const id = ++this.nextId;
+    const child = this.worker();
+    const result = await new Promise<{ runtime?: string; model?: string }>((resolve, reject) => {
+      this.pendingDownload = { id, onProgress, resolve, reject };
+      this.write(child, {
+        op: 'download',
+        id,
+        dataDir: this.profile,
+        runtime: this.paths.runtime,
+        assetName,
+        useVulkan: hw ? hw.hardware.recommendedBackend === 'vulkan' : undefined,
+      });
+    });
+    const updated: ModelSettings = { ...this.paths };
+    if (result.runtime && validPath(result.runtime, 'runtime')) updated.runtime = result.runtime;
+    if (result.model && validPath(result.model, 'model')) {
+      updated.model = result.model;
+      updated.models = [...new Set([...(updated.models ?? []), result.model])];
+      updated.provider = undefined;
+    }
+    await this.save(updated);
+    return this.status();
+  }
+
+  cancelDownload() {
+    if (this.pendingDownload && this.child) {
+      this.write(this.child, { op: 'download_cancel', id: this.pendingDownload.id });
+    }
+  }
+
   cancel() {
     if (!this.pending) return;
     if (!this.pending.sent) this.finish({ kind: 'cancelled' });
@@ -292,6 +364,10 @@ export class CompanionChat {
   close() {
     this.closed = true;
     this.finish({ kind: 'cancelled' });
+    this.pendingHardware?.reject(new Error('Encerrado.'));
+    this.pendingHardware = undefined;
+    this.pendingDownload?.reject(new Error('Encerrado.'));
+    this.pendingDownload = undefined;
     this.child?.stdin.end();
   }
 
@@ -302,9 +378,30 @@ export class CompanionChat {
     child.stderr.resume();
     const lines = createInterface({ input: child.stdout });
     lines.on('line', line => {
-      if (this.child !== child || line.length > 80_000) return;
+      if (this.child !== child || line.length > 200_000) return;
       try {
         const event = JSON.parse(line);
+        if (this.pendingHardware && event.id === this.pendingHardware.id) {
+          const req = this.pendingHardware;
+          this.pendingHardware = undefined;
+          if (event.kind === 'hardware' && event.data) req.resolve(event.data as HardwareReport);
+          else req.reject(new Error(typeof event.text === 'string' ? event.text : 'Falha na leitura do hardware.'));
+          return;
+        }
+        if (this.pendingDownload && event.id === this.pendingDownload.id) {
+          if (event.kind === 'download_progress') {
+            this.pendingDownload.onProgress({
+              text: typeof event.text === 'string' ? event.text : 'Baixando…',
+              percent: typeof event.percent === 'number' ? event.percent : 0,
+            });
+            return;
+          }
+          const dl = this.pendingDownload;
+          this.pendingDownload = undefined;
+          if (event.kind === 'download_done' && event.data) dl.resolve(event.data);
+          else dl.reject(new Error(typeof event.text === 'string' ? event.text : 'Download interrompido.'));
+          return;
+        }
         if (event.id !== this.pending?.id || !this.pending) return;
         const text = typeof event.text === 'string' ? event.text : undefined;
         switch (event.kind) {
@@ -330,6 +427,14 @@ export class CompanionChat {
   private workerStopped(child: ChildProcessWithoutNullStreams) {
     if (this.child !== child) return;
     this.child = undefined;
+    if (this.pendingHardware) {
+      this.pendingHardware.reject(new Error('A ponte de conversa foi encerrada.'));
+      this.pendingHardware = undefined;
+    }
+    if (this.pendingDownload) {
+      this.pendingDownload.reject(new Error('O download foi interrompido.'));
+      this.pendingDownload = undefined;
+    }
     if (this.pending?.sent)
       this.finish({ kind: 'error', text: 'A ponte de conversa foi encerrada. Confira se o .NET 10 x64 está disponível.' });
   }

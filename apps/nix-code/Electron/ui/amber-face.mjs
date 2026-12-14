@@ -8,12 +8,20 @@ export function setFaceExpression(id, preview = false) {
   return expressions.setExpression(id, { preview });
 }
 
+export function setFaceReaction(id, options = {}) {
+  if (!id) {
+    expressions.clearReaction();
+    return true;
+  }
+  return expressions.setReaction(id, options);
+}
+
 export function drawOrganicFaceFrame(context, size, frame, colors, config, opening, layout, presentation) {
   const { aiPalette, dt, mode, reduced } = presentation;
   const pose = expressions.advance(dt, reduced);
-  // Estados internos do motor conservam seu desenho quando não há uma expressão V2 ativa.
-  if (pose.id === 'neutral' && aiPalette >= 1 && (mode !== 'idle' || frame.phase !== 'rest'
-    || frame.gesture.kind !== null || frame.sleepPhase !== 'awake')) {
+  // Estados internos do motor conservam seu desenho quando não há uma expressão V2 nem reação da Micro-IA ativa.
+  if (pose.id === 'neutral' && !pose.reaction && pose.tintMix <= .01 && aiPalette >= 1
+    && (mode !== 'idle' || frame.phase !== 'rest' || frame.gesture.kind !== null || frame.sleepPhase !== 'awake')) {
     drawOriginal(context, size, frame, colors, config, opening, layout);
     return;
   }

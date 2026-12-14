@@ -24,7 +24,7 @@ const intelligence = spawnSync('dotnet', ['publish', join(project, 'Intelligence
 if (intelligence.status !== 0) throw intelligence.error ?? new Error('Falha ao compilar o motor de conversa.');
 const site = join(dist, 'ui');
 await mkdir(site, { recursive: true });
-for (const filename of ['index.html', 'amber.css']) {
+for (const filename of ['index.html', 'amber.css', 'amber-micro-ai.mjs']) {
   await cp(join(project, 'ui', filename), join(site, filename));
 }
 await cp(join(dist, 'renderer.mjs'), join(site, 'renderer.mjs'));
@@ -68,10 +68,11 @@ function adaptFace(source, replacements) {
 }
 
 browserFace = adaptFace(browserFace, [
-  [faceImport, 'import { drawOrganicFaceFrame, setFaceExpression } from "./amber-face.mjs";'],
+  [faceImport, 'import { drawOrganicFaceFrame, setFaceExpression, setFaceReaction } from "./amber-face.mjs";'],
   [faceCall, 'undefined, { fitToContainer: true }, { aiPalette, dt: dt * speed, mode, reduced });'],
   [facePrefs, facePrefs + '\n  if (typeof data.faceExpression === "string" && ' +
-    'setFaceExpression(data.faceExpression, data.facePreview === true)) ensureFrame();'],
+    'setFaceExpression(data.faceExpression, data.facePreview === true)) ensureFrame();' +
+    '\n  if (data.faceReaction !== undefined) { setFaceReaction(data.faceReaction?.id ?? null, data.faceReaction ?? {}); ensureFrame(); }'],
   [desktopBridge, electronBridge],
 ]);
 for (const filename of ['amber-face.mjs', 'amber-art.mjs', 'amber-expressions.mjs', 'amber-hand.mjs']) {

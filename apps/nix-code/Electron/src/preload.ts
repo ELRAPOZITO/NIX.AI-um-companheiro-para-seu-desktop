@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import type { ChatProgress } from './chat-contract.js';
+import type { ChatProgress, DownloadProgress } from './chat-contract.js';
 
 const material = process.argv.find(argument => argument.startsWith('--nix-material='))?.split('=')[1];
 contextBridge.exposeInMainWorld('amberWindow', Object.freeze({
@@ -16,4 +16,9 @@ contextBridge.exposeInMainWorld('amberWindow', Object.freeze({
   chatCancel: () => ipcRenderer.invoke('amber:chat-cancel'),
   onChatProgress: (notify: (event: ChatProgress) => void) =>
     ipcRenderer.on('amber:chat-progress', (_event, progress: ChatProgress) => notify(progress)),
+  hardwareReport: (refresh = false) => ipcRenderer.invoke('amber:hardware', refresh === true),
+  downloadRecommended: (assetName: unknown) => ipcRenderer.invoke('amber:download-model', assetName),
+  cancelDownload: () => ipcRenderer.invoke('amber:download-cancel'),
+  onDownloadProgress: (notify: (event: DownloadProgress) => void) =>
+    ipcRenderer.on('amber:download-progress', (_event, progress: DownloadProgress) => notify(progress)),
 }));
