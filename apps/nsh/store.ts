@@ -438,7 +438,7 @@ export const INITIAL_LLM_SNAPSHOT: LlmCatalogSnapshot = {
 
 /** One owner for the surface. Credentials stay in the native vault/runtime. */
 export function createAppStore(workspaceWidth: () => number = () => windowSize().width) {
-  const languagePreference = signal<LanguagePreference>("system");
+  const languagePreference = signal<LanguagePreference>(platform.os === "android" ? "pt-BR" : "system");
   const effectiveLocale = () => resolveLocale(languagePreference(), locale());
   bindLocale(effectiveLocale);
   const ready = signal(false),
@@ -567,6 +567,7 @@ export function createAppStore(workspaceWidth: () => number = () => windowSize()
     }
   };
   const appearancePreference = signal<AppearancePreference>("system");
+  if (platform.os === "android") setColorScheme("dark");
   const settingsSection = signal<SettingsSection | null>(null);
   const googleHomeRequests = signal(0);
   const settingsSearchOpen = signal(false);
@@ -1165,7 +1166,7 @@ export function createAppStore(workspaceWidth: () => number = () => windowSize()
       session = await camera.openSession("front", 640, 8, "");
       if (controller.signal.aborted || !alive || lifecycle() !== "active") return;
       cameraSession = session;
-      api.backToFace();
+      if (platform.os !== "android") api.backToFace();
       nixCameraActive.set(true);
       releaseSetupBusy();
       const hasInitialKey = Boolean(readGeminiKey?.());
@@ -2558,7 +2559,7 @@ export function createAppStore(workspaceWidth: () => number = () => windowSize()
           savedAppearance === "light" ||
           savedAppearance === "dark")
       ) {
-        setColorScheme(savedAppearance);
+        setColorScheme(platform.os === "android" ? "dark" : savedAppearance);
         appearancePreference.set(savedAppearance);
       }
       if (!wakeGuideTouched) {
@@ -3232,6 +3233,13 @@ export function createAppStore(workspaceWidth: () => number = () => windowSize()
     closeNixAgenda,
     nixAgendaSaving,
     nixAgendaEvents,
+    // A agenda Duo compartilha a persistência e a sincronização, sem abrir outra tela.
+    async scheduleDuoEvent(day: string, title: string) {
+      if (!ready() || nixAgendaSaving()) throw new Error("Agenda ocupada");
+      nixAgendaSaving.set(true);
+      try { return await addNixAgendaEvent(day, title); }
+      finally { if (alive) nixAgendaSaving.set(false); }
+    },
     async saveNixAgendaEvent(day: string, title: string) {
       if (!nixAgendaOpen() || nixAgendaSaving()) throw new Error("NIX agenda is not ready to save");
       nixAgendaSaving.set(true);
@@ -3725,7 +3733,7 @@ export function createAppStore(workspaceWidth: () => number = () => windowSize()
     },
     setAppearance(mode: AppearancePreference) {
       appearancePreferenceTouched = true;
-      setColorScheme(mode);
+      setColorScheme(platform.os === "android" ? "dark" : mode);
       appearancePreference.set(mode);
       return savePreference(APPEARANCE_PREFERENCE_KEY, mode);
     },

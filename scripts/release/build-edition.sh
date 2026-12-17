@@ -4,8 +4,8 @@ set -euo pipefail
 
 EDITION="auto"
 OUT_DIR=""
-VERSION_BASE="${NIX_RELEASE_VERSION:-1.21.0}"
-BUILD_NUMBER="${NIX_RELEASE_BUILD:-60}"
+VERSION_BASE="${NIX_RELEASE_VERSION:-1.21.1}"
+BUILD_NUMBER="${NIX_RELEASE_BUILD:-61}"
 
 while [ $# -gt 0 ]; do
   case "$1" in

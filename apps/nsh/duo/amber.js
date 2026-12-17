@@ -7,7 +7,7 @@
   const native=!!bridge;
   const reduced=matchMedia("(prefers-reduced-motion: reduce)");
   const key="nix.duo.v1";
-  const titles={chat:"Conversa",agenda:"Meu dia",wellness:"Movimento",settings:"Configurações",engine:"Inteligência",faces:"Expressões",house:"Minha casa",more:"Conta e ajustes",menu:"NIX & Amber"};
+  const titles={calendar:"Agenda",support:"Sistema e suporte",voice:"Voz e microfone",links:"Conexões e serviços",chat:"Conversa",agenda:"Meu dia",wellness:"Movimento",settings:"Configurações",engine:"Inteligência",faces:"Expressões",house:"Minha casa",more:"Conta e ajustes",menu:"NIX & Amber"};
   const poses={neutra:"",feliz:"Que bom te ver!",piscada:"Pode deixar comigo.",timida:"Ah, que carinho!",risada:"Essa foi boa!",curiosa:"Me conta mais?"};
   const names={ai:"NIX",amber:"Amber"};
   const profiles={ai:{tint:"#9c83ff",glow:66,size:100},amber:{tint:"#277aff",glow:66,size:100}};
@@ -16,7 +16,68 @@
   let timer, busy=null, seq=Date.now(), installed="", hardware="", backend="", tracking=false;
   const dayKey=()=>{const d=new Date();return [d.getFullYear(),d.getMonth()+1,d.getDate()].join("-")};
   const fresh=()=>({day:dayKey(),steps:0,goal:5000,minutes:0,water:0,tasks:[]});
-  let day=fresh(), events=[];
+  const trail=[];
+  let day=fresh(), events=[], calendar=[], editing=false, recording=false, processing=false, clock=false;
+  const today=()=>{const d=new Date();return [d.getFullYear(),d.getMonth()+1,d.getDate()].map(n=>String(n).padStart(2,"0")).join("-")};
+  window.duoInsets=(l,t,r,b)=>{
+    [l,t,r,b].forEach((n,i)=>root.style.setProperty("--safe-"+["l","t","r","b"][i],Math.max(0,n)+"px"));
+  };
+  function clockTick(){
+    q("#duo-clock").hidden=!clock||choosing||panel!=="home";
+    if(clock)q("#duo-clock").textContent=new Date().toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"});
+  }
+  function details(page,group=""){
+    if((recording||processing)&&panel==="voice"){notify("Termine a gravação antes de abrir os ajustes.");return}
+    send("detail",{page,group,agent,tint:profiles[agent].tint,alt:agent==="ai"?!!profiles.ai.blue:theme==="gold"});
+  }
+  function setEditing(value){
+    editing=value;
+    all("#event-form input,#event-form button,#event-list button").forEach(el=>el.disabled=value);
+  }
+  function renderEvents(){
+    const date=q("#event-day");if(!date.value)date.value=today();
+    const list=q("#event-list");list.replaceChildren();
+    const matching=calendar.filter(x=>x.day===date.value);
+    const heading=document.createElement("strong");
+    heading.textContent=matching.length?"Compromissos deste dia":"Nenhum compromisso nesta data";
+    list.append(heading);
+    for(const item of matching){
+      const row=document.createElement("div"),title=document.createElement("span"),del=document.createElement("button");
+      row.className="duo-event";title.textContent=item.text+(item.linked?" · Google":"");
+      del.type="button";del.textContent="Remover";del.disabled=editing;
+      del.onclick=()=>{
+        if(editing||!native)return;
+        if(confirm(item.linked?"Remover este compromisso do celular e do Google Agenda?":"Remover este compromisso do celular?")){
+          setEditing(true);send("removeEvent",{id:item.id});
+        }
+      };
+      row.append(title,del);list.append(row);
+    }
+    const dates=[...new Set(calendar.map(x=>x.day).filter(x=>x&&x!==date.value))].sort();
+    if(dates.length){
+      const other=document.createElement("details"),summary=document.createElement("summary");
+      summary.textContent="Outras datas com compromissos";other.append(summary);
+      for(const d of dates){
+        const btn=document.createElement("button");btn.type="button";btn.textContent=d.split("-").reverse().join("/");
+        btn.onclick=()=>{if(!editing){date.value=d;renderEvents()}};other.append(btn);
+      }
+      list.append(other);
+    }
+  }
+  q("#event-day").onchange=renderEvents;
+  q("#event-form").onsubmit=e=>{
+    e.preventDefault();
+    const title=q("#event-title").value.trim();
+    if(!title||editing)return;
+    if(native)setEditing(true);
+    send("schedule",{day:q("#event-day").value,title});
+  };
+  function renderMic(){
+    q("#mic-title").textContent=recording?"Ouvindo…":processing?"Transcrevendo…":"Mensagem de voz";
+    q("#mic-record span").textContent=recording?"Terminar":processing?"Aguarde":"Falar agora";
+    q("#mic-record").disabled=processing;
+    q("#mic-record").setAttribute("aria-pressed",String(recording));
+  }
   const fields=["steps","goal","minutes","water"];
   function notify(text){
     const box=q("#notice");box.textContent=text;box.hidden=false;
@@ -53,6 +114,7 @@
   }
   function checkDate(){
     if(day.day===dayKey())return;
+    if(q("#event-day").value && !editing && !q("#event-title").value)q("#event-day").value=today();
     day={...fresh(),goal:day.goal};events=[];save();sendCalendar();
     if(panel==="agenda"||panel==="wellness")renderDay();
   }
@@ -132,6 +194,7 @@
     q(".na-status").textContent=poses[pose]||(ai?"O que vamos descobrir?":"Vamos cuidar do seu dia?");
     q("nav").setAttribute("aria-label","Atalhos de "+name);
     q("#chat-form input").placeholder="Mensagem para "+(ai?"o NIX":"a Amber");
+    q(".duo-quick").hidden=panel!=="chat";
     q("[data-do=today]").hidden=ai;q("[data-do=search]").hidden=!ai;
     q("#na-glow").value=p.glow;q("#na-size").value=p.size;
     if(q("#na-tint").value!==p.tint)q("#na-tint").value=p.tint;
@@ -142,12 +205,17 @@
     q("#hardware-state").textContent=backend?"Em uso · "+backend:hardware||"Aceleração automática no Android";
     q("#hardware-state").hidden=engine!=="Local";
     q("#model-state").textContent=engine==="Ultra"?"NVIDIA recebe as mensagens enviadas neste modo. A rotina não é anexada.":(installed||"Importe um GGUF para conversar sem internet.");
-    q("#step-state").textContent=tracking?"Pausar":"Ativar";
+    q("#step-state").textContent=tracking?"Pausar":"Ativar";clockTick();
   }
   function show(next){
+    if(panel==="voice"&&next!=="voice"&&(recording||processing))send("stopMic");
+    if(next==="home")trail.length=0;
+    if(panel!==next&&document.activeElement?.matches("input"))document.activeElement.blur();
     panel=next;page.hidden=panel==="home";q("#notice").hidden=true;
     all("[data-panel]").forEach(el=>el.hidden=el.dataset.panel!==panel);
     q(".na-pagebar strong").textContent=titles[panel]||"";
+    if(panel==="calendar"){sendCalendar();renderEvents()}
+    if(panel==="voice")renderMic();
     if(panel==="agenda"){sendCalendar();renderDay()}
     if(panel==="wellness")renderDay();
     if(panel==="chat")renderChat();
@@ -159,7 +227,7 @@
   function back(){
     if(choosing){if(!confirmed)return false;agent=confirmed;choosing=false;show("home");return true}
     if(panel==="home")return false;
-    show(panel==="more"?"settings":panel==="wellness"?"agenda":"home");return true;
+    show(trail.pop()||"home");return true;
   }
   function bounce(){if(!reduced.matches)face.animate([{translate:"0 0"},{translate:"0 -6px"},{translate:"0 0"}],{duration:440})}
   function search(text){
@@ -184,6 +252,28 @@
   avatar.onerror=()=>{avatar.hidden=true};
   avatar.onload=()=>{avatar.hidden=false};
   window.duoReceive=packet=>{
+    try{receive(packet)}
+    finally{if(packet.sequence&&native)send("ack",{sequence:packet.sequence})}
+  };
+  function receive(packet){
+    if(packet.type==="route"||packet.type==="newChat"){
+      if(packet.type==="newChat"){conversations[agent]=[];q("#chat-form input").value=""}
+      if(!choosing){trail.length=0;show(packet.page||"chat")}return;
+    }
+    if(packet.type==="motion"){
+      if(!reduced.matches)q(".na-face>svg").style.translate=(packet.x*10)+"px "+(packet.y*7)+"px";
+      return;
+    }
+    if(packet.type==="clock"){clock=packet.enabled;clockTick();return}
+    if(packet.type==="mic"){recording=packet.recording;processing=packet.processing;renderMic();return}
+    if(packet.type==="transcript"){
+      if(panel!=="voice"||choosing)return;
+      recording=processing=false;
+      show("chat");
+      const input=q("#chat-form input");
+      input.value=[input.value.trim(),packet.text].filter(Boolean).join(" ").slice(0,input.maxLength);
+      notify("Revise a mensagem antes de enviar.");return;
+    }
     if(packet.type==="hardware"){
       hardware=packet.htp?"Automático · NPU Hexagon v73 com alternativa em CPU":"Automático · CPU ARM64";
       paint();return;
@@ -196,7 +286,12 @@
     }
     if(packet.type==="back"){if(!back())send("minimize");return}
     if(packet.type==="events"){
-      events=packet.items||[];if(panel==="agenda")renderDay();return;
+      calendar=packet.items||[];events=calendar.filter(item=>!item.day||item.day===today());
+      if(packet.saved!==undefined){setEditing(false);if(packet.saved)q("#event-title").value=""}
+      if(panel==="calendar")renderEvents();
+      if(panel==="agenda")renderDay();
+      if(packet.message)notify(packet.message);
+      return;
     }
     if(packet.type==="model"){installed=packet.name;backend=packet.backend||"";paint();return}
     if(packet.type==="step"){
@@ -224,10 +319,13 @@
       confirmed=agent;choosing=false;save();show("home");bounce();sendCalendar();return;
     }
     if(d.go==="next"){const keys=Object.keys(poses);pose=keys[(keys.indexOf(pose)+1)%keys.length];paint();bounce();return}
-    if(d.go==="voice"){send("voice");return}
+    if(d.detail){details(d.detail,d.group);return}
     if(d.go==="home"){back();return}
-    if(d.go){show(d.go);return}
-    if(d.native){send(d.native);return}
+    if(d.go){
+      if(trail[trail.length-1]===d.go)trail.pop();else if(d.go!==panel)trail.push(panel);
+      show(d.go);return;
+    }
+    if(d.do==="mic"){send("mic");return}
     if(d.pose){pose=d.pose;show("home");bounce();return}
     if(d.palette){if(agent==="ai")profiles.ai.blue=d.palette==="gold";else theme=d.palette}
     if(d.tint)profiles[agent].tint=d.tint;
@@ -250,7 +348,7 @@
     q("#task-list").scrollTop=q("#task-list").scrollHeight;
   };
   q("#move-form").onsubmit=e=>{
-    e.preventDefault();fields.forEach(k=>day[k]=Number(q("#"+k).value));pose="feliz";save();show("agenda");notify("Registros de hoje salvos.");
+    e.preventDefault();fields.forEach(k=>day[k]=Number(q("#"+k).value));pose="feliz";save();if(trail[trail.length-1]==="agenda")trail.pop();show("agenda");notify("Registros de hoje salvos.");
   };
   q("[data-panel=settings]").oninput=e=>{
     const p=profiles[agent];p.glow=Number(q("#na-glow").value);p.size=Number(q("#na-size").value);
@@ -258,9 +356,9 @@
   };
   all("[data-tint]").forEach(b=>b.style.setProperty("--sample",b.dataset.tint));
   root.addEventListener("keydown",e=>{if(e.key==="Escape")back()});
-  document.addEventListener("visibilitychange",()=>{if(!document.hidden){checkDate();sendCalendar()}});
+  document.addEventListener("visibilitychange",()=>{if(!document.hidden){checkDate();sendCalendar();clockTick()}else if(recording||processing)send("stopMic")});
   window.addEventListener("resize",()=>{if(native)paint()});
-  setInterval(checkDate,60000);
+  setInterval(()=>{checkDate();clockTick()},15000);
   root.classList.toggle("device",native);
   restore();show("home");if(native)send("ready");
 })();

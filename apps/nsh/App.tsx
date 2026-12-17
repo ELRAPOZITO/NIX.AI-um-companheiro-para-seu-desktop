@@ -139,7 +139,7 @@ import { ActionButton, Panel, TextField } from "./ui/Controls";
 import { ManagementShell } from "./ui/ManagementShell";
 import { settingsAvailableWidth, settingsWorkspaceWidth } from "./ui/SettingsSpaceView";
 import { RetainedPage } from "./ui/RetainedPage";
-import { MorphableStage } from "./ui/stage/MorphableStage";
+import { MorphableStage, DuoPluginSurface } from "./ui/stage/MorphableStage";
 import { NixChatView, type NixChatTurn } from "./ui/NixChatView";
 import { NixSketchView, SketchPad } from "./ui/NixSketchView";
 import { NixWelcomeView } from "./ui/NixWelcomeView";
@@ -249,7 +249,7 @@ function App() {
   });
   const store = createAppStore(() => settingsWorkspaceWidth(settingsAvailableWidth(safeArea(), missingCutout()), landscape()));
   const welcomeCaption = signal("");
-  const openingDone = signal(false);
+  const openingDone = signal(platform.os === "android");
   const openingTime = signal(0);
   const opening = computed(() => openingDone() || reduceMotion() ? undefined : sampleNixOpening(openingTime()));
   let openingStarted = false;
@@ -303,7 +303,7 @@ function App() {
     sketchOpen.set(false);
     responseOpen.set(false);
   });
-  const faceVisible = () => store.activeSpace() === "face" && !store.welcomeVisible() && !compose() && !sketchOpen();
+  const faceVisible = () => store.activeSpace() === "face" && (platform.os === "android" || !store.welcomeVisible()) && !compose() && !sketchOpen();
   const turns = signal<NixChatTurn[]>([]);
   const recentAgentTurns: ConversationContextTurn[] = [];
   let nextTurnId = 0;
@@ -1144,6 +1144,7 @@ function App() {
   });
   const chatVisible = () => store.activeSpace() === "face" && compose();
   const openChat = () => {
+    if (platform.os === "android") { replyDuo({type:"route", page:"chat"}); return; }
     store.stopNixCamera();
     faceToolsOpen.set(false);
     compose.set(true);
@@ -1154,41 +1155,132 @@ function App() {
     turns.set([]);
     draft.set("");
     store.backToFace();
-    openChat();
+    if (platform.os === "android") replyDuo({type:"newChat"}); else openChat();
   };
   const duoPacket = signal("");
   let duoSeq = 0;
-  const duoActive = () => platform.os === "android" && faceVisible() &&
-    !store.nixAgendaOpen() && !store.interaction() && !onboardingOpen() && !store.activeStage();
-  const replyDuo = (data: Record<string, unknown>) =>
-    duoPacket.set(JSON.stringify({ ...data, sequence: ++duoSeq }));
+  const duoReady = signal(false);
+  const duoAccent = signal("#f5bfd5");
+  const duoName = signal("Amber");
+  const duoTint = signal("#277aff");
+  const duoGroup = signal("");
+  const duoActive = () => platform.os === "android" && store.activeSpace() === "face" &&
+    !store.interaction() && !nixPendingPermissionPrompt() && !responseOpen() && !store.activeStage();
+  // O host agrupa mudanças de propriedades no mesmo quadro. Uma fila preserva os recibos
+  // de gravação da agenda mesmo quando o modelo envia outro status nesse quadro.
+  const outgoing: Record<string, unknown>[] = [];
+  const flushDuo = () => {
+    if (outgoing.length) duoPacket.set(JSON.stringify(outgoing[0]));
+  };
+  const replyDuo = (data: Record<string, unknown>) => {
+    if (!duoReady()) return;
+    outgoing.push({ ...data, sequence: ++duoSeq });
+    if (outgoing.length === 1) flushDuo();
+  };
+  const backDuoDetail = () => {
+    const space = store.activeSpace();
+    if (space === "settings" && duoGroup() === "camera") store.stopNixCamera();
+    if ((space === "plugins" && store.inspectedPluginId() !== null) ||
+        (space === "home" && (store.homeInspectedApplianceId() !== null || store.homeSubView() !== "devices")) ||
+        (space === "tasks" && store.task() !== undefined && windowSize().width < 630)) {
+      store.goBack();
+    } else store.backToFace();
+  };
   const sendDuoModel = () => {
     const state = localAiStatus();
     const model = state.activeModel || state.configuredModel;
     replyDuo({type:"model", backend:state.resident ? state.activeBackendLabel : null, name:state.switching ? "Carregando modelo…" :
       state.lastError || (model ? "Modelo local · " + model : "")});
   };
-  const sendAgenda = () => {
-    const now = new Date();
-    const day = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map(n => String(n).padStart(2, "0")).join("-");
-    replyDuo({type: "events", items: store.nixAgendaEvents().filter(e => e.day === day)
-      .map(e => ({id: e.id, text: e.title}))});
+  const sendAgenda = (receipt: Record<string,unknown> = {}) =>
+    replyDuo({type:"events", ...receipt, items:store.nixAgendaEvents().map(e => ({
+      id:e.id, day:e.day, text:e.title, linked:Boolean(e.googleEventId),
+    }))});
+  let lastMotion = 0;
+  effect(() => {
+    if (duoReady()) replyDuo({type:"clock",enabled:store.nixJournal.clockEnabled()});
+  });
+  effect(() => {
+    if (duoReady() && !store.nixMotionEnabled()) replyDuo({type:"motion",x:0,y:0});
+  });
+  let writingAgenda = false;
+  const writeAgenda = async (day:string, title:string, removeId?:number) => {
+    if (writingAgenda) return;
+    writingAgenda = true;
+    try {
+      if (removeId != null) {
+        if (!store.nixAgendaEvents().some(e=>e.id===removeId)) throw new Error("not_found");
+        await store.deleteNixAgendaEvent(removeId);
+        sendAgenda({saved:true,message:"Compromisso removido."});
+      } else {
+        const date = new Date(day+"T12:00:00Z");
+        if (!title.trim() || title.length>120 || !Number.isFinite(date.getTime()) ||
+            date.toISOString().slice(0,10)!==day) throw new Error("invalid");
+        const result = await store.scheduleDuoEvent(day,title.trim());
+        sendAgenda({saved:true,message:result.syncedToGoogle?"Sincronizado com o Google Agenda.":
+          result.syncError?"Salvo no celular. Sincronização pendente.":"Salvo no celular."});
+      }
+    } catch {
+      sendAgenda({saved:false,message:"A operação não foi confirmada. Confira a agenda e tente novamente."});
+    } finally { writingAgenda = false; }
   };
+  effect(() => {
+    if (platform.os !== "android" || !store.ready() || !duoReady()) return;
+    sendAgenda();
+  });
+  effect(() => {
+    if (!duoReady() || !store.nixAgendaOpen()) return;
+    store.closeNixAgenda();
+    replyDuo({type:"route",page:"calendar"});
+  });
+  effect(() => {
+    if (duoReady() && stageNotice()) replyDuo({type:"notice",message:stageNotice()});
+  });
+  effect(() => {
+    if (duoReady()) replyDuo({type:"mic", recording:normalMicHolding(), processing:normalVoiceTurnBusy()});
+  });
   const onDuo = (raw: string) => {
     const action = JSON.parse(raw);
     switch (action.action) {
       case "ready":
-      case "events": sendAgenda(); break;
-      case "model": sendDuoModel(); break;
-      case "calendar": store.openNixAgenda(); break;
-      case "house": store.openSpace("home"); break;
-      case "voice": store.openSpace("voice"); break;
-      case "settings": store.openSpace("settings"); break;
-      case "connections": store.openSpace("models"); break;
-      case "account": case "nix_agent": case "nix_voice": case "interactions":
-        store.openSpace("settings");
-        store.openSettingsSection(action.action);
+        outgoing.length=0;
+        duoReady.set(true);
+        sendAgenda();
+        sendDuoModel();
         break;
+      case "ack":
+        if (outgoing[0]?.sequence === action.sequence) { outgoing.shift(); flushDuo(); }
+        break;
+      case "events": sendAgenda(); break;
+      case "schedule": void writeAgenda(String(action.day), String(action.title)); break;
+      case "removeEvent": void writeAgenda("","",Number(action.id)); break;
+      case "model": sendDuoModel(); break;
+      case "mic":
+        if (pendingNora || noraInferenceBusy()) replyDuo({type:"notice",message:"Aguarde o modelo terminar de responder."});
+        else handleNormalMicPress();
+        break;
+      case "stopMic":
+        if(normalMicHolding() || normalVoiceTurnBusy()) {
+          normalMicHolding.set(false); normalVoiceTurnBusy.set(false);
+          dispatchLocalAudioCommand({action:"stopListening"});
+        }
+        break;
+      case "detail": {
+        const to = action.page;
+        duoName.set(action.agent === "ai" ? "NIX" : "Amber");
+        duoAccent.set(action.agent === "ai" ? (action.alt ? "#9fd7ff" : "#cabaff") :
+          (action.alt ? "#ffd184" : "#f5bfd5"));
+        duoGroup.set(action.group || "");
+        if (/^#[0-9a-f]{6}$/i.test(action.tint)) duoTint.set(action.tint);
+        switch(to) {
+          case "home": case "models": case "voice": case "gemini": case "tasks": case "plugins":
+            store.openSpace(to); break;
+          case "account": case "nix_agent": case "nix_voice": case "interactions":
+          case "advanced": case "feedback": case "updates": case "about": case "appearance":
+            store.openSpace("settings");store.openSettingsSection(to);break;
+        }
+        break;
+      }
       case "import":
         if (!noraAvailable() || noraInferenceBusy()) {
           replyDuo({type: "error", message: "Motor local ocupado ou indisponível."});
@@ -1216,7 +1308,14 @@ function App() {
     }
   };
   BackHandler.on("press", () => {
-    if (duoActive()) { replyDuo({type:"back"}); return true; }
+    if (platform.os === "android") {
+      if (store.interaction() || nixPendingPermissionPrompt()) return true;
+      if (responseOpen()) { responseOpen.set(false); return true; }
+      if (store.activeSpace() !== "face") { backDuoDetail(); return true; }
+      if (store.activeStage()) { store.exitPluginStage(); return true; }
+      if (duoReady()) { replyDuo({type:"back"}); return true; }
+      return false;
+    }
     if (store.welcomeVisible()) return true;
     if (opening()) {
       openingDone.set(true);
@@ -1506,7 +1605,7 @@ function App() {
 
   return (
     <View
-      style={{ backgroundColor: store.nixLook().colors.background }}
+      style={{ backgroundColor: platform.os === "android" ? "#030309" : store.nixLook().colors.background }}
       class={
         store.activeSpace() === "face"
           ? "flex-1 bg-stage-bg"
@@ -1690,6 +1789,11 @@ function App() {
             }
             updateNixAudioStatus({ lastTranscript: tx });
             nixAudioNotice.set(`Você disse (${Math.round(event.latencyMs ?? 0)} ms): "${tx}"`);
+            if (platform.os === "android") {
+              normalVoiceTurnBusy.set(false);
+              replyDuo({type:"transcript",text:tx});
+              return;
+            }
             if (!store.busy() && store.ready()) {
               draft.set(tx);
               void send({ speakResponse: true });
@@ -1707,6 +1811,7 @@ function App() {
           style={{ position: "absolute", top: 0, left: 0, width: 1, height: 1, opacity: 0, pointerEvents: "none" }}
         />
       </If>
+      <If when={platform.os !== "android"}>
       <If when={store.welcomeVisible()}>
         <NixWelcomeView store={store} cutoutInsets={missingCutout()} onCaption={text => welcomeCaption.set(text)} />
       </If>
@@ -1838,9 +1943,10 @@ function App() {
           }
         />
       </RetainedPage>
+      </If>
       <If when={platform.os === "android"}>
         <DisplayMode
-          immersive={faceVisible() && store.nixLook().immersiveFullscreen}
+          immersive={true}
           style={{ position: "absolute", top: 0, left: 0, width: 1, height: 1, opacity: 0, pointerEvents: "none" }}
         />
         <SketchPad style={{ position: "absolute", top: 0, left: 0, width: 1, height: 1, opacity: 0, pointerEvents: "none" }}
@@ -1881,8 +1987,25 @@ function App() {
       </If>
       <If when={motionActive()}>
         <MotionSensor style={{ position: "absolute", top: 0, left: 0, width: 1, height: 1, opacity: 0, pointerEvents: "none" }}
-          onSample={(sample) => { if (motionActive()) store.receiveNixMotion(sample); }} />
+          onSample={(sample) => { if (motionActive()) {
+            store.receiveNixMotion(sample);
+            if (duoActive() && sample.ms - lastMotion >= 70 && !outgoing.length) {
+              lastMotion=sample.ms;
+              const point=store.nixMotionGaze();
+              replyDuo({type:"motion",x:point.x,y:point.y});
+            }
+          } }} />
       </If>
+      <If when={platform.os === "android" && store.activeSpace() === "face" && Boolean(store.activeStage())}>
+        <DuoPluginSurface activeStage={store.activeStage()} getPluginViewContext={id=>store.pluginViewContext(id)}
+          onExitStage={id=>store.exitPluginStage(id)} onReportStageCrash={(id,slot,error)=>store.reportPluginStageCrash(id,slot,error)} />
+      </If>
+      <If when={platform.os === "android" && store.activeSpace() !== "face"}>
+        <ManagementShell store={store} landscape={landscape()} cutoutInsets={missingCutout()}
+          onNewConversation={startConversation} duoBack={backDuoDetail} duoName={duoName()}
+          duoAccent={duoAccent()} duoTint={duoTint()} duoGroup={duoGroup()} />
+      </If>
+      <If when={platform.os !== "android"}>
       <If when={faceVisible() && store.nixCameraActive() && !responseOpen() && !store.interaction()}>
         <View
           class="absolute flex-row flex-wrap justify-end gap-2"
@@ -1942,6 +2065,7 @@ function App() {
         />
       </If>
 
+      </If>
       {/* Global View Response Modal */}
       <NixPermissionPrompt
         prompt={nixPendingPermissionPrompt()}
@@ -1969,10 +2093,11 @@ function App() {
 
       <If when={platform.os === "android"}>
         <Duo shown={duoActive()} packet={duoPacket()} photo={store.googleSession()?.photoUrl || ""} onCommand={event => onDuo(event.data)}
-          style={{ position:"absolute", top:safeArea().top, left:safeArea().left + missingCutout().left,
-            right:safeArea().right + missingCutout().right, bottom:Math.max(safeArea().bottom, keyboardFrame().height) }} />
+          style={{ position:"absolute", top:0, left:0, right:0, bottom:keyboardFrame().height,
+            display:duoActive() ? "flex" : "none" }} />
       </If>
       {/* Global Interactive Security & Question Modal */}
+      <If when={platform.os !== "android"}>
       <NixOnboardingWizard
         open={onboardingOpen()}
         initialName={store.nixLook().name || "NIX"}
@@ -1986,6 +2111,7 @@ function App() {
         }}
         onComplete={completeOnboarding}
       />
+      </If>
 
       <Panel
         open={Boolean(store.interaction())}

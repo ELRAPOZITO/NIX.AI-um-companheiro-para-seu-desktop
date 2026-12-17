@@ -1,7 +1,10 @@
-import type { LanguagePreference } from "../i18n";
-import { nixPersonalities, type NixPersonality } from "../nix-interactions";
-import type { AppearancePreference } from "../store";
 import { nixProfileFrom, type NixProfile } from "../nix-profile.js";
+
+// Contrato serializável da v1. O serviço não importa a árvore visual do Android.
+type LanguagePreference = "system" | "pt-BR" | "en-US" | "zh-CN";
+type AppearancePreference = "system" | "light" | "dark";
+const personalityKeys = ["calmo","brincalhao","quieto","rabugento","melancolico","ansioso"] as const;
+type NixPersonality = typeof personalityKeys[number];
 
 export interface FirebaseConfig {
   projectId: string;
@@ -186,7 +189,7 @@ export async function cloudPreferences(config: FirebaseConfig, session: Firebase
   if (fields?.schema?.integerValue !== "1"
       || !["system", "pt-BR", "en-US", "zh-CN"].includes(language ?? "")
       || !["system", "light", "dark"].includes(appearance ?? "")
-      || !personality || !Object.hasOwn(nixPersonalities, personality) || typeof motion !== "boolean") {
+      || !personality || !personalityKeys.some(id => id === personality) || typeof motion !== "boolean") {
     throw new Error("Firestore · preferências [stage=firestore.preferences] · backup incompatível");
   }
   return { schema: 1, language: language as LanguagePreference, appearance: appearance as AppearancePreference, personality: personality as NixPersonality, motion };

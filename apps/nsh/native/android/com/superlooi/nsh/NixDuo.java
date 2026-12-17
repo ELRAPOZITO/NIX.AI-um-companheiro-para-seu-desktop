@@ -16,6 +16,8 @@ import android.security.keystore.KeyProperties;
 import android.text.InputType;
 import android.util.Base64;
 import android.view.View;
+import android.view.WindowInsets;
+import android.view.DisplayCutout;
 import android.webkit.*;
 import android.widget.EditText;
 import android.widget.FrameLayout;
@@ -70,7 +72,8 @@ final class NixDuo extends WebView implements SensorEventListener {
                                 if("shown".equals(a[0])){
                                     boolean show=Boolean.TRUE.equals(a[1]);
                                     if(!show)view.clearFocus();
-                                    view.setVisibility(show?View.VISIBLE:View.INVISIBLE);
+                                    view.setVisibility(show?View.VISIBLE:View.GONE);
+                                    if(show)view.post(view::updateInsets);
                                 }
                                 if("photo".equals(a[0]))view.setPhoto(a[1] instanceof String?(String)a[1]:"");
                                 if("packet".equals(a[0])&&a[1] instanceof String)view.deliver((String)a[1]);
@@ -99,7 +102,7 @@ final class NixDuo extends WebView implements SensorEventListener {
         settings.setAllowFileAccess(false);settings.setAllowContentAccess(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         setWebViewClient(new WebViewClient(){
-            @Override public void onPageFinished(WebView view,String url){viewProfile();}
+            @Override public void onPageFinished(WebView view,String url){viewProfile();lastInsets="";updateInsets();}
             @Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest req){return true;}
             @Override public boolean shouldOverrideUrlLoading(WebView view,String url){return true;}
             @Override public WebResourceResponse shouldInterceptRequest(WebView view,WebResourceRequest r){
@@ -156,6 +159,39 @@ final class NixDuo extends WebView implements SensorEventListener {
             return new WebResourceResponse("text/plain","UTF-8",404,"Unavailable",Collections.emptyMap(),new ByteArrayInputStream(new byte[0]));
         }finally{if(c!=null)c.disconnect();}
     }
+    private String lastInsets="";
+    private void updateInsets() {
+        if (closed || !isAttachedToWindow() || !isShown()) return;
+        WindowInsets in=getRootWindowInsets();
+        if(in==null)return;
+        int l=0,t=0,r=0,b=0;
+        if(Build.VERSION.SDK_INT>=28){
+            DisplayCutout cut=in.getDisplayCutout();
+            if(cut!=null){
+                l=cut.getSafeInsetLeft();r=cut.getSafeInsetRight();
+                t=cut.getSafeInsetTop();b=cut.getSafeInsetBottom();
+            }
+        }
+        if(Build.VERSION.SDK_INT>=30){
+            android.graphics.Insets bars=in.getInsets(WindowInsets.Type.systemGestures());
+            l=Math.max(l,bars.left);r=Math.max(r,bars.right);b=Math.max(b,bars.bottom);
+        }
+        float dp=getResources().getDisplayMetrics().density;
+        String next=Math.round(l/dp)+","+Math.round(t/dp)+","+Math.round(r/dp)+","+Math.round(b/dp);
+        if(!next.equals(lastInsets)){
+            lastInsets=next;
+            evaluateJavascript("window.duoInsets && window.duoInsets("+next+")",null);
+        }
+    }
+    @Override public WindowInsets onApplyWindowInsets(WindowInsets in){
+        WindowInsets result=super.onApplyWindowInsets(in);
+        post(this::updateInsets);
+        return result;
+    }
+    @Override protected void onSizeChanged(int w,int h,int ow,int oh){
+        super.onSizeChanged(w,h,ow,oh);
+        post(this::updateInsets);
+    }
     private void deliver(String json){
         if(closed||json==null||json.isEmpty())return;
         evaluateJavascript("if(window.duoReceive)window.duoReceive(JSON.parse("+JSONObject.quote(json)+"))",null);
@@ -199,6 +235,7 @@ final class NixDuo extends WebView implements SensorEventListener {
     @Override public void onWindowFocusChanged(boolean focus){
         super.onWindowFocusChanged(focus);
         if(closed)return;
+        if(focus)post(this::updateInsets);
         if(focus&&asking){
             asking=false;
             if(Build.VERSION.SDK_INT<29||owner.checkSelfPermission("android.permission.ACTIVITY_RECOGNITION")==PackageManager.PERMISSION_GRANTED)steps(true);

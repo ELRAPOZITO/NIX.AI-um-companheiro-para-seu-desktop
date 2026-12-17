@@ -451,3 +451,63 @@ body {
 }
 
 #nix-welcome #hardware-state{color:var(--na-accent);font-weight:600}
+
+/* O fundo preenche a janela. Só os alvos de toque respeitam câmera e gestos. */
+#nix-welcome.device { --safe-l:0px; --safe-t:0px; --safe-r:0px; --safe-b:0px; color-scheme:dark }
+#nix-welcome.device .na-screen .na-app,
+#nix-welcome.device .na-screen .na-welcome,
+#nix-welcome.device .na-screen .na-app .na-page {
+  padding-left:max(14px,calc(var(--safe-l) + 6px));
+  padding-right:max(14px,calc(var(--safe-r) + 6px));
+  padding-top:max(10px,calc(var(--safe-t) + 5px));
+  padding-bottom:max(14px,calc(var(--safe-b) + 6px));
+}
+#nix-welcome.device .na-screen .na-app .na-page {inset:0}
+#nix-welcome.device .na-pagebar{width:min(100%,720px);align-self:center}
+#nix-welcome.device .na-content{width:min(100%,720px)}
+#nix-welcome .na-page .na-content .duo-list > button {justify-content:flex-start;gap:12px;min-height:52px;text-align:left}
+#nix-welcome .na-page .na-content .duo-list > button span{flex:1;min-width:0}
+#nix-welcome .na-page .na-content .duo-list > button small{margin-left:auto;font-size:19px}
+#nix-welcome .na-page .na-content .duo-list > button[data-do="clear"]{color:#ffb4bb}
+#nix-welcome .na-page .na-content #event-form {display:grid;grid-template-columns:minmax(0,1fr);padding:13px;gap:10px;flex-shrink:0}
+#nix-welcome #event-form label {display:grid;min-width:0;gap:6px;font:500 14px var(--na-font);color:var(--na-accent)}
+#nix-welcome .na-page .na-content #event-form input{box-sizing:border-box;width:100%;min-width:0;min-height:42px;padding:8px;background:#ffffff0d;border-radius:11px;color:white;font-size:16px}
+#nix-welcome .na-page .na-content #event-form button{min-height:42px;width:100%;border-radius:24px;background:var(--na-accent);color:#171123;justify-content:center;font:600 15px var(--na-font)}
+#nix-welcome .duo-event{display:flex;align-items:center;gap:7px}
+#nix-welcome .duo-event span{flex:1;overflow-wrap:anywhere}
+#nix-welcome #event-list :is(button,summary){display:flex;align-items:center;min-height:42px;color:var(--na-accent);padding:6px;font-size:14px}
+#nix-welcome #event-list details button{display:inline-flex;margin-right:7px}
+#nix-welcome #duo-clock {position:absolute;left:50%;top:calc(var(--safe-t,0px) + 68px);transform:translateX(-50%);color:var(--na-accent);font:600 18px var(--na-font)}
+#nix-welcome .na-face > svg {transition:translate .16s ease-out}
+#nix-welcome.device button:active:not(:disabled){opacity:.8}
+#nix-welcome.device .na-page .na-content [data-panel].duo-list:not([hidden]){align-content:start}
+#nix-welcome.device .na-page .na-content [data-panel].duo-list > :first-child{margin-top:0}
+#nix-welcome.device .na-page .na-content [data-panel] > button{min-height:48px}
+#nix-welcome.device .na-page .na-content [data-panel] > button:not([data-pose]){font-size:15px}
+#nix-welcome.device .na-page .na-content [data-panel=chat] {overflow-y:auto}
+#nix-welcome.device .na-page .na-content [data-panel=chat] .na-thread{flex:1 1 auto;min-height:0}
+#nix-welcome.device .na-page .na-content [data-panel=chat] :is(form,.duo-quick){flex-shrink:0}
+#nix-welcome.device .na-page .na-content [data-panel=chat] input{min-width:0}
+@media (min-width:590px) {
+  #nix-welcome.device .na-page .na-content [data-panel]:is([data-panel=links],[data-panel=support],[data-panel=more],[data-panel=voice]):not([hidden]){
+    display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;grid-auto-rows:max-content;
+  }
+  #nix-welcome.device .na-page .na-content [data-panel=voice] .duo-stack{grid-column:1/-1}
+  #nix-welcome.device .na-page .na-content #event-form{grid-template-columns:minmax(155px,.8fr) minmax(0,1.4fr)}
+  #nix-welcome.device #event-form button{grid-column:1/-1}
+}
+@media (max-height:420px) {
+  #nix-welcome.device .na-screen .na-app .na-page{padding-block: max(5px,var(--safe-t)) max(6px,var(--safe-b))}
+  #nix-welcome.device .na-pagebar{margin-bottom:3px}
+  #nix-welcome.device .na-pagebar strong{font-size:18px}
+
+  #nix-welcome.device .na-content [data-panel=chat]{gap:3px}
+  #nix-welcome.device #duo-clock{display:none}
+}
+@media (prefers-reduced-motion:reduce){#nix-welcome .na-face > svg{transition:none}}
+
+#nix-welcome .na-pagebar .duo-quick{margin-left:auto}
+#nix-welcome .na-pagebar .duo-quick button{border-radius:20px;min-height:38px;color:var(--na-accent);font-size:13px;white-space:nowrap}
+@media(max-width:345px){#nix-welcome .na-pagebar .duo-quick button{padding-inline:6px;font-size:11px}}
+#nix-welcome.device .na-page .na-content [data-panel="settings"] .duo-profile{flex:0 0 auto;padding-block:8px}
+#nix-welcome.device .na-page .na-content [data-panel="settings"] > :first-child{margin-top:auto}

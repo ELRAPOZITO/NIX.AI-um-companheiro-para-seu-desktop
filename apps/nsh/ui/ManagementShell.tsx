@@ -44,6 +44,11 @@ const sections: Record<"connections" | "companion", ReadonlyArray<{
 export function ManagementShell(props: {
   store: ReturnType<typeof createAppStore>;
   onNewConversation: () => void;
+  duoBack?: () => void;
+  duoAccent?: string;
+  duoTint?: string;
+  duoGroup?: string;
+  duoName?: string;
   onOpenFaceTools?: () => void;
   cutoutInsets?: { left: number; right: number };
   landscape: boolean;
@@ -93,7 +98,7 @@ export function ManagementShell(props: {
   };
   const workspaceHasTools = () => ["models", "voice", "home", "tasks", "plugins"].includes(space());
   const availableWidth = () => settingsAvailableWidth(insets(), props.cutoutInsets);
-  const workspaceWidth = () => settingsWorkspaceWidth(availableWidth(), props.landscape);
+  const workspaceWidth = () => props.duoBack ? Math.min(860,availableWidth()) - 18 : settingsWorkspaceWidth(availableWidth(), props.landscape);
 
   const renderIndex = (group: "connections" | "companion") => (
     <Scroll testID={`${group}-index`} class="flex-1" contentClass="pb-4" style={{ width: "100%", maxWidth: managementIndexWidth, alignSelf: "flex-start" }}>
@@ -315,9 +320,10 @@ export function ManagementShell(props: {
     <View class="flex-1 min-h-0 relative bg-background" style={{
       paddingLeft: leftInset() + 12, paddingRight: rightInset() + 12,
       paddingTop: insets().top + 8, paddingBottom: insets().bottom + 8,
-      backgroundColor: props.store.nixLook().colors.background,
+      backgroundColor: props.duoBack ? "#060610" : props.store.nixLook().colors.background,
     }}>
       <SettingsSpaceView store={props.store} availableWidth={availableWidth()} landscape={props.landscape}
+        duoBack={props.duoBack} duoTint={props.duoTint} duoName={props.duoName} duoAccent={props.duoAccent} duoGroup={props.duoGroup}
         workspaceSection={workspaceSection()} workspaceTitle={workspaceTitle()} onOpenFaceTools={props.onOpenFaceTools}
         workspaceOwnBack={space() === workspaceSection() || (space() === "plugins" && Boolean(props.store.inspectedPluginId()))}>
         <View class="flex-1 min-h-0 gap-2">

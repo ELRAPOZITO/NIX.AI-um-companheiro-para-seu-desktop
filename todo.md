@@ -12,3 +12,8 @@ As verificações de aparelho e as próximas entregas estão no [roadmap](ROADMA
 
 - Validar sensor, áudio, câmera, Google com foto, consulta NVIDIA e GGUF em telefone ARM64. Conferir NPU no SM8550 e CPU em aparelho sem HTP v73.
 - Antes do canal estável, recuperar a assinatura da versão anterior e validar a atualização com dados reais. A prévia usa pacote independente e não altera o canal estável.
+
+
+## 1.21.1-beta.1
+
+- Validar em aparelho físico com recorte e navegação por gestos. Conferir o sensor de passos, câmera, microfone, autenticação Google e inferência GGUF/NVIDIA com credenciais e modelo do testador antes de promover a versão.

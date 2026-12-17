@@ -95,3 +95,10 @@ O GitHub compilou e assinou o APK. A instalação e os novos fluxos em aparelho 
 - Pacote ARM64 único com escolha de assistente, tela translúcida, atalhos para as configurações nativas, perfil Google, rotina, IA local adaptativa e opção de chave pessoal NVIDIA. Consulte [NIX_AMBER.md](NIX_AMBER.md).
 - Revisão independente e verificação de tipos concluídas. 43 testes passaram, incluindo conta, agenda, configurações e hardware simulado. A prévia HTML foi exercitada em retrato e paisagem.
 - No emulador Android 14, a build instalou, exibiu o seletor, abriu os ajustes da conta e identificou CPU. O ciclo de salvar e remover uma chave fictícia retornou ao motor local. Sem testes em aparelho físico ou credenciais reais.
+
+
+## Android · 1.21.1-beta.1 · build 61
+
+- A tela inicial usa somente Duo. O Android monta os detalhes nativos sob demanda e retorna ao ponto de origem. Agenda e ditado passam pela ponte com confirmação de entrega.
+- O modo imersivo continua nos menus, com recortes, retorno do teclado e rotação. Mantidos pacote e assinatura da 1.21.0.
+- Testados a instalação sobre o build 60 no emulador Android 14, a navegação, o teclado em paisagem e a interface web em quatro dimensões. A checagem de tipos e a compilação ARM64 passaram.

@@ -59,6 +59,7 @@
             </div>
             <div class="na-cam"></div>
             <div class="na-app" hidden>
+              <time id="duo-clock" hidden></time>
               <header>
                 <button data-go="menu" aria-label="Menu" class="na-circle">
                   <svg
@@ -341,12 +342,11 @@
                       <path d="m12 19-7-7 7-7" />
                       <path d="M19 12H5" />
                     </svg></button
-                  ><strong></strong>
+                  ><strong></strong><div class="duo-quick" hidden><button type="button" data-do="today">Resumo do dia</button><button type="button" data-do="search">Pesquisar na web</button></div>
                 </div>
                 <div class="na-content">
                   <div data-panel="chat" hidden>
                     <div class="na-thread" aria-live="polite"></div>
-                    <div class="duo-quick"><button type="button" data-do="today">Resumo do dia</button><button type="button" data-do="search">Pesquisar na web</button></div>
                     <form id="chat-form">
                       <input
                         maxlength="2000"
@@ -525,7 +525,7 @@
                       <form id="task-form"><input autocomplete="off" aria-label="Nova tarefa" placeholder="O que falta fazer?" maxlength="100" required><button aria-label="Adicionar tarefa">+</button></form>
                     </div>
                     <button data-go="wellness">Movimento e hábitos <small>›</small></button>
-                    <button data-native="calendar"><svg class="duo-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v16H4ZM4 10h16M8 3v4m8-4v4M8 15l3 3 5-5"/></svg>Agenda e lembretes <small>›</small></button>
+                    <button data-go="calendar"><svg class="duo-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v16H4ZM4 10h16M8 3v4m8-4v4M8 15l3 3 5-5"/></svg>Agenda e lembretes <small>›</small></button>
                   </div>
                   <div data-panel="wellness" hidden>
                     <div class="na-line duo-stack">
@@ -543,8 +543,8 @@
                     <button data-go="agenda">Tarefas de hoje <small>›</small></button>
                   </div>
                   <div data-panel="house" hidden>
-                    <button data-native="house"><svg class="duo-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 11l10-9 10 9M5 9v12h5v-7h4v7h5V9"/></svg>Abrir minha casa<small>›</small></button>
-                    <button data-native="account"><svg class="duo-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/></svg>Google e conexões<small>›</small></button>
+                    <button data-detail="home"><svg class="duo-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 11l10-9 10 9M5 9v12h5v-7h4v7h5V9"/></svg>Abrir minha casa<small>›</small></button>
+                    <button data-detail="account"><svg class="duo-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/></svg>Google e conexões<small>›</small></button>
                   </div>
                   <div data-panel="faces" hidden>
                     <button data-pose="neutra">
@@ -676,22 +676,53 @@
                   <div data-panel="engine" hidden>
                     <button data-engine="Local"><svg class="duo-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v14H5ZM9 9h6v6H9ZM9 5V2m6 3V2M9 22v-3m6 3v-3M2 9h3m-3 6h3m14-6h3m-3 6h3"/></svg>Modelo local<small>GGUF</small></button>
                     <button data-do="import"><svg class="duo-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h9l6 6v12H4ZM13 3v6h6m-8 2v6m-3-3 3 3 3-3"/></svg>Importar arquivo .gguf<small>+</small></button>
-                    <button data-native="nix_agent"><svg class="duo-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 18a10 10 0 1 1 20 0ZM12 15l5-6M6 12h.5M10 9h.5"/></svg>Modelos e desempenho<small>›</small></button>
+                    <button data-detail="nix_agent"><svg class="duo-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 18a10 10 0 1 1 20 0ZM12 15l5-6M6 12h.5M10 9h.5"/></svg>Modelos e desempenho<small>›</small></button>
                     <button data-engine="Ultra"><svg class="duo-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 19a5 5 0 0 1-1-9.9 7 7 0 0 1 13.6 1A4.5 4.5 0 0 1 18 19Z"/></svg>Nemotron 3 Ultra<small>NVIDIA</small></button>
                     <button data-do="key"><svg class="duo-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a6 6 0 1 1 4 2l-3 3H8v3H3v-4ZM16 7h.5"/></svg>Chave da NVIDIA<small>Gerenciar</small></button>
                     <p class="duo-note" id="hardware-state">Aceleração automática no Android</p>
                     <p class="duo-note" id="model-state"></p>
                   </div>
-                  <div data-panel="more" hidden>
-                    <button data-native="account"><svg class="duo-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/></svg>Conta Google e Agenda</button>
-                    <button data-native="nix_voice"><svg class="duo-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5a3 3 0 1 1 6 0v6a3 3 0 1 1-6 0ZM5 10v1a7 7 0 0 0 14 0v-1M12 18v4m-3 0h6"/></svg>Voz e microfone</button>
-                    <button data-native="connections"><svg class="duo-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14l6-6m-4-2 2-2a5 5 0 1 1 7 7l-2 2M6 11l-2 2a5 5 0 0 0 7 7l2-2"/></svg>Integrações</button>
-                    <button data-native="interactions"><svg class="duo-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a10 10 0 0 0 0 10M6.5 9a6 6 0 0 0 0 6M21 7a10 10 0 0 1 0 10m-3.5-8a6 6 0 0 1 0 6M14 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0"/></svg>Sensores e interações</button>
-                    <button data-native="settings"><svg class="duo-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5q0-2 2-2h4v6H3ZM15 3h4q2 0 2 2v4h-6ZM3 15h6v6H5q-2 0-2-2ZM15 15h6v4q0 2-2 2h-4Z"/></svg>Todas as configurações</button>
-                    <button data-do="clear"><svg class="duo-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M9 6V3h6v3M6 6l1 14q0 1 2 1h6q2 0 2-1l1-14M10 10v7m4-7v7"/></svg>Apagar registros de rotina</button>
-                  </div>
-                  <div data-panel="settings" hidden>
-                    <div class="duo-profile"><button type="button" id="profile" data-native="account" aria-label="Abrir conta Google"><svg class="duo-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/></svg><img alt="" hidden referrerpolicy="no-referrer"/><svg class="duo-badge" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="#fff"/><g fill="none" stroke-width="3"><path stroke="#ea4335" d="M6 9a6.6 6.6 0 0 1 10.6-1.8"/><path stroke="#fbbc05" d="M6.2 15.3A6.6 6.6 0 0 1 6.2 8.7"/><path stroke="#34a853" d="M6 15a6.6 6.6 0 0 0 10.8 1.8"/><path stroke="#4285f4" d="M16.5 17.1Q19 15 18.5 12H12"/></g></svg></button></div>
+                  <div data-panel="more" class="duo-list" hidden>
+<button type="button" data-detail="account"><svg class="duo-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2 M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0"/></svg><span>Conta Google e backup</span><small>›</small></button>
+<button type="button" data-go="voice"><svg class="duo-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0z M5 11a7 7 0 0 0 14 0 M12 18v4 M9 22h6"/></svg><span>Voz e microfone</span><small>›</small></button>
+<button type="button" data-go="engine"><svg class="duo-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M7 5h10q2 0 2 2v10q0 2-2 2H7q-2 0-2-2V7q0-2 2-2z M9 9h6v6H9z M9 2v3m6-3v3M2 9h3m-3 6h3m14 0h3m-3-6h3M9 19v3m6-3v3"/></svg><span>Inteligência</span><small>›</small></button>
+<button type="button" data-go="links"><svg class="duo-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M10 14a5 5 0 0 0 7 0l4-4a5 5 0 0 0-7-7l-2 2 M14 10a5 5 0 0 0-7 0l-4 4a5 5 0 0 0 7 7l2-2"/></svg><span>Conexões e serviços</span><small>›</small></button>
+<button type="button" data-detail="interactions"><svg class="duo-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M8 14q4 5 8 0 M9 9v1 m6-1v1"/></svg><span>Personalidade e movimento</span><small>›</small></button>
+<button type="button" data-detail="interactions" data-group="daily"><svg class="duo-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 17h18l-2-3V9a7 7 0 0 0-14 0v5z M10 21q2 2 4 0"/></svg><span>Clima, lembretes e avisos</span><small>›</small></button>
+<button type="button" data-detail="interactions" data-group="camera"><svg class="duo-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h4l2-3h6l2 3h4q1 0 1 2v10q0 2-2 2H4q-2 0-2-2V8q0-2 1-2z M16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0"/></svg><span>Câmera e sensores</span><small>›</small></button>
+<button type="button" data-detail="appearance"><svg class="duo-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6V4h13v2 M9.5 4v16 M6 20h7 M15 11h7 M18.5 11v9"/></svg><span>Texto e idioma</span><small>›</small></button>
+<button type="button" data-go="support"><svg class="duo-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h5m4 0h9M3 18h10m4 0h4M3 12h1m4 0h13 M12 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0 M8 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0 M17 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0"/></svg><span>Sistema e suporte</span><small>›</small></button>
+</div>
+<div data-panel="links" class="duo-list" hidden>
+<button type="button" data-detail="models"><svg class="duo-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M7 5h10q2 0 2 2v10q0 2-2 2H7q-2 0-2-2V7q0-2 2-2z M9 9h6v6H9z M9 2v3m6-3v3M2 9h3m-3 6h3m14 0h3m-3-6h3M9 19v3m6-3v3"/></svg><span>Provedores de IA</span><small>›</small></button>
+<button type="button" data-detail="gemini"><svg class="duo-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2q1 9 10 10-9 1-10 10-1-9-10-10 9-1 10-10"/></svg><span>Gemini</span><small>›</small></button>
+<button type="button" data-detail="voice"><svg class="duo-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0z M5 11a7 7 0 0 0 14 0 M12 18v4 M9 22h6"/></svg><span>Voz ao vivo</span><small>›</small></button>
+<button type="button" data-detail="home"><svg class="duo-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 11l9-8 9 8v10h-6v-7H9v7H3z"/></svg><span>Minha casa</span><small>›</small></button>
+<button type="button" data-detail="tasks"><svg class="duo-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 6l2 2 4-4M4 15l2 2 4-4M13 6h8M13 15h8"/></svg><span>Tarefas do agente</span><small>›</small></button>
+<button type="button" data-detail="plugins"><svg class="duo-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M10 14a5 5 0 0 0 7 0l4-4a5 5 0 0 0-7-7l-2 2 M14 10a5 5 0 0 0-7 0l-4 4a5 5 0 0 0 7 7l2-2"/></svg><span>Extensões</span><small>›</small></button>
+</div>
+<div data-panel="voice" class="duo-list" hidden>
+<div class="na-line duo-stack"><strong id="mic-title">Mensagem de voz</strong><span id="mic-info">Fale e toque novamente para terminar. Revise o texto antes de enviar.</span></div>
+<button type="button" data-do="mic" id="mic-record"><svg class="duo-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0z M5 11a7 7 0 0 0 14 0 M12 18v4 M9 22h6"/></svg><span>Falar agora</span><small>›</small></button>
+<button type="button" data-detail="nix_voice"><svg class="duo-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h5m4 0h9M3 18h10m4 0h4M3 12h1m4 0h13 M12 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0 M8 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0 M17 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0"/></svg><span>Voz e microfone</span><small>›</small></button>
+<button type="button" data-detail="nix_agent"><svg class="duo-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5 M4 16v5h16v-5"/></svg><span>Modelos e pacotes de voz</span><small>›</small></button>
+<button type="button" data-detail="voice"><svg class="duo-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M10 14a5 5 0 0 0 7 0l4-4a5 5 0 0 0-7-7l-2 2 M14 10a5 5 0 0 0-7 0l-4 4a5 5 0 0 0 7 7l2-2"/></svg><span>Serviços de voz</span><small>›</small></button>
+</div>
+<div data-panel="support" class="duo-list" hidden>
+<button type="button" data-detail="advanced"><svg class="duo-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h5m4 0h9M3 18h10m4 0h4M3 12h1m4 0h13 M12 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0 M8 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0 M17 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0"/></svg><span>Permissões e diagnóstico</span><small>›</small></button>
+<button type="button" data-detail="feedback"><svg class="duo-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M21 4H3v13h4v4l5-4h9z M8 9h8 M8 12h5"/></svg><span>Feedback e suporte</span><small>›</small></button>
+<button type="button" data-detail="updates"><svg class="duo-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5 M4 16v5h16v-5"/></svg><span>Atualizações</span><small>›</small></button>
+<button type="button" data-detail="about"><svg class="duo-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M12 11v6 M12 7v.4"/></svg><span>Sobre o NIX & Amber</span><small>›</small></button>
+<button type="button" data-do="clear"><svg class="duo-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h18 M6 6l1 15h10l1-15 M9 6V3h6v3 M10 10v7m4-7v7"/></svg><span>Apagar registros de rotina</span><small>›</small></button>
+</div>
+<div data-panel="calendar" class="duo-list" hidden>
+<form id="event-form"><label>Data<input type="date" required id="event-day"></label><label>Compromisso<input id="event-title" maxlength="120" required placeholder="Ex. Academia"></label><button type="submit">Salvar compromisso</button></form>
+<div class="na-line duo-stack" id="event-list"></div>
+<button type="button" data-detail="interactions" data-group="daily"><svg class="duo-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 17h18l-2-3V9a7 7 0 0 0-14 0v5z M10 21q2 2 4 0"/></svg><span>Lembretes e notificações</span><small>›</small></button>
+<button type="button" data-detail="account"><svg class="duo-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2 M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0"/></svg><span>Sincronização com Google</span><small>›</small></button>
+</div>
+<div data-panel="settings" hidden>
+                    <div class="duo-profile"><button type="button" id="profile" data-detail="account" aria-label="Abrir conta Google"><svg class="duo-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/></svg><img alt="" hidden referrerpolicy="no-referrer"/><svg class="duo-badge" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="#fff"/><g fill="none" stroke-width="3"><path stroke="#ea4335" d="M6 9a6.6 6.6 0 0 1 10.6-1.8"/><path stroke="#fbbc05" d="M6.2 15.3A6.6 6.6 0 0 1 6.2 8.7"/><path stroke="#34a853" d="M6 15a6.6 6.6 0 0 0 10.8 1.8"/><path stroke="#4285f4" d="M16.5 17.1Q19 15 18.5 12H12"/></g></svg></button></div>
                     <button data-go="choose">
                       <svg
                         data-lucide="smile"

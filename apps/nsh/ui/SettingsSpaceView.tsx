@@ -1,3 +1,4 @@
+import { languageItems } from "./NixLookSettings";
 import { localized, t } from "../i18n";
 import { Canvas, effect, Image, Keyboard, platform, Scroll, signal, Text, token, View, windowSize, type JSX } from "nsh";
 import { Button, Input } from "nsh/base";
@@ -126,6 +127,11 @@ export function SettingsSpaceView(props: {
   store: ReturnType<typeof createAppStore>;
   availableWidth: number;
   landscape?: boolean;
+  duoBack?: () => void;
+  duoAccent?: string;
+  duoTint?: string;
+  duoGroup?: string;
+  duoName?: string;
   workspaceSection?: WorkspaceSection;
   workspaceTitle?: string;
   workspaceOwnBack?: boolean;
@@ -265,6 +271,160 @@ export function SettingsSpaceView(props: {
     )}</Each>
   );
 
+  // Os formulários são compartilhados, mas o Android não monta a janela antiga,
+  // sua barra lateral, a tela inicial de ajustes nem a galeria de rostos.
+  const renderForms = () => (
+    <View class="flex-1 min-h-0">
+          <RetainedPage active={category() === "appearance" && !hasQuery()}>
+            <Scroll testID="nix-settings-scroll" class="flex-1" contentClass="gap-2.5 pb-2">
+              <If when={props.duoBack} else={<NixLookSettings store={store} sideBySide={cardsSideBySide()} />}>
+                <SettingsBlock look={store.nixLook()}>
+                  <SettingsRow title="Texto dos formulários" look={store.nixLook()}>
+                    <SelectField compact={true} accessibilityLabel="Tamanho do texto"
+                      items={[90,100,110,125].map(n=>({value:String(n),title:String(n)+"%"}))}
+                      value={String(store.nixLook().scale)} onChange={value=>void store.setNixLook({...store.nixLook(),scale:Number(value)})} />
+                  </SettingsRow>
+                  <SwitchRow variant="flat" label="Texto em negrito" checked={store.nixLook().bold}
+                    onChange={value=>void store.setNixLook({...store.nixLook(),bold:value})} />
+                  <SettingsRow title="Idioma dos serviços" look={store.nixLook()} last={true}>
+                    <SelectField compact={true} accessibilityLabel="Idioma dos serviços" items={languageItems()}
+                      value={store.languagePreference()} onChange={value=>void store.setLanguagePreference(value)} />
+                  </SettingsRow>
+                </SettingsBlock>
+              </If>
+            </Scroll>
+          </RetainedPage>
+
+          <RetainedPage active={category() === "nix_voice" && !hasQuery()}>
+            <Scroll testID="nix-settings-nix-voice-scroll" class="flex-1" contentClass="gap-2.5 pb-2">
+              <NixVoiceSettings store={store} />
+            </Scroll>
+          </RetainedPage>
+
+          <RetainedPage active={category() === "nix_agent" && !hasQuery()}>
+            <Scroll testID="nix-settings-nix-agent-scroll" class="flex-1" contentClass="gap-2.5 pb-2">
+              <NixOfflineDownloadsCard />
+              <NixAgentSettingsView
+                onlineModelActive={Boolean(store.llm().active) && !localAiStatus().enabled}
+                onSelectLocalModel={() => store.openSpace("models")}
+              />
+            </Scroll>
+          </RetainedPage>
+
+          <RetainedPage active={category() === "interactions" && !hasQuery()}>
+            <Scroll testID="nix-settings-interactions-scroll" class="flex-1" contentClass="gap-2.5 pb-2">
+              <If when={!props.duoGroup}>
+              <SettingsBlock look={store.nixLook()}>
+                <SwitchRow variant="flat" testID="nix-voice-text-replies" label={voiceTextRepliesLabel()}
+                  description={voiceTextRepliesDescription()} checked={store.voiceTextReplies()}
+                  disabled={!store.ready() || store.savingVoiceTextReplies()}
+                  onChange={(enabled) => void store.setVoiceTextReplies(enabled)} />
+                <If when={platform.os === "android"}>
+                  <SwitchRow variant="flat" testID="nix-settings-motion" label={localized("响应手机移动", "React to phone movement", "Reagir ao movimento")}
+                    description={localized("眼睛会跟随手机的倾斜。", "The eyes follow the phone's tilt.", "Os olhos acompanham a inclinação do aparelho.")}
+                    checked={store.nixMotionEnabled()} onChange={store.setNixMotionEnabled} />
+                </If>
+                <If when={props.onOpenFaceTools}>
+                  {quickRow({ id: "nix-open-face-actions", icon: "sparkle",
+                    title: localized("NIX 操作", "NIX actions", "Ações do NIX"),
+                    description: localized("打开语音、聊天和日程。", "Open voice, chat and agenda.", "Abra voz, conversa e agenda."),
+                    onPress: () => props.onOpenFaceTools?.(), last: true })}
+                </If>
+              </SettingsBlock>
+              <SwitchRow variant="flat" testID="nix-settings-clock" label={clockLabel()} description={clockDescription()}
+                checked={store.nixJournal.clockEnabled()} onChange={enabled => {
+                  clockError.set("");
+                  void store.nixJournal.setClockEnabled(enabled).catch(error => clockError.set(String(error)));
+                }} />
+              <If when={clockError()}><Text role="alert" class="px-4 text-destructive text-xs">{clockError()}</Text></If>
+              <NixPersonalitySettings store={store} />
+              </If>
+              <If when={!props.duoBack || props.duoGroup === "daily"}>
+              <NixWeatherSettings store={store} />
+              <NixRemindersSettings store={store} />
+              <NixNotificationReaderSettings store={store} />
+              </If>
+              <If when={!props.duoBack || props.duoGroup === "camera"}>
+              <NixDeskSettings store={store} />
+              <NixCameraSettings store={store} />
+              </If>
+            </Scroll>
+          </RetainedPage>
+
+          <RetainedPage active={category() === "account" && !hasQuery()}>
+            <Scroll testID="nix-settings-account-scroll" class="flex-1" contentClass="gap-2.5 pb-2">
+              <NixGoogleAccountSettings store={store} />
+              <NixGoogleCalendarSettings store={store} />
+            </Scroll>
+          </RetainedPage>
+
+          <RetainedPage active={category() === "feedback" && !hasQuery()}>
+            <Scroll testID="nix-settings-feedback-scroll" class="flex-1" contentClass="gap-2.5 pb-2">
+              <NixFeedbackCenterView store={store} />
+            </Scroll>
+          </RetainedPage>
+
+          <RetainedPage active={category() === "advanced" && !hasQuery()}>
+            <Scroll testID="nix-settings-advanced-scroll" class="flex-1" contentClass="gap-2.5 pb-2">
+              <SettingsBlock look={store.nixLook()}>
+                <SettingsRow inline={cardsSideBySide()} look={store.nixLook()} title={t("taskApprovalMode")}
+                  description={t("taskApprovalModeDescription")} note={t(currentApproval().description)} last={true}>
+                  <SelectField compact={true} testID="task-approval-select" accessibilityLabel={t("taskApprovalMode")}
+                    items={approvalOptions.map(option => ({ value: option.id, title: t(option.title) }))}
+                    value={store.taskApprovalMode()} onChange={value => store.setTaskApprovalMode(value)} />
+                </SettingsRow>
+              </SettingsBlock>
+              <NixDeveloperDiagnosticsSection />
+            </Scroll>
+          </RetainedPage>
+          <RetainedPage active={category() === "updates" && !hasQuery()}>
+            <Scroll testID="nix-settings-updates-scroll" class="flex-1" contentClass="gap-2.5 pb-2">
+              <NixUpdateSettings channel={updates} />
+            </Scroll>
+          </RetainedPage>
+          <RetainedPage active={category() === "about" && !hasQuery()}>
+            <Scroll testID="nix-settings-about-scroll" class="flex-1" contentClass="gap-2.5 pb-2">
+              <NixAboutSettings
+                onOpenDiagnostics={() => open("advanced")}
+                onOpenOnboarding={props.duoBack ? undefined : () => {
+                  store.backToFace();
+                  openOnboardingWizard();
+                }}
+              />
+            </Scroll>
+          </RetainedPage>
+    </View>
+  );
+  const title = () => props.workspaceTitle || (category() === "interactions"
+    ? props.duoGroup === "daily" ? "Lembretes e avisos" : props.duoGroup === "camera" ? "Câmera e sensores" : "Interações"
+    : category() === "appearance" ? "Texto e idioma" : category() === "nix_voice" ? "Voz e microfone" : settingsSectionTitle(category()));
+  if (props.duoBack) return (
+    <View testID="duo-detail" class="flex-1 min-h-0 relative" style={{width:"100%", maxWidth:860, alignSelf:"center"}}>
+      <Canvas class="absolute inset-0" style={{pointerEvents:"none",opacity:.6}} draw={(cx,{width,height})=>{
+        if (width < 1 || height < 1) return;
+        cx.clearRect(0,0,width,height);
+        for (const [x,y] of [[.81,.16],[.12,.78]]) {
+          const gradient=cx.createRadialGradient(width*x,height*y,0,width*x,height*y,Math.min(width,height)*.78);
+          gradient.addColorStop(0,props.duoTint || "#277aff");
+          gradient.addColorStop(1,"rgba(0,0,0,0)");
+          cx.globalAlpha=.46;cx.fillStyle=gradient;cx.fillRect(0,0,width,height);
+        }
+        cx.globalAlpha=1;
+      }} />
+      <View class="flex-row items-center gap-3 pb-2 shrink-0">
+        <Button testID="duo-detail-back" accessibilityLabel="Voltar" onPress={()=>{Keyboard.dismiss();props.duoBack?.()}}
+          class="rounded-full border border-manager-line w-11 h-11 items-center justify-center active:opacity-75 bg-manager-glass">
+          <ActionIcon name="back" size={19} color={props.duoAccent || "#cabaff"} />
+        </Button>
+        <Text class="flex-1 font-bold text-lg" style={{color:"#faf6ff",numberOfLines:1}}>{title()}</Text>
+        <Text class="font-bold text-sm" style={{color:props.duoAccent}}>{props.duoName}</Text>
+      </View>
+      <View class="flex-1 min-h-0 rounded-3xl border p-2 overflow-hidden"
+        style={{backgroundColor:"rgba(12,12,25,0.31)",borderColor:"rgba(235,227,255,0.13)"}}>
+        <If when={props.workspaceSection} else={renderForms()}>{props.children}</If>
+      </View>
+    </View>
+  );
   return (
     <View testID="nix-settings-window" class="relative flex-1 min-h-0 overflow-hidden rounded-3xl border"
       style={{ maxWidth: settingsWindowMaxWidth, width: "100%", alignSelf: "center", backgroundColor: colors().page, borderColor: colors().border }}>
@@ -425,104 +585,7 @@ export function SettingsSpaceView(props: {
             </Scroll>
           </RetainedPage>
 
-          <RetainedPage active={category() === "appearance" && !hasQuery()}>
-            <Scroll testID="nix-settings-scroll" class="flex-1" contentClass="gap-2.5 pb-2">
-              <NixLookSettings store={store} sideBySide={cardsSideBySide()} />
-            </Scroll>
-          </RetainedPage>
-
-          <RetainedPage active={category() === "nix_voice" && !hasQuery()}>
-            <Scroll testID="nix-settings-nix-voice-scroll" class="flex-1" contentClass="gap-2.5 pb-2">
-              <NixVoiceSettings store={store} />
-            </Scroll>
-          </RetainedPage>
-
-          <RetainedPage active={category() === "nix_agent" && !hasQuery()}>
-            <Scroll testID="nix-settings-nix-agent-scroll" class="flex-1" contentClass="gap-2.5 pb-2">
-              <NixOfflineDownloadsCard />
-              <NixAgentSettingsView
-                onlineModelActive={Boolean(store.llm().active) && !localAiStatus().enabled}
-                onSelectLocalModel={() => store.openSpace("models")}
-              />
-            </Scroll>
-          </RetainedPage>
-
-          <RetainedPage active={category() === "interactions" && !hasQuery()}>
-            <Scroll testID="nix-settings-interactions-scroll" class="flex-1" contentClass="gap-2.5 pb-2">
-              <SettingsBlock look={store.nixLook()}>
-                <SwitchRow variant="flat" testID="nix-voice-text-replies" label={voiceTextRepliesLabel()}
-                  description={voiceTextRepliesDescription()} checked={store.voiceTextReplies()}
-                  disabled={!store.ready() || store.savingVoiceTextReplies()}
-                  onChange={(enabled) => void store.setVoiceTextReplies(enabled)} />
-                <If when={platform.os === "android"}>
-                  <SwitchRow variant="flat" testID="nix-settings-motion" label={localized("响应手机移动", "React to phone movement", "Reagir ao movimento")}
-                    description={localized("眼睛会跟随手机的倾斜。", "The eyes follow the phone's tilt.", "Os olhos acompanham a inclinação do aparelho.")}
-                    checked={store.nixMotionEnabled()} onChange={store.setNixMotionEnabled} />
-                </If>
-                <If when={props.onOpenFaceTools}>
-                  {quickRow({ id: "nix-open-face-actions", icon: "sparkle",
-                    title: localized("NIX 操作", "NIX actions", "Ações do NIX"),
-                    description: localized("打开语音、聊天和日程。", "Open voice, chat and agenda.", "Abra voz, conversa e agenda."),
-                    onPress: () => props.onOpenFaceTools?.(), last: true })}
-                </If>
-              </SettingsBlock>
-              <SwitchRow variant="flat" testID="nix-settings-clock" label={clockLabel()} description={clockDescription()}
-                checked={store.nixJournal.clockEnabled()} onChange={enabled => {
-                  clockError.set("");
-                  void store.nixJournal.setClockEnabled(enabled).catch(error => clockError.set(String(error)));
-                }} />
-              <If when={clockError()}><Text role="alert" class="px-4 text-destructive text-xs">{clockError()}</Text></If>
-              <NixPersonalitySettings store={store} />
-              <NixWeatherSettings store={store} />
-              <NixRemindersSettings store={store} />
-              <NixNotificationReaderSettings store={store} />
-              <NixDeskSettings store={store} />
-              <NixCameraSettings store={store} />
-            </Scroll>
-          </RetainedPage>
-
-          <RetainedPage active={category() === "account" && !hasQuery()}>
-            <Scroll testID="nix-settings-account-scroll" class="flex-1" contentClass="gap-2.5 pb-2">
-              <NixGoogleAccountSettings store={store} />
-              <NixGoogleCalendarSettings store={store} />
-            </Scroll>
-          </RetainedPage>
-
-          <RetainedPage active={category() === "feedback" && !hasQuery()}>
-            <Scroll testID="nix-settings-feedback-scroll" class="flex-1" contentClass="gap-2.5 pb-2">
-              <NixFeedbackCenterView store={store} />
-            </Scroll>
-          </RetainedPage>
-
-          <RetainedPage active={category() === "advanced" && !hasQuery()}>
-            <Scroll testID="nix-settings-advanced-scroll" class="flex-1" contentClass="gap-2.5 pb-2">
-              <SettingsBlock look={store.nixLook()}>
-                <SettingsRow inline={cardsSideBySide()} look={store.nixLook()} title={t("taskApprovalMode")}
-                  description={t("taskApprovalModeDescription")} note={t(currentApproval().description)} last={true}>
-                  <SelectField compact={true} testID="task-approval-select" accessibilityLabel={t("taskApprovalMode")}
-                    items={approvalOptions.map(option => ({ value: option.id, title: t(option.title) }))}
-                    value={store.taskApprovalMode()} onChange={value => store.setTaskApprovalMode(value)} />
-                </SettingsRow>
-              </SettingsBlock>
-              <NixDeveloperDiagnosticsSection />
-            </Scroll>
-          </RetainedPage>
-          <RetainedPage active={category() === "updates" && !hasQuery()}>
-            <Scroll testID="nix-settings-updates-scroll" class="flex-1" contentClass="gap-2.5 pb-2">
-              <NixUpdateSettings channel={updates} />
-            </Scroll>
-          </RetainedPage>
-          <RetainedPage active={category() === "about" && !hasQuery()}>
-            <Scroll testID="nix-settings-about-scroll" class="flex-1" contentClass="gap-2.5 pb-2">
-              <NixAboutSettings
-                onOpenDiagnostics={() => open("advanced")}
-                onOpenOnboarding={() => {
-                  store.backToFace();
-                  openOnboardingWizard();
-                }}
-              />
-            </Scroll>
-          </RetainedPage>
+          {renderForms()}
         </View>
       </View>
     </View>

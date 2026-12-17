@@ -46,7 +46,7 @@ const languageNames: Record<AppLocale, string> = {
   "zh-CN": "简体中文",
   "en-US": "English",
 };
-const languageItems = (): Array<{ value: LanguagePreference; title: string }> => [
+export const languageItems = (): Array<{ value: LanguagePreference; title: string }> => [
   { value: "system", title: t("systemDefault") },
   { value: "pt-BR", title: languageNames["pt-BR"] },
   { value: "zh-CN", title: languageNames["zh-CN"] },

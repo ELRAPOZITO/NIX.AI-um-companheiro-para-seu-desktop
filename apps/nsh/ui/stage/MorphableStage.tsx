@@ -294,6 +294,50 @@ function PluginStageSlotBoundary(props: {
   );
 }
 
+/** Somente os espaços da extensão ativa, sem a interface do rosto de fundo. */
+export function DuoPluginSurface(props: Pick<MorphableStageProps, "activeStage" | "getPluginViewContext" | "onExitStage" | "onReportStageCrash">) {
+  const ids = computed(() => props.activeStage ? [props.activeStage.pluginId] : []);
+  return (
+    <View class="flex-1 min-h-0 px-3" style={{paddingTop:safeArea().top+12,paddingBottom:safeArea().bottom+12, backgroundColor:"#090916"}}>
+      <Each of={ids()} key={id=>id}>{id=>{
+        const pluginId=id();
+        const ctx=props.getPluginViewContext(pluginId);
+        const ui=getPluginUiModule(pluginId);
+        const capsule=ui?.StageCapsule;
+        const body=ui?.StageCanvas;
+        const drawer=ui?.StageDrawer;
+        const size=signal<StageDrawerDetent>("medium");
+        return (
+          <View class="flex-1 min-h-0 gap-2">
+            <View class="flex-row items-center justify-between">
+              <Button onPress={()=>props.onExitStage(pluginId)} class="min-h-11 rounded-full bg-manager-glass px-4 justify-center">
+                <Text class="text-foreground font-bold">Voltar</Text>
+              </Button>
+              <If when={Boolean(capsule)}>{()=>{
+                const Comp=capsule!;
+                return <PluginStageSlotBoundary pluginId={pluginId} slot="StageCapsule" onCrash={props.onReportStageCrash}><Comp ctx={ctx}/></PluginStageSlotBoundary>;
+              }}</If>
+              <If when={Boolean(drawer)}>
+                <Button onPress={()=>size.set(size()==="closed"?"medium":"closed")} class="min-h-11 rounded-full bg-manager-glass px-4 justify-center">
+                  <Text class="text-foreground">Ações</Text>
+                </Button>
+              </If>
+            </View>
+            <If when={Boolean(body) && size()!=="large"}>{()=>{
+              const Comp=body!;
+              return <View class="flex-1 min-h-0"><PluginStageSlotBoundary pluginId={pluginId} slot="StageCanvas" onCrash={props.onReportStageCrash}><Comp ctx={ctx}/></PluginStageSlotBoundary></View>;
+            }}</If>
+            <If when={Boolean(drawer) && size()!=="closed"}>{()=>{
+              const Comp=drawer!;
+              return <View class="flex-1 min-h-0 rounded-2xl bg-manager-glass p-2"><PluginStageSlotBoundary pluginId={pluginId} slot="StageDrawer" onCrash={props.onReportStageCrash}><Comp ctx={ctx} detent={size} requestDetent={value=>size.set(value)}/></PluginStageSlotBoundary></View>;
+            }}</If>
+          </View>
+        );
+      }}</Each>
+    </View>
+  );
+}
+
 function serializeStageLeaseIdentity(stage: ActiveStageLeaseView | null): string {
   if (!stage) return "";
   if (stage.revision !== undefined) {
