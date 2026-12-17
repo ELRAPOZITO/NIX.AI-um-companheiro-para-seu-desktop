@@ -98,6 +98,11 @@ def merge(original, dex, out, application, backup, orientation, permissions=()):
                 with source.open("rb") as file:
                     native_libs[name] = hashlib.file_digest(file, "sha256").hexdigest()
             linux_sources[NORA_LICENSE] = runtime / "llama.cpp-LICENSE"
+        duo = Path(__file__).resolve().parents[2] / "duo"
+        if duo.is_dir():
+            for rel in ("index.html", "amber.js", "luz.css", "aparencia.css", "assets/Fredoka-Bold.ttf",
+                        "assets/Fredoka-Regular.ttf", "assets/Fredoka-OFL.txt", "assets/Lucide-LICENSE.txt"):
+                linux_sources["assets/duo/" + rel] = duo / rel
         for item in src.infolist():
             if item.filename in previous_nora or (previous_nora and item.filename == NORA_LICENSE):
                 continue

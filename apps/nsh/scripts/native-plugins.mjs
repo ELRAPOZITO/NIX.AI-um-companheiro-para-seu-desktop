@@ -25,7 +25,7 @@ import { cache as sherpaCache } from "./prepare-sherpa-kws.mjs";
 const app = resolve(import.meta.dirname, ".."),
   bin = join(app, "scripts/native-bin");
 const androidIcons = join(app, "native/android/icons");
-const officialIconPackages = new Set(["com.nixdesk.app.nora", "com.nixdesk.app.nora.universal"]);
+const officialIconPackages = new Set(["com.nixdesk.app.nora", "com.nixdesk.app.nora.universal", "com.nixdesk.app.duo.npu", "com.nixdesk.app.duo.universal"]);
 const config = JSON.parse(
   readFileSync(join(app, "native/plugins.json"), "utf8"),
 );
@@ -132,6 +132,9 @@ export function nativePluginEnvironment(buildVariables = {}, targets = {}) {
     "native/android/com/superlooi/nsh/NixSketchPad.java",
     "native/android/com/superlooi/nsh/GoogleCredential.java",
     "native/android/com/superlooi/nsh/NixWelcomeSpeech.java",
+    "native/android/com/superlooi/nsh/NixDuo.java",
+    "duo/amber.js", "duo/index.html", "duo/aparencia.css", "duo/luz.css",
+    ...readdirSync(join(app,"duo/assets")).sort().map(name => "duo/assets/" + name),
     "native/android/com/superlooi/nsh/NixSherpaJni.java",
     "native/android/com/superlooi/nsh/NixAudioPipeline.java",
     "native/android/com/superlooi/nsh/NixNora.java",
@@ -348,7 +351,7 @@ function applyAndroidPlugin(apk, sdk, tools) {
       return value;
     };
     const packageId = field(/^package: name='([^']+)'/m);
-  if (!["com.nixdesk.app", "com.nixdesk.app.teste", "com.nixdesk.app.nora", "com.nixdesk.app.nora.universal", "com.longbridge.nsh.host"].includes(packageId))
+  if (!["com.nixdesk.app", "com.nixdesk.app.teste", "com.nixdesk.app.nora", "com.nixdesk.app.nora.universal", "com.nixdesk.app.duo.npu", "com.nixdesk.app.duo.universal", "com.longbridge.nsh.host"].includes(packageId))
       throw new Error("Native plugin received an unrelated app");
     const min = field(/^(?:minSdkVersion|sdkVersion):'([^']+)'/m);
     const classes = join(work, "classes"),
@@ -378,6 +381,7 @@ function applyAndroidPlugin(apk, sdk, tools) {
       join(app, "native/android/com/superlooi/nsh/NixSketchPad.java"),
       join(app, "native/android/com/superlooi/nsh/GoogleCredential.java"),
       join(app, "native/android/com/superlooi/nsh/NixWelcomeSpeech.java"),
+      join(app, "native/android/com/superlooi/nsh/NixDuo.java"),
       join(app, "native/android/com/superlooi/nsh/NixSherpaJni.java"),
       join(app, "native/android/com/superlooi/nsh/NixAudioPipeline.java"),
       join(app, "native/android/com/superlooi/nsh/NixNora.java"),

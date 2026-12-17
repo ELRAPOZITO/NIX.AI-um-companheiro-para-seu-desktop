@@ -3594,7 +3594,6 @@ export function createAppStore(workspaceWidth: () => number = () => windowSize()
       return cached as PluginViewContext<TState, TCommand>;
     },
     languagePreference: () => languagePreference(),
-    effectiveLocale,
     async setLanguagePreference(value: LanguagePreference) {
       languagePreferenceTouched = true;
       languagePreference.set(value);

@@ -180,6 +180,9 @@ const GoogleHomeBridge = nativeComponent<
   "nix.GoogleHome",
   { props: ["request"], events: ["result"] },
 );
+const Duo = nativeComponent<{ packet: string; photo: string; shown: boolean }, { command: { data: string } }>(
+  "nix.Duo", { props: ["packet","photo","shown"], events: ["command"] },
+);
 const WelcomeSpeech = nativeComponent<{ caption: string }, { installation: { fresh: boolean } }>(
   "nix.WelcomeSpeech", { props: ["caption"], events: ["installation"] },
 );
@@ -530,7 +533,7 @@ function App() {
   let onboardingChecked = false;
   registerOnboardingOpener(() => onboardingOpen.set(true));
   effect(() => {
-    if (onboardingChecked || !store.ready()) return;
+    if (platform.os === "android" || onboardingChecked || !store.ready()) return;
     onboardingChecked = true;
     void Storage.getItem(NIX_ONBOARDING_STORAGE_KEY)
       .then((val) => {
@@ -1153,7 +1156,67 @@ function App() {
     store.backToFace();
     openChat();
   };
+  const duoPacket = signal("");
+  let duoSeq = 0;
+  const duoActive = () => platform.os === "android" && faceVisible() &&
+    !store.nixAgendaOpen() && !store.interaction() && !onboardingOpen() && !store.activeStage();
+  const replyDuo = (data: Record<string, unknown>) =>
+    duoPacket.set(JSON.stringify({ ...data, sequence: ++duoSeq }));
+  const sendDuoModel = () => {
+    const state = localAiStatus();
+    const model = state.activeModel || state.configuredModel;
+    replyDuo({type:"model", backend:state.resident ? state.activeBackendLabel : null, name:state.switching ? "Carregando modelo…" :
+      state.lastError || (model ? "Modelo local · " + model : "")});
+  };
+  const sendAgenda = () => {
+    const now = new Date();
+    const day = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map(n => String(n).padStart(2, "0")).join("-");
+    replyDuo({type: "events", items: store.nixAgendaEvents().filter(e => e.day === day)
+      .map(e => ({id: e.id, text: e.title}))});
+  };
+  const onDuo = (raw: string) => {
+    const action = JSON.parse(raw);
+    switch (action.action) {
+      case "ready":
+      case "events": sendAgenda(); break;
+      case "model": sendDuoModel(); break;
+      case "calendar": store.openNixAgenda(); break;
+      case "house": store.openSpace("home"); break;
+      case "voice": store.openSpace("voice"); break;
+      case "settings": store.openSpace("settings"); break;
+      case "connections": store.openSpace("models"); break;
+      case "account": case "nix_agent": case "nix_voice": case "interactions":
+        store.openSpace("settings");
+        store.openSettingsSection(action.action);
+        break;
+      case "import":
+        if (!noraAvailable() || noraInferenceBusy()) {
+          replyDuo({type: "error", message: "Motor local ocupado ou indisponível."});
+        } else noraRequest.set(JSON.stringify({action: "importModel", sequence: ++noraCancelSequence}));
+        break;
+      case "local": {
+        const respond = (text: string, error = false) => replyDuo({type: "answer", id: action.id, text, error});
+        if (!noraAvailable() || pendingNora || store.busy()) {
+          respond("O motor local ainda não está disponível. Tente de novo ou importe um GGUF em Inteligência.", true);
+          break;
+        }
+        const id = ++nextCompareReqId;
+        const history = [];
+        for (let i=0; i+1<action.history.length; i+=2)
+          history.push({user: action.history[i].content, assistant: action.history[i+1].content});
+        pendingNora = {id, resolve: res => respond(res.answer || "Resposta vazia do modelo.", !res.answer),
+          reject: err => respond(err.message || "Falha no modelo local.", true)};
+        noraInferenceBusy.set(true);
+        noraRequest.set(JSON.stringify({id, text:action.text, history, maxTokens:512,
+          systemPrompt:action.agent==="amber"
+            ? "Você é Amber. Ajude em português com planejamento diário, tarefas, movimento e hábitos. Não faça diagnósticos nem prescrições. Não invente registros."
+            : "Você é NIX. Converse em português e ajude com pesquisa geral. Você está offline. Não invente fontes ou consultas à web."}));
+        break;
+      }
+    }
+  };
   BackHandler.on("press", () => {
+    if (duoActive()) { replyDuo({type:"back"}); return true; }
     if (store.welcomeVisible()) return true;
     if (opening()) {
       openingDone.set(true);
@@ -1464,6 +1527,7 @@ function App() {
           }}
           onStatus={(event) => {
             updateLocalAiStatus(event);
+            if(duoActive()) sendDuoModel();
             if (!event.switching && event.resident && event.activeModel) {
               lastModelSwitchAtMs.set(Date.now());
               routerNotice.set(event.fallbackReason ? event.fallbackReason : null);
@@ -1578,7 +1642,7 @@ function App() {
           style={{ position: "absolute", top: 0, left: 0, width: 1, height: 1, opacity: 0, pointerEvents: "none" }} />
         <WelcomeSpeech caption={store.welcomeVisible() ? JSON.stringify({ text: welcomeCaption(), locale: store.effectiveLocale() }) : ""}
           style={{ position: "absolute", top: 0, left: 0, width: 1, height: 1, opacity: 0, pointerEvents: "none" }}
-          onInstallation={event => store.markFreshInstall(event.fresh)} />
+          onInstallation={() => store.markFreshInstall(false)} />
         <AudioPipeline
           command={audioCommand()}
           onStatus={(event) => {
@@ -1903,6 +1967,11 @@ function App() {
         />
       </If>
 
+      <If when={platform.os === "android"}>
+        <Duo shown={duoActive()} packet={duoPacket()} photo={store.googleSession()?.photoUrl || ""} onCommand={event => onDuo(event.data)}
+          style={{ position:"absolute", top:safeArea().top, left:safeArea().left + missingCutout().left,
+            right:safeArea().right + missingCutout().right, bottom:Math.max(safeArea().bottom, keyboardFrame().height) }} />
+      </If>
       {/* Global Interactive Security & Question Modal */}
       <NixOnboardingWizard
         open={onboardingOpen()}

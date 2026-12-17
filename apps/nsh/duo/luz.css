@@ -1,0 +1,453 @@
+/* Moldura da prévia local. Isolada da interface do aparelho. */
+body {
+  margin: 0;
+  background: light-dark(#f4f5f9, #17171c);
+  font:
+    14px/1.4 "Segoe UI",
+    sans-serif;
+}
+#nix-welcome {
+  width: min(100%, 860px);
+  margin: auto;
+  padding-block: 14px;
+}
+#nix-welcome .na-stage {
+  margin: 0 6px;
+  background: radial-gradient(#85809233 1px, transparent 1px) 50% 0/16px 16px;
+}
+#nix-welcome .btn-group {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  background: light-dark(#e6e8ef, #2d2d37);
+  border-radius: 15px;
+}
+#nix-welcome .btn {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  background: none;
+  color: inherit;
+  border: none;
+  font: inherit;
+  padding: 9px 14px;
+  border-radius: 11px;
+}
+#nix-welcome .btn svg {
+  width: 17px;
+  height: 17px;
+}
+#nix-welcome .btn[aria-pressed="true"] {
+  background: light-dark(white, #4e4d5c);
+  box-shadow: 0 1px 4px #16102d14;
+}
+#nix-welcome button,
+#nix-welcome .na-screen button,
+#nix-welcome input,
+#nix-welcome label {
+  cursor: pointer;
+}
+#nix-welcome .na-screen input[type="text"],
+#nix-welcome form input {
+  cursor: text;
+}
+#nix-welcome button:focus-visible,
+#nix-welcome input:focus-visible,
+#nix-welcome .na-custom:focus-within {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+#nix-welcome svg[hidden] {
+  display: none;
+}
+
+/* Fundo da Amber. O preto permanece fixo, só os dois focos de luz se movem. */
+#nix-welcome .na-phone {
+  --light-color: #277aff;
+  --light-ink: #010207;
+  --glass: color-mix(in srgb, var(--light-color) 7%, #090a10d6);
+}
+#nix-welcome .na-light {
+  display: block;
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  overflow: hidden;
+  pointer-events: none;
+  background: #000;
+}
+/* As caudas suaves dos gradientes simulam a difusão sem recalcular um
+   filtro de desfoque de tela inteira a cada quadro. */
+#nix-welcome .na-halo,
+#nix-welcome .na-reflexo {
+  position: absolute;
+  inset: 0;
+  opacity: var(--na-glow);
+}
+/* A área de pintura ultrapassa a tela para a curva chegar a zero antes da borda. */
+#nix-welcome :is(.na-halo, .na-reflexo)::before {
+  content: "";
+  position: absolute;
+  inset: -20%;
+  color: var(--light-color);
+  background: radial-gradient(
+    ellipse var(--raios, 49% 32%) at center,
+    color-mix(in srgb, currentColor 82%, transparent),
+    color-mix(in srgb, currentColor 76%, transparent) 10%,
+    color-mix(in srgb, currentColor 57%, transparent) 23%,
+    color-mix(in srgb, currentColor 26%, transparent) 42%,
+    color-mix(in srgb, currentColor 8%, transparent) 63%,
+    color-mix(in srgb, currentColor 2%, transparent) 81%,
+    transparent 100%
+  );
+}
+#nix-welcome .na-halo {
+  transform: translate(-18%, 23%) rotate(-12deg);
+  animation: amber-luz 20s ease-in-out infinite;
+}
+#nix-welcome .na-reflexo {
+  transform: translate(34%, -21%) scale(.84);
+  opacity: calc(var(--na-glow) * .46);
+  animation: amber-reflexo 20s ease-in-out infinite;
+}
+#nix-welcome [data-direction="horizontal"] .na-light {
+  --raios: 35% 49%;
+}
+#nix-welcome .na-light::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse 82% 66% at center, transparent 40%, #0006 71%, #000 100%);
+}
+#nix-welcome .na-phone .na-face::before {
+  opacity: calc(var(--na-glow) * .19);
+}
+@keyframes amber-luz {
+  0%, 100% { transform: translate(-18%, 23%) rotate(-12deg); opacity: var(--na-glow); }
+  25% { transform: translate(23%, 14%) rotate(14deg) scale(1.12); opacity: calc(var(--na-glow) * .86); }
+  50% { transform: translate(12%, -17%) rotate(-9deg) scale(1.16); opacity: calc(var(--na-glow) * .54); }
+  75% { transform: translate(-27%, -6%) rotate(13deg) scale(.94); opacity: calc(var(--na-glow) * .85); }
+}
+@keyframes amber-reflexo {
+  0%, 100% { transform: translate(34%, -21%) scale(.84); opacity: calc(var(--na-glow) * .46); }
+  32% { transform: translate(-30%, -24%) scale(.98); opacity: calc(var(--na-glow) * .28); }
+  62% { transform: translate(-6%, 26%) scale(1.04); opacity: calc(var(--na-glow) * .71); }
+  82% { transform: translate(32%, 19%) scale(.82); opacity: calc(var(--na-glow) * .57); }
+}
+
+/* As superfícies deixam a luz passar sem alterar o tom dos olhos. */
+#nix-welcome .na-phone .na-screen nav,
+#nix-welcome .na-phone button.na-engine,
+#nix-welcome .na-phone .na-dialog {
+  background: linear-gradient(130deg, #ffffff1f, transparent), var(--glass);
+  backdrop-filter: blur(22px) saturate(132%);
+  border-color: #ffffff4d;
+  box-shadow:
+    0 7px 28px #1015362b,
+    inset 0 1px #ffffff2e;
+}
+#nix-welcome .na-phone header {
+  filter: drop-shadow(0 1px 4px #14183452);
+}
+#nix-welcome .na-phone .na-status {
+  color: var(--tone-84);
+  opacity: 1;
+  text-shadow: 0 1px 5px var(--light-ink);
+}
+#nix-welcome .na-phone .na-face {
+  filter: drop-shadow(0 6px 18px #100c2b42);
+}
+/* Preserva as medidas da tela inicial e o lugar dos olhos sob o vidro. */
+#nix-welcome [data-covered] .na-app > :is(header, nav),
+#nix-welcome [data-covered] :is(.na-status, .na-wave) {
+  visibility: hidden;
+}
+#nix-welcome [data-covered] .na-body {
+  opacity: .43;
+  pointer-events: none;
+}
+#nix-welcome .na-phone {
+  --panel-rim: #ffffff2e;
+  --panel-glass: color-mix(in srgb, var(--light-color) 6%, #0d1121a3);
+  --panel-tint: color-mix(in srgb, var(--na-accent) 18%, #151529ac);
+}
+#nix-welcome .na-screen .na-page,
+#nix-welcome [data-covered] .na-app:not([hidden]) + .na-welcome {
+  background: linear-gradient(165deg, #0a0c1e69, #080b1b28 43%, #090a1754);
+  backdrop-filter: blur(4px) saturate(115%);
+  -webkit-backdrop-filter: blur(4px) saturate(115%);
+}
+#nix-welcome .na-welcome {
+  z-index: 4;
+}
+#nix-welcome .na-gesture {
+  z-index: 5;
+  pointer-events: none;
+}
+#nix-welcome .na-page .na-content [data-panel] > :is(.na-line, button),
+#nix-welcome .na-page .na-content :is(.na-thread > div, form) {
+  background: linear-gradient(130deg, #ffffff0b, transparent 62%), var(--panel-glass);
+  border: 1px solid var(--panel-rim);
+  box-shadow: inset 0 1px #ffffff0c, 0 3px 10px #04061914;
+  color: var(--tone-83);
+}
+#nix-welcome .na-page .na-content .na-thread .mine,
+#nix-welcome .na-page .na-content [data-panel] > button[aria-pressed="true"] {
+  background: linear-gradient(130deg, #ffffff0d, transparent), var(--panel-tint);
+  border-color: var(--tone-52);
+}
+#nix-welcome .na-page .na-content [data-panel] > button[aria-pressed="true"] {
+  box-shadow: inset 3px 0 var(--na-accent);
+}
+#nix-welcome .na-page .na-content [data-panel] > button:is(:hover, :focus-visible) {
+  border-color: var(--na-accent);
+}
+#nix-welcome .na-page .na-thread > div {
+  line-height: 1.45;
+  text-shadow: 0 1px 3px #08091755;
+}
+#nix-welcome .na-page .na-content form {
+  background: color-mix(in srgb, var(--panel-glass) 73%, #121422);
+  border-color: var(--tone-65);
+}
+#nix-welcome .na-page .na-content form:focus-within {
+  border-color: var(--na-accent);
+  box-shadow: 0 0 0 1px var(--na-accent);
+}
+#nix-welcome .na-page .na-content form input:focus-visible {
+  outline: none;
+}
+/* As listas curtas deixam livre a área dos olhos no modo retrato. */
+#nix-welcome [data-direction="vertical"] .na-page .na-content [data-panel]:not([data-panel="chat"]) {
+  align-content: end;
+  padding-bottom: 8px;
+}
+#nix-welcome [data-direction="vertical"] .na-page .na-content :is([data-panel="menu"],[data-panel="faces"]) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+#nix-welcome [data-direction="vertical"] .na-page .na-content :is([data-panel="menu"],[data-panel="faces"]) > button {
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  min-height: 68px;
+  padding: 8px 2px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #nix-welcome .na-body { transition: opacity .2s ease; }
+  #nix-welcome .na-page:not([hidden]) .na-content {
+    animation: amber-open .22s ease-out;
+  }
+}
+@keyframes amber-open {
+  from { transform: translateY(9px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+#nix-welcome .na-content [data-panel="settings"] input[type="range"] {
+  margin-block: 0;
+}
+#nix-welcome .na-pagebar strong {
+  text-shadow: 0 1px 5px #16103061;
+}
+#nix-welcome .na-phone .na-pagebar strong {
+  color: var(--tone-84);
+}
+
+#nix-welcome .na-content .na-tints {
+  padding-block: 4px;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+#nix-welcome .na-colors {
+  display: flex;
+  align-items: center;
+  margin-left: auto;
+}
+#nix-welcome .na-colors button,
+#nix-welcome .na-custom {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: clamp(28px, 9.85cqw, 38px);
+  height: 40px;
+}
+#nix-welcome .na-colors button::before,
+#nix-welcome .na-custom::before {
+  content: "";
+  display: block;
+  height: 20px;
+  width: 20px;
+  border-radius: 50%;
+  background: var(--sample);
+  box-shadow: inset 0 0 0 1px #ffffff57;
+}
+#nix-welcome .na-colors [aria-pressed="true"]::before,
+#nix-welcome .custom-active::before {
+  box-shadow:
+    0 0 0 2px #282640,
+    0 0 0 4px white;
+}
+#nix-welcome .na-custom {
+  --sample: conic-gradient(#fc8585, #f5d775, #7bdebc, #639dfd, #ba91ff, #fc8585);
+}
+#nix-welcome .na-custom.custom-active {
+  --sample: var(--light-color);
+}
+#nix-welcome .na-custom #na-tint {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+}
+@container (max-width:305px) {
+  #nix-welcome .na-content .na-tints {
+    justify-content: center;
+  }
+  #nix-welcome .na-tints .na-colors {
+    margin: 0;
+  }
+  #nix-welcome .na-tints > span {
+    width: 100%;
+  }
+}
+@container (min-width:510px) {
+  #nix-welcome [data-direction="horizontal"] .na-content [data-panel="settings"] {
+    grid-template-columns: 1fr 1fr;
+    gap: 7px;
+    width: 100%;
+  }
+  #nix-welcome [data-direction="horizontal"] [data-panel="settings"] > :is(.na-line, button) {
+    min-height: 53px;
+    padding-inline: 10px;
+    font-size: 13px;
+    gap: 4px;
+  }
+  #nix-welcome [data-direction="horizontal"] .na-content .na-themes button {
+    font-size: 12px;
+    padding: 5px;
+  }
+  #nix-welcome [data-direction="horizontal"] .na-tints {
+    justify-content: center;
+  }
+  #nix-welcome [data-direction="horizontal"] .na-tints > span {
+    width: 100%;
+    text-align: center;
+  }
+  #nix-welcome [data-direction="horizontal"] .na-colors {
+    margin: 0;
+  }
+  #nix-welcome [data-direction="horizontal"] .na-colors > :is(button, label) {
+    width: clamp(30px, 5.3cqw, 36px);
+    height: 34px;
+  }
+}
+@container (max-width:509px) {
+  #nix-welcome [data-direction="horizontal"] .na-screen:has([data-panel="settings"]:not([hidden])) {
+    min-height: 430px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #nix-welcome .na-light * {
+    animation: none;
+    transition: none;
+  }
+}
+/* NIX & Amber. A marca é uma única palavra, sem sobreposição de letras. */
+#nix-welcome .na-brand b, #nix-welcome .na-logo b {
+  font-weight:700;letter-spacing:.025em;line-height:1.22;padding:0 1px;
+}
+#nix-welcome .na-logo b {font-size:24px;letter-spacing:.005em}
+#nix-welcome .na-pair small {max-width:100px;min-height:32px;text-wrap:balance;line-height:1.33}
+#nix-welcome .na-pair strong {letter-spacing:.02em}
+#nix-welcome .na-content {grid-template-rows:minmax(0,1fr);min-width:0;overflow:hidden}
+#nix-welcome .na-page .na-content [data-panel]:not([data-panel="chat"]){
+  display:flex;flex-direction:column;justify-content:flex-start;overflow:auto;
+  min-height:0;max-height:100%;scrollbar-width:thin;scroll-padding-block:6px;padding-inline:2px
+}
+#nix-welcome .na-page .na-content [data-panel]:not([data-panel="chat"]) > * {flex-shrink:0}
+#nix-welcome .na-page .na-content [data-panel]:not([data-panel="chat"]) > :first-child {margin-top:auto}
+#nix-welcome .na-page .na-content :is([data-panel="menu"],[data-panel="faces"]):not([hidden]){
+  display:grid;align-content:safe end;grid-template-columns:repeat(2,minmax(0,1fr));
+}
+#nix-welcome .na-page .na-content .duo-stack{display:flex;flex-direction:column;align-items:stretch;gap:10px;line-height:1.45}
+#nix-welcome .duo-stack strong{font:600 18px/1.22 var(--na-font);color:var(--na-accent)}
+#nix-welcome .duo-stack #day-insight,#nix-welcome #move-detail{font-size:13px;overflow-wrap:anywhere}
+#nix-welcome #task-list{display:grid;gap:6px;max-height:172px;overflow:auto}
+#nix-welcome #task-list label,#nix-welcome #move-form label{display:flex;gap:7px;align-items:center;min-height:34px}
+#nix-welcome #task-list input{margin:0;width:18px;height:18px;flex:none}
+#nix-welcome #task-list span{flex:1;overflow-wrap:anywhere}
+#nix-welcome #task-list input:checked + span{text-decoration:line-through;opacity:.73}
+#nix-welcome #task-list button{width:34px;height:34px;font-size:20px;color:var(--na-accent)}
+#nix-welcome .na-page #move-form{flex-direction:column;align-items:stretch;border:0;padding:0;background:none;gap:5px;box-shadow:none}
+#nix-welcome .na-page #move-form input{flex:none;width:82px;background:#ffffff12;border-radius:10px;padding:5px 6px;cursor:auto}
+#nix-welcome .na-page #move-form button,#nix-welcome #task-form button{color:var(--tone-14);font:600 16px var(--na-font);min-height:40px}
+#nix-welcome .na-page #move-form button {width:100%;margin-top:6px}
+#nix-welcome .duo-quick button {border:1px solid var(--tone-65);color:var(--tone-68);background:var(--panel-glass);padding:8px 12px;font-size:13px}
+#nix-welcome .duo-note{font-size:13px;color:var(--tone-78);overflow-wrap:anywhere;margin:5px 0}
+#nix-welcome #notice{position:absolute;top:14%;left:7%;width:86%;padding:14px;z-index:8;background:#191725f5;color:#fff5fc;border:1px solid var(--tone-65);border-radius:17px;box-shadow:0 8px 22px #06061155;font-size:14px;pointer-events:none}
+#nix-welcome .na-page .na-thread > div{white-space:pre-wrap}
+#nix-welcome .na-thread{min-height:0}
+#nix-welcome .na-content form input{cursor:text}
+@container(min-width:510px){
+  #nix-welcome .na-page .na-content :is([data-panel="settings"],[data-panel="more"],[data-panel="engine"]):not([hidden]){
+    display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:safe center;gap:6px
+  }
+  #nix-welcome .na-page .na-content [data-panel] > button{padding:8px 10px;gap:6px;font-size:13px}
+  #nix-welcome .na-page .na-content .na-line{min-height:44px}
+  #nix-welcome .na-page .na-content [data-panel] .duo-note{margin:0}
+  #nix-welcome .na-page .na-content [data-panel="wellness"] .duo-stack{padding:9px}
+  #nix-welcome .na-page #move-form{display:grid;grid-template-columns:1fr 1fr}
+  #nix-welcome .na-page #move-form button{grid-column:1/-1}
+}
+/* Na WebView o próprio aparelho fornece a moldura, a câmera e a orientação. */
+#nix-welcome.device, #nix-welcome.device .na-stage, #nix-welcome.device .na-phone,
+#nix-welcome.device .na-phone .na-screen {
+  width:100%;max-width:none;height:100%;min-height:0;aspect-ratio:auto;margin:0;padding:0;
+  border:0;box-shadow:none;border-radius:0;box-sizing:border-box;
+}
+#nix-welcome.device{position:fixed;inset:0;background:#000}
+#nix-welcome.device .na-stage{display:block}
+#nix-welcome.device :is(.na-switch,.na-cam,.na-gesture){display:none}
+#nix-welcome.device .na-screen .na-welcome{overflow-y:auto;align-items:safe center;padding-block:14px}
+#nix-welcome.device [data-direction="horizontal"] .na-app{padding-inline:34px}
+#nix-welcome.device .na-screen .na-page{padding-bottom:16px}
+#nix-welcome.device .na-pagebar{flex:none}
+#nix-welcome.device .na-content [data-panel="chat"] {min-width:0}
+#nix-welcome.device .na-app .na-screen{min-height:0}
+/* Perfil e pictogramas acompanham a cor de destaque do assistente. */
+#nix-welcome .duo-icon {
+  width:19px;height:19px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;
+  stroke-linecap:round;stroke-linejoin:round;color:var(--na-accent)
+}
+#nix-welcome .na-content [data-panel="settings"] > :is(.na-line,button) {gap:8px}
+#nix-welcome .na-content [data-panel="settings"] .na-tints {gap:6px}
+#nix-welcome .na-content [data-panel="settings"] .na-colors > * {width:clamp(27px,8.7cqw,37px)}
+#nix-welcome .duo-profile {
+  display:grid;place-items:center;flex:1 0 82px;grid-column:1/-1;
+}
+#nix-welcome #profile {
+  width:68px;height:68px;position:relative;display:grid;place-items:center;border-radius:50%;
+  border:1.5px solid var(--tone-52);background:linear-gradient(145deg,var(--tone-53),var(--panel-glass));
+  box-shadow:0 5px 28px var(--tone-55),0 0 0 5px var(--tone-71),inset 0 1px 2px #fff2;
+  backdrop-filter:blur(14px)
+}
+#nix-welcome #profile:is(:hover,:focus-visible) {border-color:var(--na-accent)}
+#nix-welcome #profile .duo-icon {width:32px;height:32px;stroke-width:1.6}
+#nix-welcome #profile img {position:absolute;inset:2px;width:calc(100% - 4px);height:calc(100% - 4px);object-fit:cover;border-radius:50%}
+#nix-welcome #profile .duo-badge {position:absolute;bottom:0;right:0;width:21px;height:21px;box-shadow:0 2px 5px #0004;border-radius:50%}
+@container(min-width:510px){
+  #nix-welcome .duo-profile {padding:4px}
+  #nix-welcome #profile {width:45px;height:45px}
+  #nix-welcome #profile .duo-icon {width:23px;height:23px}
+  #nix-welcome #profile .duo-badge {width:16px;height:16px}
+}
+
+#nix-welcome [data-theme="ai"] [data-palette="rose"] em {background:linear-gradient(145deg,#e3dbff,#9982ec)}
+#nix-welcome [data-theme="ai"] [data-palette="gold"] em {background:linear-gradient(145deg,#c0edff,#549ffc)}
+#nix-welcome .na-phone[data-theme="ai"][data-blue] {
+  --tone-48:#a4d9ff;--tone-49:#bfeaff;--tone-50:#d3efff;--tone-51:#abd8ff;--tone-52:#9fd7ff99;
+  --tone-53:#80cbff4f;--tone-56:#bde7ff;--tone-57:#c1e7ff;--tone-61:#e1f6ff;--tone-62:#87c2ff;
+  --tone-63:#adddff;--tone-68:#daf2ff;--tone-75:#e8f7ff
+}
+
+#nix-welcome #hardware-state{color:var(--na-accent);font-weight:600}

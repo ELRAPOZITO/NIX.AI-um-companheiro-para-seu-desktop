@@ -61,7 +61,7 @@ export interface HardwareProbeInput {
 
 export interface HardwareCompatibilityReport {
   readonly edition: NixEdition;
-  readonly editionName: "NIX.AI NPU" | "NIX.AI Universal";
+  readonly editionName: "NIX.AI NPU" | "NIX.AI Universal" | "NIX & Amber";
   readonly packageId: string;
   readonly manufacturer: string | null;
   readonly model: string | null;
@@ -126,7 +126,8 @@ export function evaluateHardwareCompatibility(
     input.edition === "universal" || input.edition === "npu"
       ? input.edition
       : resolveEditionFromPackageId(pkg);
-  const editionName = editionDisplayName(edition);
+  const adaptive = pkg === "com.nixdesk.app.duo.universal";
+  const editionName = adaptive ? "NIX & Amber" : editionDisplayName(edition);
 
   const manufacturer = cleanStr(input.deviceManufacturer);
   const model = cleanStr(input.deviceModel);
@@ -194,9 +195,10 @@ export function evaluateHardwareCompatibility(
 
   // Edição Universal: não depende de NPU Hexagon; inicia sempre de forma segura em CPU (+ GPU compatível se disponível)
   if (edition === "universal") {
-    const activeBackend = runtimeActive ?? "CPU ARM64";
+    const htp = adaptive && (htpRunningLive || (arm64 && isS23Reference && hasFastRpc && hexagonRuntimeBundled && !input.runtimeFallbackReason));
+    const activeBackend = runtimeActive ?? (htp ? "Automático · NPU e CPU" : "CPU ARM64");
     const selectable: ("auto" | "HTP0" | "GPUOpenCL" | "CPU")[] =
-      input.backendOpenClBundled && input.backendOpenClAvailable
+      htp ? ["auto", "CPU", "HTP0"] : !adaptive && input.backendOpenClBundled && input.backendOpenClAvailable
         ? ["auto", "CPU", "GPUOpenCL"]
         : ["auto", "CPU"];
     return {
@@ -214,12 +216,12 @@ export function evaluateHardwareCompatibility(
       storageAvailGb,
       gpu,
       availableApis,
-      detectedNpuBackend: "Não utilizado nesta edição (CPU ARM64 otimizada)",
-      npuCompatible: false,
+      detectedNpuBackend: htp ? "Hexagon v73" : "CPU ARM64",
+      npuCompatible: htp,
       compatibilityLevel: minIssues.length === 0 ? "universal_ready" : "incompatible",
       compatibilityLabel:
         minIssues.length === 0
-          ? "Compatível (Edição Universal · CPU ARM64)"
+          ? (adaptive ? (htp ? "Automático · Hexagon v73 e CPU" : "Automático · CPU ARM64") : "Compatível (Edição Universal · CPU ARM64)")
           : "Abaixo dos requisitos mínimos",
       activeExecutionBackend: activeBackend,
       selectableBackends: selectable,

@@ -51,12 +51,14 @@ export function sanitizeGoogleDetail(raw: string): string {
     .trim();
 }
 
-async function authResponse(response: Response, stage = "firebase.auth") {
+type GoogleResponse = Pick<Response, "json" | "ok" | "status">;
+
+async function authResponse(response: GoogleResponse, stage = "firebase.auth") {
   if (!response.ok) throw await serviceError("Firebase Auth", response, stage);
   return await response.json() as Record<string, string>;
 }
 
-async function serviceError(service: string, response: Response, stage?: string): Promise<Error> {
+async function serviceError(service: string, response: GoogleResponse, stage?: string): Promise<Error> {
   const body = await response.json().catch(() => undefined) as { error?: { status?: string; message?: string } } | undefined;
   const code = /^(?:[A-Z][A-Z0-9_]+)(?=$|\s|:)/.exec(body?.error?.status ?? body?.error?.message ?? "")?.[0];
   const stageSuffix = stage ? ` [stage=${stage}]` : "";

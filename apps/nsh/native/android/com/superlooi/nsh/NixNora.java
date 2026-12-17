@@ -9,6 +9,7 @@ import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.net.Uri;
+import android.os.Build;
 import android.os.SystemClock;
 import android.provider.OpenableColumns;
 import android.util.Base64;
@@ -181,7 +182,7 @@ public final class NixNora extends View {
         try {
             byte[] raw = Files.readAllBytes(cmdline.toPath());
             String cmd = new String(raw, StandardCharsets.UTF_8);
-            if (cmd.contains(SERVER_BIN)) {
+            if (cmd.contains(SERVER_BIN) || cmd.contains("libnix_tensor.so")) {
                 Log.w(TAG, "Encerrando libnix_server.so órfão de sessão anterior (pid=" + stalePid + ")");
                 android.os.Process.killProcess(stalePid);
             }
@@ -784,14 +785,21 @@ public final class NixNora extends View {
         return null;
     }
 
+    // A presença de uma NPU genérica não autoriza o uso do driver Hexagon v73.
+    static boolean supportsHtp(Context context) {
+        File libs = new File(context.getApplicationInfo().nativeLibraryDir);
+        String soc = (Build.VERSION.SDK_INT >= 31 ? Build.SOC_MODEL : "") + " " + Build.BOARD + " " + Build.MODEL;
+        String id = soc.toLowerCase(Locale.ROOT);
+        return (id.contains("sm8550") || id.contains("kalama") || id.contains("sm-s918"))
+            && new File("/vendor/lib64/libcdsprpc.so").isFile()
+            && new File(libs, "libnix_tensor.so").canExecute()
+            && new File(libs, "libggmq-hexagon.so").isFile()
+            && new File(libs, "libggml-htp-v73.so").isFile();
+    }
+
     private boolean canTryHexagon() {
-        // Edição Universal nunca tenta inicializar Qualcomm Hexagon; e em hardware incompatível
-        // na Edição NPU, a trava htpIncompatibleLatched impede ciclos repetidos de falha.
-        if (htpIncompatibleLatched) return false;
-        String pkg = activity.getPackageName();
-        if (pkg != null && pkg.endsWith(".universal")) return false;
-        return new File(nativeLibDir, "libggml-hexagon.so").isFile()
-            && new File(nativeLibDir, "libggml-htp-v73.so").isFile();
+        // O pacote .universal inclui os dois motores. Falhas ficam memorizadas nesta sessão.
+        return !htpIncompatibleLatched && supportsHtp(activity);
     }
 
     private long ensureServerReady(File modelFile, String preferredBackend) throws Exception {
@@ -871,7 +879,7 @@ public final class NixNora extends View {
             boolean wantHexagon = ("auto".equalsIgnoreCase(preferredBackend) || "HTP0".equalsIgnoreCase(preferredBackend))
                 && canTryHexagon();
             boolean wantOpenCl = "GPUOpenCL".equalsIgnoreCase(preferredBackend)
-                && new File(nativeLibDir, "libggml-opencl.so").isFile();
+                && canTryHexagon() && new File(nativeLibDir, "libggmq-opencl.so").isFile();
             Log.i(TAG, "ensureServerReady model=" + modelFile.getName() + " profile=" + profile.id
                 + " pref=" + preferredBackend + " wantHexagon=" + wantHexagon + " ctx=" + contextLimit);
 
@@ -908,13 +916,13 @@ public final class NixNora extends View {
                     lastSwapMs = SystemClock.elapsedRealtime() - swapStart;
                     return lastSwapMs;
                 } catch (Exception oclFailure) {
-                    fallbackReason = "GPUOpenCL falhou (" + oclFailure.getMessage() + "); usando CPU Kryo.";
+                    fallbackReason = "GPUOpenCL falhou (" + oclFailure.getMessage() + "); usando CPU ARM64.";
                     Log.w(TAG, fallbackReason);
                     stopServerLocked();
                 }
             }
 
-            // Fallback garantido: CPU ARM64 Kryo (i8mm + dotprod + mmap + FA + KV q8_0)
+            // Fallback garantido: CPU ARM64 multi-ISA
             try {
                 startServerLocked(modelFile, "none", 0, "cpu-arm64", "CPU", contextLimit,
                     false, profile.flashAttention, profile.cpuKvK, profile.cpuKvV, "mmap");
@@ -937,7 +945,8 @@ public final class NixNora extends View {
         lastStderr.setLength(0);
 
         List<String> cmd = new ArrayList<>();
-        cmd.add(serverBin.getAbsolutePath());
+        File executable = "none".equals(devArg) ? serverBin : new File(nativeLibDir, "libnix_tensor.so");
+        cmd.add(executable.getAbsolutePath());
         cmd.add("-m"); cmd.add(modelFile.getAbsolutePath());
         cmd.add("--host"); cmd.add("127.0.0.1");
         cmd.add("--port"); cmd.add(String.valueOf(port));
@@ -959,7 +968,7 @@ public final class NixNora extends View {
         if ("HTP0".equals(devArg) && useNoHost) {
             cmd.add("--no-host");
         }
-        // Se houver mmproj compatível (ex.: Gemma 4 E4B), ativa codificação visual na CPU Kryo (`-mmdev none`),
+        // Se houver mmproj compatível (ex.: Gemma 4 E4B), ativa codificação visual na CPU ARM64 (`-mmdev none`),
         // preservando 100% do IOVA da NPU Hexagon para o LLM e mantendo a GPU Adreno livre para animações.
         File mmproj = discoverMmprojFor(modelFile);
         if (mmproj != null && mmproj.isFile()) {
@@ -997,7 +1006,7 @@ public final class NixNora extends View {
             : "FUSE externo";
         visionActive = mmproj != null && mmproj.isFile();
         loadedMmprojName = visionActive ? mmproj.getName() : null;
-        loadedVisionDevice = visionActive ? "CPU Kryo (-mmdev none)" : null;
+        loadedVisionDevice = visionActive ? "CPU ARM64 (-mmdev none)" : null;
         activeBackendId = backendId;
         activeBackendLabel = backendLabel;
 

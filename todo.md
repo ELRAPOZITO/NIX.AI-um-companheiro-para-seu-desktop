@@ -7,3 +7,8 @@ As verificações de aparelho e as próximas entregas estão no [roadmap](ROADMA
 - [ ] Conferir no Moto G84 5G (paisagem e retrato) e no Galaxy S23 Ultra as animações (inclinação leve, sacudida contínua, 3 toques seguidos, repouso quieto, escuta/pensamento/fala, movimento reduzido) e a abertura da roda de cores em Configurações › Aparência (prévia ao vivo, Confirmar e Cancelar).
 - [ ] Conferir no Moto G84 5G a permissão de agenda, a gravação de um evento de dia inteiro no calendário Google e a chegada dele ao Google Agenda na nuvem sem mudar de dia.
 - [ ] Rodar a revisão independente da branch `nix/animacoes-google-cores` (subagentes de revisão ficaram indisponíveis por cota/ambiente nesta sessão).
+
+## NIX & Amber 1.21.0-beta.1
+
+- Validar sensor, áudio, câmera, Google com foto, consulta NVIDIA e GGUF em telefone ARM64. Conferir NPU no SM8550 e CPU em aparelho sem HTP v73.
+- Antes do canal estável, recuperar a assinatura da versão anterior e validar a atualização com dados reais. A prévia usa pacote independente e não altera o canal estável.

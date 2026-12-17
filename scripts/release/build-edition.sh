@@ -1,13 +1,11 @@
 #!/usr/bin/env bash
-# Construtor unificado de variantes Android ARM64 do NIX.AI a partir de uma única base de código:
-#   --edition npu       -> NIX.AI NPU       (com.nixdesk.app.nora)           · Hexagon HTP v73 + OpenCL + CPU
-#   --edition universal -> NIX.AI Universal (com.nixdesk.app.nora.universal) · CPU ARM64 multi-ISA (sem Hexagon/OpenCL)
+# Um APK ARM64. Os atalhos antigos também geram o pacote adaptativo.
 set -euo pipefail
 
-EDITION=""
+EDITION="auto"
 OUT_DIR=""
-VERSION_BASE="${NIX_RELEASE_VERSION:-1.20.0}"
-BUILD_NUMBER="${NIX_RELEASE_BUILD:-58}"
+VERSION_BASE="${NIX_RELEASE_VERSION:-1.21.0}"
+BUILD_NUMBER="${NIX_RELEASE_BUILD:-60}"
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -19,7 +17,7 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-if [ "$EDITION" != "npu" ] && [ "$EDITION" != "universal" ]; then
+if [ "$EDITION" != "auto" ] && [ "$EDITION" != "npu" ] && [ "$EDITION" != "universal" ]; then
   echo "Erro: informe --edition npu ou --edition universal." >&2
   exit 2
 fi
@@ -35,26 +33,25 @@ export ANDROID_NDK_HOME="${ANDROID_NDK_HOME:-$ANDROID_HOME/ndk/28.2.13676358}"
 export NSH_RUNTIME="${NSH_RUNTIME:-$HOME/.cache/nix-dev/runtime-arm64}"
 export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-2}"
 
-if [ "$EDITION" = "npu" ]; then
-  APP_NAME="NIX.AI NPU"
-  PACKAGE_ID="com.nixdesk.app.nora"
-  VERSION_NAME="${VERSION_BASE}-npu"
-  APK_OUT_NAME="NIX-AI-${VERSION_BASE}-NPU-arm64.apk"
-  export NIX_NORA_RUNTIME_DIR="${NIX_NPU_RUNTIME_DIR:-$HOME/.cache/nix-s23-runtime-b13045}"
-  OUT_DIR="${OUT_DIR:-$HOME/nix-build/s23-npu-exp/release/nix-npu}"
-else
-  APP_NAME="NIX.AI Universal"
-  PACKAGE_ID="com.nixdesk.app.nora.universal"
-  VERSION_NAME="${VERSION_BASE}-universal"
-  APK_OUT_NAME="NIX-AI-${VERSION_BASE}-Universal-arm64.apk"
-  export NIX_NORA_RUNTIME_DIR="${NIX_UNIVERSAL_RUNTIME_DIR:-$HOME/.cache/nix-universal-runtime-b13045}"
-  OUT_DIR="${OUT_DIR:-$HOME/nix-build/s23-npu-exp/release/nix-universal}"
-fi
+APP_NAME="NIX & Amber"
+PACKAGE_ID="com.nixdesk.app.duo.universal"
+VERSION_NAME="${VERSION_BASE}-beta.1"
+APK_OUT_NAME="NIX-Amber-${VERSION_BASE}-arm64.apk"
+OUT_DIR="${OUT_DIR:-$HOME/nix-build/nix-amber}"
+TMP_OUT="$(mktemp -d)"
+trap 'rm -rf "$TMP_OUT"' EXIT
+export NIX_NORA_RUNTIME_DIR="$TMP_OUT/combined"
+mkdir -p "$NIX_NORA_RUNTIME_DIR"
+LC_ALL=C python3 "$REPO_ROOT/scripts/release/merge-android-runtimes.py" \
+  "${NIX_UNIVERSAL_RUNTIME_DIR:-$HOME/.cache/nix-universal-runtime-b13045}" \
+  "${NIX_NPU_RUNTIME_DIR:-$HOME/.cache/nix-s23-runtime-b13045}" "$NIX_NORA_RUNTIME_DIR"
 
-if [ ! -f "$NIX_NORA_RUNTIME_DIR/libnix_server.so" ]; then
-  echo "Erro: runtime '$EDITION' não encontrado em $NIX_NORA_RUNTIME_DIR." >&2
-  exit 1
-fi
+# Remove os símbolos de depuração apenas das cópias AArch64 do llama.cpp.
+# O firmware DSP e os caches originais permanecem intactos.
+for library in "$NIX_NORA_RUNTIME_DIR"/lib*.so; do
+  case "$library" in *htp-v73.so|*sherpa_jni.so) continue ;; esac
+  "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" --strip-debug "$library"
+done
 
 MANIFEST="$REPO_ROOT/apps/nsh/nsh.json"
 MANIFEST_BAK="$(mktemp)"
@@ -63,7 +60,7 @@ cleanup() {
   cp "$MANIFEST_BAK" "$MANIFEST"
   rm -f "$MANIFEST_BAK"
 }
-trap cleanup EXIT
+trap 'rm -rf "$TMP_OUT"; cleanup' EXIT
 
 node --input-type=module - "$MANIFEST" "$APP_NAME" "$PACKAGE_ID" "$VERSION_NAME" "$BUILD_NUMBER" <<'NODE'
 import { readFileSync, writeFileSync } from "node:fs";
@@ -77,8 +74,6 @@ writeFileSync(path, JSON.stringify(manifest, null, 2) + "\n");
 NODE
 
 mkdir -p "$OUT_DIR"
-TMP_OUT="$(mktemp -d)"
-trap 'rm -rf "$TMP_OUT"; cleanup' EXIT
 
 cd "$REPO_ROOT"
 EXTRA_SIGN_ARGS=()
@@ -110,16 +105,8 @@ ls -lh "$FINAL_APK"
 "$TOOLS/zipalign" -c -P 16 4 "$FINAL_APK"
 "$TOOLS/aapt2" dump badging "$FINAL_APK" | grep -E '^(package:|native-code:|application-label:)'
 
-if [ "$EDITION" = "npu" ]; then
-  unzip -l "$FINAL_APK" | grep -E 'libnix_server\.so|libggml-hexagon\.so|libggml-htp-v73\.so|libmtmd\.so|libsherpa-onnx-c-api\.so|libonnxruntime\.so|libnix_sherpa_jni\.so'
-else
-  unzip -l "$FINAL_APK" | grep -E 'libnix_server\.so|libggml-cpu-android_armv8\.0_1\.so|libmtmd\.so|libsherpa-onnx-c-api\.so|libonnxruntime\.so|libnix_sherpa_jni\.so'
-  if unzip -l "$FINAL_APK" | grep -qiE 'libggml-hexagon\.so|libggml-htp|libggml-opencl\.so|libQnn'; then
-    echo "ERRO CRÍTICO: Edição Universal contém biblioteca Qualcomm/Hexagon/OpenCL indevida!" >&2
-    exit 1
-  fi
-  echo "UNIVERSAL_APK_ZERO_HEXAGON_VERIFIED=1"
-fi
-
+for lib in libnix_server libnix_tensor libggml-cpu-android_armv8.0_1 libggmq-hexagon libggml-htp-v73 libnix_sherpa_jni; do
+  unzip -Z1 "$FINAL_APK" | grep -Fx "lib/arm64-v8a/$lib.so"
+done
 sha256sum "$FINAL_APK"
-echo "BUILD_EDITION_OK=$EDITION:$FINAL_APK"
+echo "BUILD_EDITION_OK=auto:$FINAL_APK"

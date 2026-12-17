@@ -154,6 +154,7 @@ export function ExternalLink(props: {
 /** App-owned controls: shared touch targets, focus, disabled and press states. */
 export function ActionButton(props: {
   label: string;
+  accessibilityLabel?: string;
   onPress: () => void;
   disabled?: boolean;
   kind?: "primary" | "quiet" | "danger";
@@ -186,6 +187,7 @@ export function ActionButton(props: {
   return (
     <Button
       testID={props.testID}
+      accessibilityLabel={props.accessibilityLabel ?? props.label}
       disabled={props.disabled}
       onPress={() => props.onPress()}
       class={containerClass()}

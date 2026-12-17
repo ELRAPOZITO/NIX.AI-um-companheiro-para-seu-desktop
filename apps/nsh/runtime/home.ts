@@ -246,7 +246,7 @@ export class HomeRuntime {
     simulation: { enabled: false, configured: true, healthy: false, entityCount: 0, error: null },
   };
   private controllers = new Set<AbortController>();
-  private sockets = new Set<HomeRegistrySocket>();
+  private sockets = new Set<Pick<HomeRegistrySocket, "close">>();
   private actions = new Set<string>();
   private commandQueue: Promise<unknown> = Promise.resolve();
   private cameraGeneration = 0;
@@ -641,7 +641,7 @@ export class HomeRuntime {
   }
 
   private network(generation: number): typeof fetch {
-    return async (input, init) => {
+    const request = async (...[input, init]: Parameters<typeof fetch>) => {
       this.assertCurrent(generation);
       const controller = new AbortController(),
         upstream = init?.signal;
@@ -690,6 +690,10 @@ export class HomeRuntime {
         throw error;
       }
     };
+    // Mantém as sobrecargas de fetch do host e do Node na fronteira do transporte.
+    return new Proxy(this.options.fetch ?? fetch, {
+      apply: (_target, _self, args: Parameters<typeof fetch>) => request(...args),
+    });
   }
   private credentialStore(generation: number): CredentialStore {
     return {

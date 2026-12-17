@@ -446,9 +446,9 @@ public final class NixHardwareTelemetry extends View {
         String nativeDir = appContext.getApplicationInfo().nativeLibraryDir;
         boolean cdspLib = new File("/vendor/lib64/libcdsprpc.so").exists();
         boolean cdspDev = new File("/dev/adsprpc-smd").exists() || new File("/dev/adsprpc-smd-secure").exists();
-        boolean hexBundled = new File(nativeDir, "libggml-hexagon.so").exists();
+        boolean hexBundled = new File(nativeDir, "libggmq-hexagon.so").exists();
         boolean htpV73Bundled = new File(nativeDir, "libggml-htp-v73.so").exists();
-        boolean oclBundled = new File(nativeDir, "libggml-opencl.so").exists();
+        boolean oclBundled = new File(nativeDir, "libggmq-opencl.so").exists();
         boolean uniCpuBundled = new File(nativeDir, "libggml-cpu-android_armv8.0_1.so").exists()
             || new File(nativeDir, "libggml-cpu.so").exists();
         out.put("backendOpenClAvailable", new File("/vendor/lib64/libOpenCL.so").exists());

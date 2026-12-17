@@ -1,9 +1,9 @@
 {
-  "name": "NIX.AI",
-  "id": "com.nixdesk.app",
+  "name": "NIX & Amber",
+  "id": "com.nixdesk.app.duo.universal",
   "icon": "../../assets/brand/nix-app-icon.png",
-  "version": "1.20.0",
-  "build": 58,
+  "version": "1.21.0",
+  "build": 60,
   "rust": ".",
   "capabilities": {
     "statusBar": true,

@@ -96,11 +96,7 @@ export function NixAboutSettings(props: {
       <SettingsCard
         icon="sparkle"
         title={report().editionName}
-        description={
-          report().edition === "universal"
-            ? "Edição Universal (CPU ARM64 + GPU opcional, independente de NPU Qualcomm Hexagon)."
-            : "Edição NPU (aceleração Qualcomm Hexagon HTP v73 com fallback seguro em CPU ARM64)."
-        }
+        description="O motor local seleciona a NPU Hexagon v73 em aparelhos compatíveis e usa CPU ARM64 nos demais."
       >
         <View class="gap-1">
           {infoRow("Edição instalada", report().editionName)}
@@ -137,7 +133,7 @@ export function NixAboutSettings(props: {
                 testID="nix-about-download-universal"
                 compact={true}
                 kind="primary"
-                label="Baixar NIX.AI Universal ↗"
+                label="Ver versões no GitHub ↗"
                 onPress={() => void openUrl(NIX_GITHUB_RELEASES_URL).catch(() => {})}
               />
             </View>
@@ -181,7 +177,7 @@ export function NixAboutSettings(props: {
       >
         <View class="gap-1.5">
           <Text class="text-xs text-muted-foreground">
-            NIX.AI (companheiro de IA local-first para Android e desktop) · Repositório oficial no GitHub.
+            NIX &amp; Amber (assistentes para Android) · Repositório oficial no GitHub.
           </Text>
           <Text class="text-xs text-muted-foreground">
             Licenças de terceiros: llama.cpp (MIT), sherpa-onnx (Apache-2.0), ONNX Runtime (MIT), Whisper (MIT), Silero VAD (MIT), Piper (MIT/CC-BY), Kokoro (Apache-2.0), Qwen3 (Apache-2.0), Gemma 4 (Gemma Terms of Use). Nenhum SDK proprietário restrito é redistribuído.

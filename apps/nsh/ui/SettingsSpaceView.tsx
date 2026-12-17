@@ -108,7 +108,7 @@ const categories: ReadonlyArray<{
     description: () => localized("任务权限和确认", "Task permissions and approvals", "Permissões e aprovação de tarefas"),
     searchTerms: () => approvalOptions.map(option => `${t(option.title)} ${t(option.description)}`).join(" ") },
   { id: "about", icon: "sparkle", label: () => localized("关于", "About", "Sobre"),
-    description: () => `${release.editionName ?? "NIX.AI"} · ${release.version} (build ${release.versionCode})`,
+    description: () => `${release.editionName ?? "NIX & Amber"} · ${release.version} (build ${release.versionCode})`,
     searchTerms: () => "sobre about edicao npu universal versao build commit compatibilidade hardware ram fisica github licencas creditos assistente" },
 ];
 
@@ -287,7 +287,7 @@ export function SettingsSpaceView(props: {
             class="flex-1 min-w-0 flex-row items-center gap-2.5 rounded-xl border border-transparent active:opacity-75 focus:border-ring">
             <NixSettingsEyes small={true} color={eye()} />
             <View class="flex-1 min-w-0">
-              <Text class="font-bold" style={{ ...copy(18), numberOfLines: 1, fontWeight: "700" }}>NIX.AI</Text>
+              <Text class="font-bold" style={{ ...copy(18), numberOfLines: 1, fontWeight: "700" }}>NIX</Text>
               <Text style={{ ...copy(12, true), numberOfLines: 1 }}>{settingsSectionTitle(null)}</Text>
             </View>
           </Button>
@@ -419,7 +419,7 @@ export function SettingsSpaceView(props: {
 
                 <SettingsCompanionCard sideBySide={cardsSideBySide()} color={eye()} look={store.nixLook()}
                   title={store.nixLook().name || localized("你的 NIX", "Your NIX", "Seu NIX")}
-                  detail={`${release.editionName ?? "NIX.AI"} · ${release.version}`} testID="nix-settings-see-updates" onPress={() => open("about")}
+                  detail={`${release.editionName ?? "NIX & Amber"} · ${release.version}`} testID="nix-settings-see-updates" onPress={() => open("about")}
                   label={localized("关于与兼容性", "About & compatibility", "Sobre e compatibilidade")} />
               </View>
             </Scroll>

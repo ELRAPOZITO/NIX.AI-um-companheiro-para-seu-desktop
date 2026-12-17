@@ -1434,6 +1434,7 @@ export class MobileRuntime {
     this.busy = true;
     try {
       if (input.providerId === "google" && nextCred.type === "api_key") {
+        if (!nextCred.key) throw new Error("@looi:geminiInvalidKey");
         await validateGeminiModel(targetChannel.baseUrl, nextCred.key, targetModelId);
         if (this.closed) throw new Error("@looi:runtimeRuntimeClosed");
       }

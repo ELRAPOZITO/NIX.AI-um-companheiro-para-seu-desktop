@@ -39,12 +39,13 @@ export function createUpdateCheck() {
       if (!catalog || typeof catalog !== "object" || Array.isArray(catalog)) {
         throw new Error(localized("更新频道无效。", "Invalid update channel.", "O canal de atualizações é inválido."));
       }
-      const entry = catalog[release.id];
+      const entry = (catalog as Record<string, unknown>)[release.id];
       if (entry === undefined) {
         checked.set(true);
         return;
       }
-      if (!Number.isSafeInteger(entry?.versionCode) || entry.versionCode < 1 ||
+      if (!entry || typeof entry !== "object" || !("versionCode" in entry) || !("version" in entry) ||
+          typeof entry.versionCode !== "number" || !Number.isSafeInteger(entry.versionCode) || entry.versionCode < 1 ||
           typeof entry?.version !== "string" || !entry.version.trim()) {
         throw new Error(localized("更新频道没有此应用的有效版本。", "The update channel has no valid entry for this app.", "O canal não informa uma versão válida para este aplicativo."));
       }

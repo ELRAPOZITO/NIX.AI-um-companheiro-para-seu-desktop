@@ -47,6 +47,32 @@ test("resolveEditionFromPackageId distinguishes NPU and Universal packages", () 
   assert.equal(editionDisplayName("universal"), "NIX.AI Universal");
 });
 
+test("NIX & Amber usa o mesmo pacote com ou sem Hexagon v73", () => {
+  const device = {
+    packageName: "com.nixdesk.app.duo.universal",
+    primaryAbi: "arm64-v8a",
+    socModel: "SM8550",
+    backendHexagonBundled: true,
+    backendHexagonHtpV73Bundled: true,
+    backendCdspRpcLibPresent: true,
+    backendUniversalCpuBundled: true,
+  };
+  const htp = evaluateHardwareCompatibility(device);
+  assert.equal(htp.editionName, "NIX & Amber");
+  assert.equal(htp.npuCompatible, true);
+  assert.ok(htp.selectableBackends.includes("HTP0"));
+  for (const overrides of [
+    { socModel: "Tensor" }, { socModel: "SM6375" },
+    { backendCdspRpcLibPresent: false }, { backendHexagonHtpV73Bundled: false },
+    { runtimeFallbackReason: "Falha do driver" },
+  ]) {
+    const cpu = evaluateHardwareCompatibility({ ...device, ...overrides });
+    assert.equal(cpu.npuCompatible, false);
+    assert.equal(cpu.shouldShowIncompatibleNotice, false);
+    assert.deepEqual(cpu.selectableBackends, ["auto", "CPU"]);
+  }
+});
+
 // 2. Hardware Compatibility Detector
 test("Galaxy S23 Ultra (SM-S918B / SM8550 / HTP v73 + FastRPC) is tested_compatible", () => {
   const r = evaluateHardwareCompatibility({

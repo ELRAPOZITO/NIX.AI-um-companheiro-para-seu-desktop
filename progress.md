@@ -89,3 +89,9 @@ O GitHub compilou e assinou o APK. A instalação e os novos fluxos em aparelho 
 
 - [APK assinado e fonte correspondente](https://github.com/ELRAPOZITO/NIX-Android-Releases/releases/tag/v1.18.1-teste)
 - [Histórico de versões](CHANGELOG.md)
+
+## 2026-12-16 · NIX & Amber 1.21.0-beta.1
+
+- Pacote ARM64 único com escolha de assistente, tela translúcida, atalhos para as configurações nativas, perfil Google, rotina, IA local adaptativa e opção de chave pessoal NVIDIA. Consulte [NIX_AMBER.md](NIX_AMBER.md).
+- Revisão independente e verificação de tipos concluídas. 43 testes passaram, incluindo conta, agenda, configurações e hardware simulado. A prévia HTML foi exercitada em retrato e paisagem.
+- No emulador Android 14, a build instalou, exibiu o seletor, abriu os ajustes da conta e identificou CPU. O ciclo de salvar e remover uma chave fictícia retornou ao motor local. Sem testes em aparelho físico ou credenciais reais.

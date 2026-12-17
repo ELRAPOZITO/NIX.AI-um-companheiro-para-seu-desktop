@@ -16,7 +16,7 @@ export async function buildRuntime(options: { release?: boolean; debugTelemetry?
   await mkdir(resolve(root, "generated"), { recursive: true });
   const { id, version, build: versionCode } = JSON.parse(await readFile(resolve(root, "nsh.json"), "utf8"));
   const edition = typeof id === "string" && id.endsWith(".universal") ? "universal" : "npu";
-  const editionName = edition === "universal" ? "NIX.AI Universal" : "NIX.AI NPU";
+  const editionName = "NIX & Amber";
   let commit = process.env.NIX_BUILD_COMMIT?.trim() || "dev";
   if (commit === "dev") {
     try {
@@ -64,16 +64,26 @@ export async function buildRuntime(options: { release?: boolean; debugTelemetry?
         .map((entry: any) => String(entry.android_info.certificate_hash).replace(/[^0-9a-fA-F]/g, "").toLowerCase())
         .filter(Boolean),
     ));
+    // O JSON de projeto anterior ao cadastro não inclui o novo par pacote/certificado.
+    // O relatório local do console só complementa o diagnóstico. O login passa pelo Google.
+    const registrationPath = process.env.NIX_FIREBASE_REGISTRATION?.trim();
+    if (!exactClient && registrationPath) {
+      const registration = JSON.parse(await readFile(registrationPath, "utf8"));
+      if (registration.projectId !== projectId || registration.packageId !== id ||
+          !/^[a-f0-9]{40}$/i.test(registration.sha1)) throw new Error("Cadastro Firebase não corresponde à build");
+      registeredSha1s.push(registration.sha1.toLowerCase());
+    }
+    const exactPackageRegistered = Boolean(exactClient || registeredSha1s.length);
     firebaseConfig = {
       projectId,
       apiKey,
       webClientId: webClient.client_id,
       configuredPackageId: id,
-      exactPackageRegistered: Boolean(exactClient),
+      exactPackageRegistered,
       registeredSha1s,
     };
     console.log(
-      `[nix-google-auth] Firebase project=${projectId} package=${id} exactRegistered=${Boolean(exactClient)} androidSha1Count=${registeredSha1s.length}`,
+      `[nix-google-auth] Firebase project=${projectId} package=${id} exactRegistered=${exactPackageRegistered} androidSha1Count=${registeredSha1s.length}`,
     );
   } else {
     console.log(`[nix-google-auth] google-services.json ausente (${googleServicesPath}); login Google ficará aguardando configuração.`);
@@ -181,7 +191,7 @@ interface VoiceHome {
 }
 export class VoiceRuntime {
  constructor(options:{home?:()=>VoiceHome|undefined;textReplies?:()=>boolean;previewInput?:()=>Promise<Uint8Array>;conversationId?:()=>string;defaultLanguage?:()=>"zh-CN"|"en-US"|"pt-BR";vault:{get(key:string):string;set(key:string,value:string):void;remove(key:string):void};audio:{requestPermission():string;start(capture:boolean):void;beginWake():number;startWake(ticket:number):Promise<boolean>;stop():void;setCaptureMode(mode:string):void;playReadyCue():void;playDockCue?(docked:boolean):void;playCuePcm?(pcm:Uint8Array,rate:number):void;enqueue(pcm:Uint8Array,rate:number):void;clearPlayback():void;setMuted(muted:boolean):void;drainCapture():Array<{pcm:Uint8Array;timestampMs:number;sampleRate:number}>;status():{state:string;permission:string;error:string;queuedPlaybackMs:number;captureMode:string;wakeWord:string;kwsReady:boolean}};connect:(url:string,options:{headers:Record<string,string>})=>Promise<{read():Promise<string|Uint8Array|null>;write(value:string|Uint8Array):Promise<void>;close():Promise<void>}>;onState:(state:VoiceState)=>void;onAudioLevel?:(level:number)=>void;onConversationActivity?:()=>void;requestTask?:(prompt:string,traceContext?:TraceContext)=>Promise<string>;taskBridge?:VoiceTaskBridge;controlBody?:(action:string,durationMs?:number,options?:{headDegrees?:number;brightness?:number;speed?:number;turn?:number})=>Promise<unknown>;stopVoiceMotion?:()=>Promise<unknown>;redactSecrets?:(text:string)=>string;onSessionEnd?:()=>void;cancelTask?:()=>void;tracer?:unknown;initialPluginContext?:()=>string;pluginVoiceTools?:()=>readonly PluginVoiceTool[];evaluateVoiceToolCall?:(call:{toolName:string;arguments:Record<string,unknown>})=>Promise<(Exclude<ToolCallBailResult,undefined>&{readonly pluginId?:string})|undefined>;evaluateVoiceUserTurn?:(text:string)=>Promise<(Exclude<UserTurnBailResult,undefined>&{readonly pluginId?:string})|undefined>;assembleVoiceTurn?:(text:string)=>Promise<AiTurnDraft>});
- configuration():{hasKey:boolean;keyHint?:string;providerId:string;providerLabel:string;voiceId:string;configuredProviders:Record<string,boolean>};selectProvider(providerId:string,autoStandby?:boolean):{hasKey:boolean;keyHint?:string;providerId:string;providerLabel:string;voiceId:string;configuredProviders:Record<string,boolean>};refreshCredentials(autoStandby?:boolean):{hasKey:boolean;keyHint?:string;providerId:string;providerLabel:string;voiceId:string;configuredProviders:Record<string,boolean>};configure(value:string):void;configureVoiceId(value:string):void;clearCredentials():void;preview(options?:{voiceId?:string;sampleText?:string}):Promise<void>;restartSession():Promise<void>;setWakeEnabled(enabled:boolean,options?:{autoStandby?:boolean}):void;snapshot():VoiceState;enqueueNotice(notice:VoiceProactiveNotice):void;setContextNote(note:string,syncActiveSession?:boolean):void;setPluginContext(note:string,syncActiveSession?:boolean):void;refreshPluginVoiceTools():void;speak(options:{spokenText:string;contextNote?:string;delivery?:"when_idle"|"interrupt";capturePolicy?:"inherit"|"duplex"|"muted_broadcast";verbatim?:boolean;holdAliveMs?:number;closeToStandbyOnComplete?:boolean}):Promise<{readonly completed:boolean;readonly interruptedReason?:string}>;enterStandby():Promise<void>;start(options?:{fromWakeWord?:boolean}):Promise<void>;endSession():void;mute(value:boolean):void;interrupt():void;playDockCue(docked:boolean,reaction?:boolean):void;playLocalCue(pcm:Uint8Array,sampleRate?:number,durationMs?:number):void;stopIdleCue():void;stopStandby():void;stop():void;close():void;
+ configuration():{hasKey:boolean;keyHint?:string;providerId:string;providerLabel:string;voiceId:string;configuredProviders:Record<string,boolean>};selectProvider(providerId:string,autoStandby?:boolean,modelId?:string):{hasKey:boolean;keyHint?:string;providerId:string;providerLabel:string;voiceId:string;configuredProviders:Record<string,boolean>};refreshCredentials(autoStandby?:boolean):{hasKey:boolean;keyHint?:string;providerId:string;providerLabel:string;voiceId:string;configuredProviders:Record<string,boolean>};configure(value:string):void;configureVoiceId(value:string):void;clearCredentials():void;preview(options?:{voiceId?:string;sampleText?:string}):Promise<void>;restartSession():Promise<void>;setWakeEnabled(enabled:boolean,options?:{autoStandby?:boolean}):void;snapshot():VoiceState;enqueueNotice(notice:VoiceProactiveNotice):void;setContextNote(note:string,syncActiveSession?:boolean):void;setPluginContext(note:string,syncActiveSession?:boolean):void;refreshPluginVoiceTools():void;speak(options:{spokenText:string;contextNote?:string;delivery?:"when_idle"|"interrupt";capturePolicy?:"inherit"|"duplex"|"muted_broadcast";verbatim?:boolean;holdAliveMs?:number;closeToStandbyOnComplete?:boolean}):Promise<{readonly completed:boolean;readonly interruptedReason?:string}>;enterStandby():Promise<void>;start(options?:{fromWakeWord?:boolean}):Promise<void>;endSession():void;mute(value:boolean):void;interrupt():void;playDockCue(docked:boolean,reaction?:boolean):void;playLocalCue(pcm:Uint8Array,sampleRate?:number,durationMs?:number):void;stopIdleCue():void;stopStandby():void;stop():void;close():void;
 }
 export type TraceContext = {traceId:string;parentSpanId?:string;traceName:string;sessionId?:string};
 export interface UiAction {event_id:string;ui_session_id:string;kind:"tap"|"gesture"|"voice_command";captured_at:string;expires_at:string}

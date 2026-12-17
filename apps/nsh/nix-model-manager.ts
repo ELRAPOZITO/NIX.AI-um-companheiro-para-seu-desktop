@@ -138,7 +138,7 @@ export function recommendModelsForHardware(
   const ramTotal = hardware.physicalRamMb;
   const ramAvail = hardware.availableRamMb;
   const storageGb = hardware.storageAvailGb;
-  const hasNpu = hardware.edition === "npu" && hardware.npuCompatible;
+  const hasNpu = hardware.npuCompatible;
 
   // Escolhe o melhor modelo dentro do orçamento real de RAM física
   const bestCandidateId =

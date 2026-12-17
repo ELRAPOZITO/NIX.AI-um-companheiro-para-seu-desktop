@@ -99,6 +99,7 @@ def patch(data, application, allow_backup=False, orientation="landscape", permis
         "android.permission.RECORD_AUDIO",
         "android.permission.MODIFY_AUDIO_SETTINGS",
         "android.permission.POST_NOTIFICATIONS",
+        "android.permission.ACTIVITY_RECOGNITION",
         "android.permission.READ_CALENDAR",
         "android.permission.WRITE_CALENDAR",
         "android.permission.REQUEST_INSTALL_PACKAGES",
