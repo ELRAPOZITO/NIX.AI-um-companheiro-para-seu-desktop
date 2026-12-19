@@ -16,6 +16,7 @@ import {
   formatLocalModelBadge,
   intelligenceStorageReady,
   lastModelSwitchAtMs,
+  localAiMetrics,
   localAiStatus,
   nixAudioNotice,
   nixAudioStatus,
@@ -1160,10 +1161,13 @@ function App() {
   const duoPacket = signal("");
   let duoSeq = 0;
   const duoReady = signal(false);
-  const duoAccent = signal("#f5bfd5");
+  const duoAccent = signal("#f7c3d6");
   const duoName = signal("Amber");
-  const duoTint = signal("#277aff");
+  const duoTint = signal("#f384ac");
   const duoGroup = signal("");
+  const duoHeaderMode = signal<"gradient" | "transparent">("gradient");
+  const duoGlow = signal(66);
+  const duoTheme = signal<"rose" | "gold" | "ai" | "ai-blue">("rose");
   const duoActive = () => platform.os === "android" && store.activeSpace() === "face" &&
     !store.interaction() && !nixPendingPermissionPrompt() && !responseOpen() && !store.activeStage();
   // O host agrupa mudanças de propriedades no mesmo quadro. Uma fila preserva os recibos
@@ -1188,9 +1192,98 @@ function App() {
   };
   const sendDuoModel = () => {
     const state = localAiStatus();
+    const metrics = localAiMetrics();
     const model = state.activeModel || state.configuredModel;
-    replyDuo({type:"model", backend:state.resident ? state.activeBackendLabel : null, name:state.switching ? "Carregando modelo…" :
-      state.lastError || (model ? "Modelo local · " + model : "")});
+    replyDuo({
+      type: "model",
+      backend: state.resident ? state.activeBackendLabel : null,
+      resident: Boolean(state.resident),
+      switching: Boolean(state.switching),
+      hasModel: Boolean(model),
+      modelName: model || "",
+      contextUsed: typeof metrics.contextUsed === "number" ? metrics.contextUsed : null,
+      contextLimit: typeof metrics.contextLimit === "number" ? metrics.contextLimit : null,
+      tokensPerSecond: typeof metrics.tokensPerSecond === "number" ? metrics.tokensPerSecond : null,
+      otherProvidersConfigured: Boolean(activeModel()),
+      name: state.switching ? "Carregando modelo…" :
+        state.lastError || (model ? "Modelo local · " + model : ""),
+    });
+  };
+  const sendAccount = () => {
+    const sess = store.googleSession();
+    const profile = store.nixProfile();
+    const calCfg = store.nixGoogleCalendarConfig();
+    replyDuo({
+      type: "account",
+      signedIn: Boolean(sess),
+      name: sess?.name || profile?.name || "",
+      email: sess?.email || "",
+      hasPhoto: Boolean(sess?.photoUrl),
+      expired: store.googleSessionExpired(),
+      calendarPermission: store.nixAndroidCalendarPermission(),
+      calendarLinked: Boolean(calCfg.enabled && calCfg.calendarId),
+    });
+  };
+  const sendHome = () => {
+    const cfg = store.homeConfiguration();
+    const dash = store.homeDashboard();
+    const conn = store.homeConnection();
+    const gDevices = store.googleHomeDevices();
+    const appliances = dash.allAppliances.slice(0, 24).map((item) => {
+      const power = item.capabilities.power;
+      const entityId = power?.entityId || "";
+      const domain = entityId.includes(".") ? entityId.split(".")[0] : "switch";
+      return {
+        id: item.id,
+        name: item.name,
+        room: item.room,
+        icon: item.icon,
+        entityId,
+        domain,
+        controllable: Boolean(power?.controllable && entityId),
+        isOn: Boolean(power?.isOn),
+        online: item.statusBadge !== "offline",
+      };
+    });
+    const rooms = dash.rooms.slice(0, 12).map((room) => ({
+      name: room.name,
+      total: room.appliances.length,
+      active: room.appliances.filter((a) => Boolean(a.capabilities.power?.isOn)).length,
+    }));
+    replyDuo({
+      type: "homeStatus",
+      mode: cfg.mode,
+      configured: cfg.mode !== "disabled",
+      healthy: Boolean(conn?.healthy),
+      totalAppliances: dash.totalAppliances,
+      activeAppliances: dash.activeAppliances,
+      refreshing: store.homeRefreshing(),
+      googleHomeSupported: store.googleHomeSupported(),
+      googleHomePhase: store.googleHomePhase(),
+      googleHomeCount: gDevices.length,
+      rooms,
+      appliances,
+    });
+  };
+  const sendReminders = () => {
+    const pending = store.nixReminderItems()
+      .filter((item) => !item.delivered)
+      .slice(0, 12)
+      .map((item) => ({ id: item.id, title: item.title, dueAt: item.dueAt }));
+    replyDuo({ type: "reminders", items: pending });
+  };
+  const sendWeather = () => {
+    const w = store.nixWeather();
+    if (!w) {
+      replyDuo({ type: "weather", available: false });
+      return;
+    }
+    replyDuo({
+      type: "weather",
+      available: true,
+      tempC: Math.round(w.temperatureC),
+      city: w.city,
+    });
   };
   const sendAgenda = (receipt: Record<string,unknown> = {}) =>
     replyDuo({type:"events", ...receipt, items:store.nixAgendaEvents().map(e => ({
@@ -1203,6 +1296,55 @@ function App() {
   effect(() => {
     if (duoReady() && !store.nixMotionEnabled()) replyDuo({type:"motion",x:0,y:0});
   });
+  effect(() => {
+    if (platform.os !== "android" || !duoReady()) return;
+    store.googleSession();
+    store.googleSessionExpired();
+    store.nixProfile();
+    store.nixAndroidCalendarPermission();
+    store.nixGoogleCalendarConfig();
+    sendAccount();
+  });
+  effect(() => {
+    if (platform.os !== "android" || !duoReady()) return;
+    store.homeConfiguration();
+    store.homeDashboard();
+    store.homeConnection();
+    store.homeRefreshing();
+    store.googleHomePhase();
+    store.googleHomeDevices();
+    sendHome();
+  });
+  effect(() => {
+    if (platform.os !== "android" || !duoReady()) return;
+    store.nixReminderItems();
+    sendReminders();
+  });
+  effect(() => {
+    if (platform.os !== "android" || !duoReady()) return;
+    store.nixWeather();
+    sendWeather();
+  });
+  effect(() => {
+    if (platform.os !== "android" || !duoReady()) return;
+    localAiStatus();
+    localAiMetrics();
+    activeModel();
+    sendDuoModel();
+  });
+  let duoPendingLocalId: number | null = null;
+  let duoPendingNoraReqId: number | null = null;
+  let duoCancelCooldownUntil = 0;
+  const applyDuoThemeMeta = (action: Record<string, unknown>) => {
+    const isAi = action.agent === "ai";
+    const alt = Boolean(action.alt);
+    duoName.set(isAi ? "NIX" : "Amber");
+    duoAccent.set(isAi ? (alt ? "#9fd7ff" : "#cabaff") : (alt ? "#efd39a" : "#f7c3d6"));
+    duoTheme.set(isAi ? (alt ? "ai-blue" : "ai") : (alt ? "gold" : "rose"));
+    if (typeof action.tint === "string" && /^#[0-9a-f]{6}$/i.test(action.tint)) duoTint.set(action.tint);
+    if (typeof action.glow === "number" && Number.isFinite(action.glow)) duoGlow.set(Math.max(0, Math.min(100, action.glow)));
+    if (action.headerMode === "transparent" || action.headerMode === "gradient") duoHeaderMode.set(action.headerMode);
+  };
   let writingAgenda = false;
   const writeAgenda = async (day:string, title:string, removeId?:number) => {
     if (writingAgenda) return;
@@ -1244,16 +1386,124 @@ function App() {
     switch (action.action) {
       case "ready":
         outgoing.length=0;
-        duoReady.set(true);
-        sendAgenda();
-        sendDuoModel();
+        if (duoReady()) {
+          sendAgenda();
+          sendDuoModel();
+          sendAccount();
+          sendHome();
+          sendReminders();
+          sendWeather();
+        } else {
+          // Os effects reativos acima observam duoReady() e disparam uma única vez ao ficar pronto.
+          duoReady.set(true);
+        }
         break;
       case "ack":
         if (outgoing[0]?.sequence === action.sequence) { outgoing.shift(); flushDuo(); }
         break;
+      case "appearance":
+        applyDuoThemeMeta(action);
+        break;
       case "events": sendAgenda(); break;
       case "schedule": void writeAgenda(String(action.day), String(action.title)); break;
       case "removeEvent": void writeAgenda("","",Number(action.id)); break;
+      case "addReminder": {
+        const title = String(action.title || "").trim();
+        const delayMinutes = Number(action.delayMinutes);
+        if (!title) { replyDuo({ type: "notice", message: "Informe o texto do lembrete." }); break; }
+        void store.scheduleNixReminder({
+          title,
+          delayMinutes: Number.isFinite(delayMinutes) && delayMinutes > 0 ? delayMinutes : 15,
+        }).then(() => {
+          sendReminders();
+          replyDuo({ type: "notice", message: "Lembrete agendado." });
+        }).catch(() => {
+          replyDuo({ type: "notice", message: store.nixReminderError() || "Não foi possível agendar o lembrete." });
+        });
+        break;
+      }
+      case "removeReminder": {
+        const id = Number(action.id);
+        if (!Number.isFinite(id)) break;
+        void store.removeNixReminder(id).then(() => {
+          sendReminders();
+          replyDuo({ type: "notice", message: "Lembrete removido." });
+        }).catch(() => {
+          replyDuo({ type: "notice", message: store.nixReminderError() || "Não foi possível remover o lembrete." });
+        });
+        break;
+      }
+      case "homeRefresh":
+        void store.refreshHomeDashboard().finally(() => sendHome());
+        break;
+      case "homeToggle": {
+        const entityId = String(action.entityId || "");
+        const domain = String(action.domain || "switch");
+        const turnOn = Boolean(action.turnOn);
+        if (!entityId) { replyDuo({ type: "homeResult", ok: false, message: "Dispositivo sem controle disponível." }); break; }
+        void store.controlHomeAppliance({
+          entity_id: entityId,
+          domain,
+          service: turnOn ? "turn_on" : "turn_off",
+          service_data: {},
+        }).then((res) => {
+          sendHome();
+          const receipt = res?.receipt;
+          if (receipt?.status === "verified") {
+            replyDuo({ type: "homeResult", ok: true, entityId, message: turnOn ? "Dispositivo ligado e confirmado." : "Dispositivo desligado e confirmado." });
+          } else {
+            const stage = receipt?.status || "unknown";
+            const code = receipt?.reason_code || "unverified";
+            const cause = receipt?.outcome || "A mudança não foi confirmada pelo dispositivo.";
+            replyDuo({
+              type: "homeResult",
+              ok: false,
+              entityId,
+              status: stage,
+              code,
+              message: `Casa (${stage} · ${code}): ${cause}`,
+            });
+          }
+        }).catch((err) => {
+          sendHome();
+          const detail = err instanceof Error ? err.message : String(err);
+          replyDuo({ type: "homeResult", ok: false, entityId, message: `Casa (erro): ${detail}` });
+        });
+        break;
+      }
+      case "homeOpenServices":
+        applyDuoThemeMeta(action);
+        store.setHomeSubView("services");
+        store.openSpace("home");
+        break;
+      case "homeEnableDemo":
+        void store.configureHome({ mode: "simulation" }).then(() => {
+          sendHome();
+          replyDuo({ type: "notice", message: "Demonstração offline da casa ativada." });
+        }).catch(() => {
+          replyDuo({ type: "notice", message: "Não foi possível ativar a demonstração da casa." });
+        });
+        break;
+      case "homeDisable":
+        void store.configureHome({ mode: "disabled" }).then(() => {
+          sendHome();
+          replyDuo({ type: "notice", message: "Serviço da casa desativado." });
+        }).catch(() => {
+          replyDuo({ type: "notice", message: "Não foi possível desativar o serviço da casa." });
+        });
+        break;
+      case "cancelLocal":
+        if (pendingNora && duoPendingNoraReqId === pendingNora.id && (!action.id || duoPendingLocalId === action.id)) {
+          const cancelledDuoId = duoPendingLocalId ?? action.id;
+          duoPendingLocalId = null;
+          duoPendingNoraReqId = null;
+          duoCancelCooldownUntil = Date.now() + 90;
+          cancelNora(false);
+          pendingNora = undefined;
+          noraInferenceBusy.set(false);
+          replyDuo({ type: "answer", id: cancelledDuoId, error: true, cancelled: true, text: "Resposta cancelada." });
+        }
+        break;
       case "model": sendDuoModel(); break;
       case "mic":
         if (pendingNora || noraInferenceBusy()) replyDuo({type:"notice",message:"Aguarde o modelo terminar de responder."});
@@ -1267,13 +1517,13 @@ function App() {
         break;
       case "detail": {
         const to = action.page;
-        duoName.set(action.agent === "ai" ? "NIX" : "Amber");
-        duoAccent.set(action.agent === "ai" ? (action.alt ? "#9fd7ff" : "#cabaff") :
-          (action.alt ? "#ffd184" : "#f5bfd5"));
+        applyDuoThemeMeta(action);
         duoGroup.set(action.group || "");
-        if (/^#[0-9a-f]{6}$/i.test(action.tint)) duoTint.set(action.tint);
         switch(to) {
-          case "home": case "models": case "voice": case "gemini": case "tasks": case "plugins":
+          case "home":
+            if (action.subView === "services" || action.subView === "devices") store.setHomeSubView(action.subView);
+            store.openSpace("home"); break;
+          case "models": case "voice": case "gemini": case "tasks": case "plugins":
             store.openSpace(to); break;
           case "account": case "nix_agent": case "nix_voice": case "interactions":
           case "advanced": case "feedback": case "updates": case "about": case "appearance":
@@ -1296,13 +1546,30 @@ function App() {
         const history = [];
         for (let i=0; i+1<action.history.length; i+=2)
           history.push({user: action.history[i].content, assistant: action.history[i+1].content});
-        pendingNora = {id, resolve: res => respond(res.answer || "Resposta vazia do modelo.", !res.answer),
-          reject: err => respond(err.message || "Falha no modelo local.", true)};
+        duoPendingLocalId = Number(action.id);
+        duoPendingNoraReqId = id;
+        pendingNora = {
+          id,
+          resolve: res => {
+            if (duoPendingNoraReqId === id) { duoPendingLocalId = null; duoPendingNoraReqId = null; }
+            respond(res.answer || "Resposta vazia do modelo.", !res.answer);
+          },
+          reject: err => {
+            if (duoPendingNoraReqId === id) { duoPendingLocalId = null; duoPendingNoraReqId = null; }
+            respond(err.message || "Falha no modelo local.", true);
+          },
+        };
         noraInferenceBusy.set(true);
-        noraRequest.set(JSON.stringify({id, text:action.text, history, maxTokens:512,
+        const payload = JSON.stringify({id, text:action.text, history, maxTokens:512,
           systemPrompt:action.agent==="amber"
             ? "Você é Amber. Ajude em português com planejamento diário, tarefas, movimento e hábitos. Não faça diagnósticos nem prescrições. Não invente registros."
-            : "Você é NIX. Converse em português e ajude com pesquisa geral. Você está offline. Não invente fontes ou consultas à web."}));
+            : "Você é NIX. Converse em português e ajude com pesquisa geral. Você está offline. Não invente fontes ou consultas à web."});
+        const waitMs = Math.max(0, duoCancelCooldownUntil - Date.now());
+        if (waitMs > 0) {
+          setTimeout(() => { if (pendingNora?.id === id) noraRequest.set(payload); }, waitMs);
+        } else {
+          noraRequest.set(payload);
+        }
         break;
       }
     }
@@ -2003,7 +2270,8 @@ function App() {
       <If when={platform.os === "android" && store.activeSpace() !== "face"}>
         <ManagementShell store={store} landscape={landscape()} cutoutInsets={missingCutout()}
           onNewConversation={startConversation} duoBack={backDuoDetail} duoName={duoName()}
-          duoAccent={duoAccent()} duoTint={duoTint()} duoGroup={duoGroup()} />
+          duoAccent={duoAccent()} duoTint={duoTint()} duoGroup={duoGroup()}
+          duoTheme={duoTheme()} duoGlow={duoGlow()} duoHeaderMode={duoHeaderMode()} />
       </If>
       <If when={platform.os !== "android"}>
       <If when={faceVisible() && store.nixCameraActive() && !responseOpen() && !store.interaction()}>

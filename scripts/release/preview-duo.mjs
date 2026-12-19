@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 const dir = resolve(import.meta.dirname, "../../apps/nsh/duo");
 const read = file => readFileSync(resolve(dir, file), "utf8");
 let html = read("index.html");
-for (const sheet of ["aparencia.css", "luz.css"]) {
+for (const sheet of ["tokens.css", "aparencia.css", "luz.css"]) {
   const css = read(sheet).replace(/url\("(assets\/[^"]+\.ttf)"\)/g, (_, file) =>
     'url("data:font/ttf;base64,' + readFileSync(resolve(dir, file)).toString("base64") + '")');
   html = html.replace('<link rel="stylesheet" href="' + sheet + '" />', () => "<style>" + css + "</style>");

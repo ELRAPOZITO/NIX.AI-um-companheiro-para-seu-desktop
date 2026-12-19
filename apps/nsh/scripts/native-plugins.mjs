@@ -133,7 +133,7 @@ export function nativePluginEnvironment(buildVariables = {}, targets = {}) {
     "native/android/com/superlooi/nsh/GoogleCredential.java",
     "native/android/com/superlooi/nsh/NixWelcomeSpeech.java",
     "native/android/com/superlooi/nsh/NixDuo.java",
-    "duo/amber.js", "duo/index.html", "duo/aparencia.css", "duo/luz.css",
+    "duo/amber.js", "duo/index.html", "duo/tokens.css", "duo/aparencia.css", "duo/luz.css",
     ...readdirSync(join(app,"duo/assets")).sort().map(name => "duo/assets/" + name),
     "native/android/com/superlooi/nsh/NixSherpaJni.java",
     "native/android/com/superlooi/nsh/NixAudioPipeline.java",

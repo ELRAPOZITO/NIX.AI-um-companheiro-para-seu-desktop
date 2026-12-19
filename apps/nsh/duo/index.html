@@ -1,948 +1,907 @@
 <!doctype html>
 <html lang="pt-BR">
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="color-scheme" content="light dark" />
-  <title>NIX &amp; Amber</title>
-  <link rel="stylesheet" href="aparencia.css" />
-  <link rel="stylesheet" href="luz.css" />
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <title>NIX &amp; Amber</title>
+    <link rel="stylesheet" href="tokens.css" />
+    <link rel="stylesheet" href="aparencia.css" />
+    <link rel="stylesheet" href="luz.css" />
+  </head>
   <body>
+    <svg width="0" height="0" style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true">
+      <defs>
+        <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4.5 6.5h15M4.5 12h15M4.5 17.5h15"/></symbol>
+        <symbol id="i-back" viewBox="0 0 24 24"><path d="m14.8 6.4-5.6 5.6 5.6 5.6"/></symbol>
+        <symbol id="i-arrow-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7M19 12H5"/></symbol>
+        <symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14m-7-7 7 7-7 7"/></symbol>
+        <symbol id="i-down" viewBox="0 0 24 24"><path d="m6.3 9.3 5.7 5.7 5.7-5.7"/></symbol>
+        <symbol id="i-right" viewBox="0 0 24 24"><path d="m9.2 6.4 5.6 5.6-5.6 5.6"/></symbol>
+        <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+        <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+        <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5.3M6.2 11.1 12 5.3l5.8 5.8"/></symbol>
+        <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="2.2" fill="currentColor" stroke="none"/></symbol>
+        <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+        <symbol id="i-settings" viewBox="0 0 24 24"><path d="M9.99 5.09L10.45 3.13L13.55 3.13L14.01 5.09L15.47 5.69L17.18 4.64L19.36 6.82L18.31 8.53L18.91 9.99L20.87 10.45L20.87 13.55L18.91 14.01L18.31 15.47L19.36 17.18L17.18 19.36L15.47 18.31L14.01 18.91L13.55 20.87L10.45 20.87L9.99 18.91L8.53 18.31L6.82 19.36L4.64 17.18L5.69 15.47L5.09 14.01L3.13 13.55L3.13 10.45L5.09 9.99L5.69 8.53L4.64 6.82L6.82 4.64L8.53 5.69Z"/><circle cx="12" cy="12" r="3.15"/></symbol>
+        <symbol id="i-chat" viewBox="0 0 24 24"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></symbol>
+        <symbol id="i-cal" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2.5"/><path d="M8 2v4M16 2v4M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01M16 18h.01"/></symbol>
+        <symbol id="i-home" viewBox="0 0 24 24"><path d="M15 21v-7.5a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1V21"/><path d="M3 10.2a2 2 0 0 1 .7-1.5l7-5.8a2 2 0 0 1 2.6 0l7 5.8a2 2 0 0 1 .7 1.5V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+        <symbol id="i-smile" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.2"/><path d="M8.4 14.2s1.4 2 3.6 2 3.6-2 3.6-2M9 9.5h.01M15 9.5h.01"/></symbol>
+        <symbol id="i-meh" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.2"/><path d="M8.5 15h7M9 9.5h.01M15 9.5h.01"/></symbol>
+        <symbol id="i-laugh" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.2"/><path d="M8 13.5h8a4 4 0 0 1-8 0ZM9 9.5h.01M15 9.5h.01"/></symbol>
+        <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.2C19.5 15.4 12 20 12 20Z"/></symbol>
+        <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.8"/><path d="m16.2 16.2 4.3 4.3"/></symbol>
+        <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="M12 3.3c.9 5 2.5 6.6 7.7 7.7-5.2 1.1-6.8 2.7-7.7 7.7-1-5-2.6-6.6-7.7-7.7 5.1-1.1 6.7-2.7 7.7-7.7ZM19 15.6v4.8m-2.4-2.4h4.8M5 3.6v3.5M3.2 5.3h3.6"/></symbol>
+        <symbol id="i-cpu" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="3"/><rect x="9" y="9" width="6" height="6" rx="1.2"/><path d="M9 2.6v2.2m6-2.2v2.2M9 19.2v2.2m6-2.2v2.2M2.6 9h2.2m-2.2 6h2.2m14.4-6h2.2m-2.2 6h2.2"/></symbol>
+        <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5.5 10v2a6.5 6.5 0 0 0 13 0v-2M12 18.5V21m-3.4 0h6.8"/></symbol>
+        <symbol id="i-audio" viewBox="0 0 24 24"><path d="M2 10v4M6 6v12M10 3v18M14 8v8M18 5v14M22 10v4"/></symbol>
+        <symbol id="i-bulb" viewBox="0 0 24 24"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5M9 18h6M10 22h4"/></symbol>
+        <symbol id="i-alarm" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.4 1.8M5 3 2.5 5.5M21.5 5.5 19 3"/></symbol>
+        <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.6"/><path d="M12 7.4v5l3.3 1.9"/></symbol>
+        <symbol id="i-moon" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></symbol>
+        <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.8"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/></symbol>
+        <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8.2" r="3.6"/><path d="M5 20c.6-3.6 3.3-5.6 7-5.6s6.4 2 7 5.6"/></symbol>
+        <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h9m4 0h3M4 17h3m4 0h9M4 12h3m4 0h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/><circle cx="9" cy="12" r="2"/></symbol>
+        <symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 3.5a8.5 8.5 0 1 0 0 17c1.3 0 1.8-.9 1.5-1.8-.4-1.2.2-2.2 1.5-2.2h2a3 3 0 0 0 3-3C20 8 16.5 3.5 12 3.5Z"/><path d="M8 11h.01M11 7.5h.01M15.5 8.5h.01"/></symbol>
+        <symbol id="i-card" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2.5"/><path d="M3 10h18"/></symbol>
+        <symbol id="i-face" viewBox="0 0 24 24"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M9 10v1.5M15 10v1.5M9.5 15.5c1.5 1 3.5 1 5 0"/></symbol>
+        <symbol id="i-drop" viewBox="0 0 24 24"><path d="M12 3.5S6 10 6 14.5a6 6 0 0 0 12 0C18 10 12 3.5 12 3.5Z"/></symbol>
+        <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M7 18a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 10.5a3.8 3.8 0 0 1-.5 7.5Z"/></symbol>
+        <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8.5" cy="15.5" r="4.2"/><path d="m11.7 12.3 7.8-7.8M16 8l2.5 2.5M18.5 5.5 20 7"/></symbol>
+        <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 5 6v5.5c0 4.3 2.9 7.7 7 9.5 4.1-1.8 7-5.2 7-9.5V6Z"/><path d="m9 12 2.2 2.2L15 10.5"/></symbol>
+        <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+        <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
+        <symbol id="i-import" viewBox="0 0 24 24"><path d="M14 3H8a2.5 2.5 0 0 0-2.5 2.5v13A2.5 2.5 0 0 0 8 21h8a2.5 2.5 0 0 0 2.5-2.5V7.5Z"/><path d="M14 3v4.5h4.5M12 10.5v5m-2-2 2 2 2-2"/></symbol>
+        <symbol id="i-gauge" viewBox="0 0 24 24"><path d="M4 17a8 8 0 1 1 16 0"/><path d="m12 17 4-5"/></symbol>
+        <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a5 5 0 0 0 7 0l3.5-3.5a5 5 0 0 0-7-7L11.5 5.5M14 10a5 5 0 0 0-7 0l-3.5 3.5a5 5 0 0 0 7 7l2-2"/></symbol>
+        <symbol id="i-bell" viewBox="0 0 24 24"><path d="M4 17h16l-1.8-2.8V9.5a6.2 6.2 0 0 0-12.4 0v4.7ZM10 20.2a2.4 2.4 0 0 0 4 0"/></symbol>
+        <symbol id="i-camera" viewBox="0 0 24 24"><path d="M3.5 7.5h3.5l1.8-2.5h6.4L17 7.5h3.5a1.5 1.5 0 0 1 1.5 1.5v9.5a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a1.5 1.5 0 0 1 1.5-1.5Z"/><circle cx="12" cy="13.5" r="3.4"/></symbol>
+        <symbol id="i-type" viewBox="0 0 24 24"><path d="M4 6V4h12v2M10 4v16M7 20h6M15 11h6M18 11v9"/></symbol>
+        <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.4 9.3a2.8 2.8 0 0 1 5.3.9c0 1.8-2.7 2.2-2.7 3.8M12 17.5h.01"/></symbol>
+        <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 6h16M6.5 6l1 14h9l1-14M9.5 6V3.5h5V6M10 10.5v6M14 10.5v6"/></symbol>
+        <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.5-4.6L4 8m0-4v4h4M4 13a8 8 0 0 0 14.5 4.6L20 16m0 4v-4h-4"/></symbol>
+        <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3.5v11.5m-4.5-4.5L12 15l4.5-4.5M4.5 16.5V20h15v-3.5"/></symbol>
+        <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.5h.01"/></symbol>
+        <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></symbol>
+        <symbol id="i-activity" viewBox="0 0 24 24"><path d="M3 12h4l2.5-6 4 12 2.5-6H21"/></symbol>
+        <symbol id="i-tv" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="12" rx="2.5"/><path d="M8 21h8M12 17v4"/></symbol>
+        <symbol id="i-plug" viewBox="0 0 24 24"><path d="M9 2v5M15 2v5M6 7h12v4a6 6 0 0 1-12 0ZM12 17v5"/></symbol>
+        <symbol id="i-fan" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2"/><path d="M12 10c-1-4 0-7 3-7 2 0 2.5 3-3 7ZM14 12c4-1 7 0 7 3 0 2-3 2.5-7-3ZM12 14c1 4 0 7-3 7-2 0-2.5-3 3-7ZM10 12c-4 1-7 0-7-3 0-2 3-2.5 7 3Z"/></symbol>
+        <symbol id="i-amber-mini" viewBox="0 0 32 24">
+          <path d="M2.2 4.2 Q1.6 3.5 2.8 3.5 L11.8 3.5 Q13.8 3.5 13.8 5.8 L13.8 14.2 Q13.8 16.5 11.4 16.5 L7.2 16.5 Q5 16.5 5 14.2 L5 7.4 Q5 6.4 4.1 6 Z" fill="currentColor" stroke="none"/>
+          <path d="M29.8 4.2 Q30.4 3.5 29.2 3.5 L20.2 3.5 Q18.2 3.5 18.2 5.8 L18.2 14.2 Q18.2 16.5 20.6 16.5 L24.8 16.5 Q27 16.5 27 14.2 L27 7.4 Q27 6.4 27.9 6 Z" fill="currentColor" stroke="none"/>
+          <rect x="13.2" y="19.2" width="5.6" height="1.8" rx=".9" fill="currentColor" stroke="none"/>
+        </symbol>
+        <symbol id="i-nix-mini" viewBox="0 0 32 24">
+          <rect x="4.5" y="3.5" width="9.2" height="13.2" rx="3.4" fill="currentColor" stroke="none"/>
+          <rect x="18.3" y="3.5" width="9.2" height="13.2" rx="3.4" fill="currentColor" stroke="none"/>
+          <rect x="13.2" y="19.2" width="5.6" height="1.8" rx=".9" fill="currentColor" stroke="none"/>
+        </symbol>
+      </defs>
+    </svg>
+
     <div id="nix-welcome">
       <div class="na-switch">
         <div class="btn-group" role="group" aria-label="Orientação da prévia">
-          <button class="btn" type="button" data-orient="horizontal" aria-pressed="false">
-            <svg
-              data-lucide="tablet"
-              aria-hidden="true"
-              class="lucide lucide-tablet"
-              xmlns="http://www.w3.org/2000/svg"
-              width="24"
-              height="24"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            >
-              <rect width="16" height="20" x="4" y="2" rx="2" ry="2" />
-              <line x1="12" x2="12.01" y1="18" y2="18" /></svg
-            >Paisagem
-          </button>
-          <button class="btn" type="button" data-orient="vertical" aria-pressed="true">
-            <svg
-              data-lucide="smartphone"
-              aria-hidden="true"
-              class="lucide lucide-smartphone"
-              xmlns="http://www.w3.org/2000/svg"
-              width="24"
-              height="24"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            >
-              <rect width="14" height="20" x="5" y="2" rx="2" ry="2" />
-              <path d="M12 18h.01" /></svg
-            >Retrato
-          </button>
+          <button class="btn" type="button" data-orient="horizontal" aria-pressed="false">Paisagem</button>
+          <button class="btn" type="button" data-orient="vertical" aria-pressed="true">Retrato</button>
         </div>
       </div>
+
       <div class="na-stage">
-        <div class="na-phone" data-theme="rose" data-direction="vertical" aria-label="NIX &amp; Amber no Android">
+        <div class="na-phone" data-theme="rose" data-direction="vertical" data-header="gradient" data-drawer="closed" data-face-mode="home" aria-label="NIX &amp; Amber">
           <div class="na-screen">
+            <!-- Fundo escuro sempre translúcido com luz difusa dinâmica -->
             <div class="na-light" aria-hidden="true">
               <div class="na-halo"></div>
               <div class="na-reflexo"></div>
             </div>
             <div class="na-cam"></div>
-            <div class="na-app" hidden>
-              <time id="duo-clock" hidden></time>
-              <header>
-                <button data-go="menu" aria-label="Menu" class="na-circle">
-                  <svg
-                    data-lucide="menu"
-                    aria-hidden="true"
-                    class="lucide lucide-menu"
-                    xmlns="http://www.w3.org/2000/svg"
-                    width="24"
-                    height="24"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                  >
-                    <path d="M4 5h16" />
-                    <path d="M4 12h16" />
-                    <path d="M4 19h16" />
-                  </svg>
-                </button>
-                <button data-go="choose" class="na-brand" aria-label="Trocar assistente">
-                  <b>Amber</b><span hidden></span
-                  ><svg
-                    data-lucide="chevron-down"
-                    aria-hidden="true"
-                    class="lucide lucide-chevron-down"
-                    xmlns="http://www.w3.org/2000/svg"
-                    width="24"
-                    height="24"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                  >
-                    <path d="m6 9 6 6 6-6" />
-                  </svg>
-                </button>
-                <span class="na-space"></span>
-                <button data-go="engine" class="na-engine">
-                  <em></em><span>Local</span
-                  ><svg
-                    data-lucide="chevron-down"
-                    aria-hidden="true"
-                    class="lucide lucide-chevron-down"
-                    xmlns="http://www.w3.org/2000/svg"
-                    width="24"
-                    height="24"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                  >
-                    <path d="m6 9 6 6 6-6" />
-                  </svg>
-                </button>
-                <button data-go="settings" class="na-circle" aria-label="Configurações">
-                  <svg
-                    data-lucide="settings"
-                    aria-hidden="true"
-                    class="lucide lucide-settings"
-                    xmlns="http://www.w3.org/2000/svg"
-                    width="24"
-                    height="24"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                  >
-                    <path
-                      d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"
-                    />
-                    <circle cx="12" cy="12" r="3" />
-                  </svg>
-                </button>
-              </header>
-              <div class="na-body">
-                <div class="na-idle">
-                  <button
-                    class="na-face"
-                    aria-label="Amber, trocar expressão"
-                    data-expr="neutra"
-                    data-go="next"
-                  >
-                    <svg viewBox="0 0 280 178" role="img" aria-label="Rosto dourado da Amber">
-                      <defs>
-                        <linearGradient id="na-eyes" x1="0" y1="0" x2="0" y2="1">
-                          <stop stop-color="var(--tone-84)" />
-                          <stop offset=".48" stop-color="var(--tone-74)" />
-                          <stop offset="1" stop-color="var(--na-eye)" />
-                        </linearGradient>
-                      </defs>
-                      <g fill="url(#na-eyes)">
-                        <g class="na-left">
-                          <path
-                            d="M15 19 Q11 15 17 15 L98 15 Q116 15 116 34 L116 109 Q116 128 96 128 L59 128 Q40 128 40 109 L40 48 Q40 39 32 35 Z"
-                          />
-                          <rect x="39" y="15" width="77" height="113" rx="24" />
-                        </g>
-                        <g class="na-right">
-                          <path
-                            d="M265 19 Q269 15 263 15 L182 15 Q164 15 164 34 L164 109 Q164 128 184 128 L221 128 Q240 128 240 109 L240 48 Q240 39 248 35 Z"
-                          />
-                          <rect x="164" y="15" width="77" height="113" rx="24" />
-                        </g>
-                        <rect class="na-mouth" x="125" y="148" width="30" height="7" rx="3.5" />
-                        <path
-                          class="na-grin"
-                          d="M120 144 Q120 141 125 142 Q140 145 155 142 Q160 141 160 145 C159 169 121 169 120 144"
-                        />
-                      </g>
-                      <g class="na-blush" fill="var(--tone-54)">
-                        <ellipse cx="69" cy="140" rx="19" ry="5" />
-                        <ellipse cx="211" cy="140" rx="19" ry="5" />
-                      </g>
-                    </svg>
-                  </button>
-                  <div class="na-status" aria-live="polite">Pronta pra conversar.</div>
-                  <div class="na-wave" hidden aria-label="Exemplo de entrada por voz">
-                    <span></span><span></span><span></span><span></span><span></span><span></span
-                    ><span></span><span></span><span></span>
-                  </div>
-                </div>
-              </div>
-              <nav aria-label="Atalhos da Amber">
-                <button data-go="chat" aria-label="Conversa">
-                  <svg
-                    data-lucide="message-circle"
-                    aria-hidden="true"
-                    class="lucide lucide-message-circle"
-                    xmlns="http://www.w3.org/2000/svg"
-                    width="24"
-                    height="24"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                  >
-                    <path
-                      d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719"
-                    /></svg
-                  ><span>Conversa</span>
-                </button>
-                <button data-go="agenda" aria-label="Agenda">
-                  <svg
-                    data-lucide="calendar-days"
-                    aria-hidden="true"
-                    class="lucide lucide-calendar-days"
-                    xmlns="http://www.w3.org/2000/svg"
-                    width="24"
-                    height="24"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                  >
-                    <path d="M8 2v4" />
-                    <path d="M16 2v4" />
-                    <rect width="18" height="18" x="3" y="4" rx="2" />
-                    <path d="M3 10h18" />
-                    <path d="M8 14h.01" />
-                    <path d="M12 14h.01" />
-                    <path d="M16 14h.01" />
-                    <path d="M8 18h.01" />
-                    <path d="M12 18h.01" />
-                    <path d="M16 18h.01" /></svg
-                  ><span>Agenda</span>
-                </button>
-                <button data-go="voice" aria-label="Voz">
-                  <svg
-                    data-lucide="mic"
-                    aria-hidden="true"
-                    class="lucide lucide-mic"
-                    xmlns="http://www.w3.org/2000/svg"
-                    width="24"
-                    height="24"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                  >
-                    <path d="M12 19v3" />
-                    <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
-                    <rect x="9" y="2" width="6" height="13" rx="3" /></svg
-                  ><svg
-                    data-lucide="audio-lines"
-                    aria-hidden="true"
-                    hidden
-                    class="lucide lucide-audio-lines"
-                    xmlns="http://www.w3.org/2000/svg"
-                    width="24"
-                    height="24"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                  >
-                    <path d="M2 10v3" />
-                    <path d="M6 6v11" />
-                    <path d="M10 3v18" />
-                    <path d="M14 8v7" />
-                    <path d="M18 5v13" />
-                    <path d="M22 10v3" />
-                  </svg>
-                </button>
-                <button data-go="house" aria-label="Casa">
-                  <svg
-                    data-lucide="house"
-                    aria-hidden="true"
-                    class="lucide lucide-house"
-                    xmlns="http://www.w3.org/2000/svg"
-                    width="24"
-                    height="24"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                  >
-                    <path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" />
-                    <path
-                      d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"
-                    /></svg
-                  ><span>Casa</span>
-                </button>
-                <button data-go="faces" aria-label="Expressões">
-                  <svg
-                    data-lucide="smile"
-                    aria-hidden="true"
-                    class="lucide lucide-smile"
-                    xmlns="http://www.w3.org/2000/svg"
-                    width="24"
-                    height="24"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                  >
-                    <circle cx="12" cy="12" r="10" />
-                    <path d="M8 14s1.5 2 4 2 4-2 4-2" />
-                    <line x1="9" x2="9.01" y1="9" y2="9" />
-                    <line x1="15" x2="15.01" y1="9" y2="9" /></svg
-                  ><span>Expressões</span>
-                </button>
-              </nav>
-              <div class="na-page" hidden>
-                <div class="na-pagebar">
-                  <button data-go="home" class="na-circle" aria-label="Voltar">
-                    <svg
-                      data-lucide="arrow-left"
-                      aria-hidden="true"
-                      class="lucide lucide-arrow-left"
-                      xmlns="http://www.w3.org/2000/svg"
-                      width="24"
-                      height="24"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                    >
-                      <path d="m12 19-7-7 7-7" />
-                      <path d="M19 12H5" />
-                    </svg></button
-                  ><strong></strong><div class="duo-quick" hidden><button type="button" data-do="today">Resumo do dia</button><button type="button" data-do="search">Pesquisar na web</button></div>
-                </div>
-                <div class="na-content">
-                  <div data-panel="chat" hidden>
-                    <div class="na-thread" aria-live="polite"></div>
-                    <form id="chat-form">
-                      <input
-                        maxlength="2000"
-                        placeholder="Mensagem para a Amber"
-                        aria-label="Sua mensagem"
-                        autocomplete="off"
-                      /><button aria-label="Enviar" type="submit">
-                        <svg
-                          data-lucide="arrow-up"
-                          aria-hidden="true"
-                          class="lucide lucide-arrow-up"
-                          xmlns="http://www.w3.org/2000/svg"
-                          width="24"
-                          height="24"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          stroke-width="2"
-                          stroke-linecap="round"
-                          stroke-linejoin="round"
-                        >
-                          <path d="m5 12 7-7 7 7" />
-                          <path d="M12 19V5" />
+
+            <!-- INSTÂNCIA ÚNICA DO ROSTO VIVO (reutilizada em Home, Gaveta, Expressões, Configurações e fundo) -->
+            <div class="na-face-layer">
+              <div class="na-face-slot" id="na-face-slot">
+                <div class="na-face-scale">
+                  <div class="na-face-breath" id="na-face-breath">
+                    <button type="button" class="na-face" aria-label="Amber, tocar para interagir" data-expr="neutra" data-state="rest" data-go="next">
+                      <div class="na-face-gaze" id="na-face-gaze">
+                        <svg viewBox="0 0 280 178" role="img" aria-label="Rosto de Amber">
+                          <defs>
+                            <linearGradient id="na-eyes" x1="0" y1="0" x2="0" y2="1">
+                              <stop offset="0" stop-color="var(--na-eye-top)" />
+                              <stop offset=".48" stop-color="var(--na-eye-mid)" />
+                              <stop offset="1" stop-color="var(--na-eye)" />
+                            </linearGradient>
+                          </defs>
+                          <g fill="url(#na-eyes)">
+                            <g class="na-left">
+                              <g class="na-eye-blink-l">
+                                <path class="eye-amber" d="M15 19 Q11 15 17 15 L98 15 Q116 15 116 34 L116 109 Q116 128 96 128 L59 128 Q40 128 40 109 L40 48 Q40 39 32 35 Z" />
+                                <rect class="eye-nix" x="39" y="15" width="77" height="113" rx="24" />
+                              </g>
+                            </g>
+                            <g class="na-right">
+                              <g class="na-eye-blink-r">
+                                <path class="eye-amber" d="M265 19 Q269 15 263 15 L182 15 Q164 15 164 34 L164 109 Q164 128 184 128 L221 128 Q240 128 240 109 L240 48 Q240 39 248 35 Z" />
+                                <rect class="eye-nix" x="164" y="15" width="77" height="113" rx="24" />
+                              </g>
+                            </g>
+                            <rect class="na-mouth" x="125" y="148" width="30" height="7" rx="3.5" />
+                            <path class="na-grin" d="M120 144 Q120 141 125 142 Q140 145 155 142 Q160 141 160 145 C159 169 121 169 120 144" />
+                            <g class="na-think-dots">
+                              <circle cx="122" cy="166" r="3.5" />
+                              <circle cx="140" cy="166" r="3.5" />
+                              <circle cx="158" cy="166" r="3.5" />
+                            </g>
+                          </g>
+                          <g class="na-blush" fill="var(--na-blush)">
+                            <ellipse cx="69" cy="140" rx="19" ry="5" />
+                            <ellipse cx="211" cy="140" rx="19" ry="5" />
+                          </g>
                         </svg>
-                      </button>
-                    </form>
-                  </div>
-                  <div data-panel="menu" hidden>
-                    <button data-go="chat">
-                      <svg
-                        data-lucide="message-circle"
-                        aria-hidden="true"
-                        class="lucide lucide-message-circle"
-                        xmlns="http://www.w3.org/2000/svg"
-                        width="24"
-                        height="24"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                      >
-                        <path
-                          d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719"
-                        /></svg
-                      >Conversa
-                    </button>
-                    <button data-go="agenda">
-                      <svg
-                        data-lucide="calendar-days"
-                        aria-hidden="true"
-                        class="lucide lucide-calendar-days"
-                        xmlns="http://www.w3.org/2000/svg"
-                        width="24"
-                        height="24"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                      >
-                        <path d="M8 2v4" />
-                        <path d="M16 2v4" />
-                        <rect width="18" height="18" x="3" y="4" rx="2" />
-                        <path d="M3 10h18" />
-                        <path d="M8 14h.01" />
-                        <path d="M12 14h.01" />
-                        <path d="M16 14h.01" />
-                        <path d="M8 18h.01" />
-                        <path d="M12 18h.01" />
-                        <path d="M16 18h.01" /></svg
-                      >Agenda
-                    </button>
-                    <button data-go="house">
-                      <svg
-                        data-lucide="house"
-                        aria-hidden="true"
-                        class="lucide lucide-house"
-                        xmlns="http://www.w3.org/2000/svg"
-                        width="24"
-                        height="24"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                      >
-                        <path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" />
-                        <path
-                          d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"
-                        /></svg
-                      >Minha casa
-                    </button>
-                    <button data-go="faces">
-                      <svg
-                        data-lucide="smile"
-                        aria-hidden="true"
-                        class="lucide lucide-smile"
-                        xmlns="http://www.w3.org/2000/svg"
-                        width="24"
-                        height="24"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                      >
-                        <circle cx="12" cy="12" r="10" />
-                        <path d="M8 14s1.5 2 4 2 4-2 4-2" />
-                        <line x1="9" x2="9.01" y1="9" y2="9" />
-                        <line x1="15" x2="15.01" y1="9" y2="9" /></svg
-                      >Expressões
-                    </button>
-                    <button data-go="engine">
-                      <svg
-                        data-lucide="cpu"
-                        aria-hidden="true"
-                        class="lucide lucide-cpu"
-                        xmlns="http://www.w3.org/2000/svg"
-                        width="24"
-                        height="24"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                      >
-                        <path d="M12 20v2" />
-                        <path d="M12 2v2" />
-                        <path d="M17 20v2" />
-                        <path d="M17 2v2" />
-                        <path d="M2 12h2" />
-                        <path d="M2 17h2" />
-                        <path d="M2 7h2" />
-                        <path d="M20 12h2" />
-                        <path d="M20 17h2" />
-                        <path d="M20 7h2" />
-                        <path d="M7 20v2" />
-                        <path d="M7 2v2" />
-                        <rect x="4" y="4" width="16" height="16" rx="2" />
-                        <rect x="8" y="8" width="8" height="8" rx="1" /></svg
-                      >Inteligência
-                    </button>
-                    <button data-go="settings">
-                      <svg
-                        data-lucide="settings"
-                        aria-hidden="true"
-                        class="lucide lucide-settings"
-                        xmlns="http://www.w3.org/2000/svg"
-                        width="24"
-                        height="24"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                      >
-                        <path
-                          d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"
-                        />
-                        <circle cx="12" cy="12" r="3" /></svg
-                      >Configurações
-                    </button>
-                  </div>
-                  <div data-panel="agenda" hidden>
-                    <div class="na-line duo-stack">
-                      <strong id="day-label"></strong>
-                      <div id="day-insight"></div>
-                      <div id="task-list"></div>
-                      <form id="task-form"><input autocomplete="off" aria-label="Nova tarefa" placeholder="O que falta fazer?" maxlength="100" required><button aria-label="Adicionar tarefa">+</button></form>
-                    </div>
-                    <button data-go="wellness">Movimento e hábitos <small>›</small></button>
-                    <button data-go="calendar"><svg class="duo-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v16H4ZM4 10h16M8 3v4m8-4v4M8 15l3 3 5-5"/></svg>Agenda e lembretes <small>›</small></button>
-                  </div>
-                  <div data-panel="wellness" hidden>
-                    <div class="na-line duo-stack">
-                      <strong id="move-label"></strong>
-                      <div id="move-detail"></div>
-                      <form id="move-form">
-                        <label>Passos hoje<input id="steps" type="number" min="0" max="200000" inputmode="numeric" required></label>
-                        <label>Meta de passos<input id="goal" type="number" min="1" max="200000" inputmode="numeric" required></label>
-                        <label>Minutos ativos<input id="minutes" type="number" min="0" max="1440" inputmode="numeric" required></label>
-                        <label>Copos de água<input id="water" type="number" min="0" max="200" inputmode="numeric" required></label>
-                        <button>Salvar meu dia</button>
-                      </form>
-                    </div>
-                    <button data-do="sensor">Passos pelo celular<small id="step-state">Ativar</small></button>
-                    <button data-go="agenda">Tarefas de hoje <small>›</small></button>
-                  </div>
-                  <div data-panel="house" hidden>
-                    <button data-detail="home"><svg class="duo-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 11l10-9 10 9M5 9v12h5v-7h4v7h5V9"/></svg>Abrir minha casa<small>›</small></button>
-                    <button data-detail="account"><svg class="duo-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/></svg>Google e conexões<small>›</small></button>
-                  </div>
-                  <div data-panel="faces" hidden>
-                    <button data-pose="neutra">
-                      <svg
-                        data-lucide="meh"
-                        aria-hidden="true"
-                        class="lucide lucide-meh"
-                        xmlns="http://www.w3.org/2000/svg"
-                        width="24"
-                        height="24"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                      >
-                        <circle cx="12" cy="12" r="10" />
-                        <line x1="8" x2="16" y1="15" y2="15" />
-                        <line x1="9" x2="9.01" y1="9" y2="9" />
-                        <line x1="15" x2="15.01" y1="9" y2="9" /></svg
-                      >Neutra
-                    </button>
-                    <button data-pose="feliz">
-                      <svg
-                        data-lucide="smile"
-                        aria-hidden="true"
-                        class="lucide lucide-smile"
-                        xmlns="http://www.w3.org/2000/svg"
-                        width="24"
-                        height="24"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                      >
-                        <circle cx="12" cy="12" r="10" />
-                        <path d="M8 14s1.5 2 4 2 4-2 4-2" />
-                        <line x1="9" x2="9.01" y1="9" y2="9" />
-                        <line x1="15" x2="15.01" y1="9" y2="9" /></svg
-                      >Feliz
-                    </button>
-                    <button data-pose="piscada">
-                      <svg
-                        data-lucide="sparkles"
-                        aria-hidden="true"
-                        class="lucide lucide-sparkles"
-                        xmlns="http://www.w3.org/2000/svg"
-                        width="24"
-                        height="24"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                      >
-                        <path
-                          d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z"
-                        />
-                        <path d="M20 2v4" />
-                        <path d="M22 4h-4" />
-                        <circle cx="4" cy="20" r="2" /></svg
-                      >Piscadinha
-                    </button>
-                    <button data-pose="timida">
-                      <svg
-                        data-lucide="heart"
-                        aria-hidden="true"
-                        class="lucide lucide-heart"
-                        xmlns="http://www.w3.org/2000/svg"
-                        width="24"
-                        height="24"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                      >
-                        <path
-                          d="M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5"
-                        /></svg
-                      >Tímida
-                    </button>
-                    <button data-pose="risada">
-                      <svg
-                        data-lucide="laugh"
-                        aria-hidden="true"
-                        class="lucide lucide-laugh"
-                        xmlns="http://www.w3.org/2000/svg"
-                        width="24"
-                        height="24"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                      >
-                        <circle cx="12" cy="12" r="10" />
-                        <path d="M18 13a6 6 0 0 1-6 5 6 6 0 0 1-6-5h12Z" />
-                        <line x1="9" x2="9.01" y1="9" y2="9" />
-                        <line x1="15" x2="15.01" y1="9" y2="9" /></svg
-                      >Risada
-                    </button>
-                    <button data-pose="curiosa">
-                      <svg
-                        data-lucide="search"
-                        aria-hidden="true"
-                        class="lucide lucide-search"
-                        xmlns="http://www.w3.org/2000/svg"
-                        width="24"
-                        height="24"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                      >
-                        <path d="m21 21-4.34-4.34" />
-                        <circle cx="11" cy="11" r="8" /></svg
-                      >Curiosa
-                    </button>
-                  </div>
-                  <div data-panel="engine" hidden>
-                    <button data-engine="Local"><svg class="duo-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v14H5ZM9 9h6v6H9ZM9 5V2m6 3V2M9 22v-3m6 3v-3M2 9h3m-3 6h3m14-6h3m-3 6h3"/></svg>Modelo local<small>GGUF</small></button>
-                    <button data-do="import"><svg class="duo-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h9l6 6v12H4ZM13 3v6h6m-8 2v6m-3-3 3 3 3-3"/></svg>Importar arquivo .gguf<small>+</small></button>
-                    <button data-detail="nix_agent"><svg class="duo-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 18a10 10 0 1 1 20 0ZM12 15l5-6M6 12h.5M10 9h.5"/></svg>Modelos e desempenho<small>›</small></button>
-                    <button data-engine="Ultra"><svg class="duo-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 19a5 5 0 0 1-1-9.9 7 7 0 0 1 13.6 1A4.5 4.5 0 0 1 18 19Z"/></svg>Nemotron 3 Ultra<small>NVIDIA</small></button>
-                    <button data-do="key"><svg class="duo-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a6 6 0 1 1 4 2l-3 3H8v3H3v-4ZM16 7h.5"/></svg>Chave da NVIDIA<small>Gerenciar</small></button>
-                    <p class="duo-note" id="hardware-state">Aceleração automática no Android</p>
-                    <p class="duo-note" id="model-state"></p>
-                  </div>
-                  <div data-panel="more" class="duo-list" hidden>
-<button type="button" data-detail="account"><svg class="duo-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2 M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0"/></svg><span>Conta Google e backup</span><small>›</small></button>
-<button type="button" data-go="voice"><svg class="duo-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0z M5 11a7 7 0 0 0 14 0 M12 18v4 M9 22h6"/></svg><span>Voz e microfone</span><small>›</small></button>
-<button type="button" data-go="engine"><svg class="duo-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M7 5h10q2 0 2 2v10q0 2-2 2H7q-2 0-2-2V7q0-2 2-2z M9 9h6v6H9z M9 2v3m6-3v3M2 9h3m-3 6h3m14 0h3m-3-6h3M9 19v3m6-3v3"/></svg><span>Inteligência</span><small>›</small></button>
-<button type="button" data-go="links"><svg class="duo-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M10 14a5 5 0 0 0 7 0l4-4a5 5 0 0 0-7-7l-2 2 M14 10a5 5 0 0 0-7 0l-4 4a5 5 0 0 0 7 7l2-2"/></svg><span>Conexões e serviços</span><small>›</small></button>
-<button type="button" data-detail="interactions"><svg class="duo-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M8 14q4 5 8 0 M9 9v1 m6-1v1"/></svg><span>Personalidade e movimento</span><small>›</small></button>
-<button type="button" data-detail="interactions" data-group="daily"><svg class="duo-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 17h18l-2-3V9a7 7 0 0 0-14 0v5z M10 21q2 2 4 0"/></svg><span>Clima, lembretes e avisos</span><small>›</small></button>
-<button type="button" data-detail="interactions" data-group="camera"><svg class="duo-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h4l2-3h6l2 3h4q1 0 1 2v10q0 2-2 2H4q-2 0-2-2V8q0-2 1-2z M16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0"/></svg><span>Câmera e sensores</span><small>›</small></button>
-<button type="button" data-detail="appearance"><svg class="duo-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6V4h13v2 M9.5 4v16 M6 20h7 M15 11h7 M18.5 11v9"/></svg><span>Texto e idioma</span><small>›</small></button>
-<button type="button" data-go="support"><svg class="duo-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h5m4 0h9M3 18h10m4 0h4M3 12h1m4 0h13 M12 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0 M8 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0 M17 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0"/></svg><span>Sistema e suporte</span><small>›</small></button>
-</div>
-<div data-panel="links" class="duo-list" hidden>
-<button type="button" data-detail="models"><svg class="duo-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M7 5h10q2 0 2 2v10q0 2-2 2H7q-2 0-2-2V7q0-2 2-2z M9 9h6v6H9z M9 2v3m6-3v3M2 9h3m-3 6h3m14 0h3m-3-6h3M9 19v3m6-3v3"/></svg><span>Provedores de IA</span><small>›</small></button>
-<button type="button" data-detail="gemini"><svg class="duo-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2q1 9 10 10-9 1-10 10-1-9-10-10 9-1 10-10"/></svg><span>Gemini</span><small>›</small></button>
-<button type="button" data-detail="voice"><svg class="duo-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0z M5 11a7 7 0 0 0 14 0 M12 18v4 M9 22h6"/></svg><span>Voz ao vivo</span><small>›</small></button>
-<button type="button" data-detail="home"><svg class="duo-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 11l9-8 9 8v10h-6v-7H9v7H3z"/></svg><span>Minha casa</span><small>›</small></button>
-<button type="button" data-detail="tasks"><svg class="duo-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 6l2 2 4-4M4 15l2 2 4-4M13 6h8M13 15h8"/></svg><span>Tarefas do agente</span><small>›</small></button>
-<button type="button" data-detail="plugins"><svg class="duo-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M10 14a5 5 0 0 0 7 0l4-4a5 5 0 0 0-7-7l-2 2 M14 10a5 5 0 0 0-7 0l-4 4a5 5 0 0 0 7 7l2-2"/></svg><span>Extensões</span><small>›</small></button>
-</div>
-<div data-panel="voice" class="duo-list" hidden>
-<div class="na-line duo-stack"><strong id="mic-title">Mensagem de voz</strong><span id="mic-info">Fale e toque novamente para terminar. Revise o texto antes de enviar.</span></div>
-<button type="button" data-do="mic" id="mic-record"><svg class="duo-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0z M5 11a7 7 0 0 0 14 0 M12 18v4 M9 22h6"/></svg><span>Falar agora</span><small>›</small></button>
-<button type="button" data-detail="nix_voice"><svg class="duo-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h5m4 0h9M3 18h10m4 0h4M3 12h1m4 0h13 M12 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0 M8 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0 M17 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0"/></svg><span>Voz e microfone</span><small>›</small></button>
-<button type="button" data-detail="nix_agent"><svg class="duo-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5 M4 16v5h16v-5"/></svg><span>Modelos e pacotes de voz</span><small>›</small></button>
-<button type="button" data-detail="voice"><svg class="duo-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M10 14a5 5 0 0 0 7 0l4-4a5 5 0 0 0-7-7l-2 2 M14 10a5 5 0 0 0-7 0l-4 4a5 5 0 0 0 7 7l2-2"/></svg><span>Serviços de voz</span><small>›</small></button>
-</div>
-<div data-panel="support" class="duo-list" hidden>
-<button type="button" data-detail="advanced"><svg class="duo-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h5m4 0h9M3 18h10m4 0h4M3 12h1m4 0h13 M12 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0 M8 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0 M17 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0"/></svg><span>Permissões e diagnóstico</span><small>›</small></button>
-<button type="button" data-detail="feedback"><svg class="duo-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M21 4H3v13h4v4l5-4h9z M8 9h8 M8 12h5"/></svg><span>Feedback e suporte</span><small>›</small></button>
-<button type="button" data-detail="updates"><svg class="duo-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5 M4 16v5h16v-5"/></svg><span>Atualizações</span><small>›</small></button>
-<button type="button" data-detail="about"><svg class="duo-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M12 11v6 M12 7v.4"/></svg><span>Sobre o NIX & Amber</span><small>›</small></button>
-<button type="button" data-do="clear"><svg class="duo-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h18 M6 6l1 15h10l1-15 M9 6V3h6v3 M10 10v7m4-7v7"/></svg><span>Apagar registros de rotina</span><small>›</small></button>
-</div>
-<div data-panel="calendar" class="duo-list" hidden>
-<form id="event-form"><label>Data<input type="date" required id="event-day"></label><label>Compromisso<input id="event-title" maxlength="120" required placeholder="Ex. Academia"></label><button type="submit">Salvar compromisso</button></form>
-<div class="na-line duo-stack" id="event-list"></div>
-<button type="button" data-detail="interactions" data-group="daily"><svg class="duo-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 17h18l-2-3V9a7 7 0 0 0-14 0v5z M10 21q2 2 4 0"/></svg><span>Lembretes e notificações</span><small>›</small></button>
-<button type="button" data-detail="account"><svg class="duo-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2 M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0"/></svg><span>Sincronização com Google</span><small>›</small></button>
-</div>
-<div data-panel="settings" hidden>
-                    <div class="duo-profile"><button type="button" id="profile" data-detail="account" aria-label="Abrir conta Google"><svg class="duo-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/></svg><img alt="" hidden referrerpolicy="no-referrer"/><svg class="duo-badge" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="12" fill="#fff"/><g fill="none" stroke-width="3"><path stroke="#ea4335" d="M6 9a6.6 6.6 0 0 1 10.6-1.8"/><path stroke="#fbbc05" d="M6.2 15.3A6.6 6.6 0 0 1 6.2 8.7"/><path stroke="#34a853" d="M6 15a6.6 6.6 0 0 0 10.8 1.8"/><path stroke="#4285f4" d="M16.5 17.1Q19 15 18.5 12H12"/></g></svg></button></div>
-                    <button data-go="choose">
-                      <svg
-                        data-lucide="smile"
-                        aria-hidden="true"
-                        class="lucide lucide-smile"
-                        xmlns="http://www.w3.org/2000/svg"
-                        width="24"
-                        height="24"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                      >
-                        <circle cx="12" cy="12" r="10" />
-                        <path d="M8 14s1.5 2 4 2 4-2 4-2" />
-                        <line x1="9" x2="9.01" y1="9" y2="9" />
-                        <line x1="15" x2="15.01" y1="9" y2="9" /></svg
-                      >Assistente<small>Amber</small
-                      ><svg
-                        data-lucide="chevron-right"
-                        aria-hidden="true"
-                        class="lucide lucide-chevron-right"
-                        xmlns="http://www.w3.org/2000/svg"
-                        width="24"
-                        height="24"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                      >
-                        <path d="m9 18 6-6-6-6" />
-                      </svg>
-                    </button>
-                    <button data-go="more"><svg class="duo-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h4m4 0h10M3 18h10m4 0h4M3 12h9m4 0h5 M11 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0M16 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0M17 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0"/></svg>Conta e ajustes avançados<small>›</small></button>
-                    <div class="na-line na-themes" role="group" aria-label="Tema da Amber">
-                      <svg class="duo-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20c2.2 0 2.3-1.6 1.4-3.4-1.2-2.4.8-3.7 3-3.6h1.8c2.5 0 3.8-1.5 3.8-4C22 6 17.6 2 12 2ZM6.6 12h.3M9 7.9h.3M13.3 6.5h.3M17.5 9h.3"/></svg><span>Tema</span>
-                      <button type="button" data-palette="rose" aria-pressed="true"><em></em>Rosé</button>
-                      <button type="button" data-palette="gold" aria-pressed="false">
-                        <em></em>Dourado</button>
-                    </div>
-                    <label class="na-line"
-                      ><svg class="duo-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0ZM12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>Brilho ambiente<input
-                        type="range"
-                        min="0"
-                        max="100"
-                        value="66"
-                        id="na-glow"
-                        aria-label="Brilho ambiente"
-                    /></label>
-                    <label class="na-line"
-                      ><svg class="duo-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V5q0-2 2-2h3m8 0h3q2 0 2 2v3M3 16v3q0 2 2 2h3m8 0h3q2 0 2-2v-3M8.5 10v1.6m7-1.6v1.6M10 15q2 2 4 0"/></svg>Tamanho do rosto<input
-                        type="range"
-                        min="75"
-                        max="120"
-                        value="100"
-                        id="na-size"
-                        aria-label="Tamanho do rosto"
-                    /></label>
-                    <div class="na-line na-tints" role="group" aria-label="Cor da luz">
-                      <svg class="duo-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C10 6 4.5 10.5 4.5 15a7.5 7.5 0 0 0 15 0C19.5 10.5 14 6 12 2ZM9 15q0 2.3 2.5 3"/></svg><span>Cor da luz</span>
-                      <div class="na-colors">
-                        <button data-tint="#277aff" aria-label="Azul" type="button"></button>
-                        <button data-tint="#f384ac" aria-label="Rosa" type="button"></button>
-                        <button data-tint="#9c83ff" aria-label="Lilás" type="button"></button>
-                        <button data-tint="#39bfae" aria-label="Menta" type="button"></button>
-                        <button data-tint="#eea450" aria-label="Dourado" type="button"></button>
-                        <label class="na-custom"
-                          ><input type="color" id="na-tint" aria-label="Cor personalizada" value="#277aff"
-                        /></label>
                       </div>
-                    </div>
+                    </button>
                   </div>
                 </div>
               </div>
             </div>
+
+            <!-- TELA INICIAL -->
+            <div class="na-app" hidden>
+              <time id="duo-clock" hidden></time>
+              <header>
+                <div class="na-top-group">
+                  <button type="button" data-go="menu" aria-label="Abrir menu" class="na-circle">
+                    <svg class="ic"><use href="#i-menu" /></svg>
+                  </button>
+                  <button type="button" data-go="choose" class="na-brand" aria-label="Amber, trocar assistente">
+                    <span class="na-brand-mini" aria-hidden="true">
+                      <svg class="ic" style="width:20px;height:16px"><use id="brand-face-use" href="#i-amber-mini" /></svg>
+                    </span>
+                    <b>AMBER</b>
+                    <svg class="ic ic-sm"><use href="#i-down" /></svg>
+                  </button>
+                </div>
+                <div class="na-top-group">
+                  <button type="button" data-go="engine" class="na-engine" aria-label="Motor de inteligência">
+                    <em></em><span>Local</span><svg class="ic ic-sm"><use href="#i-down" /></svg>
+                  </button>
+                  <button type="button" data-go="settings" class="na-circle" aria-label="Configurações">
+                    <svg class="ic"><use href="#i-settings" /></svg>
+                  </button>
+                </div>
+              </header>
+
+              <div class="na-body">
+                <div class="na-status" aria-live="polite">Vamos cuidar do seu dia?</div>
+                <div class="na-wave" hidden aria-label="Entrada de voz ativa">
+                  <span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+                </div>
+              </div>
+
+              <nav aria-label="Atalhos principais">
+                <button type="button" data-go="chat" aria-label="Conversa">
+                  <svg class="ic"><use href="#i-chat" /></svg><span>Conversa</span>
+                </button>
+                <button type="button" data-go="agenda" aria-label="Agenda">
+                  <svg class="ic"><use href="#i-cal" /></svg><span>Agenda</span>
+                </button>
+                <button type="button" data-go="voice" aria-label="Voz">
+                  <svg class="ic" id="nav-mic-ic"><use href="#i-mic" /></svg>
+                  <svg class="ic" id="nav-audio-ic" hidden><use href="#i-audio" /></svg>
+                </button>
+                <button type="button" data-go="house" aria-label="Minha casa">
+                  <svg class="ic"><use href="#i-home" /></svg><span>Casa</span>
+                </button>
+                <button type="button" data-go="faces" aria-label="Expressões">
+                  <svg class="ic"><use href="#i-smile" /></svg><span>Expressões</span>
+                </button>
+              </nav>
+
+              <!-- PÁGINAS INTERNAS -->
+              <div class="na-page" hidden>
+                <div class="na-pagebar">
+                  <button type="button" data-go="home" class="na-circle" aria-label="Voltar">
+                    <svg class="ic"><use href="#i-arrow-left" /></svg>
+                  </button>
+                  <strong id="page-title"></strong>
+                  <div class="na-chat-who" id="chat-header-who" hidden>
+                    <div class="na-chat-av" id="chat-av" data-online="ok">
+                      <svg class="ic" style="width:26px;height:20px;color:var(--acc)"><use id="chat-face-use" href="#i-amber-mini" /></svg>
+                    </div>
+                    <div class="na-chat-who-copy">
+                      <b id="chat-agent-name">Amber</b>
+                      <small id="chat-agent-sub">Local · pronta</small>
+                    </div>
+                  </div>
+                  <div class="duo-quick" hidden>
+                    <button type="button" data-do="today"><svg class="ic"><use href="#i-sun" /></svg>Resumo do dia</button>
+                    <button type="button" data-do="search"><svg class="ic"><use href="#i-search" /></svg>Pesquisar na web</button>
+                  </div>
+                </div>
+
+                <div class="na-content">
+                  <!-- CONVERSA -->
+                  <div data-panel="chat" hidden>
+                    <div class="na-thread" aria-live="polite"></div>
+                    <div class="na-sugg" id="chat-suggestions" aria-label="Sugestões rápidas"></div>
+                    <div class="na-chat-bar">
+                      <button type="button" class="na-in-btn" data-do="newChat" aria-label="Nova conversa">
+                        <svg class="ic"><use href="#i-plus" /></svg>
+                      </button>
+                      <form id="chat-form">
+                        <input maxlength="2000" placeholder="Mensagem para a Amber" aria-label="Sua mensagem" autocomplete="off" />
+                        <button class="na-send-btn" id="chat-submit" aria-label="Enviar" type="submit">
+                          <svg class="ic"><use id="chat-submit-ic" href="#i-up" /></svg>
+                        </button>
+                      </form>
+                      <button type="button" class="na-in-btn" data-go="voice" aria-label="Falar por voz">
+                        <svg class="ic"><use href="#i-mic" /></svg>
+                      </button>
+                    </div>
+                  </div>
+
+                  <!-- EXPRESSÕES -->
+                  <div data-panel="faces" hidden>
+                    <div class="na-face-stage-box">
+                      <span class="na-stage-badge">Expressão atual</span>
+                      <div class="na-stage-anchor" id="faces-stage-anchor"></div>
+                      <div class="na-stage-label" id="face-pose-name">Neutra</div>
+                      <div class="na-stage-sub" id="face-pose-desc">Calma e atenta</div>
+                    </div>
+                    <div class="na-faces-scroll">
+                      <div class="na-sec-title">Escolha uma expressão</div>
+                      <div class="na-pose-grid" role="group" aria-label="Expressões faciais">
+                        <button type="button" class="na-pose-btn" data-pose="neutra" aria-pressed="true"><svg class="ic"><use href="#i-meh" /></svg>Neutra</button>
+                        <button type="button" class="na-pose-btn" data-pose="feliz" aria-pressed="false"><svg class="ic"><use href="#i-smile" /></svg>Feliz</button>
+                        <button type="button" class="na-pose-btn" data-pose="piscada" aria-pressed="false"><svg class="ic"><use href="#i-sparkles" /></svg>Piscadinha</button>
+                        <button type="button" class="na-pose-btn" data-pose="timida" aria-pressed="false"><svg class="ic"><use href="#i-heart" /></svg>Tímida</button>
+                        <button type="button" class="na-pose-btn" data-pose="risada" aria-pressed="false"><svg class="ic"><use href="#i-laugh" /></svg>Risada</button>
+                        <button type="button" class="na-pose-btn" data-pose="curiosa" aria-pressed="false"><svg class="ic"><use href="#i-search" /></svg>Curiosa</button>
+                      </div>
+                      <div class="na-switch-row">
+                        <div class="na-switch-copy">
+                          <b>Expressões automáticas</b>
+                          <small>Reage ao que você diz sem congelar piscadas</small>
+                        </div>
+                        <button type="button" class="na-tg" id="auto-expr-toggle" data-do="toggleAutoExpr" aria-label="Expressões automáticas" aria-pressed="true"></button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- CONFIGURAÇÕES -->
+                  <div data-panel="settings" hidden>
+                    <div class="na-settings-sticky">
+                      <div class="na-profile-bar">
+                        <button type="button" id="profile" data-detail="account" aria-label="Abrir conta Google">
+                          <svg class="ic" id="profile-icon"><use href="#i-user" /></svg>
+                          <span class="na-initials" id="profile-initials" hidden></span>
+                          <img alt="" hidden referrerpolicy="no-referrer" />
+                          <svg class="duo-badge" viewBox="0 0 24 24" aria-hidden="true">
+                            <circle cx="12" cy="12" r="12" fill="#fff"/>
+                            <g fill="none" stroke-width="3">
+                              <path stroke="#ea4335" d="M6 9a6.6 6.6 0 0 1 10.6-1.8"/>
+                              <path stroke="#fbbc05" d="M6.2 15.3A6.6 6.6 0 0 1 6.2 8.7"/>
+                              <path stroke="#34a853" d="M6 15a6.6 6.6 0 0 0 10.8 1.8"/>
+                              <path stroke="#4285f4" d="M16.5 17.1Q19 15 18.5 12H12"/>
+                            </g>
+                          </svg>
+                        </button>
+                        <div class="na-profile-copy">
+                          <b id="profile-title">Conta Google</b>
+                          <small id="profile-sub">Modo local · toque para entrar</small>
+                        </div>
+                      </div>
+                      <div class="na-preview-stage">
+                        <span class="na-preview-tag">Pré-visualização ao vivo</span>
+                        <div class="na-preview-anchor" id="settings-stage-anchor"></div>
+                      </div>
+                    </div>
+
+                    <div class="na-settings-scroll">
+                      <div class="na-sec-title">Geral</div>
+                      <button type="button" class="na-nav-row" data-go="choose">
+                        <span class="na-tile"><svg class="ic"><use href="#i-smile" /></svg></span>
+                        <span class="na-nav-row-body">
+                          <b>Assistente</b>
+                          <span class="na-pill-tag accent" id="settings-agent-pill">Amber</span>
+                        </span>
+                        <svg class="ic na-chev"><use href="#i-right" /></svg>
+                      </button>
+                      <button type="button" class="na-nav-row" data-go="more">
+                        <span class="na-tile"><svg class="ic"><use href="#i-sliders" /></svg></span>
+                        <span class="na-nav-row-body">
+                          <b>Conta e ajustes avançados</b>
+                          <span class="na-pill-tag">Voz, sensores e backup</span>
+                        </span>
+                        <svg class="ic na-chev"><use href="#i-right" /></svg>
+                      </button>
+                      <button type="button" class="na-nav-row" data-detail="appearance">
+                        <span class="na-tile"><svg class="ic"><use href="#i-palette" /></svg></span>
+                        <span class="na-nav-row-body">
+                          <b>Cores, olhos, ícones e texto</b>
+                          <span class="na-pill-tag accent">Texto e idioma</span>
+                        </span>
+                        <svg class="ic na-chev"><use href="#i-right" /></svg>
+                      </button>
+
+                      <div class="na-sec-title">Aparência</div>
+                      <div class="na-opt-row na-themes" role="group" aria-label="Tema da Amber">
+                        <div class="na-opt-lb"><svg class="ic"><use href="#i-palette" /></svg><span>Tema</span></div>
+                        <div class="na-seg">
+                          <button type="button" data-palette="rose" aria-pressed="true"><em></em><span>Rosé</span></button>
+                          <button type="button" data-palette="gold" aria-pressed="false"><em></em><span>Dourado</span></button>
+                        </div>
+                      </div>
+                      <div class="na-opt-row" role="group" aria-label="Estilo do topo">
+                        <div class="na-opt-lb"><svg class="ic"><use href="#i-card" /></svg><span>Topo</span></div>
+                        <div class="na-seg">
+                          <button type="button" data-header-mode="gradient" aria-pressed="true">Degradê</button>
+                          <button type="button" data-header-mode="transparent" aria-pressed="false">Transparente</button>
+                        </div>
+                      </div>
+                      <label class="na-slider-card">
+                        <div class="na-slider-head">
+                          <span><svg class="ic"><use href="#i-sun" /></svg>Brilho ambiente</span>
+                          <span class="na-val-pill" id="val-glow">66%</span>
+                        </div>
+                        <input class="na-range" type="range" min="0" max="100" value="66" id="na-glow" aria-label="Brilho ambiente" />
+                      </label>
+                      <label class="na-slider-card">
+                        <div class="na-slider-head">
+                          <span><svg class="ic"><use href="#i-face" /></svg>Tamanho do rosto</span>
+                          <span class="na-val-pill" id="val-size">100%</span>
+                        </div>
+                        <input class="na-range" type="range" min="50" max="100" value="100" id="na-size" aria-label="Tamanho do rosto" />
+                      </label>
+                      <div class="na-slider-card na-tints" role="group" aria-label="Cor da luz">
+                        <div class="na-slider-head">
+                          <span><svg class="ic"><use href="#i-drop" /></svg>Cor da luz</span>
+                          <span class="na-val-pill" id="val-tint">#F384AC</span>
+                        </div>
+                        <div class="na-colors">
+                          <button type="button" data-tint="#2f7bff" aria-label="Azul"></button>
+                          <button type="button" data-tint="#f384ac" aria-label="Rosa"></button>
+                          <button type="button" data-tint="#a78bfa" aria-label="Lilás"></button>
+                          <button type="button" data-tint="#2bb5a0" aria-label="Menta"></button>
+                          <button type="button" data-tint="#f0a850" aria-label="Dourado"></button>
+                          <button type="button" data-tint="#ff7a6b" aria-label="Coral"></button>
+                          <button type="button" data-tint="#4fc8ff" aria-label="Celeste"></button>
+                          <button type="button" data-tint="#3fd07f" aria-label="Esmeralda"></button>
+                          <label class="na-custom" aria-label="Cor personalizada">
+                            <input type="color" id="na-tint" aria-label="Cor personalizada" value="#f384ac" />
+                          </label>
+                        </div>
+                      </div>
+                      <div class="na-ver" id="settings-version">NIX &amp; Amber</div>
+                    </div>
+                  </div>
+
+                  <!-- MINHA CASA -->
+                  <div data-panel="house" hidden>
+                    <div class="na-tabs" role="tablist" aria-label="Seções da casa">
+                      <button type="button" class="na-tab" role="tab" data-house-tab="res" aria-selected="true">Resumo</button>
+                      <button type="button" class="na-tab" role="tab" data-house-tab="con" aria-selected="false">Conexões</button>
+                      <span class="na-tabs-count" id="house-tab-count"></span>
+                    </div>
+
+                    <div id="house-view-res" style="display:flex;flex-direction:column;gap:12px">
+                      <!-- Estado vazio útil quando sem serviços conectados -->
+                      <div class="na-empty-card" id="house-empty">
+                        <div class="na-orb"><div class="na-orb-in"><svg class="ic"><use href="#i-bulb" /></svg></div></div>
+                        <h3>Nenhum serviço de casa inteligente ativo</h3>
+                        <p>Conecte o Xiaomi Home ou o Home Assistant em Serviços ou ative a demonstração offline para explorar os controles.</p>
+                        <button type="button" class="na-btn-pri" data-do="homeOpenServices">Abrir serviços</button>
+                        <button type="button" class="na-btn-sec" data-do="homeEnableDemo">Ativar demonstração offline</button>
+                      </div>
+
+                      <!-- Estado conectado real -->
+                      <div id="house-live" hidden style="display:flex;flex-direction:column;gap:12px">
+                        <div class="na-hero-card">
+                          <div class="na-hero-head">
+                            <div class="na-orb"><div class="na-orb-in"><svg class="ic"><use href="#i-home" /></svg></div></div>
+                            <div>
+                              <div class="na-big-num" id="house-active-num">0</div>
+                              <div class="na-hero-sub" id="house-active-sub">dispositivos ligados</div>
+                            </div>
+                            <div style="margin-left:auto;text-align:right">
+                              <span class="na-pill-tag accent" id="house-mode-pill">Casa</span>
+                              <div class="na-hero-sub" id="house-weather-pill" hidden></div>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div class="na-sec-title">Cenas rápidas</div>
+                        <div class="na-chips" id="house-scenes">
+                          <button type="button" class="na-chip" data-scene="night"><svg class="ic ic-sm"><use href="#i-moon" /></svg>Boa noite</button>
+                          <button type="button" class="na-chip" data-scene="arrive"><svg class="ic ic-sm"><use href="#i-home" /></svg>Cheguei</button>
+                          <button type="button" class="na-chip" data-scene="cinema"><svg class="ic ic-sm"><use href="#i-sparkles" /></svg>Cinema</button>
+                          <button type="button" class="na-chip" data-scene="leave"><svg class="ic ic-sm"><use href="#i-lock" /></svg>Saindo</button>
+                        </div>
+
+                        <div class="na-sec-title">Dispositivos</div>
+                        <div class="na-dev-grid" id="house-dev-grid"></div>
+                        <button type="button" class="na-btn-sec" data-do="homeRefresh"><svg class="ic ic-sm"><use href="#i-refresh" /></svg>Atualizar status da casa</button>
+                      </div>
+                    </div>
+
+                    <div id="house-view-con" hidden style="display:flex;flex-direction:column;gap:10px">
+                      <button type="button" class="na-nav-row" data-detail="home">
+                        <span class="na-tile"><svg class="ic"><use href="#i-home" /></svg></span>
+                        <span class="na-nav-row-body">
+                          <b>Abrir minha casa</b>
+                          <span class="na-pill-tag" id="house-con-dev-pill">Dispositivos e serviços</span>
+                        </span>
+                        <svg class="ic na-chev"><use href="#i-right" /></svg>
+                      </button>
+                      <button type="button" class="na-nav-row" data-detail="account">
+                        <span class="na-tile"><svg class="ic"><use href="#i-user" /></svg></span>
+                        <span class="na-nav-row-body">
+                          <b>Google e conexões</b>
+                          <span class="na-pill-tag" id="house-con-google-pill">Conta e casa</span>
+                        </span>
+                        <svg class="ic na-chev"><use href="#i-right" /></svg>
+                      </button>
+                      <button type="button" class="na-btn-pri" data-do="homeOpenServices">Configurar Xiaomi Home / Home Assistant</button>
+                      <button type="button" class="na-btn-sec" id="house-disable-btn" data-do="homeDisable" hidden>Desativar serviço atual</button>
+                    </div>
+                  </div>
+
+                  <!-- INTELIGÊNCIA -->
+                  <div data-panel="engine" hidden>
+                    <div class="na-hero-card">
+                      <div class="na-hero-head">
+                        <div class="na-orb"><div class="na-orb-in"><svg class="ic"><use id="eng-hero-ic" href="#i-cpu" /></svg></div></div>
+                        <div style="min-width:0;flex:1">
+                          <div class="na-hero-sub">Motor atual</div>
+                          <div class="na-big-num" style="font-size:20px;margin:2px 0 4px" id="eng-hero-name">Modelo local</div>
+                          <span class="na-pill-tag accent" id="eng-hero-pill">GGUF · Offline</span>
+                        </div>
+                      </div>
+                      <div class="na-stats-3">
+                        <div class="na-stat-box"><b id="eng-st-exec">Local</b><span>Execução</span></div>
+                        <div class="na-stat-box"><b id="eng-st-hw">Auto</b><span>Aceleração</span></div>
+                        <div class="na-stat-box"><b id="eng-st-ready">Pronto</b><span>Estado</span></div>
+                      </div>
+                      <div class="na-priv-box is-local" id="eng-priv">
+                        <svg class="ic"><use id="eng-priv-ic" href="#i-lock" /></svg>
+                        <span id="model-state">Tudo roda no seu aparelho. Importe um arquivo .gguf para conversar sem internet.</span>
+                      </div>
+                      <p class="na-hero-sub" id="hardware-state" style="margin:0">Aceleração automática no Android</p>
+                    </div>
+
+                    <div class="na-sec-title">Escolha o motor</div>
+                    <button type="button" class="na-nav-row na-eng-row" data-engine="Local" aria-pressed="true">
+                      <span class="na-tile"><svg class="ic"><use href="#i-cpu" /></svg></span>
+                      <span class="na-nav-row-body">
+                        <b>Modelo local</b>
+                        <span class="na-pill-tag" id="eng-local-pill">GGUF · Offline</span>
+                      </span>
+                      <span class="na-radio" aria-hidden="true"></span>
+                    </button>
+                    <button type="button" class="na-nav-row na-eng-row" data-engine="Ultra" aria-pressed="false">
+                      <span class="na-tile"><svg class="ic"><use href="#i-cloud" /></svg></span>
+                      <span class="na-nav-row-body">
+                        <b>Nemotron 3 Ultra</b>
+                        <span class="na-pill-tag accent">NVIDIA · Nuvem opcional</span>
+                      </span>
+                      <span class="na-radio" aria-hidden="true"></span>
+                    </button>
+
+                    <!-- Gerenciamento seguro de chave NVIDIA (Android Keystore) -->
+                    <div class="na-key-box" id="nvidia-key-box" hidden>
+                      <div class="na-key-head">
+                        <svg class="ic ic-sm" style="color:var(--acc)"><use href="#i-key" /></svg>
+                        <span>Chave da NVIDIA</span>
+                        <span class="na-pill-tag" style="margin-left:auto" id="nvidia-key-pill">Não configurada</span>
+                      </div>
+                      <div class="na-key-input-row">
+                        <input id="nvidia-key-input" type="password" autocomplete="off" spellcheck="false" placeholder="Cole sua chave nvapi-…" aria-label="Chave da API NVIDIA" />
+                        <button type="button" id="nvidia-key-eye" style="width:44px;height:44px;color:var(--mut)" aria-label="Mostrar ou ocultar chave">
+                          <svg class="ic"><use href="#i-eye" /></svg>
+                        </button>
+                      </div>
+                      <div class="na-key-acts">
+                        <button type="button" class="na-btn-pri" data-do="saveKey">Salvar chave</button>
+                        <button type="button" class="na-btn-sec" data-do="removeKey">Remover</button>
+                      </div>
+                      <small style="font-size:11.5px;color:var(--mut);line-height:1.45">
+                        A chave fica criptografada no Android Keystore e nunca é exibida novamente após salvar. Sem fallback silencioso para nuvem.
+                      </small>
+                    </div>
+
+                    <div class="na-sec-title">Ferramentas e provedores</div>
+                    <button type="button" class="na-nav-row" data-do="import">
+                      <span class="na-tile"><svg class="ic"><use href="#i-import" /></svg></span>
+                      <span class="na-nav-row-body"><b>Importar arquivo .gguf</b><span class="na-pill-tag">Do aparelho</span></span>
+                      <svg class="ic na-chev"><use href="#i-plus" /></svg>
+                    </button>
+                    <button type="button" class="na-nav-row" data-detail="nix_agent">
+                      <span class="na-tile"><svg class="ic"><use href="#i-gauge" /></svg></span>
+                      <span class="na-nav-row-body"><b>Modelos e desempenho</b><span class="na-pill-tag">Downloads e IA</span></span>
+                      <svg class="ic na-chev"><use href="#i-right" /></svg>
+                    </button>
+                    <button type="button" class="na-nav-row" data-detail="models">
+                      <span class="na-tile"><svg class="ic"><use href="#i-sparkles" /></svg></span>
+                      <span class="na-nav-row-body"><b>Outros provedores de IA</b><span class="na-pill-tag">Gemini, ChatGPT, Claude</span></span>
+                      <svg class="ic na-chev"><use href="#i-right" /></svg>
+                    </button>
+                  </div>
+
+                  <!-- AGENDA / MEU DIA -->
+                  <div data-panel="agenda" hidden>
+                    <div class="na-card-stack">
+                      <strong id="day-label">Hoje</strong>
+                      <div id="day-insight" style="font-size:13.5px;color:var(--mut);line-height:1.45"></div>
+                      <div id="task-list"></div>
+                      <form id="task-form" class="na-inline-form">
+                        <input autocomplete="off" aria-label="Nova tarefa" placeholder="O que falta fazer hoje?" maxlength="100" required />
+                        <button type="submit" aria-label="Adicionar tarefa">+</button>
+                      </form>
+                    </div>
+                    <button type="button" class="na-nav-row" data-go="wellness">
+                      <span class="na-tile"><svg class="ic"><use href="#i-activity" /></svg></span>
+                      <span class="na-nav-row-body"><b>Movimento e hábitos</b><span class="na-pill-tag" id="agenda-move-pill">Passos, água e atividade</span></span>
+                      <svg class="ic na-chev"><use href="#i-right" /></svg>
+                    </button>
+                    <button type="button" class="na-nav-row" data-go="calendar">
+                      <span class="na-tile"><svg class="ic"><use href="#i-cal" /></svg></span>
+                      <span class="na-nav-row-body"><b>Calendário e lembretes</b><span class="na-pill-tag" id="agenda-cal-pill">Compromissos e avisos</span></span>
+                      <svg class="ic na-chev"><use href="#i-right" /></svg>
+                    </button>
+                  </div>
+
+                  <!-- MOVIMENTO E HÁBITOS -->
+                  <div data-panel="wellness" hidden>
+                    <div class="na-card-stack">
+                      <strong id="move-label">0% da meta de passos</strong>
+                      <div id="move-detail" style="font-size:13px;color:var(--mut);line-height:1.45"></div>
+                      <form id="move-form" style="display:flex;flex-direction:column;gap:12px">
+                        <div class="na-grid-form">
+                          <label class="na-field">Passos hoje<input id="steps" type="number" min="0" max="200000" inputmode="numeric" required /></label>
+                          <label class="na-field">Meta de passos<input id="goal" type="number" min="1" max="200000" inputmode="numeric" required /></label>
+                          <label class="na-field">Minutos ativos<input id="minutes" type="number" min="0" max="1440" inputmode="numeric" required /></label>
+                          <label class="na-field">Copos de água<input id="water" type="number" min="0" max="200" inputmode="numeric" required /></label>
+                        </div>
+                        <button type="submit" class="na-btn-pri">Salvar meu dia</button>
+                      </form>
+                    </div>
+                    <button type="button" class="na-nav-row" data-do="sensor">
+                      <span class="na-tile"><svg class="ic"><use href="#i-activity" /></svg></span>
+                      <span class="na-nav-row-body"><b>Passos pelo celular</b><span class="na-pill-tag accent" id="step-state">Ativar</span></span>
+                      <svg class="ic na-chev"><use href="#i-right" /></svg>
+                    </button>
+                    <button type="button" class="na-nav-row" data-go="agenda">
+                      <span class="na-tile"><svg class="ic"><use href="#i-list" /></svg></span>
+                      <span class="na-nav-row-body"><b>Tarefas de hoje</b><span class="na-pill-tag">Voltar ao meu dia</span></span>
+                      <svg class="ic na-chev"><use href="#i-right" /></svg>
+                    </button>
+                  </div>
+
+                  <!-- CALENDÁRIO E LEMBRETES -->
+                  <div data-panel="calendar" hidden>
+                    <div class="na-card-stack">
+                      <strong>Novo compromisso</strong>
+                      <form id="event-form" style="display:flex;flex-direction:column;gap:10px">
+                        <div class="na-grid-form">
+                          <label class="na-field">Data<input type="date" required id="event-day" /></label>
+                          <label class="na-field">Compromisso<input id="event-title" maxlength="120" required placeholder="Ex. Academia" /></label>
+                        </div>
+                        <button type="submit" class="na-btn-pri">Salvar compromisso</button>
+                      </form>
+                    </div>
+                    <div class="na-card-stack" id="event-list"></div>
+                    <div class="na-card-stack">
+                      <strong>Lembretes rápidos</strong>
+                      <form id="reminder-form" style="display:flex;flex-direction:column;gap:10px">
+                        <div class="na-grid-form">
+                          <label class="na-field">Lembrete<input id="reminder-title" maxlength="100" required placeholder="Ex. Beber água" /></label>
+                          <label class="na-field">Em quantos min<input id="reminder-mins" type="number" min="1" max="1440" value="15" inputmode="numeric" required /></label>
+                        </div>
+                        <button type="submit" class="na-btn-sec">Agendar lembrete</button>
+                      </form>
+                      <div id="reminder-list" style="display:flex;flex-direction:column;gap:6px"></div>
+                    </div>
+                    <button type="button" class="na-nav-row" data-detail="interactions" data-group="daily">
+                      <span class="na-tile"><svg class="ic"><use href="#i-bell" /></svg></span>
+                      <span class="na-nav-row-body"><b>Lembretes e notificações</b><span class="na-pill-tag">Ajustes nativos</span></span>
+                      <svg class="ic na-chev"><use href="#i-right" /></svg>
+                    </button>
+                    <button type="button" class="na-nav-row" data-detail="account">
+                      <span class="na-tile"><svg class="ic"><use href="#i-user" /></svg></span>
+                      <span class="na-nav-row-body"><b>Sincronização com Google</b><span class="na-pill-tag">Google Agenda</span></span>
+                      <svg class="ic na-chev"><use href="#i-right" /></svg>
+                    </button>
+                  </div>
+
+                  <!-- VOZ E MICROFONE -->
+                  <div data-panel="voice" hidden>
+                    <div class="na-empty-card">
+                      <div class="na-orb"><div class="na-orb-in"><svg class="ic"><use href="#i-mic" /></svg></div></div>
+                      <h3 id="mic-title">Mensagem de voz</h3>
+                      <p id="mic-info">Fale e toque novamente para terminar. Você revisa o texto antes de enviar.</p>
+                      <button type="button" class="na-btn-pri" data-do="mic" id="mic-record">
+                        <svg class="ic ic-sm"><use href="#i-mic" /></svg><span>Falar agora</span>
+                      </button>
+                    </div>
+                    <div class="na-sec-title">Ajustes de voz</div>
+                    <button type="button" class="na-nav-row" data-detail="nix_voice">
+                      <span class="na-tile"><svg class="ic"><use href="#i-sliders" /></svg></span>
+                      <span class="na-nav-row-body"><b>Voz e microfone</b><span class="na-pill-tag">Timbre, velocidade e modos</span></span>
+                      <svg class="ic na-chev"><use href="#i-right" /></svg>
+                    </button>
+                    <button type="button" class="na-nav-row" data-detail="nix_agent">
+                      <span class="na-tile"><svg class="ic"><use href="#i-download" /></svg></span>
+                      <span class="na-nav-row-body"><b>Modelos e pacotes de voz</b><span class="na-pill-tag">Whisper, Piper e Kokoro</span></span>
+                      <svg class="ic na-chev"><use href="#i-right" /></svg>
+                    </button>
+                    <button type="button" class="na-nav-row" data-detail="voice">
+                      <span class="na-tile"><svg class="ic"><use href="#i-link" /></svg></span>
+                      <span class="na-nav-row-body"><b>Serviços de voz ao vivo</b><span class="na-pill-tag">Provedores online</span></span>
+                      <svg class="ic na-chev"><use href="#i-right" /></svg>
+                    </button>
+                  </div>
+
+                  <!-- CONTA E AJUSTES AVANÇADOS -->
+                  <div data-panel="more" hidden>
+                    <button type="button" class="na-nav-row" data-detail="account">
+                      <span class="na-tile"><svg class="ic"><use href="#i-user" /></svg></span>
+                      <span class="na-nav-row-body"><b>Conta Google e backup</b><span class="na-pill-tag">Login opcional e Agenda</span></span>
+                      <svg class="ic na-chev"><use href="#i-right" /></svg>
+                    </button>
+                    <button type="button" class="na-nav-row" data-go="voice">
+                      <span class="na-tile"><svg class="ic"><use href="#i-mic" /></svg></span>
+                      <span class="na-nav-row-body"><b>Voz e microfone</b><span class="na-pill-tag">Ditado e síntese</span></span>
+                      <svg class="ic na-chev"><use href="#i-right" /></svg>
+                    </button>
+                    <button type="button" class="na-nav-row" data-go="engine">
+                      <span class="na-tile"><svg class="ic"><use href="#i-cpu" /></svg></span>
+                      <span class="na-nav-row-body"><b>Inteligência</b><span class="na-pill-tag">GGUF local e NVIDIA</span></span>
+                      <svg class="ic na-chev"><use href="#i-right" /></svg>
+                    </button>
+                    <button type="button" class="na-nav-row" data-go="links">
+                      <span class="na-tile"><svg class="ic"><use href="#i-link" /></svg></span>
+                      <span class="na-nav-row-body"><b>Conexões e serviços</b><span class="na-pill-tag">Provedores, casa e plugins</span></span>
+                      <svg class="ic na-chev"><use href="#i-right" /></svg>
+                    </button>
+                    <button type="button" class="na-nav-row" data-detail="interactions">
+                      <span class="na-tile"><svg class="ic"><use href="#i-smile" /></svg></span>
+                      <span class="na-nav-row-body"><b>Personalidade e movimento</b><span class="na-pill-tag">Relógio, inclinação e estilo</span></span>
+                      <svg class="ic na-chev"><use href="#i-right" /></svg>
+                    </button>
+                    <button type="button" class="na-nav-row" data-detail="interactions" data-group="daily">
+                      <span class="na-tile"><svg class="ic"><use href="#i-bell" /></svg></span>
+                      <span class="na-nav-row-body"><b>Clima, lembretes e avisos</b><span class="na-pill-tag">Notificações do aparelho</span></span>
+                      <svg class="ic na-chev"><use href="#i-right" /></svg>
+                    </button>
+                    <button type="button" class="na-nav-row" data-detail="interactions" data-group="camera">
+                      <span class="na-tile"><svg class="ic"><use href="#i-camera" /></svg></span>
+                      <span class="na-nav-row-body"><b>Câmera e sensores</b><span class="na-pill-tag">Visão e presença</span></span>
+                      <svg class="ic na-chev"><use href="#i-right" /></svg>
+                    </button>
+                    <button type="button" class="na-nav-row" data-detail="appearance">
+                      <span class="na-tile"><svg class="ic"><use href="#i-type" /></svg></span>
+                      <span class="na-nav-row-body"><b>Texto e idioma</b><span class="na-pill-tag">Escala, negrito e idioma</span></span>
+                      <svg class="ic na-chev"><use href="#i-right" /></svg>
+                    </button>
+                    <button type="button" class="na-nav-row" data-go="support">
+                      <span class="na-tile"><svg class="ic"><use href="#i-sliders" /></svg></span>
+                      <span class="na-nav-row-body"><b>Sistema e suporte</b><span class="na-pill-tag">Diagnóstico, atualizações e sobre</span></span>
+                      <svg class="ic na-chev"><use href="#i-right" /></svg>
+                    </button>
+                  </div>
+
+                  <!-- CONEXÕES E SERVIÇOS -->
+                  <div data-panel="links" hidden>
+                    <button type="button" class="na-nav-row" data-detail="models">
+                      <span class="na-tile"><svg class="ic"><use href="#i-cpu" /></svg></span>
+                      <span class="na-nav-row-body"><b>Provedores de IA</b><span class="na-pill-tag">OpenAI, Claude, Gemini</span></span>
+                      <svg class="ic na-chev"><use href="#i-right" /></svg>
+                    </button>
+                    <button type="button" class="na-nav-row" data-detail="gemini">
+                      <span class="na-tile"><svg class="ic"><use href="#i-sparkles" /></svg></span>
+                      <span class="na-nav-row-body"><b>Gemini</b><span class="na-pill-tag">Chave do Google AI Studio</span></span>
+                      <svg class="ic na-chev"><use href="#i-right" /></svg>
+                    </button>
+                    <button type="button" class="na-nav-row" data-detail="voice">
+                      <span class="na-tile"><svg class="ic"><use href="#i-mic" /></svg></span>
+                      <span class="na-nav-row-body"><b>Voz ao vivo</b><span class="na-pill-tag">Conversa em tempo real</span></span>
+                      <svg class="ic na-chev"><use href="#i-right" /></svg>
+                    </button>
+                    <button type="button" class="na-nav-row" data-detail="home">
+                      <span class="na-tile"><svg class="ic"><use href="#i-home" /></svg></span>
+                      <span class="na-nav-row-body"><b>Minha casa</b><span class="na-pill-tag">Xiaomi Home e Home Assistant</span></span>
+                      <svg class="ic na-chev"><use href="#i-right" /></svg>
+                    </button>
+                    <button type="button" class="na-nav-row" data-detail="tasks">
+                      <span class="na-tile"><svg class="ic"><use href="#i-list" /></svg></span>
+                      <span class="na-nav-row-body"><b>Tarefas do agente</b><span class="na-pill-tag">Atividade e histórico</span></span>
+                      <svg class="ic na-chev"><use href="#i-right" /></svg>
+                    </button>
+                    <button type="button" class="na-nav-row" data-detail="plugins">
+                      <span class="na-tile"><svg class="ic"><use href="#i-link" /></svg></span>
+                      <span class="na-nav-row-body"><b>Extensões</b><span class="na-pill-tag">Plugins instalados</span></span>
+                      <svg class="ic na-chev"><use href="#i-right" /></svg>
+                    </button>
+                  </div>
+
+                  <!-- SISTEMA E SUPORTE -->
+                  <div data-panel="support" hidden>
+                    <button type="button" class="na-nav-row" data-detail="advanced">
+                      <span class="na-tile"><svg class="ic"><use href="#i-shield" /></svg></span>
+                      <span class="na-nav-row-body"><b>Permissões e diagnóstico</b><span class="na-pill-tag">Aprovações e telemetria</span></span>
+                      <svg class="ic na-chev"><use href="#i-right" /></svg>
+                    </button>
+                    <button type="button" class="na-nav-row" data-detail="feedback">
+                      <span class="na-tile"><svg class="ic"><use href="#i-chat" /></svg></span>
+                      <span class="na-nav-row-body"><b>Feedback e suporte</b><span class="na-pill-tag">Relatar erros e ideias</span></span>
+                      <svg class="ic na-chev"><use href="#i-right" /></svg>
+                    </button>
+                    <button type="button" class="na-nav-row" data-detail="updates">
+                      <span class="na-tile"><svg class="ic"><use href="#i-download" /></svg></span>
+                      <span class="na-nav-row-body"><b>Atualizações</b><span class="na-pill-tag">Verificar novas versões</span></span>
+                      <svg class="ic na-chev"><use href="#i-right" /></svg>
+                    </button>
+                    <button type="button" class="na-nav-row" data-detail="about">
+                      <span class="na-tile"><svg class="ic"><use href="#i-info" /></svg></span>
+                      <span class="na-nav-row-body"><b>Sobre o NIX &amp; Amber</b><span class="na-pill-tag">Versão, hardware e licenças</span></span>
+                      <svg class="ic na-chev"><use href="#i-right" /></svg>
+                    </button>
+                    <button type="button" class="na-btn-danger" data-do="clear">
+                      <svg class="ic ic-sm"><use href="#i-trash" /></svg>Apagar registros de rotina
+                    </button>
+                  </div>
+
+                  <!-- AJUDA -->
+                  <div data-panel="help" hidden>
+                    <div class="na-card-stack">
+                      <strong>Como usar o NIX &amp; Amber</strong>
+                      <p style="font-size:13.5px;color:var(--mut);line-height:1.5">
+                        Toque no nome no topo para alternar entre Amber (rotina, tarefas, hábitos e acompanhamento do dia) e NIX (conversas e pesquisas na web). Cada assistente mantém seu próprio histórico, paleta e luz.
+                      </p>
+                      <p style="font-size:13.5px;color:var(--mut);line-height:1.5">
+                        O modo local roda modelos GGUF diretamente no aparelho. O modo Nemotron 3 Ultra da NVIDIA é opcional e usa sua chave pessoal protegida no Android Keystore.
+                      </p>
+                    </div>
+                    <button type="button" class="na-nav-row" data-detail="feedback">
+                      <span class="na-tile"><svg class="ic"><use href="#i-help" /></svg></span>
+                      <span class="na-nav-row-body"><b>Central de suporte e bugs</b><span class="na-pill-tag">Enviar relato</span></span>
+                      <svg class="ic na-chev"><use href="#i-right" /></svg>
+                    </button>
+                    <button type="button" class="na-nav-row" data-detail="about">
+                      <span class="na-tile"><svg class="ic"><use href="#i-info" /></svg></span>
+                      <span class="na-nav-row-body"><b>Sobre e licenças</b><span class="na-pill-tag" id="help-ver-pill">NIX &amp; Amber</span></span>
+                      <svg class="ic na-chev"><use href="#i-right" /></svg>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- GAVETA LATERAL UNIFICADA -->
+            <div class="na-scrim" id="duo-scrim" aria-hidden="true"></div>
+            <aside class="na-drawer" id="duo-drawer" aria-label="Menu principal" aria-hidden="true">
+              <div class="na-drawer-glow" aria-hidden="true"></div>
+              <div class="na-drawer-scroll">
+                <div class="na-drawer-top">
+                  <span class="na-drawer-brand">NIX &amp; Amber</span>
+                  <button type="button" class="na-circle" data-go="settings" aria-label="Configurações">
+                    <svg class="ic"><use href="#i-settings" /></svg>
+                  </button>
+                </div>
+
+                <div class="na-drawer-hero">
+                  <div class="na-duo-avatars" aria-hidden="true">
+                    <div class="na-duo-av nix"><svg class="ic" style="width:22px;height:18px;color:#cabaff"><use href="#i-nix-mini" /></svg></div>
+                    <div class="na-duo-av amber"><svg class="ic" style="width:22px;height:18px;color:#efd39a"><use href="#i-amber-mini" /></svg></div>
+                  </div>
+                  <div class="na-drawer-hero-copy">
+                    <b id="drawer-greet">Boa noite</b>
+                    <small><span class="na-pulse-dot"></span><span id="drawer-status">Amber ativa · NIX em espera</span></small>
+                  </div>
+                </div>
+
+                <div class="na-chips" aria-label="Atalhos rápidos">
+                  <button type="button" class="na-chip" data-go="voice"><svg class="ic ic-sm"><use href="#i-mic" /></svg>Falar</button>
+                  <button type="button" class="na-chip" data-go="house"><svg class="ic ic-sm"><use href="#i-bulb" /></svg>Luzes</button>
+                  <button type="button" class="na-chip" data-go="calendar"><svg class="ic ic-sm"><use href="#i-alarm" /></svg>Lembrete</button>
+                  <button type="button" class="na-chip" data-do="nightMode" id="night-chip" aria-pressed="false"><svg class="ic ic-sm"><use href="#i-moon" /></svg>Modo noite</button>
+                </div>
+
+                <div class="na-drawer-grid">
+                  <button type="button" class="na-dcard wide na-cascade" data-delay="50" data-go="chat">
+                    <svg class="ic ic-lg"><use href="#i-chat" /></svg>
+                    <span class="na-dcard-text">
+                      <b>Conversa</b>
+                      <small id="drawer-chat-sub">Toque para conversar</small>
+                    </span>
+                    <svg class="ic na-chev"><use href="#i-right" /></svg>
+                  </button>
+                  <button type="button" class="na-dcard na-cascade" data-delay="150" data-go="agenda">
+                    <svg class="ic"><use href="#i-cal" /></svg>
+                    <b>Agenda</b>
+                    <small id="drawer-agenda-sub">Meu dia</small>
+                  </button>
+                  <button type="button" class="na-dcard na-cascade" data-delay="250" data-go="house">
+                    <svg class="ic"><use href="#i-home" /></svg>
+                    <b>Minha casa</b>
+                    <small id="drawer-house-sub">Serviços</small>
+                  </button>
+                  <button type="button" class="na-dcard na-cascade" data-delay="350" data-go="faces">
+                    <svg class="ic"><use href="#i-smile" /></svg>
+                    <b>Expressões</b>
+                    <small id="drawer-face-sub">Atual: Neutra</small>
+                  </button>
+                  <button type="button" class="na-dcard na-cascade" data-delay="450" data-go="engine">
+                    <svg class="ic"><use href="#i-cpu" /></svg>
+                    <b>Inteligência</b>
+                    <small id="drawer-engine-sub">Modo local</small>
+                  </button>
+                </div>
+
+                <div class="na-drawer-engine na-cascade" data-delay="500">
+                  <div class="na-drawer-engine-row">
+                    <b id="drawer-mod-title">Motor local</b>
+                    <button type="button" class="na-swap-btn" data-go="engine">Trocar</button>
+                  </div>
+                  <div class="na-meter" id="drawer-meter" hidden><i id="drawer-meter-bar"></i></div>
+                  <small id="drawer-mod-sub">Aceleração automática no Android</small>
+                </div>
+
+                <button type="button" class="na-dcard compact" data-go="settings">
+                  <svg class="ic"><use href="#i-settings" /></svg>
+                  <b>Configurações</b>
+                </button>
+              </div>
+              <div class="na-drawer-foot">
+                <span id="drawer-version">NIX &amp; Amber</span>
+                <div class="na-foot-links">
+                  <button type="button" data-detail="about">Sobre</button>
+                  <button type="button" data-go="help">Ajuda</button>
+                </div>
+              </div>
+            </aside>
+
+            <!-- BOAS-VINDAS / TROCA DE ASSISTENTE -->
             <div class="na-welcome">
-              <section
-                class="na-dialog"
-                role="dialog"
-                aria-modal="true"
-                aria-labelledby="nix-greeting"
-                aria-describedby="nix-intro"
-              >
-                <button data-go="cancel" hidden aria-label="Cancelar troca">
-                  <svg
-                    data-lucide="x"
-                    aria-hidden="true"
-                    class="lucide lucide-x"
-                    xmlns="http://www.w3.org/2000/svg"
-                    width="24"
-                    height="24"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                  >
-                    <path d="M18 6 6 18" />
-                    <path d="m6 6 12 12" />
-                  </svg>
+              <section class="na-dialog" role="dialog" aria-modal="true" aria-labelledby="nix-greeting" aria-describedby="nix-intro">
+                <button type="button" data-go="cancel" hidden aria-label="Cancelar troca">
+                  <svg class="ic"><use href="#i-x" /></svg>
                 </button>
                 <div class="na-intro">
                   <div class="na-logo" aria-label="NIX &amp; Amber">
-                    <svg
-                      data-lucide="sparkle"
-                      aria-hidden="true"
-                      class="lucide lucide-sparkle"
-                      xmlns="http://www.w3.org/2000/svg"
-                      width="24"
-                      height="24"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                    >
-                      <path
-                        d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z"
-                      /></svg
-                    ><b>NIX &amp; Amber</b
-                    ><svg
-                      data-lucide="sparkles"
-                      aria-hidden="true"
-                      class="lucide lucide-sparkles"
-                      xmlns="http://www.w3.org/2000/svg"
-                      width="24"
-                      height="24"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                    >
-                      <path
-                        d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z"
-                      />
-                      <path d="M20 2v4" />
-                      <path d="M22 4h-4" />
-                      <circle cx="4" cy="20" r="2" />
-                    </svg>
+                    <svg class="ic ic-sm"><use href="#i-sparkles" /></svg>
+                    <b>NIX &amp; Amber</b>
+                    <svg class="ic ic-sm"><use href="#i-sparkles" /></svg>
                   </div>
                   <h2 id="nix-greeting">Que bom te ver!</h2>
                   <p id="nix-intro">Quem vai te acompanhar agora?</p>
                 </div>
                 <div class="na-pair" role="group" aria-label="Escolha seu assistente">
                   <button type="button" data-persona="amber" aria-pressed="true">
-                    <span class="na-tick"
-                      ><svg
-                        data-lucide="check"
-                        aria-hidden="true"
-                        class="lucide lucide-check"
-                        xmlns="http://www.w3.org/2000/svg"
-                        width="24"
-                        height="24"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                      >
-                        <path d="M20 6 9 17l-5-5" /></svg
-                    ></span>
-                    <span class="na-mini" aria-hidden="true"><span></span><span></span><em></em></span>
-                    <strong>Amber</strong><small>Rotina, hábitos e atividade física</small>
+                    <span class="na-tick"><svg class="ic" style="width:12px;height:12px;stroke-width:2.8"><use href="#i-check" /></svg></span>
+                    <svg class="ic" style="width:62px;height:46px;color:#efd39a;filter:drop-shadow(0 0 8px rgba(239,211,154,.45))"><use href="#i-amber-mini" /></svg>
+                    <strong>Amber</strong>
+                    <small>Rotina, hábitos, bem-estar e acompanhamento do dia</small>
                   </button>
                   <button type="button" data-persona="ai" aria-pressed="false">
-                    <span class="na-tick"
-                      ><svg
-                        data-lucide="check"
-                        aria-hidden="true"
-                        class="lucide lucide-check"
-                        xmlns="http://www.w3.org/2000/svg"
-                        width="24"
-                        height="24"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="2"
-                        stroke-linecap="round"
-                        stroke-linejoin="round"
-                      >
-                        <path d="M20 6 9 17l-5-5" /></svg
-                    ></span>
-                    <span class="na-mini" aria-hidden="true"><span></span><span></span><em></em></span>
-                    <strong>NIX</strong><small>Conversas e pesquisas na web</small>
+                    <span class="na-tick"><svg class="ic" style="width:12px;height:12px;stroke-width:2.8"><use href="#i-check" /></svg></span>
+                    <svg class="ic" style="width:62px;height:46px;color:#cabaff;filter:drop-shadow(0 0 8px rgba(202,186,255,.45))"><use href="#i-nix-mini" /></svg>
+                    <strong>NIX</strong>
+                    <small>Conversas e pesquisas na web</small>
                   </button>
                 </div>
                 <div class="na-start">
-                  <button type="button" data-go="begin">
-                    <span aria-live="polite">Começar com a Amber</span
-                    ><svg
-                      data-lucide="arrow-right"
-                      aria-hidden="true"
-                      class="lucide lucide-arrow-right"
-                      xmlns="http://www.w3.org/2000/svg"
-                      width="24"
-                      height="24"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                    >
-                      <path d="M5 12h14" />
-                      <path d="m12 5 7 7-7 7" />
-                    </svg>
+                  <button type="button" class="na-btn-pri" data-go="begin">
+                    <span aria-live="polite">Começar com a Amber</span>
+                    <svg class="ic ic-sm"><use href="#i-arrow-right" /></svg>
                   </button>
-                  <p>Dá pra trocar depois em Configurações.</p>
+                  <p>Toque no nome no topo ou abra Configurações para trocar depois.</p>
                 </div>
               </section>
             </div>
+
             <div id="notice" role="status" hidden></div>
             <div class="na-gesture"></div>
           </div>

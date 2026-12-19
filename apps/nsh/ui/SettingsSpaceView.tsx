@@ -29,6 +29,7 @@ import { NixAgentSettingsView } from "./NixAgentSettingsView";
 import { NixVoiceSettings } from "./NixVoiceSettings";
 import { localAiStatus } from "../nix-local-ai-state";
 import { nixEyeSwatches } from "../nix-eye-style";
+import { resolveDuoPalette, type DuoHeaderMode, type DuoThemeId } from "./duo-theme";
 
 const approvalOptions = [
   { id: "ask", title: "taskApprovalAsk", description: "taskApprovalAskDescription" },
@@ -132,6 +133,9 @@ export function SettingsSpaceView(props: {
   duoTint?: string;
   duoGroup?: string;
   duoName?: string;
+  duoTheme?: DuoThemeId;
+  duoGlow?: number;
+  duoHeaderMode?: DuoHeaderMode;
   workspaceSection?: WorkspaceSection;
   workspaceTitle?: string;
   workspaceOwnBack?: boolean;
@@ -139,6 +143,16 @@ export function SettingsSpaceView(props: {
   children?: JSX.Element;
 }) {
   const store = props.store;
+  const duoPalette = () =>
+    props.duoBack
+      ? resolveDuoPalette({
+          theme: props.duoTheme,
+          accent: props.duoAccent,
+          tint: props.duoTint,
+          glow: props.duoGlow,
+          headerMode: props.duoHeaderMode,
+        })
+      : null;
   const category = () => props.workspaceSection ?? store.settingsSection();
   const search = signal("");
   const profilePhotoFailed = signal(false);
@@ -352,9 +366,9 @@ export function SettingsSpaceView(props: {
           </RetainedPage>
 
           <RetainedPage active={category() === "account" && !hasQuery()}>
-            <Scroll testID="nix-settings-account-scroll" class="flex-1" contentClass="gap-2.5 pb-2">
-              <NixGoogleAccountSettings store={store} />
-              <NixGoogleCalendarSettings store={store} />
+            <Scroll testID="nix-settings-account-scroll" class="flex-1" contentClass="gap-3.5 pb-4">
+              <NixGoogleAccountSettings store={store} duoTheme={duoPalette() ?? undefined} />
+              <NixGoogleCalendarSettings store={store} duoTheme={duoPalette() ?? undefined} />
             </Scroll>
           </RetainedPage>
 
@@ -398,33 +412,71 @@ export function SettingsSpaceView(props: {
   const title = () => props.workspaceTitle || (category() === "interactions"
     ? props.duoGroup === "daily" ? "Lembretes e avisos" : props.duoGroup === "camera" ? "Câmera e sensores" : "Interações"
     : category() === "appearance" ? "Texto e idioma" : category() === "nix_voice" ? "Voz e microfone" : settingsSectionTitle(category()));
-  if (props.duoBack) return (
-    <View testID="duo-detail" class="flex-1 min-h-0 relative" style={{width:"100%", maxWidth:860, alignSelf:"center"}}>
-      <Canvas class="absolute inset-0" style={{pointerEvents:"none",opacity:.6}} draw={(cx,{width,height})=>{
-        if (width < 1 || height < 1) return;
-        cx.clearRect(0,0,width,height);
-        for (const [x,y] of [[.81,.16],[.12,.78]]) {
-          const gradient=cx.createRadialGradient(width*x,height*y,0,width*x,height*y,Math.min(width,height)*.78);
-          gradient.addColorStop(0,props.duoTint || "#277aff");
-          gradient.addColorStop(1,"rgba(0,0,0,0)");
-          cx.globalAlpha=.46;cx.fillStyle=gradient;cx.fillRect(0,0,width,height);
-        }
-        cx.globalAlpha=1;
-      }} />
-      <View class="flex-row items-center gap-3 pb-2 shrink-0">
-        <Button testID="duo-detail-back" accessibilityLabel="Voltar" onPress={()=>{Keyboard.dismiss();props.duoBack?.()}}
-          class="rounded-full border border-manager-line w-11 h-11 items-center justify-center active:opacity-75 bg-manager-glass">
-          <ActionIcon name="back" size={19} color={props.duoAccent || "#cabaff"} />
-        </Button>
-        <Text class="flex-1 font-bold text-lg" style={{color:"#faf6ff",numberOfLines:1}}>{title()}</Text>
-        <Text class="font-bold text-sm" style={{color:props.duoAccent}}>{props.duoName}</Text>
+  if (props.duoBack) {
+    const pal = () => duoPalette()!;
+    return (
+      <View testID="duo-detail" class="flex-1 min-h-0 relative" style={{ width: "100%", maxWidth: 860, alignSelf: "center" }}>
+        <Canvas class="absolute inset-0" style={{ pointerEvents: "none" }} draw={(cx, { width, height }) => {
+          if (width < 1 || height < 1) return;
+          cx.clearRect(0, 0, width, height);
+          const p = pal();
+          const strength = Math.max(0, Math.min(1, p.glow));
+          if (strength > 0.01) {
+            const radius = Math.max(width, height) * 0.78;
+            for (const [x, y, a] of [[0.78, 0.14, 0.34], [0.22, 0.84, 0.28]] as const) {
+              const gradient = cx.createRadialGradient(width * x, height * y, 0, width * x, height * y, radius);
+              gradient.addColorStop(0, p.tint);
+              gradient.addColorStop(1, "rgba(0,0,0,0)");
+              cx.globalAlpha = a * (0.28 + strength * 0.85);
+              cx.fillStyle = gradient;
+              cx.fillRect(0, 0, width, height);
+            }
+          }
+          if (p.headerMode === "gradient") {
+            const topGrad = cx.createLinearGradient(0, 0, 0, Math.min(132, height * 0.24));
+            topGrad.addColorStop(0, p.tint);
+            topGrad.addColorStop(1, "rgba(0,0,0,0)");
+            cx.globalAlpha = 0.20 + strength * 0.14;
+            cx.fillStyle = topGrad;
+            cx.fillRect(0, 0, width, Math.min(132, height * 0.24));
+          }
+          cx.globalAlpha = 1;
+        }} />
+        <View
+          class="flex-row items-center gap-3 pb-3 pt-0.5 shrink-0"
+          style={{ minHeight: 54 }}
+        >
+          <Button
+            testID="duo-detail-back"
+            accessibilityLabel="Voltar"
+            onPress={() => { Keyboard.dismiss(); props.duoBack?.(); }}
+            class="rounded-full border w-12 h-12 items-center justify-center active:opacity-75"
+            style={{
+              backgroundColor: pal().surfaceStrong,
+              borderColor: pal().border,
+            }}
+          >
+            <ActionIcon name="back" size={20} color={pal().text} />
+          </Button>
+          <Text class="flex-1 font-bold text-xl" style={{ color: pal().text, numberOfLines: 1 }}>{title()}</Text>
+          <If when={Boolean(props.duoName)}>
+            <View
+              class="px-3 py-1 rounded-full border"
+              style={{
+                backgroundColor: pal().accentSoft,
+                borderColor: pal().accentLine,
+              }}
+            >
+              <Text class="font-bold text-xs" style={{ color: pal().accent }}>{props.duoName}</Text>
+            </View>
+          </If>
+        </View>
+        <View class="flex-1 min-h-0 overflow-hidden">
+          <If when={props.workspaceSection} else={renderForms()}>{props.children}</If>
+        </View>
       </View>
-      <View class="flex-1 min-h-0 rounded-3xl border p-2 overflow-hidden"
-        style={{backgroundColor:"rgba(12,12,25,0.31)",borderColor:"rgba(235,227,255,0.13)"}}>
-        <If when={props.workspaceSection} else={renderForms()}>{props.children}</If>
-      </View>
-    </View>
-  );
+    );
+  }
   return (
     <View testID="nix-settings-window" class="relative flex-1 min-h-0 overflow-hidden rounded-3xl border"
       style={{ maxWidth: settingsWindowMaxWidth, width: "100%", alignSelf: "center", backgroundColor: colors().page, borderColor: colors().border }}>

@@ -20,6 +20,7 @@ import {
 } from "nsh";
 import { Button, Input, Dialog, Link, Select, Switch, Slider, Tooltip, type SelectItem } from "nsh/base";
 import { ActionIcon, type ActionIconName } from "./HomeIcons";
+import { duoThemeContext } from "./duo-theme";
 
 /** Shared toolbar geometry and loading motion; callers own the action and state. */
 export function IconButton(props: {
@@ -160,10 +161,17 @@ export function ActionButton(props: {
   kind?: "primary" | "quiet" | "danger";
   testID?: string;
   compact?: boolean;
+  fullWidth?: boolean;
 }) {
+  const duo = () => duoThemeContext();
   const containerClass = () => {
+    const width = props.fullWidth ? "w-full " : "";
+    if (duo()) {
+      const layout = props.compact ? "min-h-12 px-4" : "min-h-12 px-5";
+      return `${width}${layout} rounded-[14px] border items-center justify-center active:opacity-80 focus:border-ring disabled:opacity-35`;
+    }
     const layout = props.compact ? "min-h-11 px-3.5" : "min-h-12 px-4";
-    const shared = `${layout} rounded-full border items-center justify-center focus:border-ring disabled:opacity-35`;
+    const shared = `${width}${layout} rounded-full border items-center justify-center focus:border-ring disabled:opacity-35`;
     if (props.kind === "primary") {
       return `${shared} border-transparent bg-primary active:opacity-75`;
     }
@@ -173,15 +181,35 @@ export function ActionButton(props: {
     return `${shared} border-transparent bg-muted hover:bg-accent active:bg-accent`;
   };
 
+  const containerStyle = () => {
+    const p = duo();
+    if (!p) return undefined;
+    if (props.kind === "primary") {
+      return { backgroundColor: p.accent, borderColor: p.accent };
+    }
+    if (props.kind === "danger") {
+      return { backgroundColor: "rgba(255, 130, 145, 0.12)", borderColor: "rgba(255, 130, 145, 0.44)" };
+    }
+    return { backgroundColor: p.surface, borderColor: p.border };
+  };
+
   const textClass = () => {
     const size = props.compact ? "text-sm" : "text-base";
     if (props.kind === "primary") {
-      return `text-primary-foreground ${size} font-semibold`;
+      return `text-primary-foreground ${size} font-bold`;
     }
     if (props.kind === "danger") {
-      return `text-destructive ${size} font-medium`;
+      return `text-destructive ${size} font-semibold`;
     }
     return `text-foreground ${size} font-medium`;
+  };
+
+  const textStyle = () => {
+    const p = duo();
+    if (!p) return undefined;
+    if (props.kind === "primary") return { color: p.accentText };
+    if (props.kind === "danger") return { color: "#ffa7ac" };
+    return { color: p.text };
   };
 
   return (
@@ -191,8 +219,9 @@ export function ActionButton(props: {
       disabled={props.disabled}
       onPress={() => props.onPress()}
       class={containerClass()}
+      style={containerStyle()}
     >
-      <Text class={textClass()}>
+      <Text class={textClass()} style={textStyle()}>
         {props.label}
       </Text>
     </Button>
@@ -577,6 +606,7 @@ export function ResponsePreview(props: { text: string; onOpen: () => void }) {
 
 /** Floating transient toast capsule matching LightToastCapsule. */
 export function LightToast(props: { text: string; stage?: boolean }) {
+  const duo = () => duoThemeContext();
   return (
     <View
       role="alert"
@@ -585,7 +615,14 @@ export function LightToast(props: { text: string; stage?: boolean }) {
           ? "rounded-full border border-stage-pill-border bg-elevated-glass px-4 py-2 flex-row items-center gap-2 shadow-lg"
           : "rounded-full border border-border bg-card px-4 py-2 flex-row items-center gap-2 shadow-lg"
       }
-      style={{ maxWidth: 520, minHeight: 40 }}
+      style={duo()
+        ? {
+            maxWidth: 520,
+            minHeight: 42,
+            backgroundColor: duo()!.accent,
+            borderColor: duo()!.accent,
+          }
+        : { maxWidth: 520, minHeight: 40 }}
     >
       <View
         class={
@@ -593,10 +630,13 @@ export function LightToast(props: { text: string; stage?: boolean }) {
             ? "w-2 h-2 rounded-full bg-eye-core"
             : "w-2 h-2 rounded-full bg-primary"
         }
+        style={duo() ? { backgroundColor: duo()!.accentText } : undefined}
       />
       <Text
         class={props.stage ? "text-stage-fg text-sm" : "text-foreground text-sm"}
-        style={{ numberOfLines: 2, flexShrink: 1 }}
+        style={duo()
+          ? { numberOfLines: 2, flexShrink: 1, color: duo()!.accentText, fontWeight: "700" }
+          : { numberOfLines: 2, flexShrink: 1 }}
       >
         {props.text}
       </Text>
@@ -669,21 +709,35 @@ export function SwitchRow(props: {
 }) {
   const isFlat = () => props.variant === "flat";
   const isGlass = () => props.variant === "glass";
+  const duo = () => duoThemeContext();
   return (
     <View
       class={
         isFlat()
-          ? "min-h-11 py-1.5 border-b border-border flex-row items-center justify-between gap-3"
+          ? "min-h-12 py-2 border-b border-border flex-row items-center justify-between gap-3"
           : isGlass()
             ? "min-h-20 rounded-t-2xl rounded-b-sm bg-manager-glass border border-manager-line px-4 py-2.5 flex-row items-center gap-4"
-            : "min-h-12 rounded-2xl bg-manager-glass px-4 py-2 flex-row items-center justify-between gap-3"
+            : "min-h-12 rounded-2xl bg-manager-glass px-4 py-2.5 flex-row items-center justify-between gap-3"
       }
+      style={duo()
+        ? isFlat()
+          ? { borderColor: duo()!.border }
+          : { backgroundColor: duo()!.surface, borderColor: duo()!.border }
+        : undefined}
     >
-      <If when={props.icon}>{(icon) => <ActionIcon name={icon()} size={22} />}</If>
+      <If when={props.icon}>{(icon) => <ActionIcon name={icon()} size={22} color={duo()?.accent} />}</If>
       <View class="flex-1 min-w-0 gap-0.5">
-        <Text class={isGlass() ? "text-foreground text-base font-bold" : "text-foreground text-sm font-medium"}
-          style={{ numberOfLines: isGlass() ? 2 : 1 }}>{props.label}</Text>
-        <If when={props.description}><Text class="text-muted-foreground text-xs">{props.description}</Text></If>
+        <Text
+          class={isGlass() ? "text-foreground text-base font-bold" : "text-foreground text-sm font-medium"}
+          style={{ numberOfLines: isGlass() ? 2 : 1, color: duo()?.text }}
+        >
+          {props.label}
+        </Text>
+        <If when={props.description}>
+          <Text class="text-muted-foreground text-xs" style={duo() ? { color: duo()?.muted } : undefined}>
+            {props.description}
+          </Text>
+        </If>
       </View>
       <Switch
         testID={props.testID}

@@ -23,6 +23,7 @@ import type { createAppStore } from "../store";
 import { ActionButton, LoadingIndicator, SwitchRow } from "./Controls";
 import { ActionIcon } from "./HomeIcons";
 import { SettingsCard } from "./SettingsControls";
+import { duoThemeContext, type DuoPalette } from "./duo-theme";
 
 export interface GoogleCredentialResult {
   token?: string;
@@ -39,8 +40,12 @@ export const GoogleCredential = nativeComponent<
   { result: GoogleCredentialResult; probe: GoogleAuthPreflightProbe }
 >("nix.GoogleCredential", { props: ["clientId", "action"], events: ["result", "probe"] });
 
-export function NixGoogleAccountSettings(props: { store: ReturnType<typeof createAppStore> }) {
+export function NixGoogleAccountSettings(props: {
+  store: ReturnType<typeof createAppStore>;
+  duoTheme?: DuoPalette;
+}) {
   const isAndroid = platform.os === "android";
+  const duo = () => props.duoTheme ?? duoThemeContext();
   const firebaseReady = isAndroid && Boolean(firebase?.projectId && firebase?.apiKey && firebase?.webClientId);
   const choosing = signal(false);
   const clearingFor = signal<"none" | "signout" | "switch">("none");
@@ -226,10 +231,26 @@ export function NixGoogleAccountSettings(props: { store: ReturnType<typeof creat
   const signInLabel = () => localized("使用 Google 登录", "Sign in with Google", "Entrar com o Google");
   const selectAccountLabel = () => localized("等待选择 Google 账号…", "Waiting for Google account selection…", "Aguardando a escolha da conta Google…");
 
+  const accountBadge = () =>
+    session()
+      ? localized("已连接", "Connected", "Conectado")
+      : store.googleSessionExpired()
+        ? localized("会话已过期", "Session expired", "Sessão expirada")
+        : localized("本地模式", "Local mode", "Modo local");
+  const accountBadgeTone = (): "neutral" | "ok" | "warn" =>
+    session() ? "ok" : store.googleSessionExpired() ? "warn" : "neutral";
+  const accountInitials = () => {
+    const raw = (session()?.name || session()?.email || "G").trim();
+    return raw.split(/\s+/).slice(0, 2).map((p) => Array.from(p)[0] ?? "").join("").toUpperCase() || "G";
+  };
+
   return (
+    <View class="gap-3.5">
     <SettingsCard
       icon="person"
       title={t("nixAccount")}
+      badge={duo() ? accountBadge() : undefined}
+      badgeTone={accountBadgeTone()}
       description={localized(
         "可选 Google 登录。所有本地 AI、语音、视觉与记忆功能无需登录即可离线使用。",
         "Optional Google sign-in. All local AI, voice, vision, and memory features work offline without an account.",
@@ -245,23 +266,67 @@ export function NixGoogleAccountSettings(props: { store: ReturnType<typeof creat
         />
       </If>
 
-      {/* Connection State Header */}
-      <View class="flex-row flex-wrap items-center justify-between gap-2 rounded-xl border border-manager-line px-3 py-2">
-        <Text class="text-xs font-semibold text-foreground">
-          {session()
-            ? localized("状态：已连接 Google", "Status: Connected with Google", "Estado: Conectado com Google")
-            : store.googleSessionExpired()
-              ? localized("状态：会话已过期（本地模式正常）", "Status: Session expired (local mode active)", "Estado: Sessão expirada (modo local ativo)")
-              : localized("状态：本地模式（未登录）", "Status: Local mode (no account)", "Estado: Modo local (sem conta)")}
-        </Text>
-        <Text class="text-[11px] text-muted-foreground">
-          {release.editionName}
-        </Text>
-      </View>
+      {/* Connection State Header (desktop / non-Duo) */}
+      <If when={!duo()}>
+        <View class="flex-row flex-wrap items-center justify-between gap-2 rounded-xl border border-manager-line px-3 py-2">
+          <Text class="text-xs font-semibold text-foreground">
+            {session()
+              ? localized("状态：已连接 Google", "Status: Connected with Google", "Estado: Conectado com Google")
+              : store.googleSessionExpired()
+                ? localized("状态：会话已过期（本地模式正常）", "Status: Session expired (local mode active)", "Estado: Sessão expirada (modo local ativo)")
+                : localized("状态：本地模式（未登录）", "Status: Local mode (no account)", "Estado: Modo local (sem conta)")}
+          </Text>
+          <Text class="text-[11px] text-muted-foreground">
+            {release.editionName}
+          </Text>
+        </View>
+      </If>
+
+      {/* Offline feature chips + installed edition pill (Duo visual language) */}
+      <If when={duo()}>
+        {(p) => (
+          <View class="gap-2">
+            <View class="flex-row gap-2">
+              <View class="flex-1 flex-row items-center gap-2 rounded-xl px-3 py-2.5" style={{ backgroundColor: "rgba(255,255,255,0.05)" }}>
+                <ActionIcon name="display" size={16} color={p().accent} />
+                <Text class="text-xs font-medium" style={{ color: p().text }}>IA local</Text>
+              </View>
+              <View class="flex-1 flex-row items-center gap-2 rounded-xl px-3 py-2.5" style={{ backgroundColor: "rgba(255,255,255,0.05)" }}>
+                <ActionIcon name="microphone" size={16} color={p().accent} />
+                <Text class="text-xs font-medium" style={{ color: p().text }}>Voz e audição</Text>
+              </View>
+            </View>
+            <View class="flex-row gap-2">
+              <View class="flex-1 flex-row items-center gap-2 rounded-xl px-3 py-2.5" style={{ backgroundColor: "rgba(255,255,255,0.05)" }}>
+                <ActionIcon name="eye" size={16} color={p().accent} />
+                <Text class="text-xs font-medium" style={{ color: p().text }}>Visão</Text>
+              </View>
+              <View class="flex-1 flex-row items-center gap-2 rounded-xl px-3 py-2.5" style={{ backgroundColor: "rgba(255,255,255,0.05)" }}>
+                <ActionIcon name="sparkle" size={16} color={p().accent} />
+                <Text class="text-xs font-medium" style={{ color: p().text }}>Memórias</Text>
+              </View>
+            </View>
+            <View
+              class="flex-row items-center justify-between rounded-2xl border px-3.5 py-2.5"
+              style={{ backgroundColor: p().surfaceInset, borderColor: p().border }}
+            >
+              <Text class="text-xs font-bold" style={{ color: p().text }}>Edição instalada</Text>
+              <View
+                class="px-2.5 py-0.5 rounded-full border"
+                style={{ backgroundColor: p().surface, borderColor: p().border }}
+              >
+                <Text class="text-[11px] font-semibold" style={{ color: p().muted }}>
+                  {release.editionName || "NIX & Amber"}
+                </Text>
+              </View>
+            </View>
+          </View>
+        )}
+      </If>
 
       {/* Expired session helper notice */}
       <If when={!session() && store.googleSessionExpired()}>
-        <Text class="text-xs text-muted-foreground">
+        <Text class="text-xs text-muted-foreground" style={duo() ? { color: duo()!.muted } : undefined}>
           {localized(
             "您的 Google 会话已过期或被撤销。本地数据完好无损，如需重新连接请点击登录。",
             "Your previous Google session expired or was revoked. All local data is intact; sign in again if you want to reconnect.",
@@ -273,17 +338,19 @@ export function NixGoogleAccountSettings(props: { store: ReturnType<typeof creat
       {/* Main Account View */}
       <If when={session()} else={
         <View class="gap-2.5">
-          <View class="flex-row flex-wrap items-center gap-2">
+          <View class={duo() ? "gap-2.5" : "flex-row flex-wrap items-center gap-2"}>
             <ActionButton
               testID="nix-google-signin"
               kind="primary"
+              fullWidth={Boolean(duo())}
               label={signInLabel()}
               disabled={choosing() || busy() || clearingFor() !== "none"}
               onPress={() => startSignIn()}
             />
             <ActionButton
               testID="nix-google-continue-without"
-              compact={true}
+              compact={!duo()}
+              fullWidth={Boolean(duo())}
               label={localized("不使用账号继续", "Continue without account", "Continuar sem conta")}
               disabled={busy()}
               onPress={() => {
@@ -300,12 +367,13 @@ export function NixGoogleAccountSettings(props: { store: ReturnType<typeof creat
             <If when={choosing()}>
               <ActionButton
                 compact={true}
+                fullWidth={Boolean(duo())}
                 label={localized("取消", "Cancel", "Cancelar")}
                 onPress={() => choosing.set(false)}
               />
             </If>
           </View>
-          <Text class="text-[11px] text-muted-foreground">
+          <Text class="text-[11px] text-muted-foreground" style={duo() ? { color: duo()!.muted, lineHeight: 16 } : undefined}>
             {localized(
               "仅请求基本身份信息（姓名、邮箱、头像）。登录不会自动上传聊天或记忆，也不包含免费 Gemini API 额度。",
               "Requests basic identity only (name, email, avatar). Signing in never enables automatic cloud sync and does not grant free Gemini API access.",
@@ -315,9 +383,20 @@ export function NixGoogleAccountSettings(props: { store: ReturnType<typeof creat
         </View>
       }>
         <View class="gap-2.5">
-          <View testID="nix-google-profile" class="flex-row items-center gap-3 rounded-2xl border border-manager-line bg-manager-hover p-3">
-            <View class="w-12 h-12 rounded-full bg-manager-selected items-center justify-center overflow-hidden">
-              <If when={session()?.photoUrl && !imageFailed()} else={<ActionIcon name="person" size={24} tone="managerSelected" />}>
+          <View
+            testID="nix-google-profile"
+            class="flex-row items-center gap-3 rounded-2xl border border-manager-line bg-manager-hover p-3"
+            style={duo() ? { backgroundColor: duo()!.okBg, borderColor: duo()!.okBorder } : undefined}
+          >
+            <View
+              class="w-12 h-12 rounded-full bg-manager-selected items-center justify-center overflow-hidden"
+              style={duo() ? { backgroundColor: duo()!.accent } : undefined}
+            >
+              <If when={session()?.photoUrl && !imageFailed()} else={
+                duo()
+                  ? <Text class="text-base font-bold" style={{ color: duo()!.accentText }}>{accountInitials()}</Text>
+                  : <ActionIcon name="person" size={24} tone="managerSelected" />
+              }>
                 <Image
                   src={session()?.photoUrl ?? ""}
                   class="w-12 h-12 rounded-full object-cover"
@@ -326,11 +405,11 @@ export function NixGoogleAccountSettings(props: { store: ReturnType<typeof creat
               </If>
             </View>
             <View class="flex-1 min-w-0 gap-0.5">
-              <Text class="text-foreground text-base font-semibold">{session()?.name}</Text>
+              <Text class="text-foreground text-base font-semibold" style={duo() ? { color: duo()!.text } : undefined}>{session()?.name}</Text>
               <If when={session()?.email && session()?.email !== session()?.name}>
-                <Text class="text-muted-foreground text-sm" style={{ numberOfLines: 1 }}>{session()?.email}</Text>
+                <Text class="text-muted-foreground text-sm" style={{ numberOfLines: 1, color: duo() ? duo()!.muted : undefined }}>{session()?.email}</Text>
               </If>
-              <Text class="text-[11px] text-muted-foreground">
+              <Text class="text-[11px] text-muted-foreground" style={duo() ? { color: duo()!.muted } : undefined}>
                 {localized("Google 账号已连接 · 仅手动备份", "Connected · Manual backup only", "Conectado com Google · Sincronização apenas manual")}
               </Text>
             </View>
@@ -348,60 +427,63 @@ export function NixGoogleAccountSettings(props: { store: ReturnType<typeof creat
             <ActionButton
               testID="nix-google-signout"
               compact={true}
+              kind="danger"
               label={localized("退出账号", "Sign out", "Sair da conta")}
               disabled={busy() || choosing() || clearingFor() !== "none"}
               onPress={() => beginSignOut()}
             />
           </View>
 
-          <View class="gap-1.5 rounded-xl border border-manager-line p-2.5">
-            <Text class="text-[11px] font-semibold text-muted-foreground">
-              {localized("可选手动备份与服务（从不自动上传）", "Optional manual backup & services (never automatic)", "Backup manual opcional e serviços (nunca automático)")}
-            </Text>
-            <View class="flex-row flex-wrap gap-2">
-              <ActionButton
-                compact={true}
-                label={store.googleHomePhase() === "devices"
-                  ? `Google Home · ${store.googleHomeDevices().length}`
-                  : "Google Home"}
-                disabled={busy()}
-                onPress={() => store.openGoogleHome()}
-              />
-              <ActionButton
-                compact={true}
-                kind="primary"
-                label={localized("保存备份", "Save backup", "Salvar backup")}
-                disabled={busy() || !store.ready()}
-                onPress={() => void backup(false)}
-              />
-              <ActionButton
-                compact={true}
-                label={localized("恢复备份", "Restore backup", "Restaurar backup")}
-                disabled={busy() || !store.ready()}
-                onPress={() => void backup(true)}
-              />
-              <If when={Object.keys(store.nixProfile()).length > 0}>
+          <If when={!duo()}>
+            <View class="gap-1.5 rounded-xl border border-manager-line p-2.5">
+              <Text class="text-[11px] font-semibold text-muted-foreground">
+                {localized("可选手动备份与服务（从不自动上传）", "Optional manual backup & services (never automatic)", "Backup manual opcional e serviços (nunca automático)")}
+              </Text>
+              <View class="flex-row flex-wrap gap-2">
                 <ActionButton
-                  testID="nix-google-save-profile"
                   compact={true}
-                  label={localized("同步个人资料", "Sync NIX profile", "Salvar perfil no Google")}
+                  label={store.googleHomePhase() === "devices"
+                    ? `Google Home · ${store.googleHomeDevices().length}`
+                    : "Google Home"}
                   disabled={busy()}
-                  onPress={() => void syncProfile(true)}
+                  onPress={() => store.openGoogleHome()}
                 />
-              </If>
-              <ActionButton
-                testID="nix-google-restore-profile"
-                compact={true}
-                label={localized("恢复个人资料", "Restore NIX profile", "Restaurar perfil do NIX")}
-                disabled={busy()}
-                onPress={() => void syncProfile(false)}
-              />
+                <ActionButton
+                  compact={true}
+                  kind="primary"
+                  label={localized("保存备份", "Save backup", "Salvar backup")}
+                  disabled={busy() || !store.ready()}
+                  onPress={() => void backup(false)}
+                />
+                <ActionButton
+                  compact={true}
+                  label={localized("恢复备份", "Restore backup", "Restaurar backup")}
+                  disabled={busy() || !store.ready()}
+                  onPress={() => void backup(true)}
+                />
+                <If when={Object.keys(store.nixProfile()).length > 0}>
+                  <ActionButton
+                    testID="nix-google-save-profile"
+                    compact={true}
+                    label={localized("同步个人资料", "Sync NIX profile", "Salvar perfil no Google")}
+                    disabled={busy()}
+                    onPress={() => void syncProfile(true)}
+                  />
+                </If>
+                <ActionButton
+                  testID="nix-google-restore-profile"
+                  compact={true}
+                  label={localized("恢复个人资料", "Restore NIX profile", "Restaurar perfil do NIX")}
+                  disabled={busy()}
+                  onPress={() => void syncProfile(false)}
+                />
+              </View>
             </View>
-          </View>
+          </If>
         </View>
       </If>
 
-      <If when={Object.keys(store.nixProfile()).length > 0}>
+      <If when={!duo() && Object.keys(store.nixProfile()).length > 0}>
         <SwitchRow
           icon="sparkle"
           label={localized("在 Gemini 中使用喜好", "Use preferences in Gemini", "Usar preferências no Gemini")}
@@ -492,6 +574,7 @@ export function NixGoogleAccountSettings(props: { store: ReturnType<typeof creat
         <Text
           role={failure() || (!status() && Boolean(store.nixProfileSyncError())) ? "alert" : undefined}
           class={failure() || (!status() && Boolean(store.nixProfileSyncError())) ? "text-destructive text-sm" : "text-muted-foreground text-sm"}
+          style={!(failure() || (!status() && Boolean(store.nixProfileSyncError()))) && duo() ? { color: duo()?.muted } : undefined}
         >
           {status() || `${localized("上次资料同步失败：", "Last profile sync failed: ", "Última sincronização do perfil falhou: ")}${store.nixProfileSyncError()}`}
         </Text>
@@ -499,10 +582,11 @@ export function NixGoogleAccountSettings(props: { store: ReturnType<typeof creat
 
       {/* Collapsible Technical Diagnostics (zero tokens or secrets) */}
       <View class="pt-1 gap-1.5">
-        <View class="flex-row items-center">
+        <View class={duo() ? "w-full" : "flex-row items-center"}>
           <ActionButton
             testID="nix-google-auth-diagnostics-toggle"
-            compact={true}
+            compact={!duo()}
+            fullWidth={Boolean(duo())}
             kind="quiet"
             label={showDiagnostics()
               ? localized("隐藏登录诊断", "Hide auth diagnostics", "Ocultar diagnóstico de autenticação")
@@ -511,25 +595,109 @@ export function NixGoogleAccountSettings(props: { store: ReturnType<typeof creat
           />
         </View>
         <If when={showDiagnostics()}>
-          <View class="rounded-xl border border-manager-line p-2.5 gap-1">
-            <Text class="text-xs font-semibold text-foreground">{diag().readinessLabelPt}</Text>
-            <Text class="text-[11px] text-muted-foreground">{`Pacote: ${diag().packageName ?? "Indisponível"} · Edição: ${release.editionName}`}</Text>
-            <Text class="text-[11px] text-muted-foreground">{`Projeto Firebase: ${diag().projectId ?? "Não configurado"} · Web Client ID: ${diag().webClientIdMasked ?? "Ausente"}`}</Text>
-            <Text class="text-[11px] text-muted-foreground">{`Pacote no google-services.json: ${diag().exactPackageRegistered ? "Registrado" : "Pendente de registro no Firebase Console"}`}</Text>
-            <Text class="text-[11px] text-muted-foreground">{`Android SDK: ${diag().sdkInt ?? "—"} · Credential Manager: ${diag().credentialManagerAvailable === true ? "Ativo" : diag().credentialManagerAvailable === false ? "Indisponível" : "—"}`}</Text>
-            <Text class="text-[11px] text-muted-foreground">{`Google Play Services: ${diag().gmsAvailable === true ? `Ativo (${diag().gmsVersionName || "instalado"})` : diag().gmsAvailable === false ? "Ausente/desativado" : "—"} · Rede: ${diag().networkOnline === true ? "Online" : diag().networkOnline === false ? "Offline" : "—"}`}</Text>
+          <View
+            class="rounded-xl border border-manager-line p-3 gap-1"
+            style={duo() ? { backgroundColor: duo()?.surfaceInset, borderColor: duo()?.border } : undefined}
+          >
+            <Text class="text-xs font-semibold text-foreground" style={duo() ? { color: duo()?.text } : undefined}>{diag().readinessLabelPt}</Text>
+            <Text class="text-[11px] text-muted-foreground" style={duo() ? { color: duo()?.muted } : undefined}>{`Pacote: ${diag().packageName ?? "Indisponível"} · Edição: ${release.editionName}`}</Text>
+            <Text class="text-[11px] text-muted-foreground" style={duo() ? { color: duo()?.muted } : undefined}>{`Projeto Firebase: ${diag().projectId ?? "Não configurado"} · Web Client ID: ${diag().webClientIdMasked ?? "Ausente"}`}</Text>
+            <Text class="text-[11px] text-muted-foreground" style={duo() ? { color: duo()?.muted } : undefined}>{`Pacote no google-services.json: ${diag().exactPackageRegistered ? "Registrado" : "Pendente de registro no Firebase Console"}`}</Text>
+            <Text class="text-[11px] text-muted-foreground" style={duo() ? { color: duo()?.muted } : undefined}>{`Android SDK: ${diag().sdkInt ?? "—"} · Credential Manager: ${diag().credentialManagerAvailable === true ? "Ativo" : diag().credentialManagerAvailable === false ? "Indisponível" : "—"}`}</Text>
+            <Text class="text-[11px] text-muted-foreground" style={duo() ? { color: duo()?.muted } : undefined}>{`Google Play Services: ${diag().gmsAvailable === true ? `Ativo (${diag().gmsVersionName || "instalado"})` : diag().gmsAvailable === false ? "Ausente/desativado" : "—"} · Rede: ${diag().networkOnline === true ? "Online" : diag().networkOnline === false ? "Offline" : "—"}`}</Text>
             <If when={Boolean(diag().signingCertSha1)}>
-              <Text class="text-[11px] text-muted-foreground">{`SHA-1 do APK: ${diag().signingCertSha1} (${diag().signingCertMatched === true ? "registrado" : "não registrado no OAuth Android"})`}</Text>
+              <Text class="text-[11px] text-muted-foreground" style={duo() ? { color: duo()?.muted } : undefined}>{`SHA-1 do APK: ${diag().signingCertSha1} (${diag().signingCertMatched === true ? "registrado" : "não registrado no OAuth Android"})`}</Text>
             </If>
             <If when={Boolean(diag().signingCertSha256)}>
-              <Text class="text-[11px] text-muted-foreground">{`SHA-256 do APK: ${diag().signingCertSha256}`}</Text>
+              <Text class="text-[11px] text-muted-foreground" style={duo() ? { color: duo()?.muted } : undefined}>{`SHA-256 do APK: ${diag().signingCertSha256}`}</Text>
             </If>
             <If when={Boolean(diag().lastErrorCode)}>
-              <Text class="text-[11px] text-muted-foreground">{`Último código técnico: ${diag().lastErrorCode}${diag().lastTechnicalDetail ? ` (${diag().lastTechnicalDetail})` : ""}`}</Text>
+              <Text class="text-[11px] text-muted-foreground" style={duo() ? { color: duo()?.muted } : undefined}>{`Último código técnico: ${diag().lastErrorCode}${diag().lastTechnicalDetail ? ` (${diag().lastTechnicalDetail})` : ""}`}</Text>
             </If>
           </View>
         </If>
       </View>
     </SettingsCard>
+
+    {/* Dedicated Cloud Backup Card in Duo mode (honest manual Firebase backup, zero fake Drive toggle) */}
+    <If when={duo()}>
+      {(p) => (
+        <SettingsCard
+          icon="cloud"
+          title={localized("备份", "Backup", "Backup")}
+          badge={session()
+            ? localized("手动可用", "Manual ready", "Manual · pronto")
+            : localized("未登录", "Sign in first", "Entre para ativar")}
+          badgeTone={session() ? "ok" : "neutral"}
+          description={localized(
+            "手动保存或恢复偏好设置和 NIX 资料到关联的 Google 账号。不会在后台自动上传。",
+            "Manually save or restore preferences and your NIX profile with your signed-in Google account. Nothing is uploaded automatically.",
+            "Salve ou restaure preferências e perfil na sua conta Google quando quiser. O backup é sempre manual (não há envio automático ao Google Drive nesta versão).",
+          )}
+        >
+          <If when={Boolean(session())}>
+            <View class="gap-2">
+              <View class="flex-row flex-wrap gap-2">
+                <ActionButton
+                  compact={true}
+                  kind="primary"
+                  label={localized("保存备份", "Save backup", "Salvar backup")}
+                  disabled={busy() || !store.ready()}
+                  onPress={() => void backup(false)}
+                />
+                <ActionButton
+                  compact={true}
+                  label={localized("恢复备份", "Restore backup", "Restaurar backup")}
+                  disabled={busy() || !store.ready()}
+                  onPress={() => void backup(true)}
+                />
+                <ActionButton
+                  compact={true}
+                  label={store.googleHomePhase() === "devices"
+                    ? `Google Home · ${store.googleHomeDevices().length}`
+                    : "Google Home"}
+                  disabled={busy()}
+                  onPress={() => store.openGoogleHome()}
+                />
+              </View>
+              <View class="flex-row flex-wrap gap-2">
+                <If when={Object.keys(store.nixProfile()).length > 0}>
+                  <ActionButton
+                    testID="nix-google-save-profile"
+                    compact={true}
+                    label={localized("同步个人资料", "Sync NIX profile", "Salvar perfil no Google")}
+                    disabled={busy()}
+                    onPress={() => void syncProfile(true)}
+                  />
+                </If>
+                <ActionButton
+                  testID="nix-google-restore-profile"
+                  compact={true}
+                  label={localized("恢复个人资料", "Restore NIX profile", "Restaurar perfil do NIX")}
+                  disabled={busy()}
+                  onPress={() => void syncProfile(false)}
+                />
+              </View>
+            </View>
+          </If>
+          <If when={Object.keys(store.nixProfile()).length > 0}>
+            <SwitchRow
+              icon="sparkle"
+              label={localized("在 Gemini 中使用喜好", "Use preferences in Gemini", "Usar preferências no Gemini")}
+              checked={store.nixProfileUseInGemini()}
+              disabled={busy()}
+              onChange={enabled => void run(async () => store.rememberNixProfile(store.nixProfile(), enabled))}
+            />
+          </If>
+          <View class="flex-row items-center gap-2 pt-1">
+            <ActionIcon name="shield" size={15} color={p().muted} />
+            <Text class="text-xs" style={{ color: p().muted }}>
+              Seus dados continuam sob seu controle.
+            </Text>
+          </View>
+        </SettingsCard>
+      )}
+    </If>
+    </View>
   );
 }

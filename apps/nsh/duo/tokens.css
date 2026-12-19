@@ -1,0 +1,177 @@
+@font-face {
+  font-family: AmberRound;
+  src: url("assets/Fredoka-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: AmberRound;
+  src: url("assets/Fredoka-Bold.ttf") format("truetype");
+  font-weight: 700;
+  font-display: swap;
+}
+
+/* Tokens compartilhados do design system NIX & Amber (Android Duo) */
+#nix-welcome .na-phone {
+  --na-font: AmberRound, "Segoe UI", system-ui, sans-serif;
+  --na-body-font: "Segoe UI", system-ui, -apple-system, sans-serif;
+
+  /* Geometria e áreas de toque (>= 48dp) */
+  --r-card: 20px;
+  --r-card-lg: 26px;
+  --r-btn: 14px;
+  --r-tile: 14px;
+  --r-pill: 999px;
+  --touch-min: 48px;
+  --border-w: 1px;
+  --icon-stroke: 1.65;
+
+  /* Tempos e curvas oficiais das referências */
+  --drawer-w: min(86%, 360px);
+  --t-drawer: 400ms;
+  --ease-drawer: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --t-scrim: 300ms;
+  --blur-drawer: 14px;
+  --blur-glass: 12px;
+  --t-cascade: 500ms;
+  --cascade-y: 14px;
+  --t-enter: 350ms;
+  --enter-y: 10px;
+  --t-switch: 250ms;
+  --t-halo-a: 4s;
+  --t-halo-b: 6s;
+  --t-pulse: 2s;
+  --t-ring: 3s;
+  --t-typing: 1.1s;
+  --t-float: 5s;
+
+  /* Estado dinâmico de aparência */
+  --light-color: #f384ac;
+  --light-ink: #070408;
+  --na-glow: 0.66;
+  --na-scale: 1;
+  --night-dim: 1;
+
+  /* Paleta padrão: Amber Rosé (#F7C3D6) */
+  --acc: #f7c3d6;
+  --acc-strong: #e8789f;
+  --acc-ink: #2c121e;
+  --na-accent: #f7c3d6;
+  --na-eye: #f8b3c9;
+  --na-eye-top: #fff7fa;
+  --na-eye-mid: #ffdfeb;
+  --na-near: 255 208 225;
+  --na-far: 255 154 189;
+  --na-blush: #f692b0;
+  --txt: #fbe9f1;
+  --mut: #c9a8b8;
+  --line: rgba(247, 195, 214, 0.20);
+  --line-strong: rgba(247, 195, 214, 0.56);
+  --glass-bg: linear-gradient(145deg, rgba(255, 255, 255, 0.11), rgba(255, 255, 255, 0.035)),
+    color-mix(in srgb, var(--light-color) 7%, rgba(16, 12, 18, 0.72));
+  --glass-card: linear-gradient(145deg, rgba(255, 255, 255, 0.10), rgba(255, 255, 255, 0.03)),
+    color-mix(in srgb, var(--light-color) 6%, rgba(20, 14, 21, 0.74));
+  --glass-strong: linear-gradient(160deg, color-mix(in srgb, var(--light-color) 10%, rgba(28, 19, 25, 0.92)), rgba(11, 8, 12, 0.95));
+  --glass-input: color-mix(in srgb, var(--light-color) 6%, rgba(14, 10, 16, 0.84));
+  --sel-bg: linear-gradient(145deg, rgba(111, 79, 108, 0.82), rgba(63, 43, 61, 0.88));
+  --tile-bg: linear-gradient(145deg, rgba(122, 85, 112, 0.84), rgba(78, 53, 72, 0.88));
+  --pill-bg: linear-gradient(135deg, #c76b8f, #f7c3d6);
+  --pill-ink: #2c121e;
+  --pill-shadow: rgba(247, 195, 214, 0.36);
+  --orb-bg: rgba(128, 72, 98, 0.62);
+  --ok: #7fe0a0;
+  --warn: #efd39a;
+  --danger: #ffa4ad;
+  --header-grad: linear-gradient(180deg, rgba(11, 8, 12, 0.78) 0%, rgba(11, 8, 12, 0.28) 72%, transparent 100%);
+  color: var(--txt);
+  color-scheme: dark;
+}
+
+/* Paleta Amber Dourado (#EFD39A) */
+#nix-welcome .na-phone[data-theme="gold"] {
+  --acc: #efd39a;
+  --acc-strong: #e69a34;
+  --acc-ink: #3a2410;
+  --na-accent: #efd39a;
+  --na-eye: #ffe774;
+  --na-eye-top: #fff8e2;
+  --na-eye-mid: #fff3bd;
+  --na-near: 255 229 145;
+  --na-far: 255 205 100;
+  --na-blush: #ffa290;
+  --txt: #eee4d8;
+  --mut: #bda98e;
+  --line: rgba(239, 211, 154, 0.22);
+  --line-strong: rgba(239, 211, 154, 0.58);
+  --glass-bg: linear-gradient(145deg, rgba(255, 255, 255, 0.11), rgba(255, 255, 255, 0.035)),
+    color-mix(in srgb, var(--light-color) 7%, rgba(24, 18, 15, 0.72));
+  --glass-card: linear-gradient(145deg, rgba(255, 255, 255, 0.10), rgba(255, 255, 255, 0.03)),
+    color-mix(in srgb, var(--light-color) 6%, rgba(28, 21, 18, 0.76));
+  --glass-strong: linear-gradient(160deg, color-mix(in srgb, var(--light-color) 9%, rgba(42, 31, 25, 0.93)), rgba(18, 13, 11, 0.96));
+  --glass-input: color-mix(in srgb, var(--light-color) 6%, rgba(22, 16, 13, 0.85));
+  --sel-bg: linear-gradient(145deg, rgba(146, 104, 42, 0.56), rgba(76, 54, 24, 0.72));
+  --tile-bg: linear-gradient(145deg, rgba(107, 84, 40, 0.76), rgba(66, 51, 28, 0.88));
+  --pill-bg: linear-gradient(135deg, #c98a3e, #efd39a);
+  --pill-ink: #3a2410;
+  --pill-shadow: rgba(239, 211, 154, 0.36);
+  --orb-bg: rgba(107, 84, 40, 0.68);
+  --header-grad: linear-gradient(180deg, rgba(20, 14, 11, 0.80) 0%, rgba(20, 14, 11, 0.28) 72%, transparent 100%);
+}
+
+/* Paleta NIX Lilás */
+#nix-welcome .na-phone[data-theme="ai"] {
+  --acc: #cabaff;
+  --acc-strong: #9c83ff;
+  --acc-ink: #1e1336;
+  --na-accent: #cabaff;
+  --na-eye: #baaaff;
+  --na-eye-top: #faf9ff;
+  --na-eye-mid: #e5dfff;
+  --na-near: 215 206 255;
+  --na-far: 174 150 255;
+  --na-blush: #ed9cbf;
+  --txt: #f5efff;
+  --mut: #b9aed4;
+  --line: rgba(202, 186, 255, 0.22);
+  --line-strong: rgba(202, 186, 255, 0.58);
+  --glass-bg: linear-gradient(145deg, rgba(255, 255, 255, 0.11), rgba(255, 255, 255, 0.035)),
+    color-mix(in srgb, var(--light-color) 8%, rgba(15, 13, 28, 0.72));
+  --glass-card: linear-gradient(145deg, rgba(255, 255, 255, 0.10), rgba(255, 255, 255, 0.03)),
+    color-mix(in srgb, var(--light-color) 7%, rgba(19, 17, 34, 0.75));
+  --glass-strong: linear-gradient(160deg, color-mix(in srgb, var(--light-color) 11%, rgba(27, 22, 46, 0.93)), rgba(11, 9, 20, 0.96));
+  --glass-input: color-mix(in srgb, var(--light-color) 6%, rgba(13, 12, 24, 0.86));
+  --sel-bg: linear-gradient(145deg, rgba(96, 75, 156, 0.80), rgba(50, 39, 90, 0.88));
+  --tile-bg: linear-gradient(145deg, rgba(96, 77, 154, 0.82), rgba(56, 44, 96, 0.88));
+  --pill-bg: linear-gradient(135deg, #7c5ce0, #a78bfa);
+  --pill-ink: #ffffff;
+  --pill-shadow: rgba(167, 139, 250, 0.42);
+  --orb-bg: rgba(94, 72, 156, 0.64);
+  --header-grad: linear-gradient(180deg, rgba(10, 9, 20, 0.80) 0%, rgba(10, 9, 20, 0.28) 72%, transparent 100%);
+}
+
+/* Paleta NIX Azul */
+#nix-welcome .na-phone[data-theme="ai"][data-blue] {
+  --acc: #9fd7ff;
+  --acc-strong: #549ffc;
+  --acc-ink: #0f2036;
+  --na-accent: #9fd7ff;
+  --na-eye: #87c2ff;
+  --na-eye-top: #f2faff;
+  --na-eye-mid: #d3efff;
+  --na-near: 192 233 255;
+  --na-far: 112 184 255;
+  --txt: #edf7ff;
+  --mut: #a3c2db;
+  --line: rgba(159, 215, 255, 0.24);
+  --line-strong: rgba(159, 215, 255, 0.58);
+  --sel-bg: linear-gradient(145deg, rgba(50, 86, 134, 0.80), rgba(28, 49, 82, 0.88));
+  --tile-bg: linear-gradient(145deg, rgba(58, 96, 148, 0.82), rgba(32, 56, 92, 0.88));
+  --pill-bg: linear-gradient(135deg, #2d78d8, #7cc4ff);
+  --pill-ink: #0c1b2e;
+  --pill-shadow: rgba(124, 196, 255, 0.40);
+  --orb-bg: rgba(54, 96, 146, 0.66);
+}
+
+#nix-welcome .na-phone[data-night="true"] {
+  --night-dim: 0.42;
+}

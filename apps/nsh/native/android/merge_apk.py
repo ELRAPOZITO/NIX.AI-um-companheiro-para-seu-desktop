@@ -100,7 +100,7 @@ def merge(original, dex, out, application, backup, orientation, permissions=()):
             linux_sources[NORA_LICENSE] = runtime / "llama.cpp-LICENSE"
         duo = Path(__file__).resolve().parents[2] / "duo"
         if duo.is_dir():
-            for rel in ("index.html", "amber.js", "luz.css", "aparencia.css", "assets/Fredoka-Bold.ttf",
+            for rel in ("index.html", "amber.js", "tokens.css", "luz.css", "aparencia.css", "assets/Fredoka-Bold.ttf",
                         "assets/Fredoka-Regular.ttf", "assets/Fredoka-OFL.txt", "assets/Lucide-LICENSE.txt"):
                 linux_sources["assets/duo/" + rel] = duo / rel
         for item in src.infolist():

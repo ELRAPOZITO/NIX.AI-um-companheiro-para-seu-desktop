@@ -8,6 +8,7 @@ import { formatNixWeatherVoiceSummary } from "../nix-weather";
 import type { createAppStore } from "../store";
 import { ActionButton, LoadingIndicator, Panel, SelectField, SwitchRow, TextField } from "./Controls";
 import { SettingsCard } from "./SettingsControls";
+import { duoThemeContext, type DuoPalette } from "./duo-theme";
 import { NixPrismGame } from "./NixPrismGame";
 import { NixAnimationLibrary } from "./NixAnimationLibrary";
 
@@ -220,16 +221,33 @@ export function NixNotificationReaderSettings(props: { store: Store }) {
   </SettingsCard>;
 }
 
-export function NixGoogleCalendarSettings(props: { store: Store }) {
+export function NixGoogleCalendarSettings(props: { store: Store; duoTheme?: DuoPalette }) {
   const store = props.store;
+  const duo = () => props.duoTheme ?? duoThemeContext();
   const android = platform.os === "android";
   const permission = () => store.nixAndroidCalendarPermission();
   const googleCalendars = () => store.nixGoogleCalendars().filter((item) => item.isGoogle);
   const config = () => store.nixGoogleCalendarConfig();
   const pendingCount = () => store.nixGoogleCalendarPendingCount();
   const busy = () => store.nixGoogleCalendarBusy();
+  const calendarBadge = () =>
+    !android
+      ? localized("仅 Android", "Android only", "Somente Android")
+      : permission() === "granted"
+        ? localized("已允许", "Allowed", "Permitido")
+        : permission() === "denied"
+          ? localized("已拒绝", "Denied", "Permissão negada")
+          : localized("需要权限", "Permission required", "Requer permissão");
+  const calendarBadgeTone = (): "neutral" | "ok" | "warn" =>
+    !android ? "neutral" : permission() === "granted" ? "ok" : "warn";
 
-  return <SettingsCard icon="clock" title={t("nixGoogleCalendarTitle")} description={t("nixGoogleCalendarDescription")}>
+  return <SettingsCard
+    icon="clock"
+    title={t("nixGoogleCalendarTitle")}
+    badge={duo() ? calendarBadge() : undefined}
+    badgeTone={calendarBadgeTone()}
+    description={t("nixGoogleCalendarDescription")}
+  >
     <If when={!android}>
       <Text class="text-muted-foreground text-xs">{t("nixGoogleCalendarUnsupported")}</Text>
       <ActionButton
@@ -241,13 +259,14 @@ export function NixGoogleCalendarSettings(props: { store: Store }) {
     </If>
     <If when={android}>
       <If when={permission() !== "granted"}>
-        <View class="gap-2 items-start">
+        <View class={duo() ? "gap-2.5" : "gap-2 items-start"}>
           <If when={permission() === "denied"}>
-            <Text class="text-muted-foreground text-xs">{t("nixGoogleCalendarPermissionDenied")}</Text>
+            <Text class="text-muted-foreground text-xs" style={duo() ? { color: duo()!.muted } : undefined}>{t("nixGoogleCalendarPermissionDenied")}</Text>
           </If>
           <ActionButton
             testID="nix-google-calendar-permission"
-            compact={true}
+            compact={!duo()}
+            fullWidth={Boolean(duo())}
             kind="primary"
             label={t("nixGoogleCalendarPermissionGrant")}
             disabled={busy()}
@@ -278,7 +297,7 @@ export function NixGoogleCalendarSettings(props: { store: Store }) {
           />
         </If>
         <If when={!busy() && googleCalendars().length === 0}>
-          <Text class="text-muted-foreground text-xs">{t("nixGoogleCalendarEmpty")}</Text>
+          <Text class="text-muted-foreground text-xs" style={duo() ? { color: duo()?.muted } : undefined}>{t("nixGoogleCalendarEmpty")}</Text>
         </If>
         <View class="flex-row flex-wrap gap-2">
           <ActionButton
@@ -308,7 +327,7 @@ export function NixGoogleCalendarSettings(props: { store: Store }) {
         <LoadingIndicator inline={true} label={localized("正在同步 Google 日历…", "Syncing Google Calendar…", "Sincronizando com o Google Agenda…")} />
       </If>
       <If when={Boolean(store.nixGoogleCalendarStatus()) && !busy()}>
-        <Text testID="nix-google-calendar-status" class="text-foreground text-xs">{store.nixGoogleCalendarStatus()}</Text>
+        <Text testID="nix-google-calendar-status" class="text-foreground text-xs" style={duo() ? { color: duo()?.text } : undefined}>{store.nixGoogleCalendarStatus()}</Text>
       </If>
       <If when={Boolean(store.nixGoogleCalendarError())}>
         <Text role="alert" class="text-destructive text-xs">{store.nixGoogleCalendarError()}</Text>

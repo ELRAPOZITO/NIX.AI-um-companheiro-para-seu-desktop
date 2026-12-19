@@ -10,6 +10,7 @@ import { ActionIcon, ApplianceIcon, PowerIconButton, type ActionIconName } from 
 import { MijiaBrandIcon, HomeAssistantBrandIcon } from "./brand-icons";
 import { XiaomiVideoLoginFlow } from "./XiaomiVideoLoginFlow";
 import { NixGoogleHomeSettings } from "./NixGoogleHomeSettings";
+import { duoThemeContext } from "./duo-theme";
 import type {
   ChoiceControlPrimitive,
   RangeControlPrimitive,
@@ -3699,24 +3700,60 @@ export function HomeSpaceView(props: {
         <If
           when={props.store.homeLoading()}
           else={
-            <Scroll class="flex-1" contentClass="grow justify-center p-6">
-              <View class="max-w-lg mx-auto rounded-3xl border border-border bg-card p-6 items-center gap-4">
-                <ApplianceIcon kind="light" active={true} size="lg" />
-                <Text class="text-foreground text-xl font-bold text-center">
+            <Scroll class="flex-1" contentClass="grow justify-center p-4">
+              <View
+                class={duoThemeContext() ? "w-full max-w-lg mx-auto rounded-[28px] border p-6 items-center gap-4" : "max-w-lg mx-auto rounded-3xl border border-border bg-card p-6 items-center gap-4"}
+                style={duoThemeContext() ? {
+                  backgroundColor: duoThemeContext()?.surface,
+                  borderColor: duoThemeContext()?.border,
+                } : undefined}
+              >
+                <If when={duoThemeContext()} else={<ApplianceIcon kind="light" active={true} size="lg" />}>
+                  {(p) => (
+                    <View
+                      class="w-20 h-20 rounded-full items-center justify-center border"
+                      style={{
+                        backgroundColor: p().accentSoft,
+                        borderColor: p().accentLine,
+                      }}
+                    >
+                      <View
+                        class="rounded-2xl items-center justify-center border"
+                        style={{
+                          width: 52,
+                          height: 52,
+                          backgroundColor: p().tileBg,
+                          borderColor: p().tileBorder,
+                        }}
+                      >
+                        <ApplianceIcon kind="light" active={true} size="md" />
+                      </View>
+                    </View>
+                  )}
+                </If>
+                <Text
+                  class="text-foreground text-xl font-bold text-center"
+                  style={duoThemeContext() ? { color: duoThemeContext()?.text } : undefined}
+                >
                   {t("noHomeSourceEnabledTitle")}
                 </Text>
-                <Text class="text-muted-foreground text-sm text-center">
+                <Text
+                  class="text-muted-foreground text-sm text-center"
+                  style={duoThemeContext() ? { color: duoThemeContext()?.muted, lineHeight: 20 } : undefined}
+                >
                   {t("noHomeSourceEnabledDesc")}
                 </Text>
-                <View class="flex-row items-center gap-3 flex-wrap justify-center mt-1">
+                <View class={duoThemeContext() ? "w-full gap-2.5 mt-1" : "flex-row items-center gap-3 flex-wrap justify-center mt-1"}>
                   <ActionButton
                     testID="home-empty-open-services"
                     kind="primary"
+                    fullWidth={Boolean(duoThemeContext())}
                     label={t("openServiceBinding")}
                     onPress={() => props.store.setHomeSubView("services")}
                   />
                   <ActionButton
                     testID="home-empty-enable-sim"
+                    fullWidth={Boolean(duoThemeContext())}
                     label={t("enableFullHouseDemo")}
                     onPress={() => void props.store.setHomeSourceEnabled("simulation", true)}
                   />
@@ -4345,6 +4382,14 @@ export function HomeSpaceView(props: {
         ? "w-full shrink-0 min-h-16 rounded-2xl border border-ring bg-card px-3 py-2.5 flex-row items-center gap-3 active:opacity-80"
         : "w-full shrink-0 min-h-16 rounded-2xl border border-border bg-card px-3 py-2.5 flex-row items-center gap-3 active:opacity-80";
 
+    const serviceTabStyle = (id: HomeSourceId | "google_home") => {
+      const p = duoThemeContext();
+      if (!p) return undefined;
+      return activeServiceTab() === id
+        ? { backgroundColor: p.accentSoft, borderColor: p.accent }
+        : { backgroundColor: p.surface, borderColor: p.border };
+    };
+
     const serviceIconBoxClass = () =>
       "w-10 h-10 rounded-xl bg-muted border border-border items-center justify-center overflow-hidden shrink-0";
 
@@ -4352,8 +4397,8 @@ export function HomeSpaceView(props: {
       <View
         class={
           isWide()
-            ? "flex-1 flex-row gap-3.5 min-h-0 bg-background"
-            : "flex-1 flex-col gap-3 min-h-0 bg-background"
+            ? (duoThemeContext() ? "flex-1 flex-row gap-3.5 min-h-0" : "flex-1 flex-row gap-3.5 min-h-0 bg-background")
+            : (duoThemeContext() ? "flex-1 flex-col gap-3 min-h-0" : "flex-1 flex-col gap-3 min-h-0 bg-background")
         }
       >
         {/* Left Column: Home Services List */}
@@ -4374,6 +4419,7 @@ export function HomeSpaceView(props: {
             selected={activeServiceTab() === "google_home"}
             onPress={() => activeServiceTab.set("google_home")}
             class={serviceTabClass("google_home")}
+            style={serviceTabStyle("google_home")}
           >
             <View class={serviceIconBoxClass()}>
               <ActionIcon name="house" size={20} tone="foreground" />
@@ -4409,6 +4455,7 @@ export function HomeSpaceView(props: {
             selected={activeServiceTab() === "direct_miot"}
             onPress={() => activeServiceTab.set("direct_miot")}
             class={serviceTabClass("direct_miot")}
+            style={serviceTabStyle("direct_miot")}
           >
             <MijiaBrandIcon size={40} class={serviceIconBoxClass()} />
             <View class="flex-1 min-w-0 gap-1 items-start justify-center">
@@ -4462,6 +4509,7 @@ export function HomeSpaceView(props: {
             selected={activeServiceTab() === "external_ha"}
             onPress={() => activeServiceTab.set("external_ha")}
             class={serviceTabClass("external_ha")}
+            style={serviceTabStyle("external_ha")}
           >
             <HomeAssistantBrandIcon size={40} class={serviceIconBoxClass()} />
             <View class="flex-1 min-w-0 gap-1 items-start justify-center">
@@ -4497,6 +4545,7 @@ export function HomeSpaceView(props: {
             selected={activeServiceTab() === "simulation"}
             onPress={() => activeServiceTab.set("simulation")}
             class={serviceTabClass("simulation")}
+            style={serviceTabStyle("simulation")}
           >
             <View class={serviceIconBoxClass()}>
               <ActionIcon name="display" size={20} tone="foreground" />
@@ -4666,9 +4715,13 @@ export function HomeSpaceView(props: {
                         disabled={props.store.homeLoggingIn()}
                         onPress={() => void loginXiaomi()}
                         hitSlop={4}
-                        class="min-w-24 min-h-9 px-3.5 rounded-xl bg-primary items-center justify-center shrink-0 active:opacity-80 disabled:opacity-40"
+                        class="min-w-24 min-h-11 px-3.5 rounded-xl bg-primary items-center justify-center shrink-0 active:opacity-80 disabled:opacity-40"
+                        style={duoThemeContext() ? { backgroundColor: duoThemeContext()?.accent } : undefined}
                       >
-                        <Text class="text-primary-foreground text-xs font-semibold">
+                        <Text
+                          class="text-primary-foreground text-xs font-semibold"
+                          style={duoThemeContext() ? { color: duoThemeContext()?.accentText } : undefined}
+                        >
                           {props.store.homeLoggingIn()
                             ? t("waitingForXiaomiAuthorization")
                             : t("signInToXiaomiHome")}
@@ -4949,7 +5002,7 @@ export function HomeSpaceView(props: {
   };
 
   return (
-    <View class="flex-1 bg-background" style={{ minHeight: 0 }}>
+    <View class={duoThemeContext() ? "flex-1" : "flex-1 bg-background"} style={{ minHeight: 0 }}>
       <RetainedPage active={subView() === "devices" && !inspectedAppliance()}>
         {renderDevicesSubView()}
       </RetainedPage>

@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.hardware.Sensor;
 import android.hardware.SensorEvent;
@@ -28,6 +29,8 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyStore;
 import java.util.Collections;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import javax.crypto.Cipher;
@@ -47,7 +50,11 @@ final class NixDuo extends WebView implements SensorEventListener {
     private final Method emit;
     private final SensorManager sensors;
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
-    private volatile HttpsURLConnection active;
+    private final Object requestLock=new Object();
+    private final Object secretLock=new Object();
+    private final Set<Long> cancelledIds=new HashSet<>();
+    private HttpsURLConnection active;
+    private long activeRequestId;
     private boolean closed, tracking, asking;
     private float last=-1;
     private volatile String photo="";
@@ -110,7 +117,7 @@ final class NixDuo extends WebView implements SensorEventListener {
                 if(url.startsWith(ORIGIN)){
                     String path=url.substring(ORIGIN.length());
                     if(path.equals("profile.jpg?rev="+revision))return profileImage();
-                    if(path.matches("index[.]html|amber[.]js|aparencia[.]css|luz[.]css|assets/Fredoka-(Regular|Bold)[.]ttf")){
+                    if(path.matches("index[.]html|amber[.]js|tokens[.]css|aparencia[.]css|luz[.]css|assets/Fredoka-(Regular|Bold)[.]ttf")){
                         String type=path.endsWith("js")?"text/javascript":path.endsWith("css")?"text/css":path.endsWith("ttf")?"font/ttf":"text/html";
                         try{
                             return new WebResourceResponse(type,"UTF-8",200,"OK",Collections.singletonMap("Content-Security-Policy",
@@ -173,8 +180,8 @@ final class NixDuo extends WebView implements SensorEventListener {
             }
         }
         if(Build.VERSION.SDK_INT>=30){
-            android.graphics.Insets bars=in.getInsets(WindowInsets.Type.systemGestures());
-            l=Math.max(l,bars.left);r=Math.max(r,bars.right);b=Math.max(b,bars.bottom);
+            android.graphics.Insets bars=in.getInsets(WindowInsets.Type.systemBars());
+            l=Math.max(l,bars.left);t=Math.max(t,bars.top);r=Math.max(r,bars.right);b=Math.max(b,bars.bottom);
         }
         float dp=getResources().getDisplayMetrics().density;
         String next=Math.round(l/dp)+","+Math.round(t/dp)+","+Math.round(r/dp)+","+Math.round(b/dp);
@@ -206,12 +213,18 @@ final class NixDuo extends WebView implements SensorEventListener {
             switch(data.optString("action")){
                 case "ready":
                     deliver("{\"type\":\"hardware\",\"htp\":"+NixNora.supportsHtp(owner)+"}");
+                    deliverAppInfo();
+                    deliverNvidiaKeyStatus(null);
                     emit.invoke(context,"command",Collections.singletonMap("data",json));return;
                 case "search":
                     owner.startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://www.google.com/search?q="+Uri.encode(data.optString("text")))));return;
                 case "minimize":owner.moveTaskToBack(true);return;
                 case "sensor":steps(data.optBoolean("enable"));return;
                 case "key":configureKey();return;
+                case "saveKey":saveNvidiaKey(data.optString("token"));return;
+                case "removeKey":removeNvidiaKey();return;
+                case "useUltra":activateUltra();return;
+                case "cancelUltra":cancelUltra(data.optLong("id"));return;
                 case "ultra":worker.execute(()->ask(data));return;
                 default:emit.invoke(context,"command",Collections.singletonMap("data",json));
             }
@@ -254,50 +267,174 @@ final class NixDuo extends WebView implements SensorEventListener {
     }
     @Override public void onAccuracyChanged(Sensor sensor,int accuracy){}
 
-    private SecretKey key()throws Exception{
+    private SecretKey key(boolean regenerateOnInvalid)throws Exception{
         KeyStore ks=KeyStore.getInstance("AndroidKeyStore");ks.load(null);
-        if(ks.containsAlias(KEY))return (SecretKey)ks.getKey(KEY,null);
+        if(ks.containsAlias(KEY)){
+            try{
+                SecretKey existing=(SecretKey)ks.getKey(KEY,null);
+                if(existing!=null)return existing;
+            }catch(Exception ex){
+                if(!regenerateOnInvalid)throw ex;
+            }
+            if(regenerateOnInvalid){
+                try{ks.deleteEntry(KEY);}catch(Exception ignored){}
+            }else{
+                throw new java.security.UnrecoverableKeyException("Chave indisponível no Android Keystore");
+            }
+        }
         KeyGenerator gen=KeyGenerator.getInstance("AES","AndroidKeyStore");
         gen.init(new KeyGenParameterSpec.Builder(KEY,KeyProperties.PURPOSE_ENCRYPT|KeyProperties.PURPOSE_DECRYPT)
             .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build());
         return gen.generateKey();
     }
+    private void writeSecretToken(String token)throws Exception{
+        synchronized(secretLock){
+            android.content.SharedPreferences prefs=owner.getSharedPreferences("duo-secrets",0);
+            Cipher c=Cipher.getInstance("AES/GCM/NoPadding");
+            try{
+                c.init(Cipher.ENCRYPT_MODE,key(true));
+            }catch(java.security.GeneralSecurityException ex){
+                try{KeyStore ks=KeyStore.getInstance("AndroidKeyStore");ks.load(null);ks.deleteEntry(KEY);}catch(Exception ignored){}
+                c.init(Cipher.ENCRYPT_MODE,key(true));
+            }
+            String ivB64=Base64.encodeToString(c.getIV(),Base64.NO_WRAP);
+            String ctB64=Base64.encodeToString(c.doFinal(token.getBytes(StandardCharsets.UTF_8)),Base64.NO_WRAP);
+            if(!prefs.edit().putString("payload",ivB64+":"+ctB64).remove("iv").remove("token").commit())throw new IOException();
+        }
+    }
+    private String readSecretToken()throws Exception{
+        synchronized(secretLock){
+            android.content.SharedPreferences prefs=owner.getSharedPreferences("duo-secrets",0);
+            String payload=prefs.getString("payload",null);
+            String ivB64, ctB64;
+            if(payload!=null&&payload.indexOf(':')>0){
+                int sep=payload.indexOf(':');
+                ivB64=payload.substring(0,sep);
+                ctB64=payload.substring(sep+1);
+            }else{
+                ivB64=prefs.getString("iv","");
+                ctB64=prefs.getString("token","");
+            }
+            if(ivB64==null||ivB64.isEmpty()||ctB64==null||ctB64.isEmpty())throw new IllegalStateException();
+            Cipher c=Cipher.getInstance("AES/GCM/NoPadding");
+            c.init(Cipher.DECRYPT_MODE,key(false),new GCMParameterSpec(128,Base64.decode(ivB64,Base64.NO_WRAP)));
+            return new String(c.doFinal(Base64.decode(ctB64,Base64.NO_WRAP)),StandardCharsets.UTF_8);
+        }
+    }
+    private void deliverAppInfo(){
+        try{
+            PackageInfo info=owner.getPackageManager().getPackageInfo(owner.getPackageName(),0);
+            long code=Build.VERSION.SDK_INT>=28?info.getLongVersionCode():info.versionCode;
+            String ver=info.versionName!=null?info.versionName:"";
+            deliver("{\"type\":\"appInfo\",\"versionName\":"+JSONObject.quote(ver)+",\"versionCode\":"+code+"}");
+        }catch(Exception ignored){}
+    }
+    private boolean hasNvidiaKey(){
+        synchronized(secretLock){
+            android.content.SharedPreferences prefs=owner.getSharedPreferences("duo-secrets",0);
+            String payload=prefs.getString("payload",null);
+            if(payload!=null){
+                int sep=payload.indexOf(':');
+                if(sep>0&&sep<payload.length()-1)return true;
+            }
+            String iv=prefs.getString("iv","");
+            String tk=prefs.getString("token","");
+            return iv!=null&&!iv.isEmpty()&&tk!=null&&!tk.isEmpty();
+        }
+    }
+    private void deliverNvidiaKeyStatus(String message){
+        boolean configured=hasNvidiaKey();
+        StringBuilder sb=new StringBuilder("{\"type\":\"nvidiaKey\",\"configured\":").append(configured);
+        if(message!=null&&!message.isEmpty())sb.append(",\"message\":").append(JSONObject.quote(message));
+        deliver(sb.append("}").toString());
+    }
+    private void saveNvidiaKey(String rawToken){
+        String token=rawToken==null?"":rawToken.trim();
+        try{
+            if(!token.matches("[A-Za-z0-9._-]{20,512}"))throw new IllegalArgumentException();
+            writeSecretToken(token);
+            deliver("{\"type\":\"nvidiaKey\",\"configured\":true,\"saved\":true,\"message\":\"Chave da NVIDIA protegida no cofre deste aparelho.\"}");
+        }catch(Exception error){
+            deliver("{\"type\":\"nvidiaKey\",\"configured\":"+hasNvidiaKey()+",\"saved\":false,\"message\":\"Formato inválido ou falha ao proteger a chave. Confira o token da NVIDIA.\"}");
+        }
+    }
+    private void removeNvidiaKey(){
+        boolean cleared;
+        synchronized(secretLock){
+            android.content.SharedPreferences prefs=owner.getSharedPreferences("duo-secrets",0);
+            cleared=prefs.edit().clear().commit();
+        }
+        if(cleared){
+            deliver("{\"type\":\"ultraOff\",\"configured\":false,\"message\":\"Chave removida. Modo local ativo.\"}");
+        }else{
+            notice("error","Não consegui remover a chave neste aparelho.");
+        }
+    }
+    private void activateUltra(){
+        if(hasNvidiaKey()){
+            deliver("{\"type\":\"ultraReady\",\"configured\":true,\"message\":\"Nemotron 3 Ultra ativo. A próxima mensagem usa a nuvem NVIDIA.\"}");
+        }else{
+            deliverNvidiaKeyStatus("Cadastre sua chave da NVIDIA abaixo para usar o modo Ultra.");
+        }
+    }
+    private void disconnectAsync(HttpsURLConnection conn){
+        if(conn==null)return;
+        Thread t=new Thread(()->{try{conn.disconnect();}catch(Exception ignored){}},"duo-abort");
+        t.setDaemon(true);
+        t.start();
+    }
+    private void cancelUltra(long id){
+        HttpsURLConnection toAbort=null;
+        synchronized(requestLock){
+            if(id>0){
+                if(cancelledIds.size()>64)cancelledIds.clear();
+                cancelledIds.add(id);
+            }
+            if(active!=null&&(id<=0||activeRequestId==id)){
+                toAbort=active;
+                active=null;
+                activeRequestId=0;
+            }
+        }
+        disconnectAsync(toAbort);
+    }
     private void configureKey(){
-        android.content.SharedPreferences prefs=owner.getSharedPreferences("duo-secrets",0);
         EditText field=new EditText(owner);
         field.setSingleLine(true); field.setTextSize(16);
         field.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        field.setHint(prefs.contains("token")?"Chave já salva":"Chave da API NVIDIA");
+        field.setHint(hasNvidiaKey()?"Chave já salva":"Chave da API NVIDIA");
         if(Build.VERSION.SDK_INT>=26)field.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
         new AlertDialog.Builder(owner).setTitle("NVIDIA Nemotron 3 Ultra")
             .setMessage("Ao usar Ultra, a mensagem e as últimas três trocas desta conversa vão para a NVIDIA. Evite dados sensíveis. Sua chave fica protegida neste aparelho. A cota da sua conta se aplica.")
             .setView(field).setNegativeButton("Cancelar",null)
-            .setNeutralButton("Remover",(d,w)->{
-                if(prefs.edit().clear().commit())notice("ultraOff","Chave removida. Modo local ativo.");
-            })
+            .setNeutralButton("Remover",(d,w)->removeNvidiaKey())
             .setPositiveButton("Usar Ultra",(d,w)->{
                 String token=field.getText().toString().trim();field.setText("");
                 try{
                     if(!token.isEmpty()){
                         if(!token.matches("[A-Za-z0-9._-]{20,512}"))throw new IllegalArgumentException();
-                        Cipher c=Cipher.getInstance("AES/GCM/NoPadding");c.init(Cipher.ENCRYPT_MODE,key());
-                        if(!prefs.edit().putString("iv",Base64.encodeToString(c.getIV(),Base64.NO_WRAP))
-                            .putString("token",Base64.encodeToString(c.doFinal(token.getBytes(StandardCharsets.UTF_8)),Base64.NO_WRAP)).commit())throw new IOException();
+                        writeSecretToken(token);
                     }
-                    if(!prefs.contains("token"))throw new IllegalArgumentException();
-                    notice("ultraReady","Ultra selecionado. A próxima mensagem testa a conexão.");
+                    if(!hasNvidiaKey())throw new IllegalArgumentException();
+                    deliver("{\"type\":\"ultraReady\",\"configured\":true,\"message\":\"Ultra selecionado. A próxima mensagem testa a conexão.\"}");
                 }catch(Exception error){notice("error","Confira a chave da NVIDIA. Não consegui ativar o Ultra.");}
             }).show();
     }
     private void ask(JSONObject data){
-        String result="";boolean error=true;
+        String result="";boolean error=true;boolean cancelled=false;
         long id=data.optLong("id");
+        HttpsURLConnection localConn=null;
+        synchronized(requestLock){
+            if(closed||cancelledIds.contains(id)){
+                cancelledIds.remove(id);
+                String packet="{\"type\":\"answer\",\"id\":"+id+",\"error\":true,\"cancelled\":true,\"text\":\"Resposta cancelada.\"}";
+                post(()->deliver(packet));
+                return;
+            }
+            activeRequestId=id;
+        }
         try{
-            android.content.SharedPreferences prefs=owner.getSharedPreferences("duo-secrets",0);
-            if(!prefs.contains("token"))throw new IllegalStateException();
-            Cipher c=Cipher.getInstance("AES/GCM/NoPadding");
-            c.init(Cipher.DECRYPT_MODE,key(),new GCMParameterSpec(128,Base64.decode(prefs.getString("iv",""),Base64.NO_WRAP)));
-            String token=new String(c.doFinal(Base64.decode(prefs.getString("token",""),Base64.NO_WRAP)),StandardCharsets.UTF_8);
+            String token=readSecretToken();
             String system="amber".equals(data.optString("agent"))?
                 "Você é Amber, companhia para planejar hábitos, atividade física e tarefas. Responda em português. Não diagnostique nem prescreva. Use apenas dados fornecidos pela pessoa.":
                 "Você é NIX, parceiro de conversas e pesquisa em português. Diga quando não souber. Não alegue ter consultado a internet nem invente fontes.";
@@ -310,31 +447,56 @@ final class NixDuo extends WebView implements SensorEventListener {
             messages.put(new JSONObject().put("role","user").put("content",data.getString("text")));
             JSONObject body=new JSONObject().put("model","nvidia/nemotron-3-ultra-550b-a55b").put("messages",messages)
                 .put("stream",false).put("max_tokens",1200).put("chat_template_kwargs",new JSONObject().put("enable_thinking",false));
-            HttpsURLConnection conn=(HttpsURLConnection)new URL("https://integrate.api.nvidia.com/v1/chat/completions").openConnection();
-            active=conn;conn.setInstanceFollowRedirects(false);conn.setConnectTimeout(12000);conn.setReadTimeout(90000);
-            conn.setRequestMethod("POST");conn.setDoOutput(true);conn.setRequestProperty("Authorization","Bearer "+token);
-            conn.setRequestProperty("Content-Type","application/json");
-            try(OutputStream out=conn.getOutputStream()){out.write(body.toString().getBytes(StandardCharsets.UTF_8));}
-            int status=conn.getResponseCode();
+            localConn=(HttpsURLConnection)new URL("https://integrate.api.nvidia.com/v1/chat/completions").openConnection();
+            synchronized(requestLock){
+                if(closed||cancelledIds.contains(id)||activeRequestId!=id){
+                    cancelled=true;
+                    result="Resposta cancelada.";
+                    throw new InterruptedIOException("cancelled");
+                }
+                active=localConn;
+            }
+            localConn.setInstanceFollowRedirects(false);localConn.setConnectTimeout(12000);localConn.setReadTimeout(90000);
+            localConn.setRequestMethod("POST");localConn.setDoOutput(true);localConn.setRequestProperty("Authorization","Bearer "+token);
+            localConn.setRequestProperty("Content-Type","application/json");
+            try(OutputStream out=localConn.getOutputStream()){out.write(body.toString().getBytes(StandardCharsets.UTF_8));}
+            int status=localConn.getResponseCode();
             if(status!=200)result="NVIDIA · HTTP "+status+(status==429?" · Cota ou limite atingido.":status==401||status==403?" · Confira a chave e a permissão do modelo.":" · Tente novamente mais tarde.");
             else{
                 StringBuilder buf=new StringBuilder();
-                try(BufferedReader in=new BufferedReader(new InputStreamReader(conn.getInputStream(),StandardCharsets.UTF_8))){
+                try(BufferedReader in=new BufferedReader(new InputStreamReader(localConn.getInputStream(),StandardCharsets.UTF_8))){
                     char[] part=new char[4096];int n;while((n=in.read(part))!=-1){if(buf.length()>1000000)throw new IOException();buf.append(part,0,n);}
                 }
                 result=new JSONObject(buf.toString()).getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content").trim();
                 if(result.isEmpty()||"null".equals(result))throw new IOException();
-                error=false;
+                synchronized(requestLock){
+                    if(cancelledIds.contains(id)||activeRequestId!=id){cancelled=true;result="Resposta cancelada.";}
+                    else error=false;
+                }
             }
         }catch(java.security.GeneralSecurityException|IllegalStateException ex){result="Abra Inteligência e cadastre a chave da NVIDIA novamente.";}
-        catch(Exception ex){result="A conexão com a NVIDIA não foi concluída. Confira a internet e tente novamente.";}
-        finally{if(active!=null)active.disconnect();active=null;}
-        String packet="{\"type\":\"answer\",\"id\":"+id+",\"error\":"+error+",\"text\":"+JSONObject.quote(result)+"}";
+        catch(Exception ex){
+            boolean wasCancelled;
+            synchronized(requestLock){wasCancelled=cancelled||cancelledIds.contains(id)||activeRequestId!=id;}
+            if(wasCancelled){cancelled=true;result="Resposta cancelada.";}
+            else result="A conexão com a NVIDIA não foi concluída. Confira a internet e tente novamente.";
+        }
+        finally{
+            synchronized(requestLock){
+                if(active==localConn)active=null;
+                if(activeRequestId==id)activeRequestId=0;
+                cancelledIds.remove(id);
+            }
+            if(localConn!=null)try{localConn.disconnect();}catch(Exception ignored){}
+        }
+        String packet="{\"type\":\"answer\",\"id\":"+id+",\"error\":"+error+",\"cancelled\":"+cancelled+",\"text\":"+JSONObject.quote(result)+"}";
         post(()->deliver(packet));
     }
     private void dispose(){
         closed=true;if(sensors!=null)sensors.unregisterListener(this);
-        HttpsURLConnection conn=active;if(conn!=null)conn.disconnect();
+        HttpsURLConnection toAbort;
+        synchronized(requestLock){toAbort=active;active=null;activeRequestId=0;cancelledIds.clear();}
+        disconnectAsync(toAbort);
         worker.shutdownNow();removeJavascriptInterface("NixMobile");stopLoading();destroy();
     }
 }

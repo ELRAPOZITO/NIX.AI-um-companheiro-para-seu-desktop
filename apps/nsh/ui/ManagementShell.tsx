@@ -1,9 +1,10 @@
 import { localized, t } from "../i18n";
-import { effect, safeAreaInsets, signal, Text, View, Scroll } from "nsh";
+import { cleanup, effect, safeAreaInsets, signal, Text, View, Scroll } from "nsh";
 import { Button } from "nsh/base";
 import type { LlmBrandId } from "../generated/looi-runtime.js";
 import { managementRootFor, nixChatBrands, type createAppStore, type AppSpace } from "../store";
 import { ActionButton, IconButton, LightToast } from "./Controls";
+import { duoThemeContext, resolveDuoPalette, type DuoHeaderMode, type DuoThemeId } from "./duo-theme";
 import { ModelsSpaceView } from "./ModelsSpaceView";
 import { GeminiSpaceView } from "./GeminiSpaceView";
 import { VoiceServiceBar, VoiceSpaceView } from "./VoiceSpaceView";
@@ -49,10 +50,29 @@ export function ManagementShell(props: {
   duoTint?: string;
   duoGroup?: string;
   duoName?: string;
+  duoTheme?: DuoThemeId;
+  duoGlow?: number;
+  duoHeaderMode?: DuoHeaderMode;
   onOpenFaceTools?: () => void;
   cutoutInsets?: { left: number; right: number };
   landscape: boolean;
 }) {
+  const duoPalette = () =>
+    props.duoBack
+      ? resolveDuoPalette({
+          theme: props.duoTheme,
+          accent: props.duoAccent,
+          tint: props.duoTint,
+          glow: props.duoGlow,
+          headerMode: props.duoHeaderMode,
+        })
+      : null;
+  effect(() => {
+    duoThemeContext.set(duoPalette());
+  });
+  cleanup(() => {
+    duoThemeContext.set(null);
+  });
   const insets = safeAreaInsets();
   const leftInset = () => insets().left + (props.cutoutInsets?.left ?? 0);
   const rightInset = () => insets().right + (props.cutoutInsets?.right ?? 0);
@@ -125,13 +145,13 @@ export function ManagementShell(props: {
   ];
 
   const renderContextBar = () => (
-    <View class="flex-1 min-w-0 h-11 flex-row items-center">
+    <View class={duoPalette() ? "flex-1 min-w-0 min-h-12 flex-row items-center" : "flex-1 min-w-0 h-11 flex-row items-center"}>
       <If when={props.store.activeSpace() === "models"}>
         <Scroll
           horizontal={true}
           scrollbar={false}
-          class="flex-1 h-11"
-          contentClass="flex-row items-center gap-1 h-11 pr-1"
+          class={duoPalette() ? "flex-1 min-h-12" : "flex-1 h-11"}
+          contentClass={duoPalette() ? "flex-row items-center gap-1.5 min-h-12 pr-1" : "flex-row items-center gap-1 h-11 pr-1"}
         >
           <Each of={props.store.llm().brands.filter((brand) => nixChatBrands.has(brand.brandId))} key={(b) => b.brandId}>
             {(b) => {
@@ -146,6 +166,11 @@ export function ManagementShell(props: {
                   onPress={() => selectedBrandId.set(b().brandId)}
                   selected={isSelected()}
                   class={managementTab(isSelected())}
+                  style={duoPalette() ? {
+                    backgroundColor: isSelected() ? duoPalette()!.accentSoft : "transparent",
+                    borderColor: isSelected() ? duoPalette()!.accent : "transparent",
+                    minHeight: 48,
+                  } : undefined}
                 >
                   <If when={hasCreds()}>
                     <View class="w-1.5 h-1.5 rounded-full bg-verified" />
@@ -156,7 +181,9 @@ export function ManagementShell(props: {
                         ? "text-manager-selected-fg text-sm font-semibold"
                         : "text-foreground text-sm font-medium"
                     }
-                    style={{ numberOfLines: 1 }}
+                    style={duoPalette()
+                      ? { numberOfLines: 1, color: isSelected() ? duoPalette()!.accent : duoPalette()!.muted }
+                      : { numberOfLines: 1 }}
                   >
                     {b().label}
                   </Text>
@@ -175,18 +202,23 @@ export function ManagementShell(props: {
       </If>
 
       <If when={props.store.activeSpace() === "home"}>
-        <View class="flex-1 min-w-0 h-11 flex-row items-center justify-between gap-2">
+        <View class={duoPalette() ? "flex-1 min-w-0 min-h-12 flex-row items-center justify-between gap-2" : "flex-1 min-w-0 h-11 flex-row items-center justify-between gap-2"}>
           <Scroll
             horizontal={true}
             scrollbar={false}
-            class="flex-1 h-11"
-            contentClass="flex-row items-center gap-1.5 h-11"
+            class={duoPalette() ? "flex-1 min-h-12" : "flex-1 h-11"}
+            contentClass={duoPalette() ? "flex-row items-center gap-1.5 min-h-12" : "flex-row items-center gap-1.5 h-11"}
           >
             <Button
               testID="home-tab-devices"
               selected={props.store.homeSubView() === "devices"}
               onPress={() => props.store.setHomeSubView("devices")}
               class={managementTab(props.store.homeSubView() === "devices")}
+              style={duoPalette() ? {
+                backgroundColor: props.store.homeSubView() === "devices" ? duoPalette()!.accentSoft : "transparent",
+                borderColor: props.store.homeSubView() === "devices" ? duoPalette()!.accent : "transparent",
+                minHeight: 48,
+              } : undefined}
             >
               <Text
                 class={
@@ -194,6 +226,9 @@ export function ManagementShell(props: {
                     ? "text-manager-selected-fg text-sm font-semibold"
                     : "text-foreground text-sm font-medium"
                 }
+                style={duoPalette() ? {
+                  color: props.store.homeSubView() === "devices" ? duoPalette()!.accent : duoPalette()!.muted,
+                } : undefined}
               >
                 {props.store.homeDashboard().totalAppliances > 0
                   ? `${t("myDevices")} · ${props.store.homeDashboard().totalAppliances}`
@@ -206,6 +241,11 @@ export function ManagementShell(props: {
               selected={props.store.homeSubView() === "services"}
               onPress={() => props.store.setHomeSubView("services")}
               class={managementTab(props.store.homeSubView() === "services")}
+              style={duoPalette() ? {
+                backgroundColor: props.store.homeSubView() === "services" ? duoPalette()!.accentSoft : "transparent",
+                borderColor: props.store.homeSubView() === "services" ? duoPalette()!.accent : "transparent",
+                minHeight: 48,
+              } : undefined}
             >
               <If when={props.store.homeConnection()?.healthy}>
                 <View class="w-1.5 h-1.5 rounded-full bg-verified" />
@@ -216,6 +256,9 @@ export function ManagementShell(props: {
                     ? "text-manager-selected-fg text-sm font-semibold"
                     : "text-foreground text-sm font-medium"
                 }
+                style={duoPalette() ? {
+                  color: props.store.homeSubView() === "services" ? duoPalette()!.accent : duoPalette()!.muted,
+                } : undefined}
               >
                 {t("serviceBinding")}
               </Text>
@@ -320,15 +363,22 @@ export function ManagementShell(props: {
     <View class="flex-1 min-h-0 relative bg-background" style={{
       paddingLeft: leftInset() + 12, paddingRight: rightInset() + 12,
       paddingTop: insets().top + 8, paddingBottom: insets().bottom + 8,
-      backgroundColor: props.duoBack ? "#060610" : props.store.nixLook().colors.background,
+      backgroundColor: duoPalette() ? duoPalette()!.pageBg : props.store.nixLook().colors.background,
     }}>
       <SettingsSpaceView store={props.store} availableWidth={availableWidth()} landscape={props.landscape}
         duoBack={props.duoBack} duoTint={props.duoTint} duoName={props.duoName} duoAccent={props.duoAccent} duoGroup={props.duoGroup}
+        duoTheme={props.duoTheme} duoGlow={props.duoGlow} duoHeaderMode={props.duoHeaderMode}
         workspaceSection={workspaceSection()} workspaceTitle={workspaceTitle()} onOpenFaceTools={props.onOpenFaceTools}
         workspaceOwnBack={space() === workspaceSection() || (space() === "plugins" && Boolean(props.store.inspectedPluginId()))}>
-        <View class="flex-1 min-h-0 gap-2">
+        <View class="flex-1 min-h-0 gap-2.5">
           <If when={workspaceHasTools()}>
-            <View class="shrink-0 min-w-0 rounded-xl border border-manager-line bg-manager-glass px-2">
+            <View
+              class="shrink-0 min-w-0 rounded-2xl border border-manager-line bg-manager-glass px-2 py-1"
+              style={duoPalette() ? {
+                backgroundColor: duoPalette()!.surface,
+                borderColor: duoPalette()!.border,
+              } : undefined}
+            >
               {renderContextBar()}
             </View>
           </If>

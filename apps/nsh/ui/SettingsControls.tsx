@@ -2,6 +2,7 @@ import { Canvas, Text, View, type JSX } from "nsh";
 import { Button } from "nsh/base";
 import { ActionIcon, type ActionIconName } from "./HomeIcons";
 import { managementDescription, managementLabel } from "./ManagementSurfaces";
+import { duoThemeContext } from "./duo-theme";
 import { isNixHex, type NixLook } from "../nix-look";
 import {
   computeProportionalFaceMetrics,
@@ -15,9 +16,14 @@ export function settingsPanelTint(color?: string) {
 }
 
 export function SettingsBlock(props: { children?: JSX.Element; look?: NixLook }) {
+  const duo = () => duoThemeContext();
   return (
-    <View class="min-w-0 rounded-2xl border border-manager-line bg-manager-glass px-3 py-1"
-      style={{ backgroundColor: settingsPanelTint(props.look?.colors.surface) }}>
+    <View
+      class={duo() ? "min-w-0 rounded-[22px] border px-4 py-1.5" : "min-w-0 rounded-2xl border border-manager-line bg-manager-glass px-3 py-1"}
+      style={duo()
+        ? { backgroundColor: duo()!.surface, borderColor: duo()!.border }
+        : { backgroundColor: settingsPanelTint(props.look?.colors.surface) }}
+    >
       {props.children}
     </View>
   );
@@ -26,23 +32,27 @@ export function SettingsBlock(props: { children?: JSX.Element; look?: NixLook })
 export function SettingsRow(props: {
   title: string; description?: string; note?: string; inline?: boolean; last?: boolean; look?: NixLook; children?: JSX.Element;
 }) {
-  const copy = (size: number) => ({
-    color: props.look?.colors.foreground,
+  const duo = () => duoThemeContext();
+  const copy = (size: number, muted = false) => ({
+    color: duo() ? (muted ? duo()?.muted : duo()?.text) : props.look?.colors.foreground,
     fontSize: size * (props.look?.scale ?? 100) / 100,
     fontFamily: props.look?.font === "system" ? undefined : props.look?.font,
   });
   return (
-    <View class={props.last ? "min-h-14 justify-center gap-1.5 py-2.5" : "min-h-14 justify-center gap-1.5 border-b border-manager-line py-2.5"}>
+    <View
+      class={props.last ? "min-h-14 justify-center gap-1.5 py-2.5" : "min-h-14 justify-center gap-1.5 border-b border-manager-line py-2.5"}
+      style={duo() && !props.last ? { borderColor: duo()?.border } : undefined}
+    >
       <View class={props.inline ? "flex-row items-center gap-3" : "gap-1.5"}>
         <View class={props.inline ? "flex-1 min-w-0 gap-0.5" : "min-w-0 gap-0.5"}>
           <Text class={props.look?.bold ? "text-foreground font-bold" : "text-foreground font-semibold"} style={copy(14)}>{props.title}</Text>
           <If when={props.description}>
-            <Text class="text-muted-foreground" style={copy(12)}>{props.description}</Text>
+            <Text class="text-muted-foreground" style={copy(12, true)}>{props.description}</Text>
           </If>
         </View>
         <View class={props.inline ? "w-[45%] min-w-0" : "min-w-0"}>{props.children}</View>
       </View>
-      <If when={props.note}><Text class="text-muted-foreground" style={copy(12)}>{props.note}</Text></If>
+      <If when={props.note}><Text class="text-muted-foreground" style={copy(12, true)}>{props.note}</Text></If>
     </View>
   );
 }
@@ -158,20 +168,69 @@ export function SettingsCard(props: {
   title: string;
   description?: string;
   look?: NixLook;
+  badge?: string;
+  badgeTone?: "neutral" | "ok" | "warn";
   children: JSX.Element;
 }) {
+  const duo = () => duoThemeContext();
+  const badgeStyle = () => {
+    const p = duo();
+    if (!p) return undefined;
+    if (props.badgeTone === "ok") {
+      return { backgroundColor: p.okBg, borderColor: p.okBorder, color: p.okText };
+    }
+    if (props.badgeTone === "warn") {
+      return { backgroundColor: p.warnBg, borderColor: p.warnBorder, color: p.warnText };
+    }
+    return { backgroundColor: p.surfaceInset, borderColor: p.border, color: p.muted };
+  };
   return (
-    <View class="gap-2.5 rounded-2xl border border-manager-line bg-manager-glass p-3" style={{ backgroundColor: settingsPanelTint(props.look?.colors.surface) }}>
-      <View class="flex-row items-center gap-2.5">
-        <ActionIcon name={props.icon} tone="muted" size={18} />
-        <View class="flex-1 min-w-0 gap-0.5">
-          <Text role="header" class={props.look?.bold ? "text-foreground font-bold" : "text-foreground font-semibold"}
-            style={{ ...managementLabel, color: props.look?.colors.foreground,
-              fontFamily: props.look?.font === "system" ? managementLabel.fontFamily : props.look?.font ?? managementLabel.fontFamily,
-              fontSize: managementLabel.fontSize * (props.look?.scale ?? 100) / 100,
-              lineHeight: managementLabel.lineHeight * (props.look?.scale ?? 100) / 100 }}>{props.title}</Text>
+    <View
+      class={duo() ? "gap-3 rounded-[22px] border p-4" : "gap-2.5 rounded-2xl border border-manager-line bg-manager-glass p-3"}
+      style={duo()
+        ? { backgroundColor: duo()!.surface, borderColor: duo()!.border }
+        : { backgroundColor: settingsPanelTint(props.look?.colors.surface) }}
+    >
+      <View class="flex-row items-center gap-3">
+        <If when={duo()} else={<ActionIcon name={props.icon} tone="muted" size={18} />}>
+          {(p) => (
+            <View
+              class="w-11 h-11 rounded-[14px] border items-center justify-center shrink-0"
+              style={{
+                backgroundColor: p().tileBg,
+                borderColor: p().tileBorder,
+              }}
+            >
+              <ActionIcon name={props.icon} size={20} color={p().accent} />
+            </View>
+          )}
+        </If>
+        <View class="flex-1 min-w-0 gap-1">
+          <View class="flex-row flex-wrap items-center gap-2">
+            <Text role="header" class={props.look?.bold || duo() ? "text-foreground font-bold" : "text-foreground font-semibold"}
+              style={{ ...managementLabel, color: duo() ? duo()!.text : props.look?.colors.foreground,
+                fontFamily: props.look?.font === "system" ? managementLabel.fontFamily : props.look?.font ?? managementLabel.fontFamily,
+                fontSize: (duo() ? 17 : managementLabel.fontSize) * (props.look?.scale ?? 100) / 100,
+                lineHeight: (duo() ? 22 : managementLabel.lineHeight) * (props.look?.scale ?? 100) / 100 }}>{props.title}</Text>
+            <If when={Boolean(props.badge)}>
+              <View
+                class="px-2.5 py-0.5 rounded-full border"
+                style={badgeStyle() ? {
+                  backgroundColor: badgeStyle()!.backgroundColor,
+                  borderColor: badgeStyle()!.borderColor,
+                } : undefined}
+              >
+                <Text
+                  class="text-[11px] font-semibold"
+                  style={badgeStyle() ? { color: badgeStyle()!.color } : undefined}
+                >
+                  {props.badge}
+                </Text>
+              </View>
+            </If>
+          </View>
           <If when={Boolean(props.description)}>
-            <Text class="text-muted-foreground" style={managementDescription}>{props.description}</Text>
+            <Text class="text-muted-foreground" style={{ ...managementDescription, color: duo() ? duo()!.muted : undefined }}>{props.description}</Text>
           </If>
         </View>
       </View>
