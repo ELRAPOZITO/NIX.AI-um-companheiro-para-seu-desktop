@@ -242,7 +242,7 @@ try {
         }
     }
 
-    $sourceIcon = Join-Path $repoRoot 'assets\brand\nix-app-icon.png'
+    $sourceIcon = Join-Path $PSScriptRoot 'Nix-Amber.png'
     $genParams = @{
         SourceIcon = $sourceIcon
         AssetsDirectory = $assetsDir

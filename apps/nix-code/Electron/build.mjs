@@ -27,6 +27,7 @@ const intelligenceArgs = ['publish', join(project, 'Intelligence/NIX.ChatBridge.
   '-p:NixCoreProject=' + join(shared, 'Core/Core.csproj')];
 const intelligence = spawnSync('dotnet', intelligenceArgs, { cwd: project, stdio: 'inherit' });
 if (intelligence.status !== 0) throw intelligence.error ?? new Error('Falha ao compilar o motor de conversa.');
+await cp(join(shared, 'Desktop', 'Nix.ico'), join(dist, 'Nix.ico'));
 const site = join(dist, 'ui');
 await mkdir(site, { recursive: true });
 for (const filename of ['index.html', 'amber.css', 'amber-micro-ai.mjs']) {
@@ -94,6 +95,24 @@ if (portableIndex !== -1) {
   const electron = join(project, 'node_modules/electron/dist');
   await cp(electron, destination, { recursive: true });
   await rename(join(destination, 'electron.exe'), join(destination, 'NIX Amber.exe'));
+  // Atualiza a cópia distribuída antes da assinatura. Preserva o nome interno para os atalhos existentes.
+  const { NtExecutable, NtExecutableResource, Resource, Data } = await import('resedit');
+  const binary = join(destination, 'NIX Amber.exe');
+  const exe = NtExecutable.from(await readFile(binary), { ignoreCert: true });
+  const resources = NtExecutableResource.from(exe);
+  const groups = Resource.IconGroupEntry.fromEntries(resources.entries);
+  const ico = Data.IconFile.from(await readFile(join(dist, 'Nix.ico')));
+  if (!groups.length || !ico.icons.length) throw new Error('Ícone ausente no pacote Windows');
+  for (const group of groups) Resource.IconGroupEntry.replaceIconsForResource(
+    resources.entries, group.id, group.lang, ico.icons.map(item => item.data));
+  for (const meta of Resource.VersionInfo.fromEntries(resources.entries)) {
+    for (const language of meta.getAllLanguagesForStringValues()) {
+      meta.setStringValues(language, {ProductName:'Nix & Amber', FileDescription:'Nix & Amber'});
+    }
+    meta.outputToResourceEntries(resources.entries);
+  }
+  resources.outputResource(exe);
+  await writeFile(binary, new Uint8Array(exe.generate()));
   const packaged = join(destination, 'resources/app');
   await mkdir(packaged, { recursive: true });
   await cp(dist, join(packaged, 'dist'), { recursive: true });

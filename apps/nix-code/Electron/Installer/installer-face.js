@@ -50,10 +50,10 @@ const setInstallerFaceTheme = (() => {
     initialMix = aiMix;
     targetMix = theme === 'ai' ? 1 : 0;
     transitionStart = performance.now();
-    brand.textContent = theme === 'ai' ? 'AI' : 'Amber';
+    brand.textContent = '& Amber';
     canvas.setAttribute('aria-label', theme === 'ai'
       ? 'Rosto V2 do NIX AI em lavanda, sem delineado'
-      : 'Rosto V2 do NIX Amber com delineado');
+      : 'Rosto V2 do Nix & Amber com delineado');
     requestFrame();
   };
 })();

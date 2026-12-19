@@ -3,10 +3,10 @@
   "packageIdentityName": "NIXLABS.NixAmberBETA",
   "publisher": "CN=132C3E66-A4A2-45E7-BEA8-200D4B1A2EE1",
   "publisherDisplayName": "NIX LABS",
-  "displayName": "Nix Amber BETA",
+  "displayName": "Nix & Amber",
   "expectedPackageFamilyName": "NIXLABS.NixAmberBETA_cetxg9466d9ej",
   "description": "Assistente de IA local-first para Windows com rosto orgânico animado, Micro-IA facial embutida, recomendador GGUF por hardware (CPU/Vulkan) e ferramentas de programação NIX Code.",
-  "version": "1.0.0.0",
+  "version": "1.0.1.0",
   "minWindowsVersion": "10.0.19041.0",
   "maxWindowsVersionTested": "10.0.26100.0"
 }

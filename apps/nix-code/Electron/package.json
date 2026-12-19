@@ -1,9 +1,9 @@
 {
   "name": "nix-amber-electron",
-  "productName": "NIX Amber",
+  "productName": "Nix & Amber",
   "version": "0.1.0",
   "private": true,
-  "description": "Protótipo gráfico do NIX Amber para Windows",
+  "description": "Protótipo gráfico do Nix & Amber para Windows",
   "main": "dist/main.js",
   "scripts": {
     "build": "node build.mjs",
@@ -12,8 +12,9 @@
     "start": "electron ."
   },
   "devDependencies": {
+    "@types/node": "24.19.5",
     "electron": "45.7.0",
-    "typescript": "5.9.3",
-    "@types/node": "24.19.5"
+    "resedit": "2.0.3",
+    "typescript": "5.9.3"
   }
 }

@@ -25,7 +25,7 @@ try {
             $g.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
             $g.CompositingQuality = [System.Drawing.Drawing2D.CompositingQuality]::HighQuality
             if ($FillBg) {
-                $g.Clear([System.Drawing.ColorTranslator]::FromHtml('#25201C'))
+                $g.Clear([System.Drawing.ColorTranslator]::FromHtml('#121029'))
             } else {
                 $g.Clear([System.Drawing.Color]::Transparent)
             }
@@ -50,8 +50,8 @@ try {
             $rect = New-Object System.Drawing.Rectangle(0, 0, $Width, $Height)
             $grad = New-Object System.Drawing.Drawing2D.LinearGradientBrush(
                 $rect,
-                [System.Drawing.ColorTranslator]::FromHtml('#2C241E'),
-                [System.Drawing.ColorTranslator]::FromHtml('#1B1612'),
+                [System.Drawing.ColorTranslator]::FromHtml('#18142F'),
+                [System.Drawing.ColorTranslator]::FromHtml('#100F21'),
                 35.0)
             try { $g.FillRectangle($grad, $rect) } finally { $grad.Dispose() }
 
@@ -69,8 +69,8 @@ try {
                 $textX = $x + $iconSize + [int][Math]::Round($Width * 0.045)
                 $titleFont = New-Object System.Drawing.Font('Segoe UI', [single]($Height * 0.115), [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Pixel)
                 $subFont = New-Object System.Drawing.Font('Segoe UI', [single]($Height * 0.045), [System.Drawing.FontStyle]::Regular, [System.Drawing.GraphicsUnit]::Pixel)
-                $titleBrush = New-Object System.Drawing.SolidBrush([System.Drawing.ColorTranslator]::FromHtml('#FFF3BD'))
-                $subBrush = New-Object System.Drawing.SolidBrush([System.Drawing.ColorTranslator]::FromHtml('#D4C3B0'))
+                $titleBrush = New-Object System.Drawing.SolidBrush([System.Drawing.ColorTranslator]::FromHtml('#F9EEFF'))
+                $subBrush = New-Object System.Drawing.SolidBrush([System.Drawing.ColorTranslator]::FromHtml('#EBD7F7'))
                 try {
                     $g.DrawString($Title, $titleFont, $titleBrush, [single]$textX, [single]($Height * 0.34))
                     if (-not [string]::IsNullOrEmpty($Subtitle)) {
@@ -110,20 +110,20 @@ try {
     }
 
     foreach ($t in @(16, 20, 24, 30, 32, 36, 40, 48, 60, 64, 72, 80, 96, 256)) {
-        Save-SquarePng $t (Join-Path $AssetsDirectory "Square44x44Logo.targetsize-$t.png") 0.04 $false
-        Save-SquarePng $t (Join-Path $AssetsDirectory "Square44x44Logo.targetsize-${t}_altform-unplated.png") 0.04 $false
+        Save-SquarePng $t (Join-Path $AssetsDirectory "Square44x44Logo.targetsize-$t.png") 0 $false
+        Save-SquarePng $t (Join-Path $AssetsDirectory "Square44x44Logo.targetsize-${t}_altform-unplated.png") 0 $false
     }
 
     if (-not [string]::IsNullOrWhiteSpace($StorePromoDirectory)) {
         New-Item -ItemType Directory -Force -Path $StorePromoDirectory | Out-Null
-        Save-SquarePng 300  (Join-Path $StorePromoDirectory 'Store-Icon-300x300.png')  0.08 $true
-        Save-SquarePng 1080 (Join-Path $StorePromoDirectory 'Store-BoxArt-1080x1080.png') 0.14 $true
+        Save-SquarePng 300  (Join-Path $StorePromoDirectory 'Store-Icon-300x300.png')  0 $false
+        Save-SquarePng 1080 (Join-Path $StorePromoDirectory 'Store-BoxArt-1080x1080.png') 0 $false
         Save-WidePng 1920 1080 (Join-Path $StorePromoDirectory 'Store-Hero-1920x1080-PTBR.png') `
-            'Nix Amber BETA' 'IA local-first para Windows · Rosto orgânico · Micro-IA embutida · GGUF (CPU & Vulkan) · NIX Code'
+            'Nix & Amber' 'IA local-first para Windows · Rosto orgânico · Micro-IA embutida · GGUF (CPU & Vulkan) · NIX Code'
         Save-WidePng 1920 1080 (Join-Path $StorePromoDirectory 'Store-Hero-1920x1080-EN.png') `
-            'Nix Amber BETA' 'Local-first AI companion for Windows · Organic Face · Built-in Micro-AI · GGUF (CPU & Vulkan) · NIX Code'
+            'Nix & Amber' 'Local-first AI companion for Windows · Organic Face · Built-in Micro-AI · GGUF (CPU & Vulkan) · NIX Code'
         Save-WidePng 2400 1200 (Join-Path $StorePromoDirectory 'Store-Promo-2400x1200.png') `
-            'Nix Amber BETA' 'NIX LABS · Local-First AI · Organic Face · NIX Code · Open Source (GPL-3.0)'
+            'Nix & Amber' 'NIX LABS · Local-First AI · Organic Face · NIX Code · Open Source (GPL-3.0)'
     }
 } finally {
     $src.Dispose()

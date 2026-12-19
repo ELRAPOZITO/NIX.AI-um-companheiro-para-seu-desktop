@@ -77,7 +77,7 @@ const nav = {
   options: { index: 1, label: 'Continuar', forward: 'review', back: 'welcome' },
   review: { index: 2, label: native ? 'Instalar' : 'Simular instalação', back: 'options' },
   installing: { index: 2 },
-  complete: { index: 3, label: native ? 'Abrir NIX Amber' : 'Recomeçar', back: native ? 'close' : undefined },
+  complete: { index: 3, label: native ? 'Abrir Nix & Amber' : 'Recomeçar', back: native ? 'close' : undefined },
   failure: { index: 2, label: 'Tentar novamente', back: native ? 'close' : undefined },
 };
 
@@ -166,7 +166,7 @@ native?.addEventListener('message', ({ data }) => {
       renderProgress(data.percent);
   } else if (data.event === 'installed' && current === 'installing') {
     document.getElementById('result-label').textContent = 'Instalação concluída';
-    document.getElementById('complete-copy').textContent = 'O NIX Amber está pronto para abrir. Você também pode encontrá-lo no menu Iniciar.';
+    document.getElementById('complete-copy').textContent = 'O Nix & Amber está pronto para abrir. Você também pode encontrá-lo no menu Iniciar.';
     finishProgress();
   } else if (data.event === 'error') {
     document.getElementById('failure-detail').textContent = data.detail;

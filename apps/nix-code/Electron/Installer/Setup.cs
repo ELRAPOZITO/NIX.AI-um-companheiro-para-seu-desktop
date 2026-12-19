@@ -14,8 +14,8 @@ using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 using Microsoft.Win32;
 
-[assembly: AssemblyTitle("Instalador do NIX Amber")]
-[assembly: AssemblyProduct("NIX Amber")]
+[assembly: AssemblyTitle("Instalador do Nix & Amber")]
+[assembly: AssemblyProduct("Nix & Amber")]
 [assembly: AssemblyVersion("0.1.0.0")]
 
 internal static class Setup
@@ -47,7 +47,7 @@ internal static class Setup
             catch (Exception ex)
             {
                 MessageBox.Show("Falha ao iniciar o instalador. " + ex.Message,
-                    "NIX Amber", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    "Nix & Amber", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
             finally
             {
@@ -120,7 +120,7 @@ internal sealed class InstallerWindow : Form
     internal InstallerWindow(string session)
     {
         this.session = session;
-        Text = "Instalador do NIX Amber";
+        Text = "Instalador do Nix & Amber";
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         StartPosition = FormStartPosition.CenterScreen;
         AutoScaleMode = AutoScaleMode.Dpi;
@@ -213,7 +213,7 @@ internal sealed class InstallerWindow : Form
             }
             catch (Exception ex)
             {
-                MessageBox.Show(this, "O NIX Amber foi instalado. Falha ao abrir: " + ex.Message,
+                MessageBox.Show(this, "O Nix & Amber foi instalado. Falha ao abrir: " + ex.Message,
                     Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
@@ -278,7 +278,7 @@ internal sealed class InstallerWindow : Form
         string registeredId = AppId + (key.Length > 0 ? "-" + key : "");
         if (string.Equals(RegisteredFolder(registeredId), folder, StringComparison.OrdinalIgnoreCase))
             return;
-        throw new InstallerFolderException("Escolha uma pasta vazia ou a pasta usada por esta instalação do NIX Amber.");
+        throw new InstallerFolderException("Escolha uma pasta vazia ou a pasta usada por esta instalação do Nix & Amber.");
     }
 
     private static string RegisteredFolder(string id)

@@ -9,7 +9,7 @@
 #endif
 [Setup]
 AppId={code:InstallAppId}
-AppName=NIX Amber
+AppName=Nix & Amber
 AppVersion=0.1.0
 AppVerName={code:ShortcutName} 0.1.0 ({#Revision})
 AppPublisher=NIX
@@ -87,7 +87,7 @@ end;
 
 function ShortcutName(Param: String): String;
 begin
-  Result := 'NIX Amber' + ShortcutSuffix;
+  Result := 'Nix & Amber' + ShortcutSuffix;
 end;
 
 procedure RemoveLegacyShortcut(const Parent: String);
@@ -108,9 +108,32 @@ begin
   end;
 end;
 
+procedure MigrateBrandShortcut(const Parent: String);
+var
+  OldPath, NewPath: String;
+  Shell, Shortcut: Variant;
+begin
+  OldPath := AddBackslash(Parent) + 'NIX Amber' + ShortcutSuffix + '.lnk';
+  NewPath := AddBackslash(Parent) + ShortcutName('') + '.lnk';
+  if not FileExists(OldPath) then Exit;
+  try
+    Shell := CreateOleObject('WScript.Shell');
+    Shortcut := Shell.CreateShortcut(OldPath);
+    if CompareText(Shortcut.TargetPath, ExpandConstant('{app}\NIX Amber.exe')) <> 0 then Exit;
+    if FileExists(NewPath) then begin
+      Shortcut := Shell.CreateShortcut(NewPath);
+      if CompareText(Shortcut.TargetPath, ExpandConstant('{app}\NIX Amber.exe')) = 0 then DeleteFile(OldPath);
+    end else RenameFile(OldPath, NewPath);
+  except
+    Log('Atalho anterior preservado.');
+  end;
+end;
+
 procedure CurStepChanged(Step: TSetupStep);
 begin
   if Step = ssPostInstall then begin
+    MigrateBrandShortcut(ExpandConstant('{userprograms}'));
+    MigrateBrandShortcut(ExpandConstant('{userdesktop}'));
     RemoveLegacyShortcut(ExpandConstant('{userprograms}'));
     RemoveLegacyShortcut(ExpandConstant('{userdesktop}'));
   end;

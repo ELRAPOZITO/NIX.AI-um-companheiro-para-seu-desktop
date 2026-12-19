@@ -1,20 +1,20 @@
-# Nix Amber BETA — Official Microsoft Store Listing (English — en-US)
+# Nix & Amber — Official Microsoft Store Listing (English — en-US)
 
 > **Publisher:** NIX LABS · **Identity:** `NIXLABS.NixAmberBETA` · **PFN:** `NIXLABS.NixAmberBETA_cetxg9466d9ej`  
-> **Channel:** Microsoft Store Edition (MSIX x64 · `1.0.0.0`) · **Price:** Free ($0) · **License:** GNU GPL-3.0
+> **Channel:** Microsoft Store Edition (MSIX x64 · `1.0.1.0`) · **Price:** Free ($0) · **License:** GNU GPL-3.0
 
 ---
 
 ## App Name
-**Nix Amber BETA**
+**Nix & Amber**
 
 ## Short Description (up to 200 characters)
 Local-first AI companion for Windows with an animated organic face, built-in facial Micro-AI, hardware-aware GGUF model recommender (CPU/Vulkan), and NIX Code developer tools.
 
 ## Full Description
-**Nix Amber BETA** (by **NIX LABS**) is a free, open-source (GNU GPL-3.0), local-first AI assistant for Windows 10 and Windows 11, designed for privacy, transparency, and smooth on-device execution.
+**Nix & Amber** (by **NIX LABS**) is a free, open-source (GNU GPL-3.0), local-first AI assistant for Windows 10 and Windows 11, designed for privacy, transparency, and smooth on-device execution.
 
-Featuring its signature animated organic face — complete with its original visual identity, feminine eyeliner, Ambient Glow, and expressive animations — Nix Amber BETA comes alive immediately right after installation thanks to its **built-in zero-download facial Micro-AI**.
+Featuring its signature animated organic face — complete with its original visual identity, feminine eyeliner, Ambient Glow, and expressive animations — Nix & Amber comes alive immediately right after installation thanks to its **built-in zero-download facial Micro-AI**.
 
 Whenever you want full offline conversations with local Large Language Models, the **Hardware-Aware GGUF Recommender** automatically detects your CPU, RAM, disk space, and GPU (including Vulkan acceleration), recommends the best GGUF models for your PC, and performs user-authorized, SHA-256-verified downloads. Both `llama.cpp` CPU and Vulkan runtimes are already pre-bundled read-only inside the package.
 
@@ -31,7 +31,7 @@ Need coding tools? Open **File → Open NIX Code (Workspace & Terminal)** to lau
 - **100% Local AI (GGUF / llama.cpp)** with automatic **Vulkan GPU** acceleration and **x64 CPU** fallback bundled read-only inside the MSIX package.
 - **Hardware-Aware GGUF Model Recommender**: inspects CPU, RAM, disk, and GPU VRAM to recommend optimal models, showing download size upfront, verifying SHA-256 integrity, and letting you remove local models anytime.
 - **Built-in Zero-Download Facial Micro-AI**: drives 14 expressive color and animation reactions locally right out of the box.
-- **Original NIX Amber Organic Face**: expressive eyes with feminine eyeliner, adjustable Ambient Glow, seamless **NIX Amber / NIX AI** modes, Expression Lab, and reduced-motion accessibility support.
+- **Original Nix & Amber Organic Face**: expressive eyes with feminine eyeliner, adjustable Ambient Glow, seamless **Nix & Amber / NIX AI** modes, Expression Lab, and reduced-motion accessibility support.
 - **Integrated NIX Code (Workspace & Terminal)**: authorized folder access, UTF-8 editor preserving BOM/CRLF, safe undo, Git, PowerShell, WSL, and four granular permission profiles (Read-only, Assisted, Autonomous in workspace, Advanced).
 - **Persistent Memory & Local History**: user settings, chat history, and downloaded GGUF models are stored outside the read-only install directory and survive Microsoft Store updates.
 - **Store-Managed Updates & Clean Uninstall**.
@@ -52,12 +52,12 @@ Need coding tools? Open **File → Open NIX Code (Workspace & Terminal)** to lau
 - **Graphics:** Dedicated **Vulkan-capable GPU with 8 GB+ VRAM** (e.g., AMD Radeon RX 5700 XT / NVIDIA RTX or equivalent)
 - **Storage:** NVMe SSD with 15 GB+ free space
 
-## Release Notes (1.0.0.0 — Nix Amber BETA · Microsoft Store Edition)
-- First official **Nix Amber BETA** release by **NIX LABS** packaged as **MSIX x64** for the Microsoft Store.
+## Release Notes (1.0.1.0 — Nix & Amber · Microsoft Store Edition)
+- First official **Nix & Amber** release by **NIX LABS** packaged as **MSIX x64** for the Microsoft Store.
 - Dedicated **Windows Store Runtime** layer (`NIXLABS.NixAmberBETA_cetxg9466d9ej`) keeping user data and models persistent across Store updates and disabling external updaters.
 - Pre-bundled read-only **llama.cpp b12992 (CPU + Vulkan)** runtimes — zero executable downloads at runtime.
 - Hardware-aware GGUF model manager with upfront size disclosure, SHA-256 verification, and one-click local removal.
-- Built-in facial Micro-AI with 14 animated reactions preserving the original NIX Amber visual identity.
+- Built-in facial Micro-AI with 14 animated reactions preserving the original Nix & Amber visual identity.
 - Integrated access to **NIX Code** via **File → Open NIX Code (Workspace & Terminal)**.
 
 ## Official Public Links (Verified Without Authentication)
@@ -73,7 +73,7 @@ Paste the exact text below into Partner Center's **Notes for certification** fie
 
 > **Technical Justification for `runFullTrust`, Local AI Engines, PowerShell & WSL (`NIXLABS.NixAmberBETA`):**
 >
-> 1. **Why `runFullTrust` is required:** Nix Amber BETA (by NIX LABS) is a packaged Desktop Bridge (MSIX x64) local-first AI assistant and developer workspace. It requires `runFullTrust` to spawn and coordinate its bundled local processes: (a) the local stdio bridge `NIX.ChatBridge.exe`, (b) the pre-bundled local LLM inference server `llama-server.exe` (CPU & Vulkan GPU), (c) the integrated developer tool `NIX Code.exe`, and (d) Windows DPAPI encryption for optional user-supplied API credentials.
+> 1. **Why `runFullTrust` is required:** Nix & Amber (by NIX LABS) is a packaged Desktop Bridge (MSIX x64) local-first AI assistant and developer workspace. It requires `runFullTrust` to spawn and coordinate its bundled local processes: (a) the local stdio bridge `NIX.ChatBridge.exe`, (b) the pre-bundled local LLM inference server `llama-server.exe` (CPU & Vulkan GPU), (c) the integrated developer tool `NIX Code.exe`, and (d) Windows DPAPI encryption for optional user-supplied API credentials.
 >
 > 2. **Local AI inference engines — zero runtime executable downloads (Policy 10.2.2 / 10.2.3 compliance):** Both `llama.cpp b12992` runtimes (`runtimes\llama-cpu\llama-server.exe` and `runtimes\llama-vulkan\llama-server.exe`) are pre-packaged read-only inside the MSIX. The application never downloads executable code at runtime. Only non-executable `.gguf` neural-network weight files are downloaded on demand from Hugging Face after explicit user click, with upfront file-size disclosure, SHA-256 integrity verification, and local deletion controls. All mutable data and models are stored outside `WindowsApps` in the user's `LocalCache` profile.
 >

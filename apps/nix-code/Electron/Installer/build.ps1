@@ -23,7 +23,7 @@ if ($LASTEXITCODE) { exit $LASTEXITCODE }
 Copy-Item -LiteralPath $preview -Destination $index
 if (-not $PreservePortableExecutable) {
   $info = (Get-Item -LiteralPath $app).VersionInfo
-  if ($info.ProductName -ne 'NIX Amber') {
+  if ($info.ProductName -ne 'Nix & Amber' -or $info.ProductVersion -ne "0.1.0+$Revision") {
     $metadata = Join-Path $build 'version'
     New-Item -ItemType Directory -Force -Path $metadata | Out-Null
     $source = Join-Path $metadata 'Version.cs'
@@ -32,8 +32,8 @@ if (-not $PreservePortableExecutable) {
     $copyright = $info.LegalCopyright.Replace('\', '\\').Replace('"', '\"')
     @"
 using System.Reflection;
-[assembly: AssemblyTitle("NIX Amber")]
-[assembly: AssemblyProduct("NIX Amber")]
+[assembly: AssemblyTitle("Nix & Amber")]
+[assembly: AssemblyProduct("Nix & Amber")]
 [assembly: AssemblyCopyright("$copyright")]
 [assembly: AssemblyVersion("0.1.0.0")]
 [assembly: AssemblyInformationalVersion("0.1.0+$Revision")]
@@ -47,7 +47,7 @@ internal static class VersionSource { private static void Main() { } }
     if ($LASTEXITCODE) { exit $LASTEXITCODE }
   }
   $version = [Diagnostics.FileVersionInfo]::GetVersionInfo($app)
-  if ($version.ProductName -ne 'NIX Amber' -or $version.ProductVersion -ne "0.1.0+$Revision") {
+  if ($version.ProductName -ne 'Nix & Amber' -or $version.ProductVersion -ne "0.1.0+$Revision") {
     throw 'A revisão do executável portátil não corresponde à revisão do instalador.'
   }
 }

@@ -185,9 +185,9 @@ function setMode(next: NixMode) {
   postFace({ faceExpression: 'neutral', faceReaction: null });
   if (!replying) faceStatus.textContent = defaultFaceCaption();
   root.dataset.mode = mode;
-  const suffix = mode === 'ai' ? 'AI' : 'Amber';
+  const suffix = mode === 'ai' ? 'Nix' : 'Amber';
   element('mode-label').textContent = suffix;
-  modeButton.setAttribute('aria-label', 'Alternar modo · NIX ' + suffix);
+  modeButton.setAttribute('aria-label', 'Nix & Amber · Alternar modo · ' + (mode === 'ai' ? 'Nix' : 'Amber'));
   document.querySelectorAll<HTMLButtonElement>('[data-pick]').forEach(button => {
     button.setAttribute('aria-pressed', String(button.dataset.pick === mode));
   });
@@ -352,8 +352,8 @@ function renderHardwareReport(report: HardwareReport) {
       : '';
     distributionSummary.textContent = `${dist.updateChannelLabel}${runtimeNote} · Modelos baixados: ${dist.downloadedModels.length} (${usedGb} GB)`;
     element('about-detail').textContent = dist.isPackagedMsix
-      ? 'NIX Amber — Microsoft Store Edition (MSIX x64). IA local-first, Micro-IA facial embutida e atualizações gerenciadas pela Microsoft Store. Licença GPL-3.0.'
-      : 'NIX Amber — Edição Standalone Windows x64. IA local-first, Micro-IA facial embutida, duas personalidades e Organic Face. Licença GPL-3.0.';
+      ? 'Nix & Amber — Microsoft Store Edition (MSIX x64). IA local-first, Micro-IA facial embutida e atualizações gerenciadas pela Microsoft Store. Licença GPL-3.0.'
+      : 'Nix & Amber — Edição Standalone Windows x64. IA local-first, Micro-IA facial embutida, duas personalidades e Organic Face. Licença GPL-3.0.';
     element('pick-runtime').hidden = dist.isPackagedMsix && Boolean(dist.bundledVulkanRuntimePath || dist.bundledCpuRuntimePath);
   }
 
