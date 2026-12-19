@@ -142,7 +142,7 @@ export function NixAboutSettings(props: {
 
         <View class="flex-row flex-wrap gap-2 pt-2">
           <ActionButton
-            testID="nix-about-recheck-compat"
+            menuIcon="refresh" testID="nix-about-recheck-compat"
             compact={true}
             kind="primary"
             label="Verificar compatibilidade"
@@ -150,7 +150,7 @@ export function NixAboutSettings(props: {
           />
           <If when={Boolean(props.onOpenDiagnostics)}>
             <ActionButton
-              testID="nix-about-open-diagnostics"
+              menuIcon="sliders" testID="nix-about-open-diagnostics"
               compact={true}
               label="Diagnóstico técnico"
               onPress={() => props.onOpenDiagnostics?.()}
@@ -173,7 +173,7 @@ export function NixAboutSettings(props: {
       <SettingsCard
         icon="folder"
         title="Código aberto, Licenças e Créditos"
-        description="As edições NPU e Universal possuem armazenamentos e permissões Android totalmente independentes."
+        description="Consulte os componentes, as licenças e os créditos desta versão para Android."
       >
         <View class="gap-1.5">
           <Text class="text-xs text-muted-foreground">

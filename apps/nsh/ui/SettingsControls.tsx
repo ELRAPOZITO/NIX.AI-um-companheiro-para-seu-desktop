@@ -184,6 +184,26 @@ export function SettingsCard(props: {
     }
     return { backgroundColor: p.surfaceInset, borderColor: p.border, color: p.muted };
   };
+  if (duo()) {
+    return (
+      <View class="min-w-0 gap-2.5 pt-2">
+        <View class="flex-row items-center gap-2 px-1">
+          <ActionIcon name={props.icon} size={15} color={duo()!.accent}/>
+          <Text role="header" class="flex-1 min-w-0 text-xs font-bold"
+            style={{color:duo()!.muted}}>{props.title.toLocaleUpperCase()}</Text>
+          <If when={props.badge}>
+            <View class="rounded-full px-2 py-1 border" style={{backgroundColor:badgeStyle()?.backgroundColor,borderColor:badgeStyle()?.borderColor}}>
+              <Text class="text-xs font-semibold" style={{color:badgeStyle()?.color}}>{props.badge}</Text>
+            </View>
+          </If>
+        </View>
+        <If when={props.description}>
+          <Text class="text-sm px-1" style={{color:duo()!.muted}}>{props.description}</Text>
+        </If>
+        {props.children}
+      </View>
+    );
+  }
   return (
     <View
       class={duo() ? "gap-3 rounded-[22px] border p-4" : "gap-2.5 rounded-2xl border border-manager-line bg-manager-glass p-3"}
@@ -206,9 +226,9 @@ export function SettingsCard(props: {
           )}
         </If>
         <View class="flex-1 min-w-0 gap-1">
-          <View class="flex-row flex-wrap items-center gap-2">
+          <View class={duo() ? "min-w-0 gap-1" : "flex-row flex-wrap items-center gap-2"}>
             <Text role="header" class={props.look?.bold || duo() ? "text-foreground font-bold" : "text-foreground font-semibold"}
-              style={{ ...managementLabel, color: duo() ? duo()!.text : props.look?.colors.foreground,
+              style={{ ...managementLabel, ...(duo() ? { width:"100%" as const } : {}), color: duo() ? duo()!.text : props.look?.colors.foreground,
                 fontFamily: props.look?.font === "system" ? managementLabel.fontFamily : props.look?.font ?? managementLabel.fontFamily,
                 fontSize: (duo() ? 17 : managementLabel.fontSize) * (props.look?.scale ?? 100) / 100,
                 lineHeight: (duo() ? 22 : managementLabel.lineHeight) * (props.look?.scale ?? 100) / 100 }}>{props.title}</Text>

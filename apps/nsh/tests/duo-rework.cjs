@@ -82,6 +82,11 @@ async function shot(page, name) {
       await page.waitForTimeout(200);
       await shot(page, "01-home-amber-rose");
 
+      const tapFace = page.locator(".na-face");
+      const beforeTap = await tapFace.getAttribute("data-expr");
+      const box = await tapFace.boundingBox();
+      await page.touchscreen.tap(box.x + box.width/2, box.y + box.height/2);
+      assert.notEqual(await tapFace.getAttribute("data-expr"), beforeTap);
       // Salva referências diretas ao único nó DOM do rosto
       await page.evaluate(() => {
         window.__origFace = document.querySelector(".na-face");
@@ -353,8 +358,8 @@ async function shot(page, name) {
 
       // Troca para NIX e verifica isolamento + anatomia retangular
       await page.locator(".na-brand").click();
-      await page.locator('[data-persona="ai"]').click();
-      await page.locator('[data-go="begin"]').click();
+      await page.waitForFunction(()=>document.querySelector(".na-brand b").innerText==="NIX");
+      assert.equal(await page.locator(".na-welcome").isVisible(),false);
       await page.waitForTimeout(250);
       await shot(page, "12-home-nix-lilas");
 

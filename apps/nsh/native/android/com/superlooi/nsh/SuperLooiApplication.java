@@ -62,6 +62,9 @@ public final class SuperLooiApplication extends Application {
                 NixAudioPipeline.foreground(true);
                 value.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                 activity = new WeakReference<>(value);
+                if ("com.longbridge.nsh.AppActivity".equals(value.getClass().getName())) {
+                    NixDisplayMode.applyEdgeToEdge(value, true);
+                }
                 observeDisplayCutout(value);
             }
             public void onActivityPaused(Activity value) {

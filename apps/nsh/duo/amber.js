@@ -23,6 +23,7 @@
     support: "Sistema e suporte",
     voice: "Voz e microfone",
     links: "Conexões e serviços",
+    gemini: "Gemini",
     chat: "Conversa",
     agenda: "Meu dia",
     wellness: "Movimento",
@@ -151,7 +152,7 @@
     idleTimer: 5200,
     curX: 0,
     curY: 0,
-    bounceVel: 0,
+    bounceStart: -1000,
     bounceY: 0,
     paused: false,
   };
@@ -179,17 +180,9 @@
     faceEngine.breathTotal += dPhase;
     faceEngine.breathPhase = (faceEngine.breathPhase + dPhase) % (Math.PI * 2);
 
-    // 2. Bounce elástico suave ao tocar no rosto
-    if (Math.abs(faceEngine.bounceY) > 0.04 || Math.abs(faceEngine.bounceVel) > 0.04) {
-      const k = 180;
-      const d = 16;
-      const acc = -k * faceEngine.bounceY - d * faceEngine.bounceVel;
-      faceEngine.bounceVel += acc * (dt / 1000);
-      faceEngine.bounceY += faceEngine.bounceVel * (dt / 1000);
-    } else {
-      faceEngine.bounceY = 0;
-      faceEngine.bounceVel = 0;
-    }
+    // O mesmo arco da versão 61, somado à respiração sem reiniciar o olhar.
+    const tapPhase = Math.min(1, Math.max(0, (performance.now() - faceEngine.bounceStart) / 440));
+    faceEngine.bounceY = -6 * Math.sin(Math.PI * tapPhase);
 
     // 3. Piscada natural única (nunca conflita com poses de olho fechado)
     const canBlinkL = pose !== "risada";
@@ -283,7 +276,7 @@
 
   function bounce() {
     if (reduced.matches) return;
-    faceEngine.bounceVel = -82;
+    faceEngine.bounceStart = performance.now();
     startFaceLoop();
   }
 
@@ -1146,7 +1139,7 @@
     const max = Number(input.max);
     const val = Number(input.value);
     const pct = max > min ? ((val - min) / (max - min)) * 100 : 0;
-    input.style.setProperty("--p", pct.toFixed(1) + "%");
+    input.parentElement.style.setProperty("--fraction", String(Math.max(0, Math.min(1, pct / 100))));
   }
 
   function renderProfileBadge() {
@@ -1201,7 +1194,7 @@
 
     // Marca no topo (NIX ou Amber; nome do produto: NIX & Amber)
     q(".na-brand b").textContent = name;
-    q(".na-brand").setAttribute("aria-label", name + ", trocar assistente");
+    q(".na-brand").setAttribute("aria-label", name + (ai ? ", alternar para Amber" : ", alternar para NIX"));
     q("#brand-face-use").setAttribute("href", ai ? "#i-nix-mini" : "#i-amber-mini");
     q("#chat-face-use").setAttribute("href", ai ? "#i-nix-mini" : "#i-amber-mini");
     q("#settings-agent-pill").textContent = name;
@@ -1277,7 +1270,120 @@
     positionFaceSlot();
   }
 
-  function show(next) {
+  // A troca só muda o personagem em repouso. A instância do rosto e o motor continuam vivos.
+  let switchingAgent = false;
+  function switchAgent() {
+    if (switchingAgent || choosing || panel !== "home" || drawerOpen) return;
+    if (busy) { notify("Aguarde a resposta ou cancele na conversa antes de trocar."); return; }
+    if (recording || processing) { notify("Termine a gravação antes de trocar de assistente."); return; }
+    const brand = q(".na-brand");
+    const next = agent === "amber" ? "ai" : "amber";
+    const direction = next === "ai" ? 1 : -1;
+    const swap = () => {
+      clearTimeout(autoExprTimer);
+      autoExprTimer = null;
+      agent = confirmed = next;
+      pose = "neutra";
+      save();
+      paint();
+      syncAppearanceToHost();
+      sendCalendar();
+    };
+    if (reduced.matches || !face.animate) { swap(); return; }
+    switchingAgent = true;
+    const ease = "cubic-bezier(.22,.8,.25,1)";
+    const badge = [brand.querySelector("b"),brand.querySelector(".na-brand-mini")];
+    const eyes = all(".na-eye-blink-l, .na-eye-blink-r");
+    const out = face.animate([{translate:"0 0"},{translate:direction*9+"px 3px"}],{duration:160,easing:"ease-in"});
+    for(const eye of eyes) eye.animate([{transform:"scaleY(1)"},{transform:"scaleY(.06)"}],{duration:160,easing:"ease-in"});
+    for(const item of badge) item.animate([{opacity:1,translate:"0 0"},{opacity:0,translate:"0 -9px"}],{duration:160});
+    brand.animate([{scale:1},{scale:.94,offset:.36},{scale:1.03,offset:.74},{scale:1}],{duration:400});
+    const finish = () => {
+      try {
+        if (choosing || panel !== "home" || drawerOpen || busy || recording || processing) return;
+        swap();
+        if (reduced.matches) return;
+        for (const eye of eyes) eye.animate([{transform:"scaleY(.06)"},{transform:"scaleY(1)"}],{duration:230,easing:ease});
+        face.animate([{translate:direction*9+"px 3px"},{translate:"0 -5px",offset:.55},{translate:"0 0"}],{duration:340,easing:ease});
+        for (const item of badge) item.animate([{opacity:0,translate:"0 9px"},{opacity:1,translate:"0 0"}],{duration:240,easing:ease});
+        q(".na-status").animate([{opacity:0},{opacity:1}],{duration:320});
+      } finally { switchingAgent = false; }
+    };
+    out.finished.then(finish,()=>{switchingAgent=false;});
+  }
+
+  // A ponte devolve apenas o estado do provedor. A chave digitada não entra em save().
+  const gemSecret = q("#gem-secret");
+  let gem = { ready:false, configured:false, active:false, pending:false, model:"" };
+  function resetGemInput() {
+    gemSecret.value = "";
+    gemSecret.type = "password";
+    q('[data-do="gemReveal"]').setAttribute("aria-pressed","false");
+    q('[data-do="gemReveal"]').setAttribute("aria-label","Mostrar chave");
+    q("#gem-confirm").hidden = true;
+  }
+  function paintGemini() {
+    const draft = !!gemSecret.value.trim();
+    const saveButton = q('[data-do="gemSave"]');
+    q("#gem-state").textContent = !gem.ready ? "Verificando…" : gem.active ? "Provedor ativo" : gem.configured ? "Chave salva" : "Sem chave";
+    q("#gem-model").hidden = !gem.active || !gem.model;
+    q("#gem-model").textContent = gem.model;
+    gemSecret.disabled = gem.pending;
+    gemSecret.placeholder = gem.configured ? "Cole uma nova chave para trocar" : "Cole sua chave do AI Studio";
+    saveButton.disabled = !gem.ready || gem.pending || (!draft && (!gem.configured || gem.active));
+    saveButton.textContent = gem.pending ? "Aguarde…" : gem.configured && !draft && !gem.active ? "Ativar Gemini" : "Salvar chave";
+    q('[data-do="gemLive"]').hidden = !gem.configured || gem.pending;
+    q('[data-do="gemDelete"]').hidden = !gem.configured || gem.pending || !q("#gem-confirm").hidden;
+  }
+  function gemAction(kind) {
+    if (gem.pending) return;
+    if (kind === "gemReveal") {
+      const visible = gemSecret.type === "password";
+      gemSecret.type = visible ? "text" : "password";
+      q('[data-do="gemReveal"]').setAttribute("aria-pressed",String(visible));
+      q('[data-do="gemReveal"]').setAttribute("aria-label",visible ? "Ocultar chave" : "Mostrar chave");
+      return;
+    }
+    if (kind === "gemDelete" || kind === "gemCancel") {
+      q("#gem-confirm").hidden = kind === "gemCancel";
+      paintGemini();
+      if (kind === "gemDelete") q("#gem-confirm").scrollIntoView({block:"nearest"});
+      return;
+    }
+    if (!native) { notify("Abra o app Android para configurar o Gemini."); return; }
+    if (kind === "gemLive") { resetGemInput(); send("gemLive",currentThemeMeta()); return; }
+    if (kind === "gemStudio") { send("gemStudio"); return; }
+    if (kind !== "gemSave" && kind !== "gemRemove") return;
+    if (kind === "gemSave" && q('[data-do="gemSave"]').disabled) return;
+    if (kind === "gemRemove" && q("#gem-confirm").hidden) return;
+    const secret = kind === "gemSave" ? gemSecret.value.trim() : "";
+    gem.pending = true;
+    q("#gem-error").hidden = true;
+    resetGemInput();
+    paintGemini();
+    send(kind, {secret});
+  }
+  gemSecret.addEventListener("input",()=>{q("#gem-error").hidden=true;paintGemini();});
+  gemSecret.addEventListener("keydown",e=>{if(e.key==="Enter")gemAction("gemSave");});
+  document.addEventListener("visibilitychange",()=>{
+    if(document.hidden && panel==="gemini"){resetGemInput();paintGemini();}
+  });
+
+  // Transições independentes do SVG e do fundo animado. O painel anterior sai do foco na hora.
+  let pageMotion;
+  function enterPanel(backward) {
+    pageMotion?.cancel();
+    if (reduced.matches) return;
+    const target = page.hidden ? q(".na-app") : page;
+    if (target.hidden || !target.animate) return;
+    pageMotion = target.animate([
+      {opacity:.12, transform:backward ? "translate3d(-13px,0,0)" : "translate3d(14px,5px,0)"},
+      {opacity:1, transform:"translate3d(0,0,0)"}
+    ], {duration:backward ? 250 : 320,easing:"cubic-bezier(.2,.8,.2,1)"});
+  }
+
+  function show(next, backward=false) {
+    const changed = next !== panel;
     if (next === "menu") {
       openDrawer();
       return;
@@ -1288,7 +1394,13 @@
     if (next === "home") trail.length = 0;
     if (panel !== next && document.activeElement?.matches("input")) document.activeElement.blur();
 
+    if (panel === "gemini" && next !== panel) resetGemInput();
     panel = next;
+    if (panel === "gemini") {
+      q("#gem-error").hidden = true;
+      paintGemini();
+      if (native) send("gemStatus");
+    }
     page.hidden = panel === "home";
     page.dataset.activePanel = panel;
     q("#notice").hidden = true;
@@ -1308,6 +1420,7 @@
     paint();
     positionFaceSlot();
     requestAnimationFrame(positionFaceSlot);
+    if (changed) enterPanel(backward);
     if (!choosing && !page.hidden) q(".na-pagebar button")?.focus({ preventScroll: true });
   }
 
@@ -1321,7 +1434,7 @@
       return true;
     }
     if (panel === "home") return false;
-    show(trail.pop() || "home");
+    show(trail.pop() || "home",true);
     return true;
   }
 
@@ -1338,6 +1451,14 @@
   };
 
   function receive(packet) {
+    if (packet.type === "detailClosed") { enterPanel(true); if(panel==="gemini")send("gemStatus"); return; }
+    if (packet.type === "gemState") {
+      gem = {ready:true,active:!!packet.active,configured:!!packet.configured,pending:!!packet.pending,model:packet.model || ""};
+      q("#gem-error").textContent = packet.error || "";
+      q("#gem-error").hidden = !packet.error;
+      paintGemini();
+      return;
+    }
     if (packet.type === "route" || packet.type === "newChat") {
       if (packet.type === "newChat") {
         if (busy?.agent === agent) cancelPendingAsk();
@@ -1542,12 +1663,16 @@
     if (!b) return;
     const d = b.dataset;
 
+    if (d.go === "switch-agent") { switchAgent(); return; }
+    if (d.do?.startsWith("gem")) { gemAction(d.do); return; }
     if (d.persona) {
       agent = d.persona;
       paint();
+      bounce();
       return;
     }
     if (d.go === "choose") {
+      if (busy || recording || processing) { notify("Termine a conversa ou a gravação antes de trocar."); return; }
       closeDrawer();
       choosing = true;
       show("home");

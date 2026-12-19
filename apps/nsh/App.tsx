@@ -1,5 +1,5 @@
 import { t } from "./i18n";
-import { computed, effect, host, Keyboard, keyboardFrame, lifecycle, mount, nativeComponent, platform, reduceMotion, safeArea, signal, Storage, Text, View, windowSize } from "nsh";
+import { openUrl, computed, effect, host, Keyboard, keyboardFrame, lifecycle, mount, nativeComponent, platform, reduceMotion, safeArea, signal, Storage, Text, View, windowSize } from "nsh";
 import { BackHandler } from "nsh/mobile";
 import { createAppStore, nixChatBrands } from "./store";
 import type { MotionSample } from "./nix-motion";
@@ -1188,7 +1188,7 @@ function App() {
         (space === "home" && (store.homeInspectedApplianceId() !== null || store.homeSubView() !== "devices")) ||
         (space === "tasks" && store.task() !== undefined && windowSize().width < 630)) {
       store.goBack();
-    } else store.backToFace();
+    } else { store.backToFace(); replyDuo({type:"detailClosed"}); }
   };
   const sendDuoModel = () => {
     const state = localAiStatus();
@@ -1381,6 +1381,37 @@ function App() {
   effect(() => {
     if (duoReady()) replyDuo({type:"mic", recording:normalMicHolding(), processing:normalVoiceTurnBusy()});
   });
+  // A interface recebe apenas metadados. Credenciais ficam com o serviço de provedores.
+  let gemPending = false;
+  const gemHasKey = () => Boolean(store.llm().brands.find(b => b.brandId === "google")?.channels[0]?.hasApiKey);
+  const gemStatus = (error = "") => {
+    const current = store.llm().active;
+    const active = current?.providerId === "google";
+    replyDuo({type:"gemState",configured:gemHasKey(),active,pending:gemPending,
+      model:active ? current?.modelId : "",error});
+  };
+  const changeGemini = async (remove:boolean,secret:string) => {
+    if (gemPending) return;
+    if (!remove && ((!secret && !gemHasKey()) || secret.length > 512)) {
+      gemStatus("Confira a chave do Google AI Studio."); return;
+    }
+    gemPending = true;
+    let problem = "";
+    try {
+      if (remove) await store.removeProviderCredential("google");
+      else await store.saveProviderApiKey({providerId:"google",apiKey:secret});
+      const channel = store.llm().brands.find(b => b.brandId === "google")?.channels[0];
+      if (!remove && channel?.modelsError) problem = "Não foi possível consultar os modelos. Confira a chave e sua conexão.";
+      else if (gemHasKey() === remove) problem = "Não foi possível confirmar a alteração.";
+      else if (!remove && store.llm().active?.providerId !== "google")
+        problem = "Chave salva. Confira os modelos disponíveis em Provedores de IA.";
+    } catch {
+      problem = "Não foi possível atualizar o Gemini. Confira a conexão e a chave.";
+    } finally {
+      gemPending = false;
+      gemStatus(problem);
+    }
+  };
   const onDuo = (raw: string) => {
     const action = JSON.parse(raw);
     switch (action.action) {
@@ -1504,6 +1535,21 @@ function App() {
           replyDuo({ type: "answer", id: cancelledDuoId, error: true, cancelled: true, text: "Resposta cancelada." });
         }
         break;
+      case "gemStatus": gemStatus(); break;
+      case "gemSave": if(typeof action.secret==="string") void changeGemini(false,action.secret); break;
+      case "gemRemove": void changeGemini(true,""); break;
+      case "gemStudio":
+        void openUrl("https://aistudio.google.com/apikey").then(({opened})=>{
+          if(!opened) gemStatus("Não foi possível abrir o navegador.");
+        }).catch(()=>gemStatus("Não foi possível abrir o navegador."));
+        break;
+      case "gemLive":
+        if (gemHasKey()) {
+          applyDuoThemeMeta(action);
+          store.selectVoiceProvider("google");
+          store.openSpace("voice");
+        }
+        break;
       case "model": sendDuoModel(); break;
       case "mic":
         if (pendingNora || noraInferenceBusy()) replyDuo({type:"notice",message:"Aguarde o modelo terminar de responder."});
@@ -1523,7 +1569,8 @@ function App() {
           case "home":
             if (action.subView === "services" || action.subView === "devices") store.setHomeSubView(action.subView);
             store.openSpace("home"); break;
-          case "models": case "voice": case "gemini": case "tasks": case "plugins":
+          case "gemini": replyDuo({type:"route", page:"gemini"}); break;
+          case "models": case "voice": case "tasks": case "plugins":
             store.openSpace(to); break;
           case "account": case "nix_agent": case "nix_voice": case "interactions":
           case "advanced": case "feedback": case "updates": case "about": case "appearance":

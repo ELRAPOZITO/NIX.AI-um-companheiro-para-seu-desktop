@@ -290,7 +290,9 @@
 /* =========================================================
    TELA INICIAL (HOME)
    ========================================================= */
+#nix-welcome .na-app > :is(header,nav,.na-page) {pointer-events:auto;}
 #nix-welcome .na-app {
+  pointer-events:none;
   position: absolute;
   inset: 0;
   z-index: 2;
@@ -591,7 +593,8 @@
   animation: na-pulse var(--t-pulse) infinite;
 }
 #nix-welcome .na-chips {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
   gap: 8px;
   overflow-x: auto;
   scrollbar-width: none;
@@ -601,9 +604,9 @@
   display: none;
 }
 #nix-welcome .na-chip {
-  flex: none;
+  flex: none; justify-content:center;
   min-height: 44px;
-  padding: 0 14px;
+  padding: 0 5px;
   border-radius: var(--r-pill);
   font-size: 13px;
   font-weight: 600;
@@ -1543,26 +1546,41 @@
   color: var(--txt);
   font-variant-numeric: tabular-nums;
 }
-#nix-welcome .na-range {
-  -webkit-appearance: none;
-  appearance: none;
-  width: 100%;
-  height: 30px;
-  border-radius: 14px;
-  background: linear-gradient(90deg, var(--acc) 0%, var(--acc-strong) var(--p, 50%), rgba(12, 10, 16, 0.72) var(--p, 50%));
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  outline: none;
-  margin: 0;
+/* Um input real captura o gesto. A pintura é independente do tema do WebView. */
+#nix-welcome .na-rail {
+  display: block;
+  position: relative;
+  height: 48px;
+  margin-block: -6px;
+  --knob: 26px;
+  --center: calc(13px + (100% - var(--knob)) * var(--fraction, .5));
+}
+#nix-welcome .na-rail .na-range {
+  position:absolute; inset:0; width:100%; height:100%; padding:0; margin:0;
+  appearance:none; -webkit-appearance:none; opacity:0; border:0; cursor:pointer;
+  touch-action:pan-y; z-index:1;
 }
 #nix-welcome .na-range::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  background: #3d312a;
-  border: 3px solid #fff7e6;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
+  -webkit-appearance:none; width:var(--knob); height:var(--knob);
 }
+#nix-welcome .na-rail-art {
+  position:absolute; inset:0; pointer-events:none;
+}
+#nix-welcome .na-rail-art::before {
+  content:""; position:absolute; inset:calc(50% - 5px) 0 auto;
+  height:10px; border-radius:999px;
+  background:linear-gradient(90deg,var(--acc),var(--acc-strong) var(--center),#ffffff20 var(--center));
+  box-shadow:inset 0 0 0 1px #ffffff18;
+}
+#nix-welcome .na-rail-art::after {
+  content:""; position:absolute; left:var(--center); top:50%;
+  width:var(--knob); height:var(--knob); border-radius:50%;
+  transform:translate(-50%,-50%); background:var(--acc);
+  box-shadow:inset 0 0 0 2px #ffffff99,0 2px 5px #0007,0 0 12px var(--acc-soft, #ffffff18);
+  transition:transform .16s ease;
+}
+#nix-welcome .na-range:active + .na-rail-art::after { transform:translate(-50%,-50%) scale(1.1); }
+#nix-welcome .na-range:focus-visible + .na-rail-art { outline:2px solid var(--acc); border-radius:16px; }
 #nix-welcome .na-colors {
   display: grid;
   grid-template-columns: repeat(9, minmax(0, 1fr));
@@ -2177,3 +2195,27 @@
     height: 190px;
   }
 }
+
+/* A luz atravessa a troca mantendo a fase do movimento ambiente. */
+#nix-welcome :is(.na-halo,.na-reflexo)::before {transition:color .5s ease}
+#nix-welcome .na-screen .na-brand {transition:box-shadow .4s ease,color .4s ease,transform .16s ease}
+#nix-welcome .na-brand .ic-sm {transform:rotate(-90deg)}
+#nix-welcome [data-panel="gemini"] > * {flex-shrink:0}
+#nix-welcome .gem-hero {
+  position:relative; overflow:hidden; isolation:isolate;
+  background:radial-gradient(ellipse at 10% 5%,color-mix(in srgb,var(--acc) 15%,transparent),transparent 70%),var(--glass-card);
+}
+#nix-welcome .gem-hero .na-orb-in {width:52px;height:52px;border-radius:18px}
+#nix-welcome .gem-copy {min-width:0;display:grid;justify-items:start;gap:3px}
+#nix-welcome .gem-copy strong {font:700 25px/1.1 var(--na-font);letter-spacing:-.4px}
+#nix-welcome .gem-note {display:flex;align-items:center;gap:10px;border-top:1px solid var(--line);padding-top:12px;font-size:13px;line-height:1.45;color:var(--mut)}
+#nix-welcome .gem-note svg,#nix-welcome .gem-access svg {color:var(--acc);flex:none}
+#nix-welcome .gem-access .na-key-head {font:600 16px var(--na-font)}
+#nix-welcome .gem-access .na-key-input-row:focus-within {border-color:var(--acc)}
+#nix-welcome .gem-access .na-key-input-row input {font:400 14px var(--na-font)}
+#nix-welcome .gem-access .na-key-input-row input::placeholder {color:var(--mut)}
+#nix-welcome [data-do="gemReveal"] {width:46px;height:46px;flex:none}
+#nix-welcome [data-do="gemReveal"][aria-pressed="true"] {background:var(--glass-card);border-radius:12px}
+#nix-welcome [data-do="gemSave"]:disabled {opacity:1;background:var(--glass-card);color:var(--mut);box-shadow:none}
+#nix-welcome :is(#gem-model,#gem-error) {margin:0;overflow-wrap:anywhere;font-size:13px}
+#nix-welcome :is(#gem-error,[data-do="gemDelete"]) {color:#ffb2bd}

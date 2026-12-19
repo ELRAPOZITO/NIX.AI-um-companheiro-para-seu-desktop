@@ -141,7 +141,7 @@ export function NixRemindersSettings(props: { store: Store }) {
       />
       <If when={platform.os === "android" && props.store.nixAndroidNotificationPermission() !== "granted"}>
         <ActionButton
-          testID="nix-reminder-permission"
+          menuIcon="clock" menuHint="Permissão do Android" testID="nix-reminder-permission"
           compact={true}
           label={t("nixRemindersPermissionGrant")}
           onPress={() => void props.store.requestNixNotificationPermission()}
@@ -204,7 +204,7 @@ export function NixNotificationReaderSettings(props: { store: Store }) {
         </Text>
         <If when={!props.store.nixAndroidNotificationAccess()}>
           <ActionButton
-            testID="nix-notify-access-open"
+            menuIcon="message" menuHint="Permissão do Android" testID="nix-notify-access-open"
             compact={true}
             label={t("nixNotifyAccessOpen")}
             onPress={() => void props.store.openNixNotificationAccess()}
@@ -251,7 +251,7 @@ export function NixGoogleCalendarSettings(props: { store: Store; duoTheme?: DuoP
     <If when={!android}>
       <Text class="text-muted-foreground text-xs">{t("nixGoogleCalendarUnsupported")}</Text>
       <ActionButton
-        testID="nix-google-calendar-open-web"
+        menuIcon="globe" menuHint="Abrir no navegador" testID="nix-google-calendar-open-web"
         compact={true}
         label={t("nixGoogleCalendarOpenApp")}
         onPress={() => void store.openNixGoogleCalendarApp()}
@@ -316,7 +316,7 @@ export function NixGoogleCalendarSettings(props: { store: Store; duoTheme?: DuoP
             onPress={() => void store.refreshNixGoogleCalendars({ autoSelect: !config().calendarId })}
           />
           <ActionButton
-            testID="nix-google-calendar-open-app"
+            menuIcon="apps" menuHint="Aplicativo de agenda" testID="nix-google-calendar-open-app"
             compact={true}
             label={t("nixGoogleCalendarOpenApp")}
             onPress={() => void store.openNixGoogleCalendarApp()}
@@ -337,26 +337,26 @@ export function NixGoogleCalendarSettings(props: { store: Store; duoTheme?: DuoP
 }
 
 export function NixCameraSettings(props: { store: Store }) {
-  return <SettingsCard icon="camera" title={t("nixCamera")}>
+  return <SettingsCard icon="camera" title="Câmera e visão">
     <View class="flex-row flex-wrap gap-2">
-      <ActionButton label={t("nixSelfie")} disabled={props.store.nixCameraBusy()}
+      <ActionButton menuIcon="person" menuHint="Câmera frontal" label={t("nixSelfie")} disabled={props.store.nixCameraBusy()}
         onPress={() => void props.store.takeNixPhoto()} />
-      <ActionButton label={t("nixRearPhoto")} disabled={props.store.nixCameraBusy()}
+      <ActionButton menuIcon="camera" menuHint="Câmera traseira" label={t("nixRearPhoto")} disabled={props.store.nixCameraBusy()}
         onPress={() => void props.store.takeNixPhoto("back")} />
       <NixAlbum store={props.store} />
     </View>
     <View class="flex-row flex-wrap gap-2">
-      <ActionButton testID="nix-camera-describe" label={t("nixLookScene")} disabled={props.store.nixCameraBusy()}
+      <ActionButton menuIcon="eye" menuHint="Descrever a cena" testID="nix-camera-describe" label={t("nixLookScene")} disabled={props.store.nixCameraBusy()}
         onPress={() => void props.store.lookWithNixCamera({ facing: "front", mode: "describe" })} />
-      <ActionButton testID="nix-camera-read-text" label={t("nixReadText")} disabled={props.store.nixCameraBusy()}
+      <ActionButton menuIcon="scan" menuHint="Usar a câmera traseira" testID="nix-camera-read-text" label={t("nixReadText")} disabled={props.store.nixCameraBusy()}
         onPress={() => void props.store.lookWithNixCamera({ facing: "back", mode: "read_text" })} />
     </View>
     <View class="gap-1.5 items-start">
       <If when={props.store.nixCameraActive()} else={
-        <ActionButton testID="nix-camera-start" label={t("nixStartGestures")} disabled={props.store.nixCameraBusy()}
+        <ActionButton menuIcon="video" menuHint="Câmera frontal" testID="nix-camera-start" label={t("nixStartGestures")} disabled={props.store.nixCameraBusy()}
           onPress={() => void props.store.startNixCamera()} />
       }>
-        <ActionButton testID="nix-camera-stop" kind="danger" label={t("nixStopGestures")}
+        <ActionButton menuIcon="stop" menuHint="Encerrar acompanhamento" testID="nix-camera-stop" kind="danger" label={t("nixStopGestures")}
           onPress={props.store.stopNixCamera} />
       </If>
       <Text class="text-muted-foreground text-xs">{t("nixGestureDescription")}</Text>
@@ -402,7 +402,7 @@ function NixAlbum(props: { store: Store }) {
   }
 
   return <>
-    <ActionButton testID="nix-settings-album" label={title()} onPress={() => {
+    <ActionButton menuIcon="grid" menuHint="Fotos neste aparelho" testID="nix-settings-album" label={title()} onPress={() => {
       index.set(0);
       error.set("");
       open.set(true);
@@ -462,14 +462,14 @@ export function NixDeskSettings(props: { store: Store }) {
 
   return <SettingsCard icon="clock" title={localized("桌面伙伴", "Desk companion", "Companheiro de mesa")}>
     <View class="flex-row flex-wrap gap-2">
-      <ActionButton testID="nix-settings-memory" label={memoryTitle()} disabled={saving()} onPress={() => {
+      <ActionButton menuIcon="folder" menuHint="O que lembrar" testID="nix-settings-memory" label={memoryTitle()} disabled={saving()} onPress={() => {
         note.set(journal.memory().note);
         share.set(journal.memory().useInGemini);
         error.set("");
         panel.set("memory");
       }} />
-      <ActionButton testID="nix-settings-game" label={localized("玩棱镜", "Play Prism", "Jogar Prisma")} onPress={() => panel.set("game")} />
-      <ActionButton testID="nix-settings-animations" label={localized("动画", "Animations", "Animações")} onPress={() => panel.set("animations")} />
+      <ActionButton menuIcon="play" menuHint="Jogar agora" testID="nix-settings-game" label={localized("玩棱镜", "Play Prism", "Jogar Prisma")} onPress={() => panel.set("game")} />
+      <ActionButton menuIcon="sparkle" menuHint="Expressões e movimentos" testID="nix-settings-animations" label={localized("动画", "Animations", "Animações")} onPress={() => panel.set("animations")} />
     </View>
     <If when={panel() === null && Boolean(error())}><Text role="alert" class="text-destructive text-xs">{error()}</Text></If>
     <If when={panel() === "memory"}>

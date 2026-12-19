@@ -495,7 +495,7 @@ export function NixFeedbackCenterView(props: { store: ReturnType<typeof createAp
       <SettingsCard
         icon="message"
         title="NIX Feedback Center"
-        description="Canal comunitário oficial para relatar bugs, sugerir melhorias e testar compatibilidade nas edições NPU e Universal."
+        description="Relate problemas, sugira melhorias ou informe como o app funciona no seu aparelho."
       >
         <View class="flex-row items-center gap-3">
           <View
@@ -540,7 +540,7 @@ export function NixFeedbackCenterView(props: { store: ReturnType<typeof createAp
           { id: "github" as FeedbackTabId, label: "GitHub oficial" },
         ]}>{(tab) => (
           <ActionButton
-            testID={`nix-fb-tab-${tab().id}`}
+            menuIcon="message" radio={true} testID={`nix-fb-tab-${tab().id}`}
             compact={true}
             kind={activeTab() === tab().id ? "primary" : "quiet"}
             label={tab().label}

@@ -1,3 +1,4 @@
+import { duoThemeContext } from "./duo-theme";
 import { uiMessage } from "../runtime/messages";
 import { t, translateMessage, formatDate } from "../i18n";
 import { effect, openUrl, Clipboard, signal, Text, View, Scroll, windowSize } from "nsh";
@@ -341,6 +342,7 @@ export function ModelsSpaceView(props: {
           <View class="flex-row gap-2">
             <Button
               onPress={() => authMode.set("oauth")}
+              style={authMode()==="oauth" && duoThemeContext() ? {backgroundColor:duoThemeContext()!.accent} : undefined}
               class={
                 authMode() === "oauth"
                   ? "flex-1 min-h-11 rounded-xl bg-primary items-center justify-center active:opacity-75"
@@ -354,10 +356,11 @@ export function ModelsSpaceView(props: {
                     : "text-foreground text-xs"
                 }
               >
-                {t("subscriptionSigninOauth")}</Text>
+                {duoThemeContext() && props.store.effectiveLocale().startsWith("pt") ? "Assinatura (OAuth)" : t("subscriptionSigninOauth")}</Text>
             </Button>
             <Button
               onPress={() => authMode.set("api_key")}
+              style={authMode()==="api_key" && duoThemeContext() ? {backgroundColor:duoThemeContext()!.accent} : undefined}
               class={
                 authMode() === "api_key"
                   ? "flex-1 min-h-11 rounded-xl bg-primary items-center justify-center active:opacity-75"
@@ -731,7 +734,7 @@ export function ModelsSpaceView(props: {
           testID="custom-extra-model-input"
           value={extraModelId()}
           onChange={(v) => extraModelId.set(v)}
-          placeholder={t("enterAModelIdEgGlm5flash")}
+          placeholder={duoThemeContext() ? "glm-5-flash" : t("enterAModelIdEgGlm5flash")}
           onSubmit={handleAddCustomModel}
         />
         <View class="flex-row justify-end">

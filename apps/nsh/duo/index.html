@@ -155,7 +155,7 @@
                   <button type="button" data-go="menu" aria-label="Abrir menu" class="na-circle">
                     <svg class="ic"><use href="#i-menu" /></svg>
                   </button>
-                  <button type="button" data-go="choose" class="na-brand" aria-label="Amber, trocar assistente">
+                  <button type="button" data-go="switch-agent" class="na-brand" aria-label="Amber, trocar assistente">
                     <span class="na-brand-mini" aria-hidden="true">
                       <svg class="ic" style="width:20px;height:16px"><use id="brand-face-use" href="#i-amber-mini" /></svg>
                     </span>
@@ -346,14 +346,14 @@
                           <span><svg class="ic"><use href="#i-sun" /></svg>Brilho ambiente</span>
                           <span class="na-val-pill" id="val-glow">66%</span>
                         </div>
-                        <input class="na-range" type="range" min="0" max="100" value="66" id="na-glow" aria-label="Brilho ambiente" />
+                        <span class="na-rail"><input class="na-range" type="range" min="0" max="100" value="66" id="na-glow" aria-label="Brilho ambiente" /><span class="na-rail-art" aria-hidden="true"></span></span>
                       </label>
                       <label class="na-slider-card">
                         <div class="na-slider-head">
                           <span><svg class="ic"><use href="#i-face" /></svg>Tamanho do rosto</span>
                           <span class="na-val-pill" id="val-size">100%</span>
                         </div>
-                        <input class="na-range" type="range" min="50" max="100" value="100" id="na-size" aria-label="Tamanho do rosto" />
+                        <span class="na-rail"><input class="na-range" type="range" min="50" max="100" value="100" id="na-size" aria-label="Tamanho do rosto" /><span class="na-rail-art" aria-hidden="true"></span></span>
                       </label>
                       <div class="na-slider-card na-tints" role="group" aria-label="Cor da luz">
                         <div class="na-slider-head">
@@ -699,7 +699,7 @@
                       <span class="na-nav-row-body"><b>Provedores de IA</b><span class="na-pill-tag">OpenAI, Claude, Gemini</span></span>
                       <svg class="ic na-chev"><use href="#i-right" /></svg>
                     </button>
-                    <button type="button" class="na-nav-row" data-detail="gemini">
+                    <button type="button" class="na-nav-row" data-go="gemini">
                       <span class="na-tile"><svg class="ic"><use href="#i-sparkles" /></svg></span>
                       <span class="na-nav-row-body"><b>Gemini</b><span class="na-pill-tag">Chave do Google AI Studio</span></span>
                       <svg class="ic na-chev"><use href="#i-right" /></svg>
@@ -727,6 +727,52 @@
                   </div>
 
                   <!-- SISTEMA E SUPORTE -->
+                  <div data-panel="gemini" hidden>
+                    <section class="na-hero-card gem-hero">
+                      <div class="na-hero-head">
+                        <div class="na-orb" aria-hidden="true"><div class="na-orb-in">
+                          <svg viewBox="0 0 40 40" width="32" height="32">
+                            <defs><linearGradient id="gem-shine" x1="0" y1="0" x2="1" y2="1">
+                              <stop stop-color="#8adfff"/><stop offset=".45" stop-color="#b9adff"/><stop offset="1" stop-color="var(--acc)"/>
+                            </linearGradient></defs>
+                            <path d="M20 1C22 13 27 18 39 20C27 22 22 27 20 39C18 27 13 22 1 20C13 18 18 13 20 1Z" fill="url(#gem-shine)"/>
+                          </svg>
+                        </div></div>
+                        <div class="gem-copy">
+                          <div class="na-hero-sub">Google AI Studio</div>
+                          <strong>Gemini</strong>
+                          <span id="gem-state" role="status" class="na-pill-tag accent">Verificando…</span>
+                        </div>
+                      </div>
+                      <p id="gem-model" hidden></p>
+                      <div class="gem-note"><svg class="ic ic-sm"><use href="#i-cloud"/></svg><span>O Google processa as solicitações na nuvem. A chave não troca o motor da conversa do Nix ou da Amber.</span></div>
+                    </section>
+                    <section class="na-key-box gem-access">
+                      <label class="na-key-head" for="gem-secret"><svg class="ic ic-sm"><use href="#i-key"/></svg>Chave da API</label>
+                      <div class="na-key-input-row">
+                        <input id="gem-secret" type="password" maxlength="512" autocomplete="off" spellcheck="false" autocapitalize="none" placeholder="Cole sua chave do AI Studio" />
+                        <button type="button" data-do="gemReveal" aria-pressed="false" aria-label="Mostrar chave"><svg class="ic"><use href="#i-eye"/></svg></button>
+                      </div>
+                      <p id="gem-error" role="alert" hidden></p>
+                      <button type="button" class="na-btn-pri" data-do="gemSave" disabled>Salvar chave</button>
+                    </section>
+                    <button type="button" class="na-nav-row" data-do="gemStudio">
+                      <span class="na-tile"><svg class="ic"><use href="#i-link"/></svg></span>
+                      <span class="na-nav-row-body"><b>Obter chave</b><span class="na-pill-tag">Abrir Google AI Studio</span></span>
+                      <svg class="ic na-chev"><use href="#i-right"/></svg>
+                    </button>
+                    <button type="button" class="na-nav-row" data-do="gemLive" hidden>
+                      <span class="na-tile"><svg class="ic"><use href="#i-mic"/></svg></span>
+                      <span class="na-nav-row-body"><b>Gemini Live</b><span class="na-pill-tag">Voz em tempo real</span></span>
+                      <svg class="ic na-chev"><use href="#i-right"/></svg>
+                    </button>
+                    <button type="button" class="na-btn-sec" data-do="gemDelete" hidden>Remover chave</button>
+                    <div id="gem-confirm" class="na-key-box" hidden>
+                      <b>Remover a chave do Gemini deste aparelho?</b>
+                      <div class="na-key-acts"><button type="button" class="na-btn-sec" data-do="gemCancel">Cancelar</button><button type="button" class="na-btn-pri" data-do="gemRemove">Remover</button></div>
+                    </div>
+                  </div>
+
                   <div data-panel="support" hidden>
                     <button type="button" class="na-nav-row" data-detail="advanced">
                       <span class="na-tile"><svg class="ic"><use href="#i-shield" /></svg></span>

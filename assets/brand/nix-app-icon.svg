@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <defs>
+    <linearGradient id="nixEye" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f9f2ff"/>
+      <stop offset="48%" stop-color="#ead8fc"/>
+      <stop offset="100%" stop-color="#ceaef6"/>
+    </linearGradient>
+    <linearGradient id="amberEye" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fff7fc"/>
+      <stop offset="48%" stop-color="#ffd8eb"/>
+      <stop offset="100%" stop-color="#ffadc7"/>
+    </linearGradient>
+  </defs>
+  <rect width="32" height="32" rx="10" fill="#121029"/>
+  <rect x="5" y="7.5" width="8.8" height="17" rx="3.8" fill="url(#nixEye)"/>
+  <path d="M21.2 7.5 H26.2 Q28.2 7.5 29.2 7.1 Q27.6 9.5 26.6 11.4 V20.7 Q26.6 24.5 22.8 24.5 H21.6 Q17.8 24.5 17.8 20.7 V11.3 Q17.8 7.5 21.2 7.5 Z" fill="url(#amberEye)"/>
+</svg>

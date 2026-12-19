@@ -266,8 +266,8 @@ export function PluginsContextBar(props: {
                 }
               }}
               class="min-h-11 flex-row items-center justify-center disabled:opacity-40"
-              trackClass="w-11 h-6 rounded-full bg-border border border-border p-0.5 justify-center transition-colors duration-200 ease-out motion-reduce:transition-none checked:bg-primary checked:border-primary"
-              thumbClass="w-5 h-5 rounded-full bg-card checked:bg-primary-foreground checked:translate-x-5 transition-transform duration-200 ease-out motion-reduce:transition-none"
+              trackClass="w-14 h-8 rounded-full bg-manager-glass border border-manager-line p-1 justify-center transition-colors duration-200 ease-out motion-reduce:transition-none checked:bg-primary checked:border-primary"
+              thumbClass="w-[22px] h-[22px] rounded-full bg-foreground checked:bg-primary-foreground checked:translate-x-6 transition-transform duration-200 ease-out motion-reduce:transition-none"
             />
           </View>
         </View>
@@ -451,7 +451,7 @@ export function PluginsSpaceView(props: {
                 autoCorrect={false}
                 autoCapitalize="none"
                 maxLength={256}
-                class="flex-1 min-w-0 h-11 text-foreground text-sm"
+                class="flex-1 min-w-0 h-11 text-foreground text-sm placeholder:text-muted-foreground"
               />
               <If when={Boolean(searchQuery().trim())}>
                 <Button

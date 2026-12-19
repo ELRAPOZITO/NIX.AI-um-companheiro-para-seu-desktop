@@ -361,12 +361,12 @@ export function ManagementShell(props: {
 
   return (
     <View class="flex-1 min-h-0 relative bg-background" style={{
-      paddingLeft: leftInset() + 12, paddingRight: rightInset() + 12,
-      paddingTop: insets().top + 8, paddingBottom: insets().bottom + 8,
+      paddingLeft: props.duoBack ? 0 : leftInset() + 12, paddingRight: props.duoBack ? 0 : rightInset() + 12,
+      paddingTop: props.duoBack ? 0 : insets().top + 8, paddingBottom: props.duoBack ? 0 : insets().bottom + 8,
       backgroundColor: duoPalette() ? duoPalette()!.pageBg : props.store.nixLook().colors.background,
     }}>
       <SettingsSpaceView store={props.store} availableWidth={availableWidth()} landscape={props.landscape}
-        duoBack={props.duoBack} duoTint={props.duoTint} duoName={props.duoName} duoAccent={props.duoAccent} duoGroup={props.duoGroup}
+        duoInsets={{left:leftInset(),right:rightInset(),top:insets().top,bottom:insets().bottom}} duoBack={props.duoBack} duoTint={props.duoTint} duoName={props.duoName} duoAccent={props.duoAccent} duoGroup={props.duoGroup}
         duoTheme={props.duoTheme} duoGlow={props.duoGlow} duoHeaderMode={props.duoHeaderMode}
         workspaceSection={workspaceSection()} workspaceTitle={workspaceTitle()} onOpenFaceTools={props.onOpenFaceTools}
         workspaceOwnBack={space() === workspaceSection() || (space() === "plugins" && Boolean(props.store.inspectedPluginId()))}>

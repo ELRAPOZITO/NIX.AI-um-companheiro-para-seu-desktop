@@ -187,7 +187,7 @@ export function NixVoiceSettings(props: { store?: ReturnType<typeof createAppSto
           <View class="flex-row flex-wrap gap-1.5">
             <Each of={OFFLINE_TTS_CATALOG} key={(e) => e.id}>{(engine) => (
               <ActionButton
-                testID={`nix-voice-engine-${engine().id}`}
+                menuIcon="microphone" radio={true} testID={`nix-voice-engine-${engine().id}`}
                 compact={true}
                 kind={draft().engine === engine().id ? "primary" : "quiet"}
                 label={engine().label}
@@ -206,7 +206,7 @@ export function NixVoiceSettings(props: { store?: ReturnType<typeof createAppSto
           <View class="flex-row flex-wrap gap-1.5">
             <Each of={currentEngineSpec().availableVoices} key={(v) => v.id}>{(voice) => (
               <ActionButton
-                testID={`nix-voice-select-${voice().id}`}
+                menuIcon="message" radio={true} testID={`nix-voice-select-${voice().id}`}
                 compact={true}
                 kind={draft().voiceId === voice().id ? "primary" : "quiet"}
                 label={voice().label}
@@ -224,14 +224,14 @@ export function NixVoiceSettings(props: { store?: ReturnType<typeof createAppSto
           <Text class="text-xs font-bold text-foreground">Qualidade e consumo</Text>
           <View class="flex-row flex-wrap gap-1.5">
             <ActionButton
-              testID="nix-voice-quality-economica"
+              menuIcon="sliders" radio={true} testID="nix-voice-quality-economica"
               compact={true}
               kind={draft().quality === "economica" ? "primary" : "quiet"}
               label="Econômica (menos CPU/bateria)"
               onPress={() => selectQuality("economica")}
             />
             <ActionButton
-              testID="nix-voice-quality-natural"
+              menuIcon="sliders" radio={true} testID="nix-voice-quality-natural"
               compact={true}
               kind={draft().quality === "natural" ? "primary" : "quiet"}
               label="Natural (máxima expressividade)"

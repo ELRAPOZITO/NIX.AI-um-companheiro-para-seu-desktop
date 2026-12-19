@@ -84,28 +84,28 @@ export function NixAgentSettingsView(props: {
     <View class="gap-3">
       <View class="flex-row flex-wrap gap-1.5">
         <ActionButton
-          testID="nix-agent-tab-permissions"
+          menuIcon="shield" radio={true} testID="nix-agent-tab-permissions"
           compact={true}
           kind={activeTab() === "permissions" ? "primary" : "quiet"}
           label="Permissões de acesso"
           onPress={() => activeTab.set("permissions")}
         />
         <ActionButton
-          testID="nix-agent-tab-personality"
+          menuIcon="person" radio={true} testID="nix-agent-tab-personality"
           compact={true}
           kind={activeTab() === "personality" ? "primary" : "quiet"}
           label="Personalidade"
           onPress={() => activeTab.set("personality")}
         />
         <ActionButton
-          testID="nix-agent-tab-search"
+          menuIcon="search" radio={true} testID="nix-agent-tab-search"
           compact={true}
           kind={activeTab() === "search" ? "primary" : "quiet"}
           label="Pesquisa na internet"
           onPress={() => activeTab.set("search")}
         />
         <ActionButton
-          testID="nix-agent-tab-activity"
+          menuIcon="clock" radio={true} testID="nix-agent-tab-activity"
           compact={true}
           kind={activeTab() === "activity" ? "primary" : "quiet"}
           label={`Atividades (${nixActivityEntries().length})`}

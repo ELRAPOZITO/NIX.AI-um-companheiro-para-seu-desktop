@@ -720,7 +720,7 @@ export function HomeSpaceView(props: {
               }
             }}
             onLongPress={() => enterLayoutEditWithCard(room().name, app().id)}
-            class="w-full rounded-xl bg-secondary border border-border p-2.5 justify-between active:opacity-80"
+            class="w-full rounded-xl bg-manager-glass border border-manager-line p-2.5 justify-between active:opacity-80"
             style={{ minHeight: isLarge() || cardView().span === "1x2" ? 112 : 54 }}
           >
             <View class="flex-row items-center justify-between gap-2">

@@ -159,17 +159,17 @@ export function NixUpdateSettings(props: { channel: ReturnType<typeof createUpda
       </If>
       <View class="flex-row flex-wrap gap-2">
         <If when={android}>
-          <ActionButton testID="nix-update-pick" label={localized("安装 APK", "Install APK", "Instalar APK")}
+          <ActionButton menuIcon="folder" testID="nix-update-pick" label={localized("安装 APK", "Install APK", "Instalar APK")}
             kind="primary" disabled={Boolean(action())} onPress={() => request("pick")} />
         </If>
-        <ActionButton testID="nix-update-play" label={localized("打开 Play 商店", "Open Play Store", "Abrir Play Store")}
+        <ActionButton menuIcon="apps" testID="nix-update-play" label={localized("打开 Play 商店", "Open Play Store", "Abrir Play Store")}
           disabled={Boolean(action())} onPress={() => request("play")} />
         <If when={props.channel.canCheck}>
-          <ActionButton testID="nix-update-check" label={localized("检查更新", "Check for updates", "Buscar atualizações")}
+          <ActionButton menuIcon="refresh" testID="nix-update-check" label={localized("检查更新", "Check for updates", "Buscar atualizações")}
             disabled={props.channel.checking() || Boolean(action())} onPress={() => void props.channel.refresh()} />
         </If>
         <If when={props.channel.apk()}>
-          {(update) => <ActionButton testID="nix-update-download" kind="primary"
+          {(update) => <ActionButton menuIcon="download" testID="nix-update-download" kind="primary"
             label={localized("下载更新", "Download update", "Baixar atualização")} disabled={Boolean(action())}
             onPress={() => request(`download:${JSON.stringify(update())}`)} />}
         </If>

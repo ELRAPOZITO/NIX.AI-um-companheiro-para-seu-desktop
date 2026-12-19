@@ -1,6 +1,6 @@
 import { languageItems } from "./NixLookSettings";
 import { localized, t } from "../i18n";
-import { Canvas, effect, Image, Keyboard, platform, Scroll, signal, Text, token, View, windowSize, type JSX } from "nsh";
+import { createMotion, reduceMotion, keyboardFrame, Canvas, effect, Image, Keyboard, platform, Scroll, signal, Text, token, View, windowSize, type JSX } from "nsh";
 import { Button, Input } from "nsh/base";
 import release from "../generated/nix-release";
 import type { ManagementRoot, SettingsSection, TaskApprovalMode, createAppStore } from "../store";
@@ -128,6 +128,7 @@ export function SettingsSpaceView(props: {
   store: ReturnType<typeof createAppStore>;
   availableWidth: number;
   landscape?: boolean;
+  duoInsets?: {left:number; right:number; top:number; bottom:number};
   duoBack?: () => void;
   duoAccent?: string;
   duoTint?: string;
@@ -285,38 +286,111 @@ export function SettingsSpaceView(props: {
     )}</Each>
   );
 
+  // Todos os destinos avançados recebem o mesmo resumo de estado da interface principal.
+  type Overview = [ActionIconName,string,string,string,string[]];
+  function overview(): Overview {
+    const who = props.duoName || "NIX";
+    const current = store.activeSpace();
+    const online = store.llm().active;
+    const ai = localAiStatus();
+    const label = online?.modelId || "Escolha um modelo";
+    if (props.workspaceSection) {
+      switch(current) {
+        case "models": return ["display","Provedor atual",online?.brandId || "Provedores de IA",label,["Google","OpenAI","Claude"]];
+        case "home": return ["house","Minha casa","Dispositivos",store.homeSubView()==="services"?"Serviços":"Ambientes",["Cômodos","Conexões","Cenas"]];
+        case "plugins": return ["apps","Ferramentas","Extensões",who,["Busca","Categorias","Plugins"]];
+        case "voice": return ["microphone","Conversas","Voz ao vivo",store.voiceConfigured()?"Configurada":"Configurar voz",["Voz","Conexão","Serviço"]];
+        case "tasks": return ["clock","Atividade","Histórico",who,["Conversas","Tarefas","Detalhes"]];
+        default: return ["grid",who,title(),"Serviços",[]];
+      }
+    }
+    switch(category()){
+      case "interactions":
+        if (props.duoGroup === "camera") return ["camera","Câmera e sensores",store.nixCameraActive()?"Câmera ativa":"Visão e gestos",store.nixCameraBusy()?"Em uso":who,
+          [store.nixJournal.photos().length+" fotos",store.nixCameraActive()?"Rastreando":"Em espera",store.nixContinuousVision()?"Contínua":"Sob pedido"]];
+        if (props.duoGroup === "daily") return ["clock","Rotina","Seu dia",who,["Clima","Lembretes","Avisos"]];
+        return ["sparkle","Assistente",who,"Personalidade",[store.voiceTextReplies()?"Texto":"Voz",store.nixMotionEnabled()?"Movimento":"Sem giro",store.nixJournal.clockEnabled()?"Relógio":"Sem relógio"]];
+      case "appearance": return ["palette","Preferências","Texto e idioma",who,[store.nixLook().scale+"%",store.nixLook().bold?"Negrito":"Normal",store.effectiveLocale()]];
+      case "nix_voice": return ["microphone","Síntese de fala","Voz do assistente","No aparelho",["Motor","Timbre","Qualidade"]];
+      case "nix_agent": return ["download","Inteligência local","Modelos e pacotes",ai.resident?"Carregado":"Offline",["GGUF","Voz","Visão"]];
+      case "account": return ["person","Conta Google",store.googleSession()?.name || "Modo local",store.googleSessionExpired()?"Sessão expirada":store.googleSession()?"Conectada":"Login opcional",["Perfil","Backup","Agenda"]];
+      case "advanced": return ["shield","Sistema","Permissões",who,["Tarefas","Acesso","Hardware"]];
+      case "feedback": return ["message","Suporte","Como podemos ajudar?","Feedback",["Erros","Ideias","Relatos"]];
+      case "updates": return ["refresh","Versão instalada","Nix & Amber",release.version,["Android","ARM64","APK"]];
+      default: return ["sparkle","Sobre","Nix & Amber",release.version,["Aparelho","Sistema","Licenças"]];
+    }
+  }
+  function Summary(propsSummary: { compact?:boolean }) {
+    const data=overview;
+    const color=()=>duoPalette()!;
+    return (
+      <View class="rounded-[26px] gap-3 border p-4 shrink-0" style={{backgroundColor:color().surfaceStrong,borderColor:color().border}}>
+        <View class="flex-row items-center gap-3">
+          <View class="w-14 h-14 rounded-full border items-center justify-center" style={{backgroundColor:color().accentSoft,borderColor:color().border}}>
+            <View class="w-10 h-10 rounded-[14px] border items-center justify-center" style={{backgroundColor:color().tileBg,borderColor:color().tileBorder}}>
+              <ActionIcon name={data()[0]} color={color().accent} size={21}/>
+            </View>
+          </View>
+          <View class="flex-1 min-w-0 gap-1 items-start">
+            <Text class="text-xs" style={{color:color().muted}}>{data()[1]}</Text>
+            <Text class="text-xl font-bold" style={{color:color().text,numberOfLines:2}}>{data()[2]}</Text>
+            <View class="rounded-full border max-w-full px-2 py-0.5" style={{backgroundColor:color().surfaceInset,borderColor:color().accentLine}}>
+              <Text class="text-xs" style={{color:color().accent,numberOfLines:1}}>{data()[3]}</Text>
+            </View>
+          </View>
+        </View>
+        <If when={!propsSummary.compact && data()[4].length>0}>
+          <View class="flex-row gap-1.5">
+            <Each of={data()[4]} key={v=>v}>{v=>
+              <View class="flex-1 min-w-0 rounded-[13px] items-center justify-center px-1 py-3" style={{backgroundColor:color().surface}}>
+                <Text class="text-xs font-semibold text-center" style={{color:color().accent}}>{v()}</Text>
+              </View>
+            }</Each>
+          </View>
+        </If>
+      </View>
+    );
+  }
+
   // Os formulários são compartilhados, mas o Android não monta a janela antiga,
   // sua barra lateral, a tela inicial de ajustes nem a galeria de rostos.
   const renderForms = () => (
     <View class="flex-1 min-h-0">
           <RetainedPage active={category() === "appearance" && !hasQuery()}>
             <Scroll testID="nix-settings-scroll" class="flex-1" contentClass="gap-2.5 pb-2">
+              <If when={props.duoBack}><Summary /></If>
               <If when={props.duoBack} else={<NixLookSettings store={store} sideBySide={cardsSideBySide()} />}>
+                <View class="gap-3">
                 <SettingsBlock look={store.nixLook()}>
-                  <SettingsRow title="Texto dos formulários" look={store.nixLook()}>
+                  <SettingsRow last={true} title="Tamanho do texto" look={store.nixLook()}>
                     <SelectField compact={true} accessibilityLabel="Tamanho do texto"
                       items={[90,100,110,125].map(n=>({value:String(n),title:String(n)+"%"}))}
                       value={String(store.nixLook().scale)} onChange={value=>void store.setNixLook({...store.nixLook(),scale:Number(value)})} />
                   </SettingsRow>
-                  <SwitchRow variant="flat" label="Texto em negrito" checked={store.nixLook().bold}
+                </SettingsBlock>
+                  <SwitchRow label="Texto em negrito" checked={store.nixLook().bold}
                     onChange={value=>void store.setNixLook({...store.nixLook(),bold:value})} />
+                <SettingsBlock look={store.nixLook()}>
                   <SettingsRow title="Idioma dos serviços" look={store.nixLook()} last={true}>
                     <SelectField compact={true} accessibilityLabel="Idioma dos serviços" items={languageItems()}
                       value={store.languagePreference()} onChange={value=>void store.setLanguagePreference(value)} />
                   </SettingsRow>
                 </SettingsBlock>
+                </View>
               </If>
             </Scroll>
           </RetainedPage>
 
           <RetainedPage active={category() === "nix_voice" && !hasQuery()}>
             <Scroll testID="nix-settings-nix-voice-scroll" class="flex-1" contentClass="gap-2.5 pb-2">
+              <If when={props.duoBack}><Summary /></If>
               <NixVoiceSettings store={store} />
             </Scroll>
           </RetainedPage>
 
           <RetainedPage active={category() === "nix_agent" && !hasQuery()}>
             <Scroll testID="nix-settings-nix-agent-scroll" class="flex-1" contentClass="gap-2.5 pb-2">
+              <If when={props.duoBack}><Summary /></If>
               <NixOfflineDownloadsCard />
               <NixAgentSettingsView
                 onlineModelActive={Boolean(store.llm().active) && !localAiStatus().enabled}
@@ -327,6 +401,7 @@ export function SettingsSpaceView(props: {
 
           <RetainedPage active={category() === "interactions" && !hasQuery()}>
             <Scroll testID="nix-settings-interactions-scroll" class="flex-1" contentClass="gap-2.5 pb-2">
+              <If when={props.duoBack}><Summary /></If>
               <If when={!props.duoGroup}>
               <SettingsBlock look={store.nixLook()}>
                 <SwitchRow variant="flat" testID="nix-voice-text-replies" label={voiceTextRepliesLabel()}
@@ -367,6 +442,7 @@ export function SettingsSpaceView(props: {
 
           <RetainedPage active={category() === "account" && !hasQuery()}>
             <Scroll testID="nix-settings-account-scroll" class="flex-1" contentClass="gap-3.5 pb-4">
+              <If when={props.duoBack}><Summary /></If>
               <NixGoogleAccountSettings store={store} duoTheme={duoPalette() ?? undefined} />
               <NixGoogleCalendarSettings store={store} duoTheme={duoPalette() ?? undefined} />
             </Scroll>
@@ -374,12 +450,14 @@ export function SettingsSpaceView(props: {
 
           <RetainedPage active={category() === "feedback" && !hasQuery()}>
             <Scroll testID="nix-settings-feedback-scroll" class="flex-1" contentClass="gap-2.5 pb-2">
+              <If when={props.duoBack}><Summary /></If>
               <NixFeedbackCenterView store={store} />
             </Scroll>
           </RetainedPage>
 
           <RetainedPage active={category() === "advanced" && !hasQuery()}>
             <Scroll testID="nix-settings-advanced-scroll" class="flex-1" contentClass="gap-2.5 pb-2">
+              <If when={props.duoBack}><Summary /></If>
               <SettingsBlock look={store.nixLook()}>
                 <SettingsRow inline={cardsSideBySide()} look={store.nixLook()} title={t("taskApprovalMode")}
                   description={t("taskApprovalModeDescription")} note={t(currentApproval().description)} last={true}>
@@ -393,11 +471,13 @@ export function SettingsSpaceView(props: {
           </RetainedPage>
           <RetainedPage active={category() === "updates" && !hasQuery()}>
             <Scroll testID="nix-settings-updates-scroll" class="flex-1" contentClass="gap-2.5 pb-2">
+              <If when={props.duoBack}><Summary /></If>
               <NixUpdateSettings channel={updates} />
             </Scroll>
           </RetainedPage>
           <RetainedPage active={category() === "about" && !hasQuery()}>
             <Scroll testID="nix-settings-about-scroll" class="flex-1" contentClass="gap-2.5 pb-2">
+              <If when={props.duoBack}><Summary /></If>
               <NixAboutSettings
                 onOpenDiagnostics={() => open("advanced")}
                 onOpenOnboarding={props.duoBack ? undefined : () => {
@@ -414,43 +494,81 @@ export function SettingsSpaceView(props: {
     : category() === "appearance" ? "Texto e idioma" : category() === "nix_voice" ? "Voz e microfone" : settingsSectionTitle(category()));
   if (props.duoBack) {
     const pal = () => duoPalette()!;
+    const enter = createMotion();
+    effect(()=>{
+      category(); store.activeSpace();
+      if (reduceMotion()) {enter.reset();return;}
+      void enter.play({keyframes:{opacity:[.15,1],translateY:[12,0]},duration:320,easing:"easeOut"});
+    });
     return (
-      <View testID="duo-detail" class="flex-1 min-h-0 relative" style={{ width: "100%", maxWidth: 860, alignSelf: "center" }}>
-        <Canvas class="absolute inset-0" style={{ pointerEvents: "none" }} draw={(cx, { width, height }) => {
-          if (width < 1 || height < 1) return;
-          cx.clearRect(0, 0, width, height);
-          const p = pal();
-          const strength = Math.max(0, Math.min(1, p.glow));
-          if (strength > 0.01) {
-            const radius = Math.max(width, height) * 0.78;
-            for (const [x, y, a] of [[0.78, 0.14, 0.34], [0.22, 0.84, 0.28]] as const) {
-              const gradient = cx.createRadialGradient(width * x, height * y, 0, width * x, height * y, radius);
-              gradient.addColorStop(0, p.tint);
-              gradient.addColorStop(1, "rgba(0,0,0,0)");
-              cx.globalAlpha = a * (0.28 + strength * 0.85);
-              cx.fillStyle = gradient;
-              cx.fillRect(0, 0, width, height);
+      <View testID="duo-detail" class="flex-1 min-h-0 relative" style={{backgroundColor:pal().pageBg}}>
+        {/* O fundo ocupa a janela inteira. Somente os controles recebem as margens seguras. */}
+        <Canvas class="absolute inset-0" style={{pointerEvents:"none"}} draw={(cx,{width,height})=>{
+          if (width<1 || height<1) return;
+          cx.clearRect(0,0,width,height);
+          const p=pal();
+          const radius=Math.max(width,height);
+          for(const [x,y,r,opacity] of [[.20,.43,.44,.39],[.95,.61,.4,.23],[.32,.92,.32,.09]] as const){
+            const g=cx.createRadialGradient(width*x,height*y,0,width*x,height*y,radius*r);
+            g.addColorStop(0,p.tint);
+            g.addColorStop(1,"rgba(0,0,0,0)");
+            cx.globalAlpha=opacity*p.glow;
+            cx.fillStyle=g;
+            cx.fillRect(0,0,width,height);
+          }
+          // Marca d'água das abas: mesmos caminhos e proporções do SVG da tela inicial.
+          const scale=Math.min(width*.55,height*.46,238)/280;
+          const left=(width-280*scale)/2, top=(height-178*scale)/2;
+          cx.fillStyle=p.accent;
+          cx.globalAlpha=.027+.047*p.glow;
+          for(const mirror of [false,true]){
+            const x=(n:number)=>left+(mirror?280-n:n)*scale;
+            const y=(n:number)=>top+n*scale;
+            cx.beginPath();
+            if(p.theme==="ai" || p.theme==="ai-blue"){
+              cx.roundRect(x(mirror?116:39),y(15),77*scale,113*scale,24*scale);
+            } else {
+              cx.moveTo(x(15),y(19));
+              cx.quadraticCurveTo(x(11),y(15),x(17),y(15));
+              cx.lineTo(x(98),y(15));
+              cx.quadraticCurveTo(x(116),y(15),x(116),y(34));
+              cx.lineTo(x(116),y(109));
+              cx.quadraticCurveTo(x(116),y(128),x(96),y(128));
+              cx.lineTo(x(59),y(128));
+              cx.quadraticCurveTo(x(40),y(128),x(40),y(109));
+              cx.lineTo(x(40),y(48));
+              cx.quadraticCurveTo(x(40),y(39),x(32),y(35));
+              cx.closePath();
             }
+            cx.fill();
           }
+          cx.beginPath();
+          cx.roundRect(left+125*scale,top+148*scale,30*scale,7*scale,3.5*scale);
+          cx.fill();
           if (p.headerMode === "gradient") {
-            const topGrad = cx.createLinearGradient(0, 0, 0, Math.min(132, height * 0.24));
-            topGrad.addColorStop(0, p.tint);
-            topGrad.addColorStop(1, "rgba(0,0,0,0)");
-            cx.globalAlpha = 0.20 + strength * 0.14;
-            cx.fillStyle = topGrad;
-            cx.fillRect(0, 0, width, Math.min(132, height * 0.24));
+            const h = Math.min(height, 132);
+            const fade = cx.createLinearGradient(0,0,0,h);
+            fade.addColorStop(0,p.tint);
+            fade.addColorStop(1,"rgba(0,0,0,0)");
+            cx.globalAlpha=.035*p.glow;
+            cx.fillStyle=fade;
+            cx.fillRect(0,0,width,h);
           }
-          cx.globalAlpha = 1;
-        }} />
-        <View
-          class="flex-row items-center gap-3 pb-3 pt-0.5 shrink-0"
-          style={{ minHeight: 54 }}
-        >
+          cx.globalAlpha=1;
+        }}/>
+        <View class="flex-1 min-h-0" style={{
+          paddingTop:Math.max(10,(props.duoInsets?.top ?? 0)+6),
+          paddingBottom:Math.max(12,(props.duoInsets?.bottom ?? 0)+6),
+          paddingLeft:14+(props.duoInsets?.left ?? 0), paddingRight:14+(props.duoInsets?.right ?? 0),
+        }}>
+        <View class="flex-1 min-h-0 gap-2.5" style={{width:"100%",maxWidth:860,alignSelf:"center",opacity:enter.opacity,translate:[0,enter.translateY]}}>
+        <View class="flex-row items-center gap-2.5 shrink-0 rounded-[18px]"
+          style={{minHeight:52,backgroundColor:pal().headerBg}}>
           <Button
             testID="duo-detail-back"
             accessibilityLabel="Voltar"
             onPress={() => { Keyboard.dismiss(); props.duoBack?.(); }}
-            class="rounded-full border w-12 h-12 items-center justify-center active:opacity-75"
+            class="rounded-[17px] border w-12 h-12 items-center justify-center active:opacity-75"
             style={{
               backgroundColor: pal().surfaceStrong,
               borderColor: pal().border,
@@ -458,21 +576,19 @@ export function SettingsSpaceView(props: {
           >
             <ActionIcon name="back" size={20} color={pal().text} />
           </Button>
-          <Text class="flex-1 font-bold text-xl" style={{ color: pal().text, numberOfLines: 1 }}>{title()}</Text>
-          <If when={Boolean(props.duoName)}>
-            <View
-              class="px-3 py-1 rounded-full border"
-              style={{
-                backgroundColor: pal().accentSoft,
-                borderColor: pal().accentLine,
-              }}
-            >
-              <Text class="font-bold text-xs" style={{ color: pal().accent }}>{props.duoName}</Text>
+          <Text role="header" class="flex-1 min-w-0 font-bold text-xl" style={{color:pal().text,numberOfLines:2}}>{title()}</Text>
+        </View>
+        <View class="flex-1 min-h-0 overflow-hidden">
+          <If when={props.workspaceSection} else={renderForms()}>
+            <View class="flex-1 min-h-0 gap-2.5">
+              <If when={windowSize().height>700 && windowSize().width<630 && keyboardFrame().height===0}>
+                <Summary compact={true}/>
+              </If>
+              {props.children}
             </View>
           </If>
         </View>
-        <View class="flex-1 min-h-0 overflow-hidden">
-          <If when={props.workspaceSection} else={renderForms()}>{props.children}</If>
+        </View>
         </View>
       </View>
     );

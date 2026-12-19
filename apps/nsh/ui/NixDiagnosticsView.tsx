@@ -452,11 +452,11 @@ export function NixDeveloperDiagnosticsSection() {
       <SwitchRow
         variant="flat"
         testID="nix-developer-diagnostics-toggle"
-        label={localized("开发者诊断模式", "Developer diagnostics mode", "Modo desenvolvedor · Diagnóstico de hardware")}
+        label={localized("开发者诊断模式", "Developer diagnostics mode", "Diagnóstico de hardware")}
         description={localized(
           "显示电池、温度、内存与本地 AI 实时遥测。",
           "Show real-time battery, thermal, memory and local AI telemetry.",
-          "Mostra telemetria real de energia (10.000 mAh), temperatura, RAM e motor de IA."
+          "Exibe dados de energia, temperatura, memória e motor de IA."
         )}
         checked={enabled()}
         onChange={(value) => {
