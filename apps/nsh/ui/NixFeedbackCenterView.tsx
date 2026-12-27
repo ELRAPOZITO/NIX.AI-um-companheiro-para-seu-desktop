@@ -70,6 +70,7 @@ import { createPresentationFaceEngine } from "../nix-unified-face-identity";
 import type { createAppStore } from "../store";
 import { ActionButton, SelectField, SwitchRow } from "./Controls";
 import { NixOrganicFace } from "./NixOrganicFace";
+import { segmentPositionForIndex } from "../nix-theme-tokens";
 import { SettingsCard } from "./SettingsControls";
 
 type FeedbackTabId =
@@ -384,7 +385,7 @@ export function NixFeedbackCenterView(props: { store: ReturnType<typeof createAp
     testPrefix: string,
   ) => (
     <View class="flex-row items-center justify-between gap-2 py-1 border-b border-border/50">
-      <Text class="text-xs font-medium text-foreground flex-1">{label}</Text>
+      <Text class="text-sm font-medium text-foreground flex-1">{label}</Text>
       <View class="flex-row gap-1">
         <Each of={[1, 2, 3, 4, 5] as const}>{(star) => (
           <ActionButton
@@ -405,7 +406,7 @@ export function NixFeedbackCenterView(props: { store: ReturnType<typeof createAp
     fields: () => TechnicalFieldInclusion,
     toggleField: (k: keyof TechnicalFieldInclusion, v: boolean) => void,
   ) => (
-    <View class="rounded-xl border border-border p-3 gap-2">
+    <View class="rounded-[20px] bg-card p-4 gap-3">
       <SwitchRow
         testID="nix-fb-include-tech"
         variant="flat"
@@ -433,9 +434,9 @@ export function NixFeedbackCenterView(props: { store: ReturnType<typeof createAp
   );
 
   const renderScreenshotPickerBlock = () => (
-    <View class="rounded-xl border border-border p-3 gap-2">
+    <View class="rounded-[20px] bg-card p-4 gap-3">
       <Text class="text-xs font-semibold text-foreground">Captura de tela opcional (manual)</Text>
-      <Text class="text-xs text-muted-foreground">
+      <Text class="text-sm text-muted-foreground">
         Usa o seletor nativo do Android sem pedir acesso amplo à galeria. Atenção: capturas podem conter notificações ou dados pessoais — revise antes de anexar no GitHub.
       </Text>
       <View class="flex-row flex-wrap gap-2">
@@ -494,7 +495,7 @@ export function NixFeedbackCenterView(props: { store: ReturnType<typeof createAp
       {/* Apresentação com o rosto oficial do NIX (geometria compartilhada, zero inferência IA) */}
       <SettingsCard
         icon="message"
-        title="NIX Feedback Center"
+        title="Central de feedback"
         description="Relate problemas, sugira melhorias ou informe como o app funciona no seu aparelho."
       >
         <View class="flex-row items-center gap-3">
@@ -521,7 +522,7 @@ export function NixFeedbackCenterView(props: { store: ReturnType<typeof createAp
             <Text class="text-sm font-semibold text-foreground">
               {getFeedbackNixToneMessage("welcome")}
             </Text>
-            <Text class="text-xs text-muted-foreground">
+            <Text class="text-sm text-muted-foreground">
               Nenhum relato é enviado automaticamente. Você revisa tudo antes de abrir no GitHub Issues (ou copiar/compartilhar offline).
             </Text>
           </View>
@@ -529,18 +530,19 @@ export function NixFeedbackCenterView(props: { store: ReturnType<typeof createAp
       </SettingsCard>
 
       {/* Navegação das 7 opções do Feedback Center */}
-      <View class="flex-row flex-wrap gap-1.5">
+      <View class="gap-0.5">
         <Each of={[
-          { id: "bug" as FeedbackTabId, label: "Relatar um bug" },
-          { id: "feature" as FeedbackTabId, label: "Sugerir funcionalidade" },
-          { id: "general" as FeedbackTabId, label: "Enviar feedback" },
-          { id: "compatibility" as FeedbackTabId, label: "Relatar compatibilidade" },
-          { id: "known_issues" as FeedbackTabId, label: "Problemas conhecidos" },
-          { id: "track" as FeedbackTabId, label: `Acompanhar relatos (${nixFeedbackDrafts().length})` },
-          { id: "github" as FeedbackTabId, label: "GitHub oficial" },
-        ]}>{(tab) => (
+          { id: "bug" as FeedbackTabId, icon: "edit" as const, label: "Relatar um bug" },
+          { id: "feature" as FeedbackTabId, icon: "sparkle" as const, label: "Sugerir funcionalidade" },
+          { id: "general" as FeedbackTabId, icon: "message" as const, label: "Enviar feedback" },
+          { id: "compatibility" as FeedbackTabId, icon: "display" as const, label: "Relatar compatibilidade" },
+          { id: "known_issues" as FeedbackTabId, icon: "search" as const, label: "Problemas conhecidos" },
+          { id: "track" as FeedbackTabId, icon: "clock" as const, label: `Acompanhar relatos (${nixFeedbackDrafts().length})` },
+          { id: "github" as FeedbackTabId, icon: "globe" as const, label: "GitHub oficial" },
+        ]} key={(item) => item.id}>{(tab, index) => (
           <ActionButton
-            menuIcon="message" radio={true} testID={`nix-fb-tab-${tab().id}`}
+            menuIcon={tab().icon} position={segmentPositionForIndex(index(), 7)}
+            radio={true} testID={`nix-fb-tab-${tab().id}`}
             compact={true}
             kind={activeTab() === tab().id ? "primary" : "quiet"}
             label={tab().label}
@@ -586,7 +588,7 @@ export function NixFeedbackCenterView(props: { store: ReturnType<typeof createAp
               <Text class="text-xs text-foreground pt-1">{previewSubmission()!.markdownBody}</Text>
             </View>
 
-            <Text class="text-xs text-muted-foreground">
+            <Text class="text-sm text-muted-foreground">
               Publicar diretamente no GitHub Issues exige uma conta GitHub (sua conta Google do NIX não autentica no GitHub). Sem conta GitHub, use "Copiar relatório" ou "Compartilhar no Android".
             </Text>
 
@@ -650,7 +652,7 @@ export function NixFeedbackCenterView(props: { store: ReturnType<typeof createAp
                 maxLength={110}
                 placeholder="Ex.: Microfone não transcreveu quando o chat estava fechado"
                 onChange={(ev) => bugForm.update((f) => ({ ...f, title: ev.value }))}
-                class="h-10 rounded-xl border border-input bg-muted px-3 text-sm text-foreground"
+                class="h-12 rounded-2xl border border-input bg-muted px-4 text-base text-foreground"
               />
             </View>
 
@@ -696,7 +698,7 @@ export function NixFeedbackCenterView(props: { store: ReturnType<typeof createAp
                 maxLength={500}
                 placeholder="O que deveria ter acontecido"
                 onChange={(ev) => bugForm.update((f) => ({ ...f, expectedBehavior: ev.value }))}
-                class="h-10 rounded-xl border border-input bg-muted px-3 text-sm text-foreground"
+                class="h-12 rounded-2xl border border-input bg-muted px-4 text-base text-foreground"
               />
             </View>
 
@@ -707,7 +709,7 @@ export function NixFeedbackCenterView(props: { store: ReturnType<typeof createAp
                 maxLength={500}
                 placeholder="O que aconteceu de fato"
                 onChange={(ev) => bugForm.update((f) => ({ ...f, observedBehavior: ev.value }))}
-                class="h-10 rounded-xl border border-input bg-muted px-3 text-sm text-foreground"
+                class="h-12 rounded-2xl border border-input bg-muted px-4 text-base text-foreground"
               />
             </View>
 
@@ -751,7 +753,7 @@ export function NixFeedbackCenterView(props: { store: ReturnType<typeof createAp
                 maxLength={800}
                 placeholder="Cole apenas o código ou linha de erro relevante (tokens, e-mails e IPs são removidos)"
                 onChange={(ev) => bugForm.update((f) => ({ ...f, optionalLogSnippet: ev.value }))}
-                class="h-10 rounded-xl border border-input bg-muted px-3 text-sm text-foreground"
+                class="h-12 rounded-2xl border border-input bg-muted px-4 text-base text-foreground"
               />
             </View>
 
@@ -768,7 +770,7 @@ export function NixFeedbackCenterView(props: { store: ReturnType<typeof createAp
                 })),
             )}
 
-            <View class="flex-row flex-wrap gap-2 pt-1">
+            <View class="gap-2 pt-1">
               <ActionButton
                 testID="nix-fb-bug-prepare"
                 compact={true}
@@ -804,7 +806,7 @@ export function NixFeedbackCenterView(props: { store: ReturnType<typeof createAp
                 maxLength={110}
                 placeholder="Ex.: Atalho de voz para modo estudo"
                 onChange={(ev) => featureForm.update((f) => ({ ...f, title: ev.value }))}
-                class="h-10 rounded-xl border border-input bg-muted px-3 text-sm text-foreground"
+                class="h-12 rounded-2xl border border-input bg-muted px-4 text-base text-foreground"
               />
             </View>
 
@@ -838,7 +840,7 @@ export function NixFeedbackCenterView(props: { store: ReturnType<typeof createAp
                 maxLength={600}
                 placeholder="Qual dificuldade atual isso ajudaria a resolver?"
                 onChange={(ev) => featureForm.update((f) => ({ ...f, problemSolved: ev.value }))}
-                class="h-10 rounded-xl border border-input bg-muted px-3 text-sm text-foreground"
+                class="h-12 rounded-2xl border border-input bg-muted px-4 text-base text-foreground"
               />
             </View>
 
@@ -849,7 +851,7 @@ export function NixFeedbackCenterView(props: { store: ReturnType<typeof createAp
                 maxLength={600}
                 placeholder="Como imaginou usar no dia a dia?"
                 onChange={(ev) => featureForm.update((f) => ({ ...f, desiredBehavior: ev.value }))}
-                class="h-10 rounded-xl border border-input bg-muted px-3 text-sm text-foreground"
+                class="h-12 rounded-2xl border border-input bg-muted px-4 text-base text-foreground"
               />
             </View>
 
@@ -860,13 +862,13 @@ export function NixFeedbackCenterView(props: { store: ReturnType<typeof createAp
                 maxLength={500}
                 placeholder="O que ficaria melhor para você e outros usuários?"
                 onChange={(ev) => featureForm.update((f) => ({ ...f, expectedBenefits: ev.value }))}
-                class="h-10 rounded-xl border border-input bg-muted px-3 text-sm text-foreground"
+                class="h-12 rounded-2xl border border-input bg-muted px-4 text-base text-foreground"
               />
             </View>
 
             {renderScreenshotPickerBlock()}
 
-            <View class="flex-row flex-wrap gap-2 pt-1">
+            <View class="gap-2 pt-1">
               <ActionButton
                 testID="nix-fb-feature-prepare"
                 compact={true}
@@ -953,7 +955,7 @@ export function NixFeedbackCenterView(props: { store: ReturnType<typeof createAp
                 })),
             )}
 
-            <View class="flex-row flex-wrap gap-2 pt-1">
+            <View class="gap-2 pt-1">
               <ActionButton
                 testID="nix-fb-general-prepare"
                 compact={true}
@@ -998,7 +1000,7 @@ export function NixFeedbackCenterView(props: { store: ReturnType<typeof createAp
                   value={compatForm().manufacturer}
                   placeholder="Ex.: Samsung, Motorola, Xiaomi"
                   onChange={(ev) => compatForm.update((f) => ({ ...f, manufacturer: ev.value }))}
-                  class="h-10 rounded-xl border border-input bg-muted px-3 text-sm text-foreground"
+                  class="h-12 rounded-2xl border border-input bg-muted px-4 text-base text-foreground"
                 />
               </View>
               <View class="flex-1 min-w-36 gap-1">
@@ -1008,7 +1010,7 @@ export function NixFeedbackCenterView(props: { store: ReturnType<typeof createAp
                   value={compatForm().exactModel}
                   placeholder="Ex.: SM-S918B, Edge 40"
                   onChange={(ev) => compatForm.update((f) => ({ ...f, exactModel: ev.value }))}
-                  class="h-10 rounded-xl border border-input bg-muted px-3 text-sm text-foreground"
+                  class="h-12 rounded-2xl border border-input bg-muted px-4 text-base text-foreground"
                 />
               </View>
             </View>
@@ -1020,7 +1022,7 @@ export function NixFeedbackCenterView(props: { store: ReturnType<typeof createAp
                   value={compatForm().chipset}
                   placeholder="Ex.: Snapdragon 8 Gen 2, Dimensity 8020"
                   onChange={(ev) => compatForm.update((f) => ({ ...f, chipset: ev.value }))}
-                  class="h-10 rounded-xl border border-input bg-muted px-3 text-sm text-foreground"
+                  class="h-12 rounded-2xl border border-input bg-muted px-4 text-base text-foreground"
                 />
               </View>
             <View class="gap-1">
@@ -1031,7 +1033,7 @@ export function NixFeedbackCenterView(props: { store: ReturnType<typeof createAp
                     value={compatForm().androidVersion}
                     placeholder="Ex.: Android 15"
                     onChange={(ev) => compatForm.update((f) => ({ ...f, androidVersion: ev.value }))}
-                    class="h-10 rounded-xl border border-input bg-muted px-3 text-sm text-foreground"
+                    class="h-12 rounded-2xl border border-input bg-muted px-4 text-base text-foreground"
                   />
                 </View>
                 <View class="flex-1 min-w-36">
@@ -1039,7 +1041,7 @@ export function NixFeedbackCenterView(props: { store: ReturnType<typeof createAp
                     value={compatForm().physicalRam}
                     placeholder="Ex.: 12 GB"
                     onChange={(ev) => compatForm.update((f) => ({ ...f, physicalRam: ev.value }))}
-                    class="h-10 rounded-xl border border-input bg-muted px-3 text-sm text-foreground"
+                    class="h-12 rounded-2xl border border-input bg-muted px-4 text-base text-foreground"
                   />
                 </View>
               </View>
@@ -1068,7 +1070,7 @@ export function NixFeedbackCenterView(props: { store: ReturnType<typeof createAp
                   value={compatForm().aiModelUsed}
                   placeholder="Ex.: Qwen3-4B-Q4_0"
                   onChange={(ev) => compatForm.update((f) => ({ ...f, aiModelUsed: ev.value }))}
-                  class="h-10 rounded-xl border border-input bg-muted px-3 text-sm text-foreground"
+                  class="h-12 rounded-2xl border border-input bg-muted px-4 text-base text-foreground"
                 />
               </View>
               <View class="flex-1 min-w-36 gap-1">
@@ -1077,7 +1079,7 @@ export function NixFeedbackCenterView(props: { store: ReturnType<typeof createAp
                   value={compatForm().activeBackend}
                   placeholder="Ex.: NPU HTP0 / CPU ARM64"
                   onChange={(ev) => compatForm.update((f) => ({ ...f, activeBackend: ev.value }))}
-                  class="h-10 rounded-xl border border-input bg-muted px-3 text-sm text-foreground"
+                  class="h-12 rounded-2xl border border-input bg-muted px-4 text-base text-foreground"
                 />
               </View>
             </View>
@@ -1088,7 +1090,7 @@ export function NixFeedbackCenterView(props: { store: ReturnType<typeof createAp
                 value={compatForm().inferenceResult}
                 placeholder="Ex.: Chat OK, Whisper OK, Piper OK, Visão não testada"
                 onChange={(ev) => compatForm.update((f) => ({ ...f, inferenceResult: ev.value }))}
-                class="h-10 rounded-xl border border-input bg-muted px-3 text-sm text-foreground"
+                class="h-12 rounded-2xl border border-input bg-muted px-4 text-base text-foreground"
               />
             </View>
 
@@ -1102,7 +1104,7 @@ export function NixFeedbackCenterView(props: { store: ReturnType<typeof createAp
               />
             </View>
 
-            <View class="flex-row flex-wrap gap-2 pt-1">
+            <View class="gap-2 pt-1">
               <ActionButton
                 testID="nix-fb-compat-prepare"
                 compact={true}
@@ -1125,7 +1127,7 @@ export function NixFeedbackCenterView(props: { store: ReturnType<typeof createAp
       <If when={activeTab() === "known_issues"}>
         <SettingsCard
           icon="shield"
-          title="Problemas conhecidos e limitações"
+          title="Problemas conhecidos"
           description="Consulta transparente de limitações documentadas e issues públicas do repositório oficial (com cache local e sem credenciais)."
         >
           <View class="gap-2.5">
@@ -1146,7 +1148,7 @@ export function NixFeedbackCenterView(props: { store: ReturnType<typeof createAp
               />
             </View>
             <If when={Boolean(nixPublicIssuesError())}>
-              <Text class="text-xs text-muted-foreground">{nixPublicIssuesError()}</Text>
+              <Text class="text-sm text-muted-foreground">{nixPublicIssuesError()}</Text>
             </If>
 
             <View class="gap-2">
@@ -1156,7 +1158,7 @@ export function NixFeedbackCenterView(props: { store: ReturnType<typeof createAp
                   <Text class="text-[11px] font-semibold text-muted-foreground">
                     {`${KNOWN_ISSUE_STATUS_LABELS[issue().status]} · ${issue().edition} · ${issue().affectedVersion}`}
                   </Text>
-                  <Text class="text-xs text-muted-foreground">{issue().summary}</Text>
+                  <Text class="text-sm text-muted-foreground">{issue().summary}</Text>
                   <View class="pt-1">
                     <ActionButton
                       compact={true}
@@ -1221,7 +1223,7 @@ export function NixFeedbackCenterView(props: { store: ReturnType<typeof createAp
           <If
             when={nixFeedbackDrafts().length > 0}
             else={
-              <Text class="text-xs text-muted-foreground">
+              <Text class="text-sm text-muted-foreground">
                 Nenhum rascunho salvo ainda. Você pode escrever qualquer relato offline e salvar para retomar depois.
               </Text>
             }
@@ -1261,11 +1263,11 @@ export function NixFeedbackCenterView(props: { store: ReturnType<typeof createAp
       <If when={activeTab() === "github"}>
         <SettingsCard
           icon="sparkle"
-          title="Repositório oficial do NIX.AI"
+          title="Código do NIX & Amber"
           description="Código-fonte, releases oficiais (NPU & Universal), matriz de compatibilidade, guias e templates de contribuição."
         >
           <View class="gap-2">
-            <Text class="text-xs text-muted-foreground">{NIX_FEEDBACK_REPO_URL}</Text>
+            <Text class="text-sm text-muted-foreground">{NIX_FEEDBACK_REPO_URL}</Text>
             <View class="flex-row flex-wrap gap-2">
               <ActionButton
                 testID="nix-fb-open-repo"

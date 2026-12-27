@@ -126,9 +126,9 @@ export function NixDiagnosticsView(props: {
   const na = () => localized("不可用", "Unavailable", "Indisponível");
 
   const row = (label: string, value: string, warn = false) => (
-    <View class="flex-row items-center justify-between gap-2 py-0.5">
-      <Text class="text-xs text-muted-foreground">{label}</Text>
-      <Text class={warn ? "text-xs font-semibold text-destructive" : "text-xs font-semibold text-foreground"}>
+    <View class="min-w-0 gap-0.5 py-1">
+      <Text class="text-sm text-muted-foreground">{label}</Text>
+      <Text class={warn ? "text-base font-medium text-destructive" : "text-base font-medium text-foreground"}>
         {value}
       </Text>
     </View>
@@ -136,7 +136,7 @@ export function NixDiagnosticsView(props: {
 
   return (
     <View testID="nix-developer-diagnostics" class="gap-3">
-      <SettingsCard icon="sparkle" title={localized("开发者诊断 · NIX.AI", "Developer diagnostics · NIX.AI", "Diagnóstico do desenvolvedor · NIX.AI")}>
+      <SettingsCard icon="sparkle" title={localized("开发者诊断 · NIX.AI", "Developer diagnostics · NIX.AI", "Diagnóstico do aparelho")}>
         {row(localized("设备", "Device", "Aparelho"), raw()?.deviceModel ?? na())}
         {row(localized("活跃模型", "Active model", "Modelo de IA ativo"), inf().activeModelId ?? na())}
         {row(localized("计算后端", "Compute backend", "Backend utilizado"), inf().activeBackend ?? na())}
@@ -166,7 +166,7 @@ export function NixDiagnosticsView(props: {
         <If when={Boolean(props.onRefresh)}>
           <View class="pt-1">
             <ActionButton
-              testID="nix-diagnostics-refresh"
+              menuIcon="refresh" testID="nix-diagnostics-refresh"
               compact={true}
               kind="quiet"
               label={localized("刷新遥测", "Refresh telemetry", "Atualizar telemetria")}
@@ -176,7 +176,7 @@ export function NixDiagnosticsView(props: {
         </If>
       </SettingsCard>
 
-      <SettingsCard icon="clock" title="NIX Power Manager (10.000 mAh · 4,20 V)">
+      <SettingsCard icon="clock" title="Consumo de energia">
         {row(localized("Android 电量", "Android battery %", "Porcentagem original Android"), fmtInt(p()?.androidPercent, "%"))}
         {row(
           localized("NIX 估算电量", "NIX estimated %", "Porcentagem estimada NIX"),
@@ -194,7 +194,7 @@ export function NixDiagnosticsView(props: {
         </If>
       </SettingsCard>
 
-      <SettingsCard icon="cloud" title="NIX Thermal Manager (Snapdragon 8 Gen 2)">
+      <SettingsCard icon="cloud" title="Temperatura do aparelho">
         {row(
           localized("热状态", "Thermal state", "Estado térmico"),
           th()?.state ?? na(),
@@ -229,7 +229,7 @@ export function NixDiagnosticsView(props: {
           row(entry()[0], entry()[1], entry()[1] !== "ready")
         )}</Each>
         <If when={d().recentErrors.length === 0}>
-          <Text class="text-xs text-muted-foreground pt-1">
+          <Text class="text-sm text-muted-foreground pt-1">
             {localized("无最近错误", "No recent errors", "Nenhum erro recente registrado.")}
           </Text>
         </If>
@@ -474,23 +474,23 @@ export function NixDeveloperDiagnosticsSection() {
               class="w-0 h-0"
             />
           </If>
-          <SettingsCard icon="sparkle" title="Motor Local Residente (Hexagon HTP0 / CPU)">
-            <Text testID="nix-diag-loaded-model" class="text-xs font-semibold text-foreground">
+          <SettingsCard icon="sparkle" title="Motor local e aceleração">
+            <Text testID="nix-diag-loaded-model" class="text-sm font-semibold text-foreground">
               {`Modelo em execução real: ${localAiStatus().resident && localAiStatus().activeModel ? localAiStatus().activeModel : "Nenhum (descarregado)"}`}
             </Text>
-            <Text class="text-xs text-muted-foreground">
+            <Text class="text-sm text-muted-foreground">
               {`Nível ativo: ${selectedIntelligenceLevel().toUpperCase()} · Backend real: ${formatBackendShort(localAiStatus().activeBackendLabel ?? localAiStatus().activeBackend)}${localAiStatus().noHostActive ? " (--no-host)" : ""}${localAiStatus().offloadLayers !== null ? ` · ngl=${localAiStatus().offloadLayers}` : ""} · PID: ${localAiStatus().serverPid ?? "n/d"} · Ctx: ${localAiStatus().contextLimit ?? "n/d"}`}
             </Text>
-            <Text class="text-xs text-muted-foreground">
+            <Text class="text-sm text-muted-foreground">
               {`Otimizações: FA=${localAiStatus().flashAttention ? "on" : "off"} · KV=${localAiStatus().kvCacheType ?? "f16"} · Load=${localAiStatus().loadMode ?? "mmap"} · Armaz.: ${localAiStatus().storageKind ?? "n/d"} (F2FS=${localAiStatus().internalModelsCount}, FUSE=${localAiStatus().externalModelsCount})`}
             </Text>
-            <Text testID="nix-diag-vision-status" class="text-xs text-muted-foreground">
+            <Text testID="nix-diag-vision-status" class="text-sm text-muted-foreground">
               {`NIX Vision (Offline): ${localAiStatus().visionActive ? `Ativo (${localAiStatus().mmprojFile ?? "mmproj"} em ${localAiStatus().visionDevice ?? "CPU Kryo"})` : localAiStatus().visionAvailableModels.length > 0 ? `Disponível via ${localAiStatus().visionAvailableModels.join(", ")}` : "Aguardando mmproj-gemma-4-E4B-it-Q8_0.gguf"}`}
             </Text>
-            <Text class="text-xs text-muted-foreground">
+            <Text class="text-sm text-muted-foreground">
               {`Status: ${localAiStatus().switching ? `Trocando para ${localAiStatus().switchingTarget ?? "..."}` : localAiStatus().resident ? "Residente na memória/NPU" : "Aguardando carga"}${localAiStatus().lastSwapMs !== null ? ` · Última troca: ${Math.round(localAiStatus().lastSwapMs!)} ms` : ""}`}
             </Text>
-            <Text class="text-xs text-muted-foreground">
+            <Text class="text-sm text-muted-foreground">
               {`Modelos GGUF (${localAiStatus().availableModels.length}): ${localAiStatus().availableModels.join(", ") || "nenhum"}`}
             </Text>
             <If when={Boolean(localAiStatus().lastError)}>
@@ -507,7 +507,7 @@ export function NixDeveloperDiagnosticsSection() {
                 </If>
               </View>
             </If>
-            <View class="flex-row flex-wrap gap-2 pt-1">
+            <View class="gap-2 pt-1">
               <ActionButton
                 testID="nix-local-warmup"
                 compact={true}
@@ -568,23 +568,23 @@ export function NixDeveloperDiagnosticsSection() {
               </View>
             </If>
           </SettingsCard>
-          <SettingsCard icon="sparkle" title="NIX Hearing & Voice (100% Offline · JNI Sherpa)">
-            <Text class="text-xs font-semibold text-foreground">
+          <SettingsCard icon="sparkle" title="Voz e audição offline">
+            <Text class="text-sm font-semibold text-foreground">
               {`Privacidade & Modo: ${nixConversationMode()} · Mic ${nixPrivacyControls().micAllowed ? "LIBERADO" : "DESLIGADO"} · Câmera ${nixPrivacyControls().cameraAllowed ? "LIBERADA" : "DESLIGADA"} · 0 nuvem`}
             </Text>
-            <Text class="text-xs text-muted-foreground">
+            <Text class="text-sm text-muted-foreground">
               {`JNI Sherpa: ${nixAudioStatus().jniLoaded ? (nixAudioStatus().jniAbiVersion ?? "carregado") : "pendente"} · Silero VAD: ${nixAudioStatus().sileroVadActive ? "ATIVO" : "standby"} · KWS: ${nixAudioStatus().sherpaKwsActive ? "ATIVO" : "standby"}`}
             </Text>
-            <Text class="text-xs text-muted-foreground">
+            <Text class="text-sm text-muted-foreground">
               {`Pacotes locais detectados: audição ${nixAudioStatus().installedHearingModels.length} (${nixAudioStatus().installedHearingModels.join(", ") || "nenhum"}) · voz ${nixAudioStatus().installedVoiceModels.length} (${nixAudioStatus().installedVoiceModels.join(", ") || "nenhum"})`}
             </Text>
-            <Text class="text-xs text-muted-foreground">
+            <Text class="text-sm text-muted-foreground">
               {`AEC / Supressão de ruído (DSP): AEC ${nixAudioStatus().aecAvailable ? (nixAudioStatus().aecActive ? "ATIVO" : "disponível") : "indisponível"} · NS ${nixAudioStatus().nsAvailable ? (nixAudioStatus().nsActive ? "ATIVO" : "disponível") : "indisponível"}`}
             </Text>
-            <Text class="text-xs text-muted-foreground">
+            <Text class="text-sm text-muted-foreground">
               {`Identidade Vocal (fixa p/ todos os níveis): ${nixVoiceProfile().engine} · ${nixVoiceProfile().voiceId} · ${nixVoiceProfile().quality} · ${nixVoiceProfile().speed.toFixed(2)}x · tom ${nixVoiceProfile().pitch.toFixed(2)} · vol ${Math.round(nixVoiceProfile().volume * 100)}%`}
             </Text>
-            <Text testID="nix-diag-audio-ram-plan" class="text-xs font-semibold text-foreground">
+            <Text testID="nix-diag-audio-ram-plan" class="text-sm font-semibold text-foreground">
               {(() => {
                 const plan = planMultimodalMemoryBudget({
                   activeTier: resolvedIntelligenceTier(),
@@ -600,7 +600,7 @@ export function NixDeveloperDiagnosticsSection() {
                 return `Recursos (NPU=LLM · CPU/DSP=Áudio · GPU=0% IA): ${plan.executionMode === "sequential_strict" ? "Sequencial" : "Coexistente"} · Voz preservada (${plan.selectedTtsEngine}) · ~${plan.estimatedAudioOverheadMb} MB`;
               })()}
             </Text>
-            <View class="flex-row flex-wrap gap-2 pt-2">
+            <View class="gap-2 pt-2">
               <ActionButton
                 testID="nix-diag-mic-killswitch"
                 compact={true}
@@ -645,8 +645,8 @@ export function NixDeveloperDiagnosticsSection() {
               />
             </View>
           </SettingsCard>
-          <SettingsCard icon="sparkle" title="Comparação de Modelos (Lado a Lado · Notas 0 a 10)">
-            <Text class="text-xs text-muted-foreground">
+          <SettingsCard icon="sparkle" title="Comparar modelos">
+            <Text class="text-sm text-muted-foreground">
               Envia a mesma pergunta sequencialmente para cada modelo GGUF instalado (1 modelo por vez na RAM), exibe as respostas lado a lado e permite atribuir notas de 0 a 10.
             </Text>
             <TextField
@@ -684,7 +684,7 @@ export function NixDeveloperDiagnosticsSection() {
               />
             </View>
             <If when={comparisonSession().results.length > 0}>
-              <View class="flex-row flex-wrap gap-2 pt-2">
+              <View class="gap-2 pt-2">
                 <Each of={comparisonSession().results} key={(r) => r.model}>{(entry) => {
                   const historyRatings = () => savedModelRatings()[entry().model] ?? [];
                   const avg = () =>
@@ -692,11 +692,11 @@ export function NixDeveloperDiagnosticsSection() {
                       ? (historyRatings().reduce((a, b) => a + b, 0) / historyRatings().length).toFixed(1)
                       : null;
                   return (
-                    <View class="flex-1 min-w-[240px] rounded-xl border border-border p-2.5 gap-1.5">
+                    <View class="w-full min-w-0 rounded-[20px] bg-muted p-4 gap-2">
                       <Text class="text-xs font-bold text-foreground">
                         {`${entry().model.replace(/\.gguf$/i, "")} (${TIER_BUDGETS[entry().tier].labelPt})`}
                       </Text>
-                      <Text class="text-xs text-muted-foreground">
+                      <Text class="text-sm text-muted-foreground">
                         {`${entry().backendLabel} · ${entry().tokensPerSecond !== null ? `${entry().tokensPerSecond!.toFixed(1)} t/s` : "n/d"} · TTFT ${entry().ttftMs !== null ? `${Math.round(entry().ttftMs!)} ms` : "n/d"}${entry().swapMs ? ` · troca ${Math.round(entry().swapMs!)} ms` : ""}`}
                       </Text>
                       <If when={Boolean(entry().answer)}>
@@ -706,7 +706,7 @@ export function NixDeveloperDiagnosticsSection() {
                         <Text class="text-xs text-destructive">{entry().error}</Text>
                       </If>
                       <View class="gap-1 pt-1">
-                        <Text class="text-xs text-muted-foreground">
+                        <Text class="text-sm text-muted-foreground">
                           {`Nota (0–10): ${entry().rating !== null ? `${entry().rating}/10` : "sem nota"}${avg() ? ` · média ${avg()}/10 (${historyRatings().length})` : ""}`}
                         </Text>
                         <View class="flex-row flex-wrap gap-1">
@@ -728,7 +728,7 @@ export function NixDeveloperDiagnosticsSection() {
           </SettingsCard>
           <SettingsCard
             icon="sparkle"
-            title="Componentes Neurais (Audição, Voz e Visão)"
+            title="Componentes de voz e visão"
             description="Status real dos 10 componentes offline (Whisper Base INT8, Silero VAD v5, Sherpa KWS, Piper Faber/Cadu, Kokoro INT8 + vozes Dora/Alex/Santa e mmproj Gemma 4 E4B)."
           >
             {(() => {
@@ -747,13 +747,13 @@ export function NixDeveloperDiagnosticsSection() {
               const summary = () => summarizeNeuralDiagnostics(items());
               return (
                 <View class="gap-2">
-                  <Text class="text-xs text-muted-foreground">
+                  <Text class="text-sm text-muted-foreground">
                     {`Instalados: ${summary().installed}/${summary().total} · Disponíveis p/ instalar: ${summary().availableForInstall} · Ausentes: ${summary().missing} · Incompatíveis: ${summary().incompatible}`}
                   </Text>
                   <Each of={items()} key={(c) => c.spec.id}>{(item) => (
-                    <View class="rounded-lg border border-border p-2 gap-0.5">
+                    <View class="rounded-[20px] bg-muted p-4 gap-1">
                       <View class="flex-row items-center justify-between gap-2">
-                        <Text class="text-xs font-semibold text-foreground">{item().spec.name}</Text>
+                        <Text class="text-sm font-semibold text-foreground">{item().spec.name}</Text>
                         <Text class="text-xs font-medium text-muted-foreground">{item().statusLabel}</Text>
                       </View>
                       <Text class="text-[11px] text-muted-foreground">{item().spec.role}</Text>
@@ -766,7 +766,7 @@ export function NixDeveloperDiagnosticsSection() {
           </SettingsCard>
           <SettingsCard
             icon="person"
-            title="Autenticação Google (Credential Manager)"
+            title="Login com Google"
             description="Estado técnico da configuração OAuth/Firebase e certificado de assinatura desta edição (sem exibir tokens ou segredos)."
           >
             {(() => {
@@ -784,7 +784,7 @@ export function NixDeveloperDiagnosticsSection() {
                       onProbe={(p) => authProbe.set(p)}
                     />
                   </If>
-                  <Text class="text-xs font-semibold text-foreground">{report().readinessLabelPt}</Text>
+                  <Text class="text-sm font-semibold text-foreground">{report().readinessLabelPt}</Text>
                   <Text class="text-[11px] text-muted-foreground">{`Pacote: ${report().packageName ?? "—"} · Firebase: ${report().projectId ?? "Não configurado"} · Web Client ID: ${report().webClientIdMasked ?? "Ausente"}`}</Text>
                   <Text class="text-[11px] text-muted-foreground">{`App Android no google-services.json: ${report().exactPackageRegistered ? "Registrado" : "Pendente"} · Play Services: ${report().gmsAvailable === true ? `Ativo (${report().gmsVersionName || "OK"})` : report().gmsAvailable === false ? "Indisponível" : "—"}`}</Text>
                   <If when={Boolean(report().signingCertSha1)}>

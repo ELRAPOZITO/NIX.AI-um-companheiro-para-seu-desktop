@@ -18,7 +18,7 @@ import { NixGoogleAccountSettings } from "./NixGoogleAccountSettings";
 import { appearanceSearchTerms, NixLookSettings } from "./NixLookSettings";
 import { ActionIcon, type ActionIconName } from "./HomeIcons";
 import { RetainedPage } from "./RetainedPage";
-import { NixSettingsEyes, SettingsBlock, SettingsCompanionCard, SettingsRow, settingsPanelTint } from "./SettingsControls";
+import { NixSettingsEyes, SettingsBlock, SettingsCompanionCard, SettingsRow, SettingsSectionHeader, ConnectedCard, settingsPanelTint } from "./SettingsControls";
 import { createUpdateCheck, NixUpdateSettings } from "./NixUpdateSettings";
 import { NixDeveloperDiagnosticsSection } from "./NixDiagnosticsView";
 import { NixAboutSettings } from "./NixAboutSettings";
@@ -27,6 +27,7 @@ import { NixOfflineDownloadsCard } from "./NixOfflineDownloadsCard";
 import { openOnboardingWizard } from "../nix-onboarding";
 import { NixAgentSettingsView } from "./NixAgentSettingsView";
 import { NixVoiceSettings } from "./NixVoiceSettings";
+import { NixAlexaSettingsView } from "./NixAlexaSettingsView";
 import { localAiStatus } from "../nix-local-ai-state";
 import { nixEyeSwatches } from "../nix-eye-style";
 import { resolveDuoPalette, type DuoHeaderMode, type DuoThemeId } from "./duo-theme";
@@ -77,9 +78,12 @@ const categories: ReadonlyArray<{
   { id: "appearance", icon: "palette", label: () => t("appearance"),
     description: () => localized("主题、眼睛颜色和语言", "Theme, eye color and language", "Tema, cor dos olhos e idioma"),
     searchTerms: () => `${colorsAndTextLabel()} ${appearanceSearchTerms()}` },
-  { id: "nix_voice", icon: "sparkle", label: () => localized("NIX 语音", "NIX Voice", "Voz do NIX"),
-    description: () => localized("离线语音身份、语速、音调和对话模式", "Offline voice identity, speed, pitch and conversation modes", "Identidade vocal offline, motores, amostra, velocidade, tom e modos"),
-    searchTerms: () => "Voz do NIX Piper Kokoro offline velocidade tom volume amostra push to talk wake word continuo silencioso microfone" },
+  { id: "nix_voice", icon: "sparkle", label: () => localized("NIX 语音", "Voice & microphone", "Voz e microfone"),
+    description: () => localized("离线语音、语速、音调和对话模式", "Offline voice, speed, tone and modes", "Voz no aparelho, velocidade, tom e microfone"),
+    searchTerms: () => "Voz do NIX Amber offline velocidade tom volume amostra microfone conversa silencioso" },
+  { id: "nix_alexa", icon: "sparkle", label: () => localized("AmberDex", "AmberDex", "AmberDex"),
+    description: () => localized("语音唤醒与桌面模式", "Voice assistant and table mode", "Assistente por voz e modo mesa"),
+    searchTerms: () => "amberdex alexa modo mesa protetor tela chamar por voz oi amber ei nix automacao casa assistente padrao" },
   { id: "nix_agent", icon: "sliders", label: () => localized("人工智能", "Artificial Intelligence", "Inteligência Artificial"),
     description: () => localized("访问权限、联网搜索与活动记录", "Access permissions, web search and activity log", "Permissões de acesso, pesquisa na internet e atividades do NIX"),
     searchTerms: () => "Permissoes de acesso internet dispositivo arquivos compartilhamento nao acessar perguntar sempre acesso a tudo pesquisa provedor tavily brave wikipedia duckduckgo searxng atividades historico agente" },
@@ -163,7 +167,13 @@ export function SettingsSpaceView(props: {
   });
   const clockError = signal("");
   const updates = createUpdateCheck();
-  void updates.refresh();
+  let updatesRequested = false;
+  effect(() => {
+    if (category() === "updates" && !updatesRequested) {
+      updatesRequested = true;
+      void updates.refresh(true);
+    }
+  });
   effect(() => {
     if (!store.settingsSearchOpen()) search.set("");
   });
@@ -311,7 +321,8 @@ export function SettingsSpaceView(props: {
         if (props.duoGroup === "daily") return ["clock","Rotina","Seu dia",who,["Clima","Lembretes","Avisos"]];
         return ["sparkle","Assistente",who,"Personalidade",[store.voiceTextReplies()?"Texto":"Voz",store.nixMotionEnabled()?"Movimento":"Sem giro",store.nixJournal.clockEnabled()?"Relógio":"Sem relógio"]];
       case "appearance": return ["palette","Preferências","Texto e idioma",who,[store.nixLook().scale+"%",store.nixLook().bold?"Negrito":"Normal",store.effectiveLocale()]];
-      case "nix_voice": return ["microphone","Síntese de fala","Voz do assistente","No aparelho",["Motor","Timbre","Qualidade"]];
+      case "nix_voice": return ["microphone","Voz no aparelho","Voz e microfone","Offline",["Timbre","Velocidade","Microfone"]];
+      case "nix_alexa": return ["sparkle","Assistente por voz","AmberDex","Modo mesa",["Por voz","Amber","NIX"]];
       case "nix_agent": return ["download","Inteligência local","Modelos e pacotes",ai.resident?"Carregado":"Offline",["GGUF","Voz","Visão"]];
       case "account": return ["person","Conta Google",store.googleSession()?.name || "Modo local",store.googleSessionExpired()?"Sessão expirada":store.googleSession()?"Conectada":"Login opcional",["Perfil","Backup","Agenda"]];
       case "advanced": return ["shield","Sistema","Permissões",who,["Tarefas","Acesso","Hardware"]];
@@ -357,40 +368,70 @@ export function SettingsSpaceView(props: {
   const renderForms = () => (
     <View class="flex-1 min-h-0">
           <RetainedPage active={category() === "appearance" && !hasQuery()}>
-            <Scroll testID="nix-settings-scroll" class="flex-1" contentClass="gap-2.5 pb-2">
-              <If when={props.duoBack}><Summary /></If>
+            <Scroll testID="nix-settings-scroll" class="flex-1" contentClass="pb-6">
               <If when={props.duoBack} else={<NixLookSettings store={store} sideBySide={cardsSideBySide()} />}>
-                <View class="gap-3">
-                <SettingsBlock look={store.nixLook()}>
-                  <SettingsRow last={true} title="Tamanho do texto" look={store.nixLook()}>
-                    <SelectField compact={true} accessibilityLabel="Tamanho do texto"
-                      items={[90,100,110,125].map(n=>({value:String(n),title:String(n)+"%"}))}
-                      value={String(store.nixLook().scale)} onChange={value=>void store.setNixLook({...store.nixLook(),scale:Number(value)})} />
-                  </SettingsRow>
-                </SettingsBlock>
-                  <SwitchRow label="Texto em negrito" checked={store.nixLook().bold}
-                    onChange={value=>void store.setNixLook({...store.nixLook(),bold:value})} />
-                <SettingsBlock look={store.nixLook()}>
-                  <SettingsRow title="Idioma dos serviços" look={store.nixLook()} last={true}>
-                    <SelectField compact={true} accessibilityLabel="Idioma dos serviços" items={languageItems()}
-                      value={store.languagePreference()} onChange={value=>void store.setLanguagePreference(value)} />
-                  </SettingsRow>
-                </SettingsBlock>
+                <View style={{ gap: 24 }}>
+                  <View>
+                    <SettingsSectionHeader title="Leitura e idioma" />
+                    <View style={{ gap: 2 }}>
+                      <ConnectedCard position="top">
+                        <View class="gap-2">
+                          <Text class="text-base font-medium" style={{ color: duoPalette()?.text }}>
+                            Tamanho do texto
+                          </Text>
+                          <SelectField
+                            compact={true}
+                            accessibilityLabel="Tamanho do texto"
+                            items={[90, 100, 110, 125].map((n) => ({ value: String(n), title: `${n}%` }))}
+                            value={String(store.nixLook().scale)}
+                            onChange={(value) => void store.setNixLook({ ...store.nixLook(), scale: Number(value) })}
+                          />
+                        </View>
+                      </ConnectedCard>
+                      <ConnectedCard position="middle">
+                        <SwitchRow
+                          variant="bare"
+                          label="Texto em negrito"
+                          description="Aumenta o contraste da leitura"
+                          checked={store.nixLook().bold}
+                          onChange={(value) => void store.setNixLook({ ...store.nixLook(), bold: value })}
+                        />
+                      </ConnectedCard>
+                      <ConnectedCard position="bottom">
+                        <View class="gap-2">
+                          <Text class="text-base font-medium" style={{ color: duoPalette()?.text }}>
+                            Idioma dos serviços
+                          </Text>
+                          <SelectField
+                            compact={true}
+                            accessibilityLabel="Idioma dos serviços"
+                            items={languageItems()}
+                            value={store.languagePreference()}
+                            onChange={(value) => void store.setLanguagePreference(value)}
+                          />
+                        </View>
+                      </ConnectedCard>
+                    </View>
+                  </View>
                 </View>
               </If>
             </Scroll>
           </RetainedPage>
 
           <RetainedPage active={category() === "nix_voice" && !hasQuery()}>
-            <Scroll testID="nix-settings-nix-voice-scroll" class="flex-1" contentClass="gap-2.5 pb-2">
-              <If when={props.duoBack}><Summary /></If>
+            <Scroll testID="nix-settings-nix-voice-scroll" class="flex-1" contentClass="pb-6">
               <NixVoiceSettings store={store} />
             </Scroll>
           </RetainedPage>
 
+          <RetainedPage active={category() === "nix_alexa" && !hasQuery()}>
+            <Scroll testID="nix-settings-nix-alexa-scroll" class="flex-1" contentClass="pb-6">
+              <NixAlexaSettingsView look={store.nixLook()} />
+            </Scroll>
+          </RetainedPage>
+
           <RetainedPage active={category() === "nix_agent" && !hasQuery()}>
-            <Scroll testID="nix-settings-nix-agent-scroll" class="flex-1" contentClass="gap-2.5 pb-2">
-              <If when={props.duoBack}><Summary /></If>
+            <Scroll testID="nix-settings-nix-agent-scroll" class="flex-1" contentClass="gap-4 pb-6">
               <NixOfflineDownloadsCard />
               <NixAgentSettingsView
                 onlineModelActive={Boolean(store.llm().active) && !localAiStatus().enabled}
@@ -400,33 +441,42 @@ export function SettingsSpaceView(props: {
           </RetainedPage>
 
           <RetainedPage active={category() === "interactions" && !hasQuery()}>
-            <Scroll testID="nix-settings-interactions-scroll" class="flex-1" contentClass="gap-2.5 pb-2">
-              <If when={props.duoBack}><Summary /></If>
+            <Scroll testID="nix-settings-interactions-scroll" class="flex-1" contentClass="gap-4 pb-6">
               <If when={!props.duoGroup}>
-              <SettingsBlock look={store.nixLook()}>
-                <SwitchRow variant="flat" testID="nix-voice-text-replies" label={voiceTextRepliesLabel()}
-                  description={voiceTextRepliesDescription()} checked={store.voiceTextReplies()}
-                  disabled={!store.ready() || store.savingVoiceTextReplies()}
-                  onChange={(enabled) => void store.setVoiceTextReplies(enabled)} />
-                <If when={platform.os === "android"}>
-                  <SwitchRow variant="flat" testID="nix-settings-motion" label={localized("响应手机移动", "React to phone movement", "Reagir ao movimento")}
-                    description={localized("眼睛会跟随手机的倾斜。", "The eyes follow the phone's tilt.", "Os olhos acompanham a inclinação do aparelho.")}
-                    checked={store.nixMotionEnabled()} onChange={store.setNixMotionEnabled} />
-                </If>
+                <View>
+                  <SettingsSectionHeader title={localized("行为", "Behavior", "Comportamento")} />
+                  <View style={{ gap: 2 }}>
+                    <ConnectedCard position="top" icon="message">
+                      <SwitchRow variant="bare" testID="nix-voice-text-replies" label={voiceTextRepliesLabel()}
+                        description={voiceTextRepliesDescription()} checked={store.voiceTextReplies()}
+                        disabled={!store.ready() || store.savingVoiceTextReplies()}
+                        onChange={(enabled) => void store.setVoiceTextReplies(enabled)} />
+                    </ConnectedCard>
+                    <If when={platform.os === "android"}>
+                      <ConnectedCard position="middle" icon="rotate_right">
+                        <SwitchRow variant="bare" testID="nix-settings-motion" label={localized("响应手机移动", "React to phone movement", "Reagir ao movimento")}
+                          description={localized("眼睛会跟随手机的倾斜。", "The eyes follow the phone's tilt.", "Os olhos acompanham a inclinação do aparelho.")}
+                          checked={store.nixMotionEnabled()} onChange={store.setNixMotionEnabled} />
+                      </ConnectedCard>
+                    </If>
+                    <ConnectedCard position="bottom" icon="clock">
+                      <SwitchRow variant="bare" testID="nix-settings-clock" label={clockLabel()} description={clockDescription()}
+                        checked={store.nixJournal.clockEnabled()} onChange={enabled => {
+                          clockError.set("");
+                          void store.nixJournal.setClockEnabled(enabled).catch(error => clockError.set(String(error)));
+                        }} />
+                    </ConnectedCard>
+                  </View>
+                </View>
                 <If when={props.onOpenFaceTools}>
                   {quickRow({ id: "nix-open-face-actions", icon: "sparkle",
                     title: localized("NIX 操作", "NIX actions", "Ações do NIX"),
                     description: localized("打开语音、聊天和日程。", "Open voice, chat and agenda.", "Abra voz, conversa e agenda."),
                     onPress: () => props.onOpenFaceTools?.(), last: true })}
                 </If>
-              </SettingsBlock>
-              <SwitchRow variant="flat" testID="nix-settings-clock" label={clockLabel()} description={clockDescription()}
-                checked={store.nixJournal.clockEnabled()} onChange={enabled => {
-                  clockError.set("");
-                  void store.nixJournal.setClockEnabled(enabled).catch(error => clockError.set(String(error)));
-                }} />
               <If when={clockError()}><Text role="alert" class="px-4 text-destructive text-xs">{clockError()}</Text></If>
               <NixPersonalitySettings store={store} />
+              <If when={platform.os === "android"}><NixPersonalitySettings store={store} amber={true} /></If>
               </If>
               <If when={!props.duoBack || props.duoGroup === "daily"}>
               <NixWeatherSettings store={store} />
@@ -441,23 +491,20 @@ export function SettingsSpaceView(props: {
           </RetainedPage>
 
           <RetainedPage active={category() === "account" && !hasQuery()}>
-            <Scroll testID="nix-settings-account-scroll" class="flex-1" contentClass="gap-3.5 pb-4">
-              <If when={props.duoBack}><Summary /></If>
-              <NixGoogleAccountSettings store={store} duoTheme={duoPalette() ?? undefined} />
+            <Scroll testID="nix-settings-account-scroll" class="flex-1" contentClass="gap-4 pb-6">
+              <NixGoogleAccountSettings store={store} duoTheme={duoPalette() ?? undefined} onContinueLocal={props.duoBack} />
               <NixGoogleCalendarSettings store={store} duoTheme={duoPalette() ?? undefined} />
             </Scroll>
           </RetainedPage>
 
           <RetainedPage active={category() === "feedback" && !hasQuery()}>
-            <Scroll testID="nix-settings-feedback-scroll" class="flex-1" contentClass="gap-2.5 pb-2">
-              <If when={props.duoBack}><Summary /></If>
+            <Scroll testID="nix-settings-feedback-scroll" class="flex-1" contentClass="gap-4 pb-6">
               <NixFeedbackCenterView store={store} />
             </Scroll>
           </RetainedPage>
 
           <RetainedPage active={category() === "advanced" && !hasQuery()}>
-            <Scroll testID="nix-settings-advanced-scroll" class="flex-1" contentClass="gap-2.5 pb-2">
-              <If when={props.duoBack}><Summary /></If>
+            <Scroll testID="nix-settings-advanced-scroll" class="flex-1" contentClass="gap-4 pb-6">
               <SettingsBlock look={store.nixLook()}>
                 <SettingsRow inline={cardsSideBySide()} look={store.nixLook()} title={t("taskApprovalMode")}
                   description={t("taskApprovalModeDescription")} note={t(currentApproval().description)} last={true}>
@@ -470,14 +517,12 @@ export function SettingsSpaceView(props: {
             </Scroll>
           </RetainedPage>
           <RetainedPage active={category() === "updates" && !hasQuery()}>
-            <Scroll testID="nix-settings-updates-scroll" class="flex-1" contentClass="gap-2.5 pb-2">
-              <If when={props.duoBack}><Summary /></If>
+            <Scroll testID="nix-settings-updates-scroll" class="flex-1" contentClass="gap-4 pb-6">
               <NixUpdateSettings channel={updates} />
             </Scroll>
           </RetainedPage>
           <RetainedPage active={category() === "about" && !hasQuery()}>
-            <Scroll testID="nix-settings-about-scroll" class="flex-1" contentClass="gap-2.5 pb-2">
-              <If when={props.duoBack}><Summary /></If>
+            <Scroll testID="nix-settings-about-scroll" class="flex-1" contentClass="gap-4 pb-6">
               <NixAboutSettings
                 onOpenDiagnostics={() => open("advanced")}
                 onOpenOnboarding={props.duoBack ? undefined : () => {
@@ -490,105 +535,91 @@ export function SettingsSpaceView(props: {
     </View>
   );
   const title = () => props.workspaceTitle || (category() === "interactions"
-    ? props.duoGroup === "daily" ? "Lembretes e avisos" : props.duoGroup === "camera" ? "Câmera e sensores" : "Interações"
-    : category() === "appearance" ? "Texto e idioma" : category() === "nix_voice" ? "Voz e microfone" : settingsSectionTitle(category()));
+    ? props.duoGroup === "daily" ? "Clima e lembretes" : props.duoGroup === "camera" ? "Câmera e sensores" : props.duoBack ? "Personalidade e movimento" : "Interações"
+    : category() === "appearance" ? "Texto e idioma" : category() === "nix_voice" ? "Voz e microfone" : category() === "nix_alexa" ? "AmberDex" : settingsSectionTitle(category()));
   if (props.duoBack) {
     const pal = () => duoPalette()!;
     const enter = createMotion();
     effect(()=>{
       category(); store.activeSpace();
       if (reduceMotion()) {enter.reset();return;}
-      void enter.play({keyframes:{opacity:[.15,1],translateY:[12,0]},duration:320,easing:"easeOut"});
+      void enter.play({keyframes:{opacity:[.54,1],translateX:[24,0]},duration:290,easing:[.2,0,0,1]});
     });
     return (
-      <View testID="duo-detail" class="flex-1 min-h-0 relative" style={{backgroundColor:pal().pageBg}}>
-        {/* O fundo ocupa a janela inteira. Somente os controles recebem as margens seguras. */}
-        <Canvas class="absolute inset-0" style={{pointerEvents:"none"}} draw={(cx,{width,height})=>{
-          if (width<1 || height<1) return;
-          cx.clearRect(0,0,width,height);
-          const p=pal();
-          const radius=Math.max(width,height);
-          for(const [x,y,r,opacity] of [[.20,.43,.44,.39],[.95,.61,.4,.23],[.32,.92,.32,.09]] as const){
-            const g=cx.createRadialGradient(width*x,height*y,0,width*x,height*y,radius*r);
-            g.addColorStop(0,p.tint);
-            g.addColorStop(1,"rgba(0,0,0,0)");
-            cx.globalAlpha=opacity*p.glow;
-            cx.fillStyle=g;
-            cx.fillRect(0,0,width,height);
-          }
-          // Marca d'água das abas: mesmos caminhos e proporções do SVG da tela inicial.
-          const scale=Math.min(width*.55,height*.46,238)/280;
-          const left=(width-280*scale)/2, top=(height-178*scale)/2;
-          cx.fillStyle=p.accent;
-          cx.globalAlpha=.027+.047*p.glow;
-          for(const mirror of [false,true]){
-            const x=(n:number)=>left+(mirror?280-n:n)*scale;
-            const y=(n:number)=>top+n*scale;
-            cx.beginPath();
-            if(p.theme==="ai" || p.theme==="ai-blue"){
-              cx.roundRect(x(mirror?116:39),y(15),77*scale,113*scale,24*scale);
-            } else {
-              cx.moveTo(x(15),y(19));
-              cx.quadraticCurveTo(x(11),y(15),x(17),y(15));
-              cx.lineTo(x(98),y(15));
-              cx.quadraticCurveTo(x(116),y(15),x(116),y(34));
-              cx.lineTo(x(116),y(109));
-              cx.quadraticCurveTo(x(116),y(128),x(96),y(128));
-              cx.lineTo(x(59),y(128));
-              cx.quadraticCurveTo(x(40),y(128),x(40),y(109));
-              cx.lineTo(x(40),y(48));
-              cx.quadraticCurveTo(x(40),y(39),x(32),y(35));
-              cx.closePath();
-            }
-            cx.fill();
-          }
-          cx.beginPath();
-          cx.roundRect(left+125*scale,top+148*scale,30*scale,7*scale,3.5*scale);
-          cx.fill();
-          if (p.headerMode === "gradient") {
-            const h = Math.min(height, 132);
-            const fade = cx.createLinearGradient(0,0,0,h);
-            fade.addColorStop(0,p.tint);
-            fade.addColorStop(1,"rgba(0,0,0,0)");
-            cx.globalAlpha=.035*p.glow;
-            cx.fillStyle=fade;
-            cx.fillRect(0,0,width,h);
-          }
-          cx.globalAlpha=1;
-        }}/>
-        <View class="flex-1 min-h-0" style={{
-          paddingTop:Math.max(10,(props.duoInsets?.top ?? 0)+6),
-          paddingBottom:Math.max(12,(props.duoInsets?.bottom ?? 0)+6),
-          paddingLeft:14+(props.duoInsets?.left ?? 0), paddingRight:14+(props.duoInsets?.right ?? 0),
-        }}>
-        <View class="flex-1 min-h-0 gap-2.5" style={{width:"100%",maxWidth:860,alignSelf:"center",opacity:enter.opacity,translate:[0,enter.translateY]}}>
-        <View class="flex-row items-center gap-2.5 shrink-0 rounded-[18px]"
-          style={{minHeight:52,backgroundColor:pal().headerBg}}>
-          <Button
-            testID="duo-detail-back"
-            accessibilityLabel="Voltar"
-            onPress={() => { Keyboard.dismiss(); props.duoBack?.(); }}
-            class="rounded-[17px] border w-12 h-12 items-center justify-center active:opacity-75"
+      <View testID="duo-detail" class="flex-1 min-h-0 relative" style={{ backgroundColor: pal().pageBg }}>
+        {/* Superfície escura limpa e estável nas configurações (zero ruído visual atrás dos cards) */}
+        <View
+          class="flex-1 min-h-0"
+          style={{
+            paddingTop: Math.max(8, (props.duoInsets?.top ?? 0) + 4),
+            paddingBottom: Math.max(12, (props.duoInsets?.bottom ?? 0) + 8),
+            paddingLeft: 16 + (props.duoInsets?.left ?? 0),
+            paddingRight: 16 + (props.duoInsets?.right ?? 0),
+          }}
+        >
+          <View
+            class="flex-1 min-h-0"
             style={{
-              backgroundColor: pal().surfaceStrong,
-              borderColor: pal().border,
+              width: "100%",
+              maxWidth: 560,
+              alignSelf: "center",
+              gap: 12,
+              opacity: enter.opacity,
+              translate: [enter.translateX, 0],
             }}
           >
-            <ActionIcon name="back" size={20} color={pal().text} />
-          </Button>
-          <Text role="header" class="flex-1 min-w-0 font-bold text-xl" style={{color:pal().text,numberOfLines:2}}>{title()}</Text>
-        </View>
-        <View class="flex-1 min-h-0 overflow-hidden">
-          <If when={props.workspaceSection} else={renderForms()}>
-            <View class="flex-1 min-h-0 gap-2.5">
-              <If when={windowSize().height>700 && windowSize().width<630 && keyboardFrame().height===0}>
-                <Summary compact={true}/>
-              </If>
-              {props.children}
+            {/* Top bar padronizada: altura fixa 56 px, botão voltar circular 40 px, gap 12 px */}
+            <View
+              class="flex-row items-center shrink-0"
+              style={{ height: 56, gap: 12, backgroundColor: "transparent" }}
+            >
+              <Button
+                testID="duo-detail-back"
+                accessibilityLabel="Voltar"
+                onPress={() => { Keyboard.dismiss(); props.duoBack?.(); }}
+                class="rounded-full items-center justify-center active:opacity-75"
+                style={{
+                  width: 40,
+                  height: 40,
+                  backgroundColor: pal().surface,
+                  borderColor: pal().border,
+                }}
+              >
+                <Canvas
+                  style={{ width: 24, height: 24, pointerEvents: "none" }}
+                  draw={(cx, { width, height }) => {
+                    cx.clearRect(0, 0, width, height);
+                    const s = Math.min(width, height) / 24;
+                    cx.strokeStyle = pal().text;
+                    cx.lineWidth = 1.9 * s;
+                    cx.lineCap = "round";
+                    cx.lineJoin = "round";
+                    cx.beginPath();
+                    cx.moveTo(19 * s, 12 * s);
+                    cx.lineTo(5 * s, 12 * s);
+                    cx.moveTo(12 * s, 19 * s);
+                    cx.lineTo(5 * s, 12 * s);
+                    cx.lineTo(12 * s, 5 * s);
+                    cx.stroke();
+                  }}
+                />
+              </Button>
+              <Text
+                role="header"
+                class="flex-1 min-w-0 font-semibold"
+                style={{ fontSize: title().length > 20 ? 20 : 24, lineHeight: 26, color: pal().text, numberOfLines: 2 }}
+              >
+                {title()}
+              </Text>
             </View>
-          </If>
-        </View>
-        </View>
+            <View class="flex-1 min-h-0 overflow-hidden">
+              <If when={props.workspaceSection} else={renderForms()}>
+                <View class="flex-1 min-h-0 gap-3">
+                  {props.children}
+                </View>
+              </If>
+            </View>
+          </View>
         </View>
       </View>
     );

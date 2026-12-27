@@ -1,3 +1,4 @@
+import { duoThemeContext } from "./duo-theme";
 import {
   computed,
   ErrorBoundary,
@@ -354,7 +355,7 @@ function PluginDetailPane(props: {
           <If
             when={Boolean(customSettingsView())}
             else={
-              <View class="flex-1 min-h-0 rounded-3xl border border-border/70 bg-card p-5 items-center justify-center gap-3">
+              <View class="flex-1 min-h-0 rounded-[20px] bg-card p-4 items-center justify-center gap-3" style={duoThemeContext() ? {backgroundColor: duoThemeContext()!.surface} : undefined}>
                 <If when={Boolean(localizedPluginSummary(plugin(), locale()))}>
                   <Text class="text-foreground text-sm font-medium text-center">
                     {localizedPluginSummary(plugin(), locale())}
@@ -529,7 +530,7 @@ export function PluginsSpaceView(props: {
             <If
               when={filteredPlugins().length > 0}
               else={
-                <View class="rounded-3xl border border-border/70 bg-card p-6 items-center justify-center gap-2">
+                <View class="rounded-[20px] bg-card p-4 items-center justify-center gap-2" style={duoThemeContext() ? {backgroundColor: duoThemeContext()!.surface} : undefined}>
                   <Text class="text-muted-foreground text-sm">
                     {t("pluginNoMatch")}
                   </Text>
@@ -547,7 +548,7 @@ export function PluginsSpaceView(props: {
                       onPress={() =>
                         props.store.setInspectedPluginId(item().id)
                       }
-                      class="min-w-0 rounded-3xl border border-border/70 bg-card p-3.5 gap-2.5 items-stretch justify-between active:bg-muted focus:border-ring"
+                      class="min-w-0 rounded-[20px] bg-card p-4 gap-3 items-stretch justify-between active:bg-muted focus:border-ring"
                     >
                       <View class="gap-2 min-w-0">
                         <View class="flex-row items-center justify-between gap-2">

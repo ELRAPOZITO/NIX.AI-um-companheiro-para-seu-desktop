@@ -54,6 +54,9 @@ export type OrganicFaceAgentState =
 /** Preparado para futura sincronização por fonemas/visemas sem tornar obrigatório nesta versão. */
 export type NixVisemeHint = "neutral" | "aa" | "ee" | "oh" | "oo" | "fv" | "mbp";
 
+/** Efeitos visuais leves opcionais disparados pelo Voice Pack (`voice_manifest.json`). */
+export type OrganicFaceVisualFx = "sweat_drop" | "sparkles";
+
 export interface NixFaceConfig {
   // Aparência facial
   readonly eyeScale: number;             // 0.75 .. 1.30 (padrão 1.0)
@@ -533,6 +536,8 @@ export interface OrganicFaceFrame {
   dots: readonly [ThinkingDotState, ThinkingDotState, ThinkingDotState];
   zzzOpacity: number;
   zzz: readonly [SleepZzzParticle, SleepZzzParticle, SleepZzzParticle];
+  activeFx: OrganicFaceVisualFx | null;
+  fxAlpha: number;
 }
 
 export interface OrganicFaceSnapshot {
@@ -781,6 +786,12 @@ export class NixOrganicFaceEngine {
   private sleepWakeBlinkDone = false;
   private sleepPreviewPhase: OrganicSleepPhase | null = null;
   private sleepPreviewProgress01 = 0;
+  private forcedNightSleep = false;
+
+  // Efeitos visuais leves opcionais vindos do Voice Pack (`sweat_drop` / `sparkles`)
+  private activeFx: OrganicFaceVisualFx | null = null;
+  private fxRemainingSec = 0;
+  private fxAlpha = 0;
 
   // Canais de mola independentes e coordenados (pré-alocados: zero GC por frame)
   private readonly leftX = createSpring(0);
@@ -853,6 +864,8 @@ export class NixOrganicFaceEngine {
       { opacity: 0, xOffset: 0, yOffset: 0, scale: 0.88, rotationDeg: 0, letter: "Z" },
       { opacity: 0, xOffset: 0, yOffset: 0, scale: 1.12, rotationDeg: 0, letter: "Z" },
     ],
+    activeFx: null,
+    fxAlpha: 0,
   };
 
   constructor(config?: Partial<NixFaceConfig>, seed = 1337, nowFn?: () => number) {
@@ -1424,6 +1437,87 @@ export class NixOrganicFaceEngine {
   }
 
   /**
+   * Aciona um efeito visual discreto (`sweat_drop` para erros/constrangimento ou `sparkles` para comemorações/ideias).
+   */
+  setVisualFx(fx: OrganicFaceVisualFx | null, durationSec = 2.6): void {
+    if (fx !== "sweat_drop" && fx !== "sparkles") {
+      this.activeFx = null;
+      this.fxRemainingSec = 0;
+      return;
+    }
+    this.activeFx = fx;
+    this.fxRemainingSec = clamp(durationSec, 0.4, 12);
+  }
+
+  /**
+   * Força expressão sonolenta/sono durante o Modo Noturno OLED no Smart Display (Modo Dock),
+   * cedendo automaticamente quando o usuário interage ou o NIX começa a falar.
+   */
+  setForcedNightSleep(sleep: boolean): void {
+    const next = Boolean(sleep);
+    if (this.forcedNightSleep === next) return;
+    this.forcedNightSleep = next;
+    if (!next && this.sleepPhase === "sleeping" && !this.sleepPreviewPhase) {
+      this.beginWakeUp(true);
+    }
+  }
+
+  /**
+   * Sincronização direta com o VoicePackManager (envelope lipSync a cada 40 ms + expressão/fx do clipe).
+   */
+  setExternalLipSync(
+    active: boolean,
+    amplitude01: number,
+    expressionHint?: string | null,
+    fx?: OrganicFaceVisualFx | null,
+  ): void {
+    this.setSpeakingAudio(active, active ? clamp(amplitude01, 0, 1) : 0, "neutral");
+    if (active) {
+      if (fx === "sweat_drop" || fx === "sparkles") {
+        this.setVisualFx(fx, 3.0);
+      }
+      if (expressionHint === "thinking" && this.config.thinkingModeEnabled) {
+        this.phase = "thinking";
+        this.phaseElapsedMs = 0;
+      } else if (expressionHint === "surprised") {
+        this.applyContextualExpression({
+          type: "surprised",
+          intensity: 0.72,
+          durationMs: 1400,
+          role: "expressive",
+          mirrorFlip: false,
+          tiltJitterDeg: 0,
+          source: "clause_analyzer",
+        });
+      } else if (expressionHint === "happy" || expressionHint === "laughing") {
+        this.applyContextualExpression({
+          type: expressionHint === "laughing" ? "amused" : "enthusiastic",
+          intensity: 0.68,
+          durationMs: 1500,
+          role: "expressive",
+          mirrorFlip: false,
+          tiltJitterDeg: 0,
+          source: "clause_analyzer",
+        });
+      } else if (expressionHint === "shy") {
+        this.applyContextualExpression({
+          type: "playful_embarrassed",
+          intensity: 0.65,
+          durationMs: 1500,
+          role: "expressive",
+          mirrorFlip: false,
+          tiltJitterDeg: 0,
+          source: "clause_analyzer",
+        });
+      } else if (expressionHint === "wink") {
+        this.playKawaii("cool", false);
+      }
+    } else if (this.fxRemainingSec > 0.55) {
+      this.fxRemainingSec = 0.55;
+    }
+  }
+
+  /**
    * Define o deslocamento e a escala adaptativos do conjunto facial inteiro (ex.: Compact Side Chat).
    * Preserva todas as animações em andamento (piscadas, Thinking Mode 3.0, descoberta, fala)
    * e aplica inércia/follow-through suave sem reinicializar o estado facial.
@@ -1522,6 +1616,12 @@ export class NixOrganicFaceEngine {
         this.sleepPreviewProgress01 = 0;
       }
       sleepSubProgress = this.sleepPreviewProgress01;
+    } else if (this.forcedNightSleep) {
+      if (this.sleepPhase !== "sleeping") {
+        this.sleepPhase = "sleeping";
+        this.sleepPhaseElapsedSec = 0;
+      }
+      sleepSubProgress = 1;
     } else if (this.sleepPhase === "waking_up") {
       const wakeDurSec = WAKE_UP_DURATION_MS / 1000;
       sleepSubProgress = clamp(this.sleepPhaseElapsedSec / wakeDurSec, 0, 1);
@@ -2218,6 +2318,19 @@ export class NixOrganicFaceEngine {
     this.frame.tongue.tiltDeg = this.tongueTilt.value;
 
     this.frame.dotsOpacity = clamp(this.dotsAlpha.value, 0, 1);
+
+    if (this.activeFx && (this.speaking || this.fxRemainingSec > 0)) {
+      if (!this.speaking) this.fxRemainingSec = Math.max(0, this.fxRemainingSec - dt);
+      this.fxAlpha = Math.min(1, this.fxAlpha + dt * 7.5);
+    } else {
+      this.fxAlpha = Math.max(0, this.fxAlpha - dt * 5.5);
+      if (this.fxAlpha <= 0.01) {
+        this.fxAlpha = 0;
+        this.activeFx = null;
+      }
+    }
+    this.frame.activeFx = this.fxAlpha > 0.01 ? this.activeFx : null;
+    this.frame.fxAlpha = clamp(this.fxAlpha, 0, 1);
 
     return this.frame;
   }

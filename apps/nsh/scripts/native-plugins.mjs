@@ -25,6 +25,7 @@ import { cache as sherpaCache } from "./prepare-sherpa-kws.mjs";
 const app = resolve(import.meta.dirname, ".."),
   bin = join(app, "scripts/native-bin");
 const androidIcons = join(app, "native/android/icons");
+const androidExtraRes = join(app, "native/android/res");
 const officialIconPackages = new Set(["com.nixdesk.app.nora", "com.nixdesk.app.nora.universal", "com.nixdesk.app.duo.npu", "com.nixdesk.app.duo.universal"]);
 const config = JSON.parse(
   readFileSync(join(app, "native/plugins.json"), "utf8"),
@@ -140,6 +141,16 @@ export function nativePluginEnvironment(buildVariables = {}, targets = {}) {
     "native/android/com/superlooi/nsh/NixNora.java",
     "native/android/com/superlooi/nsh/NixModelDownloader.java",
     "native/android/com/superlooi/nsh/NixApkUpdate.java",
+    "native/android/com/superlooi/nsh/NixDisplayMode.java",
+    "native/android/com/superlooi/nsh/NixDeviceActions.java",
+    "native/android/com/superlooi/nsh/NixVoicePackPlayer.java",
+    "native/android/com/superlooi/nsh/NixWakeWordService.java",
+    "native/android/com/superlooi/nsh/NixDockDreamService.java",
+    "native/android/com/superlooi/nsh/NixVoiceInteractionService.java",
+    "native/android/com/superlooi/nsh/NixVoiceInteractionSessionService.java",
+    "native/android/com/superlooi/nsh/NixVoiceInteractionSession.java",
+    "native/android/com/superlooi/nsh/NixLanSatellite.java",
+    "native/android/res/xml/nix_voice_interaction_service.xml",
     "native/android/com/superlooi/nsh/MiotLoginDialog.java", "native/android/com/superlooi/nsh/CameraMedia.java", "native/android/com/superlooi/nsh/DeviceCameraBridge.java",
     "native/android/home/NixGoogleHome.kt", "native/android/home/build.gradle", "native/android/home/settings.gradle", "native/android/home/gradle.properties", "native/android/home/relink.py",
     "native/linux/sources.lock.json",
@@ -262,16 +273,36 @@ export function linkAndroidResources(args) {
       let manifest = readFileSync(args[manifestIndex + 1], "utf8");
       if (manifest.includes('android:name="com.longbridge.nsh.AppActivity"')) {
         const packageId = manifest.match(/<manifest[^>]*\bpackage="([^"]+)"/)?.[1];
-        if (officialIconPackages.has(packageId)) {
-          temporary = mkdtempSync(join(dirname(args[manifestIndex + 1]), "nix-icons-"));
-          manifest = manifest.replace('android:icon="@mipmap/ic_launcher"',
-            'android:icon="@mipmap/nix_launcher" android:roundIcon="@mipmap/nix_launcher_round"');
+        const useOfficialIcons = officialIconPackages.has(packageId);
+        const hasExtraRes = existsSync(androidExtraRes);
+        if (useOfficialIcons || hasExtraRes) {
+          temporary = mkdtempSync(join(dirname(args[manifestIndex + 1]), "nix-res-"));
+          if (useOfficialIcons) {
+            manifest = manifest.replace('android:icon="@mipmap/ic_launcher"',
+              'android:icon="@mipmap/nix_launcher" android:roundIcon="@mipmap/nix_launcher_round"');
+            const resources = join(temporary, "nix-icons.zip");
+            run(aapt2, ["compile", "--dir", androidIcons, "-o", resources]);
+            args.push(resources);
+          }
+          if (hasExtraRes) {
+            const extraZip = join(temporary, "nix-extra-res.zip");
+            run(aapt2, ["compile", "--dir", androidExtraRes, "-o", extraZip]);
+            args.push(extraZip);
+            if (!manifest.includes('com.superlooi.nsh.NixVoiceInteractionService')) {
+              const visXml =
+                '    <service android:name="com.superlooi.nsh.NixVoiceInteractionService" ' +
+                'android:permission="android.permission.BIND_VOICE_INTERACTION" android:exported="true">' +
+                '<meta-data android:name="android.voice_interaction" android:resource="@xml/nix_voice_interaction_service" />' +
+                '<intent-filter><action android:name="android.service.voice.VoiceInteractionService" /></intent-filter>' +
+                '</service>\n' +
+                '    <service android:name="com.superlooi.nsh.NixVoiceInteractionSessionService" ' +
+                'android:permission="android.permission.BIND_VOICE_INTERACTION" android:exported="false" />\n  </application>';
+              manifest = manifest.replace("</application>", visXml);
+            }
+          }
           const path = join(temporary, "AndroidManifest.xml");
-          const resources = join(temporary, "nix-icons.zip");
           writeFileSync(path, manifest);
-          run(aapt2, ["compile", "--dir", androidIcons, "-o", resources]);
           args[manifestIndex + 1] = path;
-          args.push(resources);
         }
         if (process.env.NIX_ANDROID_LINK_MANIFEST) writeFileSync(process.env.NIX_ANDROID_LINK_MANIFEST, manifest);
       }
@@ -388,6 +419,14 @@ function applyAndroidPlugin(apk, sdk, tools) {
       join(app, "native/android/com/superlooi/nsh/NixModelDownloader.java"),
       join(app, "native/android/com/superlooi/nsh/NixApkUpdate.java"),
       join(app, "native/android/com/superlooi/nsh/NixDisplayMode.java"),
+      join(app, "native/android/com/superlooi/nsh/NixDeviceActions.java"),
+      join(app, "native/android/com/superlooi/nsh/NixVoicePackPlayer.java"),
+      join(app, "native/android/com/superlooi/nsh/NixWakeWordService.java"),
+      join(app, "native/android/com/superlooi/nsh/NixDockDreamService.java"),
+      join(app, "native/android/com/superlooi/nsh/NixVoiceInteractionService.java"),
+      join(app, "native/android/com/superlooi/nsh/NixVoiceInteractionSessionService.java"),
+      join(app, "native/android/com/superlooi/nsh/NixVoiceInteractionSession.java"),
+      join(app, "native/android/com/superlooi/nsh/NixLanSatellite.java"),
     ]);
     run(join(tools, "d8"), [
       "--lib",
@@ -449,6 +488,9 @@ function relinkGoogleHome(work, sdk, merged, badging, packageId, minSdk) {
     const mipmap = join(main, "res/mipmap");
     mkdirSync(mipmap, { recursive: true });
     copyFileSync(resolve(app, metadata.icon), join(mipmap, "ic_launcher.png"));
+  }
+  if (existsSync(androidExtraRes)) {
+    cpSync(androidExtraRes, join(main, "res"), { recursive: true });
   }
   const env = { ...process.env, ANDROID_HOME: sdk, ANDROID_SDK_ROOT: sdk };
   run(process.env.NIX_GRADLE ?? "gradle", ["--console=plain", "--max-workers=4", "-p", project,

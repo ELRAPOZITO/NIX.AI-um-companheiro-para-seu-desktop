@@ -2,8 +2,8 @@ import { effect, openUrl, Text, View } from "nsh";
 import { localized, t } from "../i18n";
 import type { createAppStore } from "../store";
 import { ActionButton, LoadingIndicator } from "./Controls";
-import { ActionIcon } from "./HomeIcons";
-import { SettingsCard } from "./SettingsControls";
+import { SettingsCard, ConnectedCard } from "./SettingsControls";
+import { segmentPositionForIndex } from "../nix-theme-tokens";
 
 export function NixGoogleHomeSettings(props: { store: ReturnType<typeof createAppStore> }) {
   const store = props.store;
@@ -52,14 +52,14 @@ export function NixGoogleHomeSettings(props: { store: ReturnType<typeof createAp
         <If when={devices().length === 0}>
           <Text class="text-muted-foreground text-sm">{localized("此家庭未显示任何设备。", "No devices were shared with NIX.", "A casa não compartilhou nenhum dispositivo com o NIX.")}</Text>
         </If>
-        <View class="gap-1.5">
+        <View class="gap-0.5">
           <Each of={devices()} key={device => device.id}>
-            {device => (
-              <View class="min-h-14 flex-row items-center gap-3 rounded-xl border border-manager-line bg-manager-hover px-3 py-2">
-                <ActionIcon name={device().kind === "display" ? "display" : device().kind === "light" ? "sun" : "house"} size={20} />
+            {(device, index) => (
+              <ConnectedCard position={segmentPositionForIndex(index(), devices().length)} icon={device().kind === "display" ? "display" : device().kind === "light" ? "sun" : "house"}>
+                <View class="flex-row items-center gap-3">
                 <View class="flex-1 min-w-0 gap-0.5">
-                  <Text class="text-foreground font-semibold">{device().name}</Text>
-                  <Text class="text-muted-foreground text-xs">
+                  <Text class="text-foreground text-base font-medium">{device().name}</Text>
+                  <Text class="text-muted-foreground text-sm">
                     {[
                       device().home,
                       device().room,
@@ -79,7 +79,8 @@ export function NixGoogleHomeSettings(props: { store: ReturnType<typeof createAp
                     onPress={() => void store.controlGoogleHomeDevice(device().id, device().isOn !== true)}
                   />
                 </If>
-              </View>
+                </View>
+              </ConnectedCard>
             )}
           </Each>
         </View>
@@ -94,9 +95,9 @@ export function NixGoogleHomeSettings(props: { store: ReturnType<typeof createAp
         <Text class="text-muted-foreground text-sm">{localized("Google Home 需要 Android 10 或更高版本。", "Google Home requires Android 10 or later.", "O Google Home exige Android 10 ou mais recente.")}</Text>
       </If>
       <If when={supported() && Boolean(email()) && phase() !== "permission" && phase() !== "unsupported" && !busy()}>
-        <View class="flex-row flex-wrap gap-2">
-          <ActionButton testID="nix-google-home-refresh" compact={true} label={t("refresh")} onPress={() => void store.refreshGoogleHome(false)} />
-          <ActionButton testID="nix-google-home-permissions" compact={true} label={localized("更改家庭权限", "Change home permissions", "Alterar casa e permissões")} onPress={() => void store.refreshGoogleHome(true)} />
+        <View class="gap-0.5">
+          <ActionButton menuIcon="refresh" position="top" testID="nix-google-home-refresh" compact={true} label={t("refresh")} onPress={() => void store.refreshGoogleHome(false)} />
+          <ActionButton menuIcon="shield" position="bottom" testID="nix-google-home-permissions" compact={true} label={localized("更改家庭权限", "Change home permissions", "Alterar casa e permissões")} onPress={() => void store.refreshGoogleHome(true)} />
         </View>
       </If>
     </SettingsCard>

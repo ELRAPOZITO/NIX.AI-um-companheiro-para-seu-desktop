@@ -2,6 +2,7 @@ package com.superlooi.nsh;
 
 import android.Manifest;
 import android.app.Activity;
+import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.media.AudioAttributes;
 import android.media.AudioFormat;
@@ -17,6 +18,9 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.speech.RecognitionListener;
+import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
 import android.speech.tts.Voice;
@@ -71,8 +75,9 @@ public final class NixAudioPipeline extends View {
         NixAudioPipeline inst = activeInstance.get();
         if (inst == null || inst.disposed) return;
         if (!active) {
-            // Android 14–17 e privacidade estrita: desliga imediatamente microfone e reprodução ao ir para background
-            inst.stopCaptureInternal();
+            if (!NixWakeWordService.isWakeServiceRunning()) {
+                inst.stopCaptureInternal();
+            }
             inst.stopSpeakingInternal(false);
             inst.emitStatus();
         } else {
@@ -155,6 +160,14 @@ public final class NixAudioPipeline extends View {
     private final AtomicInteger utteranceSeq = new AtomicInteger(0);
     private String lastCommandJson = "";
     private volatile String lastError;
+    private SpeechRecognizer activeSpeechRecognizer;
+    private volatile boolean singleUtteranceActive;
+    private volatile long singleUtteranceStartedMs;
+    private final Runnable singleUtteranceTimeout = () -> {
+        if (singleUtteranceActive) {
+            stopSingleUtteranceRecognizer(true);
+        }
+    };
 
     private static final class SpeechJob {
         final String text;
@@ -326,10 +339,17 @@ public final class NixAudioPipeline extends View {
                     }
                     startCaptureInternal(true);
                     break;
+                case "captureSingleUtterance":
+                    if (cmd.has("micAllowed")) {
+                        micAllowed = cmd.optBoolean("micAllowed", true);
+                    }
+                    startSingleUtteranceCapture();
+                    break;
                 case "finishPushToTalk":
                     finishPushToTalkInternal();
                     break;
                 case "stopListening":
+                    stopSingleUtteranceRecognizer(false);
                     stopCaptureInternal();
                     emitStatus();
                     break;
@@ -760,6 +780,8 @@ public final class NixAudioPipeline extends View {
             emitStatus();
             return;
         }
+        // Evita conflito de microfone com o ForegroundService de Wake Word
+        NixWakeWordService.pauseForTurn("audio_pipeline_capture");
         if (pushToTalk) {
             synchronized (pttLock) {
                 pttBuffer = new float[SAMPLE_RATE * 4];
@@ -778,6 +800,214 @@ public final class NixAudioPipeline extends View {
         emitStatus();
 
         captureThread = new Thread(this::captureLoop, "nix-offline-hearing");
+        captureThread.setDaemon(true);
+        captureThread.start();
+    }
+
+    /**
+     * Captura uma única fala mãos-livres (acionada logo após "Oi Amber" / "Ei NIX" ou botão Falar).
+     * - Garante pausa/liberação do KWS antes de abrir o microfone.
+     * - Usa Whisper INT8 local com VAD automático se instalado; caso contrário, usa o
+     *   `SpeechRecognizer` nativo do Android (PT-BR, preferência offline) para funcionar de imediato.
+     */
+    private void startSingleUtteranceCapture() {
+        if (disposed) return;
+        if (Build.VERSION.SDK_INT >= 23
+                && activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            SuperLooiApplication.requestVoicePermission();
+            emitTranscript("", "permission_needed", 0L);
+            return;
+        }
+        NixWakeWordService.pauseForTurn("single_utterance");
+        stopCaptureInternal();
+        stopSingleUtteranceRecognizer(false);
+
+        File whisperDir = findHearingDir("whisper-int8", "sherpa-onnx-whisper");
+        if (whisperDir != null && NixSherpaJni.ensureLoaded()) {
+            // Usa captura local por AudioRecord + detecção de fim de fala para Whisper INT8
+            captureSingleUtteranceWhisper();
+            return;
+        }
+
+        mainHandler.post(() -> {
+            if (disposed) return;
+            if (!SpeechRecognizer.isRecognitionAvailable(activity)) {
+                lastError = "Reconhecimento de voz não disponível neste aparelho.";
+                emitStatus();
+                emitTranscript("", "unavailable", 0L);
+                return;
+            }
+            try {
+                SpeechRecognizer rec = SpeechRecognizer.createSpeechRecognizer(activity);
+                activeSpeechRecognizer = rec;
+                singleUtteranceActive = true;
+                singleUtteranceStartedMs = SystemClock.elapsedRealtime();
+                listening = true;
+                phase = "listening";
+                lastError = null;
+                emitStatus();
+
+                rec.setRecognitionListener(new RecognitionListener() {
+                    @Override public void onReadyForSpeech(Bundle params) {
+                        listening = true;
+                        phase = "listening";
+                        emitStatus();
+                    }
+                    @Override public void onBeginningOfSpeech() {
+                        mainHandler.removeCallbacks(singleUtteranceTimeout);
+                        mainHandler.postDelayed(singleUtteranceTimeout, 9_000L);
+                    }
+                    @Override public void onRmsChanged(float rmsdB) {
+                        double level = Math.max(0.0, Math.min(1.0, (rmsdB + 2.0) / 12.0));
+                        lastAudioLevel = level;
+                        emitLevel(level, "listening");
+                    }
+                    @Override public void onBufferReceived(byte[] buffer) { }
+                    @Override public void onEndOfSpeech() {
+                        phase = "transcribing";
+                        emitStatus();
+                    }
+                    @Override public void onError(int error) {
+                        Log.i(TAG, "SpeechRecognizer encerrado sem fala (code=" + error + ")");
+                        stopSingleUtteranceRecognizer(false);
+                        emitTranscript("", "cancelled", SystemClock.elapsedRealtime() - singleUtteranceStartedMs);
+                    }
+                    @Override public void onResults(Bundle results) {
+                        long elapsed = SystemClock.elapsedRealtime() - singleUtteranceStartedMs;
+                        ArrayList<String> matches = results != null
+                            ? results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                            : null;
+                        String best = (matches != null && !matches.isEmpty() && matches.get(0) != null)
+                            ? matches.get(0).trim()
+                            : "";
+                        stopSingleUtteranceRecognizer(false);
+                        emitTranscript(best, "android-speech-ptbr", elapsed);
+                    }
+                    @Override public void onPartialResults(Bundle partialResults) { }
+                    @Override public void onEvent(int eventType, Bundle params) { }
+                });
+
+                Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+                intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+                intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "pt-BR");
+                intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "pt-BR");
+                intent.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true);
+                intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+                intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+                intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1200L);
+                intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1000L);
+                rec.startListening(intent);
+                mainHandler.removeCallbacks(singleUtteranceTimeout);
+                mainHandler.postDelayed(singleUtteranceTimeout, 7_500L);
+            } catch (Exception err) {
+                Log.w(TAG, "Falha ao iniciar SpeechRecognizer: " + err.getMessage());
+                stopSingleUtteranceRecognizer(false);
+                emitTranscript("", "error", 0L);
+            }
+        });
+    }
+
+    private void stopSingleUtteranceRecognizer(boolean emitCancel) {
+        mainHandler.removeCallbacks(singleUtteranceTimeout);
+        boolean wasActive = singleUtteranceActive;
+        singleUtteranceActive = false;
+        mainHandler.post(() -> {
+            SpeechRecognizer rec = activeSpeechRecognizer;
+            activeSpeechRecognizer = null;
+            if (rec != null) {
+                try { rec.cancel(); } catch (Exception ignored) { }
+                try { rec.destroy(); } catch (Exception ignored) { }
+            }
+            if (!captureRunning.get()) {
+                listening = false;
+                if (!speaking) {
+                    phase = "off";
+                    lastAudioLevel = 0.0;
+                    emitLevel(0.0, "off");
+                }
+                emitStatus();
+            }
+            if (emitCancel && wasActive) {
+                emitTranscript("", "timeout", SystemClock.elapsedRealtime() - singleUtteranceStartedMs);
+            }
+        });
+    }
+
+    private void captureSingleUtteranceWhisper() {
+        singleUtteranceActive = true;
+        captureRunning.set(true);
+        listening = true;
+        phase = "listening";
+        emitStatus();
+        captureThread = new Thread(() -> {
+            AudioRecord record = null;
+            try {
+                int minBuf = AudioRecord.getMinBufferSize(
+                    SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
+                int bufSize = Math.max(minBuf * 2, SAMPLE_RATE / 4 * 2);
+                record = new AudioRecord(
+                    MediaRecorder.AudioSource.VOICE_RECOGNITION,
+                    SAMPLE_RATE,
+                    AudioFormat.CHANNEL_IN_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT,
+                    bufSize
+                );
+                if (record.getState() != AudioRecord.STATE_INITIALIZED) {
+                    emitTranscript("", "error", 0L);
+                    return;
+                }
+                record.startRecording();
+                short[] frame = new short[512];
+                float[] collected = new float[SAMPLE_RATE * 9];
+                int collectedLen = 0;
+                boolean heardSpeech = false;
+                long startMs = SystemClock.elapsedRealtime();
+                long lastVoiceMs = startMs;
+
+                while (captureRunning.get() && singleUtteranceActive && !disposed) {
+                    int read = record.read(frame, 0, frame.length);
+                    if (read <= 0) continue;
+                    double sumSq = 0.0;
+                    for (int i = 0; i < read && collectedLen < collected.length; i++) {
+                        float f = frame[i] / 32768.0f;
+                        collected[collectedLen++] = f;
+                        sumSq += (double) f * f;
+                    }
+                    double rms = Math.sqrt(sumSq / read);
+                    emitLevel(Math.min(1.0, rms * 4.8), "listening");
+                    long now = SystemClock.elapsedRealtime();
+                    if (rms >= 0.022) {
+                        heardSpeech = true;
+                        lastVoiceMs = now;
+                    }
+                    if (!heardSpeech && (now - startMs) >= 4800L) break;
+                    if (heardSpeech && (now - lastVoiceMs) >= 950L) break;
+                    if ((now - startMs) >= 8500L || collectedLen >= collected.length) break;
+                }
+                singleUtteranceActive = false;
+                if (heardSpeech && collectedLen >= SAMPLE_RATE / 4) {
+                    submitSegmentForTranscription(Arrays.copyOf(collected, collectedLen));
+                } else {
+                    emitTranscript("", "silence", SystemClock.elapsedRealtime() - startMs);
+                }
+            } catch (Throwable err) {
+                Log.w(TAG, "Erro na captura mãos-livres Whisper: " + err.getMessage());
+                emitTranscript("", "error", 0L);
+            } finally {
+                singleUtteranceActive = false;
+                captureRunning.set(false);
+                listening = false;
+                if (record != null) {
+                    try { record.stop(); } catch (Exception ignored) { }
+                    try { record.release(); } catch (Exception ignored) { }
+                }
+                if (!speaking) {
+                    phase = "off";
+                    lastAudioLevel = 0.0;
+                }
+                emitStatus();
+            }
+        }, "nix-single-utterance");
         captureThread.setDaemon(true);
         captureThread.start();
     }
@@ -848,16 +1078,23 @@ public final class NixAudioPipeline extends View {
                     File tok = new File(kwsDir, "tokens.txt");
                     File kwFile = new File(kwsDir, "keywords.txt");
                     if (enc != null && dec != null && join != null && tok.isFile()) {
+                        String defaultKwBuf =
+                            "OY1 AE1 M B ER0 :1.8 #0.20 @Oi_Amber\n"
+                            + "OY1 AH1 M B ER0 :1.8 #0.20 @Oi_Amber\n"
+                            + "AE1 M B ER0 :1.5 #0.26 @Amber\n"
+                            + "EY1 N IH1 K S :1.8 #0.20 @Ei_NIX\n"
+                            + "EY1 N IY1 K S :1.8 #0.20 @Ei_NIX\n"
+                            + "N IH1 K S :1.6 #0.28 @Nix\n";
                         kwsHandle = NixSherpaJni.nativeCreateKws(
                             enc.getAbsolutePath(),
                             dec.getAbsolutePath(),
                             join.getAbsolutePath(),
                             tok.getAbsolutePath(),
                             kwFile.isFile() ? kwFile.getAbsolutePath() : "",
-                            "",
-                            0.25f,
-                            1.5f,
-                            1
+                            kwFile.isFile() ? "" : defaultKwBuf,
+                            0.22f,
+                            1.65f,
+                            2
                         );
                     }
                 }
@@ -1138,6 +1375,10 @@ public final class NixAudioPipeline extends View {
     }
 
     private File findHearingDir(String primary, String prefix) {
+        if ("kws".equals(primary)) {
+            File extracted = NixWakeWordService.ensureKwsAssetsExtracted(activity);
+            if (extracted != null && extracted.isDirectory()) return extracted;
+        }
         for (File root : modelRoots("hearing")) {
             File exact = new File(root, primary);
             if (exact.isDirectory()) return exact;
@@ -1310,6 +1551,7 @@ public final class NixAudioPipeline extends View {
     private void dispose() {
         disposed = true;
         if (activeInstance.get() == this) activeInstance.clear();
+        stopSingleUtteranceRecognizer(false);
         stopCaptureInternal();
         stopSpeakingInternal(false);
         sttExecutor.shutdownNow();

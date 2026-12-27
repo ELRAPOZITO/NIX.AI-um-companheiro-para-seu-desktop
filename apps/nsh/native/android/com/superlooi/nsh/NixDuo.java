@@ -79,9 +79,10 @@ final class NixDuo extends WebView implements SensorEventListener {
                                 if("shown".equals(a[0])){
                                     boolean show=Boolean.TRUE.equals(a[1]);
                                     if(!show)view.clearFocus();
-                                    view.setVisibility(show?View.VISIBLE:View.GONE);
-                                    if(show)view.post(view::updateInsets);
+                                    view.setHostVisibility(show);
                                 }
+                                if("nixTone".equals(a[0])&&a[1] instanceof String)view.nixTone=(String)a[1];
+                                if("amberTone".equals(a[0])&&a[1] instanceof String)view.amberTone=(String)a[1];
                                 if("photo".equals(a[0]))view.setPhoto(a[1] instanceof String?(String)a[1]:"");
                                 if("packet".equals(a[0])&&a[1] instanceof String)view.deliver((String)a[1]);
                                 return null;
@@ -103,7 +104,9 @@ final class NixDuo extends WebView implements SensorEventListener {
         super(a);
         owner=a;context=ctx;emit=ctx.getClass().getMethod("emit",String.class,Object.class);
         sensors=(SensorManager)a.getSystemService(Context.SENSOR_SERVICE);
-        setBackgroundColor(0xff000000);
+        setBackgroundColor(NixDisplayMode.DARK_SURFACE_COLOR);
+        setOverScrollMode(View.OVER_SCROLL_NEVER);
+        setSoundEffectsEnabled(false);
         WebSettings settings=getSettings();
         settings.setJavaScriptEnabled(true);settings.setDomStorageEnabled(true);
         settings.setAllowFileAccess(false);settings.setAllowContentAccess(false);
@@ -166,6 +169,16 @@ final class NixDuo extends WebView implements SensorEventListener {
             return new WebResourceResponse("text/plain","UTF-8",404,"Unavailable",Collections.emptyMap(),new ByteArrayInputStream(new byte[0]));
         }finally{if(c!=null)c.disconnect();}
     }
+    private boolean hostShown=true;
+    private void setHostVisibility(boolean show){
+        if(closed)return;
+        hostShown=show;
+        // Mantém a camada GPU do WebView aquecida (View.INVISIBLE) para eliminar flash branco
+        // e travadas ao voltar de subtelas, pausando o loop rAF em JS enquanto oculto.
+        setVisibility(show?View.VISIBLE:View.INVISIBLE);
+        deliver("{\"type\":\"hostHidden\",\"hidden\":"+(!show)+"}");
+        if(show)post(this::updateInsets);
+    }
     private String lastInsets="";
     private void updateInsets() {
         if (closed || !isAttachedToWindow() || !isShown()) return;
@@ -225,7 +238,9 @@ final class NixDuo extends WebView implements SensorEventListener {
                 case "removeKey":removeNvidiaKey();return;
                 case "useUltra":activateUltra();return;
                 case "cancelUltra":cancelUltra(data.optLong("id"));return;
-                case "ultra":worker.execute(()->ask(data));return;
+                case "ultra":
+                    String tone="amber".equals(data.optString("agent"))?amberTone:nixTone;
+                    worker.execute(()->ask(data,tone));return;
                 default:emit.invoke(context,"command",Collections.singletonMap("data",json));
             }
         }catch(Exception e){notice("error","Não consegui abrir essa opção neste aparelho.");}
@@ -420,7 +435,9 @@ final class NixDuo extends WebView implements SensorEventListener {
                 }catch(Exception error){notice("error","Confira a chave da NVIDIA. Não consegui ativar o Ultra.");}
             }).show();
     }
-    private void ask(JSONObject data){
+    // O tom vem do catálogo nativo. Mantém a escolha feita no envio até o fim da requisição.
+    private String nixTone="",amberTone="";
+    private void ask(JSONObject data,String tone){
         String result="";boolean error=true;boolean cancelled=false;
         long id=data.optLong("id");
         HttpsURLConnection localConn=null;
@@ -438,7 +455,7 @@ final class NixDuo extends WebView implements SensorEventListener {
             String system="amber".equals(data.optString("agent"))?
                 "Você é Amber, companhia para planejar hábitos, atividade física e tarefas. Responda em português. Não diagnostique nem prescreva. Use apenas dados fornecidos pela pessoa.":
                 "Você é NIX, parceiro de conversas e pesquisa em português. Diga quando não souber. Não alegue ter consultado a internet nem invente fontes.";
-            JSONArray messages=new JSONArray().put(new JSONObject().put("role","system").put("content",system));
+            JSONArray messages=new JSONArray().put(new JSONObject().put("role","system").put("content",system+" "+tone));
             JSONArray history=data.optJSONArray("history");
             if(history!=null)for(int i=Math.max(0,history.length()-6);i<history.length();i++){
                 JSONObject m=history.getJSONObject(i);

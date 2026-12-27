@@ -940,6 +940,7 @@ function describeScale(value: number, low: string, mid: string, high: string): s
 }
 
 export interface PersonalityPromptBuildInput {
+  readonly characterTone?: string;
   readonly personality: NixPersonalityConfig;
   readonly social: SocialContextAnalysis;
   readonly tier: NixResolvedTier;
@@ -983,7 +984,7 @@ export function buildOrganicPersonalityPromptSection(input: PersonalityPromptBui
         : "Pode usar 1 ou 2 emojis leves quando combinar com o tom.";
 
   lines.push(
-    `Estilo conversacional (${NIX_PERSONALITY_PRESETS[personality.profileId].name}): tom ${formalityDesc}; humor ${humorDesc}; acolhimento ${personality.warmth}%; espontaneidade ${personality.spontaneity}%.`,
+    input.characterTone ?? `Estilo conversacional (${NIX_PERSONALITY_PRESETS[personality.profileId].name}): tom ${formalityDesc}; humor ${humorDesc}; acolhimento ${personality.warmth}%; espontaneidade ${personality.spontaneity}%.`,
   );
   lines.push(`${lengthDesc} ${emojiRule}`);
 

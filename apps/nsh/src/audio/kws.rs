@@ -11,7 +11,21 @@ mod mobile {
     const ENCODER: &str = "encoder-epoch-13-avg-2-chunk-16-left-64.int8.onnx";
     const DECODER: &str = "decoder-epoch-13-avg-2-chunk-16-left-64.onnx";
     const JOINER: &str = "joiner-epoch-13-avg-2-chunk-16-left-64.int8.onnx";
-    const KEYWORDS: &str = "N IH1 K S @Nix :1.5 #0.35\n";
+    const KEYWORDS: &str = concat!(
+        "OY1 AE1 M B ER0 :1.8 #0.20 @Oi_Amber\n",
+        "OY1 AH1 M B ER0 :1.8 #0.20 @Oi_Amber\n",
+        "OY1 AA1 M B ER0 :1.8 #0.20 @Oi_Amber\n",
+        "OW1 IY0 AE1 M B ER0 :1.8 #0.20 @Oi_Amber\n",
+        "OY1 AE1 M B EH1 R :1.8 #0.20 @Oi_Amber\n",
+        "AE1 M B ER0 :1.5 #0.26 @Amber\n",
+        "AH1 M B ER0 :1.5 #0.26 @Amber\n",
+        "EY1 N IH1 K S :1.8 #0.20 @Ei_NIX\n",
+        "EY1 N IY1 K S :1.8 #0.20 @Ei_NIX\n",
+        "HH EY1 N IH1 K S :1.8 #0.20 @Ei_NIX\n",
+        "EH1 IY0 N IH1 K S :1.8 #0.20 @Ei_NIX\n",
+        "N IH1 K S :1.6 #0.28 @Nix\n",
+        "N IY1 K S :1.6 #0.28 @Nix\n"
+    );
 
     #[repr(C)]
     struct Transducer {

@@ -18,6 +18,11 @@ import {
   type NixPersonalityConfig,
   type SocialContextAnalysis,
 } from "./nix-personality-engine";
+import {
+  routeFastPathIntent,
+  type FastPathContext,
+  type FastPathMatchedResult,
+} from "./nix-fast-path";
 
 export type NixIntelligenceLevel = "baixa" | "media" | "alta" | "automatica";
 export type NixResolvedTier = "baixa" | "media" | "alta";
@@ -93,6 +98,7 @@ export interface RoutingDecision {
   budget: TierBudget;
   willSwitchModel: boolean;
   directAnswer: string | null;
+  fastPathMatch?: FastPathMatchedResult | null;
   fallbackApplied: boolean;
   notice: string | null;
   reason: string;
@@ -293,8 +299,33 @@ export function routeIntelligenceRequest(
   requestedLevel: NixIntelligenceLevel,
   prompt: string,
   state: RouterRuntimeState,
-  directTelemetry?: DirectTelemetrySnapshot
+  directTelemetry?: DirectTelemetrySnapshot,
+  fastPathContext?: FastPathContext
 ): RoutingDecision {
+  // 0. Fast Path determinístico (< 1 ms): intercepta horas, data, alarme, timer, mídia, lanterna, apps, agenda e webhooks LAN antes do GGUF
+  const fastMatch = routeFastPathIntent(prompt, {
+    now: fastPathContext?.now ?? directTelemetry?.nowDate,
+    agendaEvents: fastPathContext?.agendaEvents,
+    activeTimers: fastPathContext?.activeTimers,
+    webhooks: fastPathContext?.webhooks,
+  });
+  if (fastMatch.matched) {
+    const currentTier = state.loadedTier ?? (requestedLevel === "automatica" ? "baixa" : requestedLevel);
+    return {
+      requestedLevel,
+      resolvedTier: currentTier,
+      selectedModel: state.loadedModel,
+      preferredBackend: state.preferredBackend,
+      budget: TIER_BUDGETS[currentTier],
+      willSwitchModel: false,
+      directAnswer: fastMatch.replyText,
+      fastPathMatch: fastMatch,
+      fallbackApplied: false,
+      notice: `Fast Path (${fastMatch.intent}) resolvido em ${fastMatch.elapsedMs} ms sem acordar o LLM.`,
+      reason: `Comando determinístico resolvido no Fast Path (${fastMatch.intent}).`,
+    };
+  }
+
   // 1. No modo automático, atende consultas simples de relógio/bateria/temperatura sem gastar inferência
   if (requestedLevel === "automatica") {
     const directAnswer = tryDirectLocalAnswer(prompt, directTelemetry);
@@ -547,6 +578,7 @@ export function buildUniversalNixSystemPrompt(input: {
   tier: NixResolvedTier;
   capabilities?: NixRuntimeCapabilities;
   organicPersonality?: NixPersonalityConfig;
+  characterTone?: string;
   socialContext?: SocialContextAnalysis;
   conversationalMemories?: readonly ConversationalMemoryItem[];
   rollingSummary?: string;
@@ -570,6 +602,7 @@ export function buildUniversalNixSystemPrompt(input: {
     lines.push(
       buildOrganicPersonalityPromptSection({
         personality: input.organicPersonality,
+        characterTone: input.characterTone,
         social: input.socialContext,
         tier: input.tier,
         relevantMemories: input.conversationalMemories,

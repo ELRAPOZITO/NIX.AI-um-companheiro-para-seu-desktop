@@ -14,30 +14,38 @@
 /* Tokens compartilhados do design system NIX & Amber (Android Duo) */
 #nix-welcome .na-phone {
   --na-font: AmberRound, "Segoe UI", system-ui, sans-serif;
-  --na-body-font: "Segoe UI", system-ui, -apple-system, sans-serif;
+  --na-body-font: Roboto, system-ui, sans-serif;
 
-  /* Geometria e áreas de toque (>= 48dp) */
+  /* Geometria e áreas de toque (>= 48dp) — Material 3 Expressive */
   --r-card: 20px;
+  --page-title: 600 24px/32px var(--na-body-font);
+  --group-title: 600 14px/20px var(--na-body-font);
+  --row-title: 500 16px/24px var(--na-body-font);
+  --row-detail: 400 14px/20px var(--na-body-font);
+  --action: 500 14px/20px var(--na-body-font);
   --r-card-lg: 26px;
-  --r-btn: 14px;
-  --r-tile: 14px;
+  --r-seg-outer: 20px;
+  --r-seg-inner: 4px;
+  --seg-gap: 2px;
+  --r-btn: 999px;
+  --r-tile: 999px;
   --r-pill: 999px;
   --touch-min: 48px;
   --border-w: 1px;
-  --icon-stroke: 1.65;
+  --icon-stroke: 1.75;
 
-  /* Tempos e curvas oficiais das referências */
+  /* Tempos e curvas suaves Material Motion */
   --drawer-w: min(86%, 360px);
-  --t-drawer: 400ms;
+  --t-drawer: 360ms;
   --ease-drawer: cubic-bezier(0.2, 0.8, 0.2, 1);
-  --t-scrim: 300ms;
+  --ease-m3: cubic-bezier(0.2, 0.0, 0.0, 1.0);
+  --t-theme: 340ms;
+  --t-scrim: 260ms;
   --blur-drawer: 14px;
   --blur-glass: 12px;
-  --t-cascade: 500ms;
-  --cascade-y: 14px;
-  --t-enter: 350ms;
-  --enter-y: 10px;
-  --t-switch: 250ms;
+  --t-enter: 220ms;
+  --enter-y: 8px;
+  --t-switch: 220ms;
   --t-halo-a: 4s;
   --t-halo-b: 6s;
   --t-pulse: 2s;
@@ -65,13 +73,14 @@
   --na-blush: #f692b0;
   --txt: #fbe9f1;
   --mut: #c9a8b8;
-  --line: rgba(247, 195, 214, 0.20);
-  --line-strong: rgba(247, 195, 214, 0.56);
-  --glass-bg: linear-gradient(145deg, rgba(255, 255, 255, 0.11), rgba(255, 255, 255, 0.035)),
-    color-mix(in srgb, var(--light-color) 7%, rgba(16, 12, 18, 0.72));
-  --glass-card: linear-gradient(145deg, rgba(255, 255, 255, 0.10), rgba(255, 255, 255, 0.03)),
-    color-mix(in srgb, var(--light-color) 6%, rgba(20, 14, 21, 0.74));
-  --glass-strong: linear-gradient(160deg, color-mix(in srgb, var(--light-color) 10%, rgba(28, 19, 25, 0.92)), rgba(11, 8, 12, 0.95));
+  --line: rgba(247, 195, 214, 0.16);
+  --line-strong: rgba(247, 195, 214, 0.52);
+  --settings-bg: #110b10;
+  --oled-card: #18111a;
+  --glass-bg: linear-gradient(145deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.02)),
+    color-mix(in srgb, var(--light-color) 6%, rgba(22, 15, 23, 0.86));
+  --glass-card: #241826;
+  --glass-strong: linear-gradient(160deg, color-mix(in srgb, var(--light-color) 10%, rgba(28, 19, 25, 0.94)), rgba(11, 8, 12, 0.96));
   --glass-input: color-mix(in srgb, var(--light-color) 6%, rgba(14, 10, 16, 0.84));
   --sel-bg: linear-gradient(145deg, rgba(111, 79, 108, 0.82), rgba(63, 43, 61, 0.88));
   --tile-bg: linear-gradient(145deg, rgba(122, 85, 112, 0.84), rgba(78, 53, 72, 0.88));
@@ -101,13 +110,13 @@
   --na-blush: #ffa290;
   --txt: #eee4d8;
   --mut: #bda98e;
-  --line: rgba(239, 211, 154, 0.22);
-  --line-strong: rgba(239, 211, 154, 0.58);
-  --glass-bg: linear-gradient(145deg, rgba(255, 255, 255, 0.11), rgba(255, 255, 255, 0.035)),
-    color-mix(in srgb, var(--light-color) 7%, rgba(24, 18, 15, 0.72));
-  --glass-card: linear-gradient(145deg, rgba(255, 255, 255, 0.10), rgba(255, 255, 255, 0.03)),
-    color-mix(in srgb, var(--light-color) 6%, rgba(28, 21, 18, 0.76));
-  --glass-strong: linear-gradient(160deg, color-mix(in srgb, var(--light-color) 9%, rgba(42, 31, 25, 0.93)), rgba(18, 13, 11, 0.96));
+  --line: rgba(239, 211, 154, 0.18);
+  --line-strong: rgba(239, 211, 154, 0.54);
+  --settings-bg: #120e0a;
+  --glass-bg: linear-gradient(145deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.02)),
+    color-mix(in srgb, var(--light-color) 6%, rgba(26, 20, 16, 0.86));
+  --glass-card: #241d17;
+  --glass-strong: linear-gradient(160deg, color-mix(in srgb, var(--light-color) 9%, rgba(42, 31, 25, 0.94)), rgba(18, 13, 11, 0.96));
   --glass-input: color-mix(in srgb, var(--light-color) 6%, rgba(22, 16, 13, 0.85));
   --sel-bg: linear-gradient(145deg, rgba(146, 104, 42, 0.56), rgba(76, 54, 24, 0.72));
   --tile-bg: linear-gradient(145deg, rgba(107, 84, 40, 0.76), rgba(66, 51, 28, 0.88));
@@ -132,13 +141,14 @@
   --na-blush: #ed9cbf;
   --txt: #f5efff;
   --mut: #b9aed4;
-  --line: rgba(202, 186, 255, 0.22);
-  --line-strong: rgba(202, 186, 255, 0.58);
-  --glass-bg: linear-gradient(145deg, rgba(255, 255, 255, 0.11), rgba(255, 255, 255, 0.035)),
-    color-mix(in srgb, var(--light-color) 8%, rgba(15, 13, 28, 0.72));
-  --glass-card: linear-gradient(145deg, rgba(255, 255, 255, 0.10), rgba(255, 255, 255, 0.03)),
-    color-mix(in srgb, var(--light-color) 7%, rgba(19, 17, 34, 0.75));
-  --glass-strong: linear-gradient(160deg, color-mix(in srgb, var(--light-color) 11%, rgba(27, 22, 46, 0.93)), rgba(11, 9, 20, 0.96));
+  --line: rgba(202, 186, 255, 0.16);
+  --line-strong: rgba(202, 186, 255, 0.54);
+  --settings-bg: #0c0a14;
+  --oled-card: #141120;
+  --glass-bg: linear-gradient(145deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.02)),
+    color-mix(in srgb, var(--light-color) 7%, rgba(18, 15, 32, 0.86));
+  --glass-card: #1c162e;
+  --glass-strong: linear-gradient(160deg, color-mix(in srgb, var(--light-color) 11%, rgba(27, 22, 46, 0.94)), rgba(11, 9, 20, 0.96));
   --glass-input: color-mix(in srgb, var(--light-color) 6%, rgba(13, 12, 24, 0.86));
   --sel-bg: linear-gradient(145deg, rgba(96, 75, 156, 0.80), rgba(50, 39, 90, 0.88));
   --tile-bg: linear-gradient(145deg, rgba(96, 77, 154, 0.82), rgba(56, 44, 96, 0.88));
@@ -174,4 +184,16 @@
 
 #nix-welcome .na-phone[data-night="true"] {
   --night-dim: 0.42;
+}
+
+/* Modo Preto Puro (OLED) — fundo #000000 real com cartões elevados sutis */
+#nix-welcome .na-phone[data-oled="true"] {
+  --settings-bg: #000000;
+  --line: color-mix(in srgb, var(--acc) 16%, transparent);
+  --line-strong: color-mix(in srgb, var(--acc) 48%, transparent);
+  --glass-bg: color-mix(in srgb, var(--acc) 4%, rgba(16, 14, 22, 0.94));
+  --glass-card: var(--oled-card);
+  --glass-strong: linear-gradient(165deg, rgba(16, 13, 22, 0.97), #000000);
+  --glass-input: rgba(12, 10, 16, 0.96);
+  --header-grad: linear-gradient(180deg, rgba(0, 0, 0, 0.88) 0%, rgba(0, 0, 0, 0.35) 72%, transparent 100%);
 }

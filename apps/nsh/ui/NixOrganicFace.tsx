@@ -74,6 +74,11 @@ export interface OrganicFaceSafeLayout {
   readonly rightSafeInset?: number;
   /** Quando true (ex.: painel de boas-vindas), calcula escala proporcional para caber no contêiner. */
   readonly fitToContainer?: boolean;
+  /** Deslocamento anti-burn-in OLED em pixels de tela (Modo Dock / Echo Show). */
+  readonly pixelShiftX?: number;
+  readonly pixelShiftY?: number;
+  /** Opacidade 0.25..1.0 para modo noturno OLED. */
+  readonly nightDimAlpha?: number;
 }
 
 /**
@@ -98,16 +103,20 @@ export function drawOrganicFaceFrame(
   if (width <= 8 || height <= 8) return;
 
   cx.clearRect(0, 0, width, height);
+  const nightDimAlpha = clamp(safeLayout?.nightDimAlpha ?? 1, 0.25, 1);
+  cx.save();
+  cx.globalAlpha = nightDimAlpha;
 
   const baseUnit = safeLayout?.fitToContainer
     ? clamp(Math.min(width / 235, height / 195), 0.42, 1.85)
     : clamp(Math.min(width * 0.58, height * 0.58) / UNIFIED_FACE_GEOMETRY.stageScaleDivisor, 0.72, 1.90);
   const breathScale = frame.sleepBreath > 0.001 ? clamp(frame.sleepFaceBreathScale, 0.96, 1.04) : 1;
   const unit = baseUnit * clamp(frame.stageScale, 0.65, 1.15) * breathScale;
-  const faceCx = width * 0.5 + frame.stageOffsetX;
+  const faceCx = width * 0.5 + frame.stageOffsetX + (safeLayout?.pixelShiftX ?? 0);
   const faceCy =
     height * (safeLayout?.fitToContainer ? 0.43 : UNIFIED_FACE_GEOMETRY.faceCenterYRatio) +
     frame.stageOffsetY +
+    (safeLayout?.pixelShiftY ?? 0) +
     (frame.sleepBreath > 0.001 ? frame.sleepFaceBreathY * baseUnit : 0);
 
   const eyeW = UNIFIED_FACE_GEOMETRY.eyeWidth * unit * config.eyeScale;
@@ -353,6 +362,53 @@ export function drawOrganicFaceFrame(
       cx.restore();
     }
   }
+
+  // 5. Efeitos visuais opcionais do Voice Pack (`sweat_drop` / `sparkles`)
+  if (frame.activeFx === "sweat_drop" && frame.fxAlpha > 0.02) {
+    const dx = faceCx + halfDist + eyeW * 0.72;
+    const dy = faceCy - eyeH * 0.42;
+    const r = 10.5 * unit;
+    cx.save();
+    cx.globalAlpha *= frame.fxAlpha * 0.92;
+    cx.translate(dx, dy);
+    cx.beginPath();
+    cx.moveTo(0, -r * 1.45);
+    cx.bezierCurveTo(r * 0.45, -r * 0.5, r * 0.95, r * 0.15, r * 0.82, r * 0.68);
+    cx.bezierCurveTo(r * 0.68, r * 1.18, -r * 0.68, r * 1.18, -r * 0.82, r * 0.68);
+    cx.bezierCurveTo(-r * 0.95, r * 0.15, -r * 0.45, -r * 0.5, 0, -r * 1.45);
+    cx.closePath();
+    const dropGrad = cx.createLinearGradient(0, -r * 1.45, 0, r * 1.2);
+    dropGrad.addColorStop(0, "#eefaff");
+    dropGrad.addColorStop(0.55, "#9ee0ff");
+    dropGrad.addColorStop(1, "#55b6f5");
+    cx.fillStyle = dropGrad;
+    cx.fill();
+    cx.restore();
+  } else if (frame.activeFx === "sparkles" && frame.fxAlpha > 0.02) {
+    const stars = [
+      [faceCx - halfDist - eyeW * 0.75, faceCy - eyeH * 0.46, 11 * unit],
+      [faceCx + halfDist + eyeW * 0.78, faceCy - eyeH * 0.36, 8.5 * unit],
+      [faceCx + halfDist + eyeW * 0.52, faceCy + eyeH * 0.32, 6.5 * unit],
+    ] as const;
+    for (const [sx, sy, sr] of stars) {
+      const q = sr * 0.22;
+      cx.save();
+      cx.globalAlpha *= frame.fxAlpha * 0.95;
+      cx.translate(sx, sy);
+      cx.beginPath();
+      cx.moveTo(0, -sr);
+      cx.quadraticCurveTo(q, -q, sr, 0);
+      cx.quadraticCurveTo(q, q, 0, sr);
+      cx.quadraticCurveTo(-q, q, -sr, 0);
+      cx.quadraticCurveTo(-q, -q, 0, -sr);
+      cx.closePath();
+      cx.fillStyle = makeFaceGrad(-sr, sr);
+      cx.fill();
+      cx.restore();
+    }
+  }
+
+  cx.restore();
 }
 
 export interface NixOrganicFaceProps {
@@ -369,6 +425,9 @@ export interface NixOrganicFaceProps {
   readonly topChromeInset?: number;
   readonly rightSafeInset?: number;
   readonly fitToContainer?: boolean;
+  readonly pixelShiftX?: number;
+  readonly pixelShiftY?: number;
+  readonly nightDimAlpha?: number;
   readonly testID?: string;
 }
 
@@ -449,6 +508,9 @@ export function NixOrganicFace(props: NixOrganicFaceProps) {
           topChromeInset: props.topChromeInset,
           rightSafeInset: props.rightSafeInset,
           fitToContainer: props.fitToContainer,
+          pixelShiftX: props.pixelShiftX,
+          pixelShiftY: props.pixelShiftY,
+          nightDimAlpha: props.nightDimAlpha,
         });
       }}
     />

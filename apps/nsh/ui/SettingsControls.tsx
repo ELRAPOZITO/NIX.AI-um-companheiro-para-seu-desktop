@@ -1,8 +1,15 @@
-import { Canvas, Text, View, type JSX } from "nsh";
+import { localized } from "../i18n";
+import { Canvas, createMotion, effect, reduceMotion, Text, View, type JSX } from "nsh";
 import { Button } from "nsh/base";
 import { ActionIcon, type ActionIconName } from "./HomeIcons";
 import { managementDescription, managementLabel } from "./ManagementSurfaces";
 import { duoThemeContext } from "./duo-theme";
+import {
+  NIX_METRICS,
+  connectedCardRadius,
+  connectedPillRadius,
+  type ConnectedSegmentPosition,
+} from "../nix-theme-tokens";
 import { isNixHex, type NixLook } from "../nix-look";
 import {
   computeProportionalFaceMetrics,
@@ -15,11 +22,247 @@ export function settingsPanelTint(color?: string) {
   return `rgba(${channels.join(", ")}, 0.62)`;
 }
 
+/** Títulos ficam fora do grupo e alinham com o início do conteúdo. */
+export function SettingsSectionHeader(props: {
+  title: string;
+  icon?: ActionIconName;
+  trailing?: JSX.Element;
+}) {
+  const duo = () => duoThemeContext();
+  return (
+    <View class="flex-row items-center gap-3" style={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 16 }}>
+      <If when={props.icon}>{icon =>
+        <View class="w-6 items-center"><ActionIcon name={icon()} size={20} color={duo()?.accent} /></View>
+      }</If>
+      <Text role="header" class="flex-1 min-w-0"
+        style={{ fontSize: 14, lineHeight: 20, fontWeight: "600", color: duo()?.muted ?? "#bab2d2" }}>
+        {props.title}
+      </Text>
+      {props.trailing}
+    </View>
+  );
+}
+
+export function DisclosureArrow(props: { expanded: boolean }) {
+  const arrow = createMotion();
+  let last = props.expanded;
+  effect(() => {
+    const next = props.expanded;
+    if (last === next) return;
+    last = next;
+    if (reduceMotion()) { arrow.reset(); return; }
+    void arrow.play({ keyframes: { rotate: [next ? -180 : 180, 0] }, duration: 230, easing: "easeOut" });
+  });
+  return (
+    <View style={arrow.style}>
+      <Canvas style={{ width: 22, height: 22, pointerEvents: "none" }} draw={(cx, size) => {
+        cx.clearRect(0, 0, size.width, size.height);
+        cx.strokeStyle = duoThemeContext()?.accent ?? "#cabaff";
+        cx.lineWidth = 2;
+        cx.lineCap = "round";
+        cx.lineJoin = "round";
+        cx.beginPath();
+        cx.moveTo(5, props.expanded ? 14 : 8);
+        cx.lineTo(11, props.expanded ? 8 : 14);
+        cx.lineTo(17, props.expanded ? 14 : 8);
+        cx.stroke();
+      }} />
+    </View>
+  );
+}
+
+export function SettingsReveal(props: { children?: JSX.Element }) {
+  const motion = createMotion();
+  if (!reduceMotion()) void motion.play({
+    keyframes: { translateY: [-12, 0], opacity: [0.25, 1] },
+    easing: [0.2, 0, 0, 1], duration: 270,
+  });
+  return <View style={{ ...motion.style, gap: 2 }}>{props.children}</View>;
+}
+
+/** Uma superfície por ação. O grupo controla somente os cantos e o intervalo. */
+export function ConnectedCard(props: {
+  position?: ConnectedSegmentPosition;
+  icon?: ActionIconName;
+  onPress?: () => void;
+  testID?: string;
+  accessibilityLabel?: string;
+  disabled?: boolean;
+  selected?: boolean;
+  danger?: boolean;
+  children?: JSX.Element;
+}) {
+  const duo = () => duoThemeContext();
+  const radii = () => connectedCardRadius(props.position ?? "single");
+  const cardStyle = () => ({
+    minHeight: 60,
+    justifyContent: "center" as const,
+    backgroundColor: (props.selected ? duo()?.accentSoft : duo()?.surface) ?? "rgba(28, 22, 46, 0.86)",
+    borderTopLeftRadius: radii().topLeft,
+    borderTopRightRadius: radii().topRight,
+    borderBottomLeftRadius: radii().bottomLeft,
+    borderBottomRightRadius: radii().bottomRight,
+    paddingHorizontal: NIX_METRICS.spaceLg,
+    paddingVertical: NIX_METRICS.spaceLg,
+  });
+
+  const inner = () => (
+    <View class="flex-row items-center gap-3 min-w-0">
+      <If when={props.icon}>
+        {(ic) => (
+          <View class="w-6 h-6 items-center justify-center shrink-0">
+            <ActionIcon name={ic()} size={NIX_METRICS.iconSize} color={props.danger ? "#ffadbc" : duo()?.accent ?? "#cabaff"} />
+          </View>
+        )}
+      </If>
+      <View class="flex-1 min-w-0">{props.children}</View>
+    </View>
+  );
+
+  if (props.onPress) {
+    return (
+      <Button
+        testID={props.testID}
+        onPress={props.onPress}
+        accessibilityLabel={props.accessibilityLabel}
+        disabled={props.disabled}
+        selected={props.selected}
+        class="w-full min-w-0 active:scale-[0.98] active:opacity-85 disabled:opacity-40 transition-transform duration-150 motion-reduce:transition-none"
+        activeStyle={{ backgroundColor: duo()?.surfaceStrong }}
+        focusVisibleStyle={{ borderColor: duo()?.accent, borderWidth: 2 }}
+        style={cardStyle()}
+      >
+        {inner()}
+      </Button>
+    );
+  }
+  return (
+    <View testID={props.testID} class="w-full min-w-0" style={cardStyle()}>
+      {inner()}
+    </View>
+  );
+}
+
+/** Navegação, ação ou escolha exclusiva, com a mesma coluna de texto. */
+export function NavigationRowCard(props: {
+  position?: ConnectedSegmentPosition;
+  icon: ActionIconName;
+  title: string;
+  subtitle?: string;
+  trailing?: string;
+  expanded?: boolean;
+  testID?: string;
+  accessibilityLabel?: string;
+  disabled?: boolean;
+  selected?: boolean;
+  danger?: boolean;
+  onPress: () => void;
+}) {
+  const duo = () => duoThemeContext();
+  const ink = () => props.danger ? "#ffadbc" : duo()?.accent ?? "#cabaff";
+  return (
+    <ConnectedCard position={props.position} icon={props.icon} testID={props.testID}
+      disabled={props.disabled} selected={props.selected} danger={props.danger}
+      accessibilityLabel={[
+        props.accessibilityLabel ?? [props.title, props.subtitle].filter(Boolean).join(", "),
+        props.expanded === undefined ? "" : props.expanded
+          ? localized("已展开", "Expanded", "Expandido") : localized("已收起", "Collapsed", "Recolhido"),
+      ].filter(Boolean).join(", ")}
+      onPress={() => props.onPress()}>
+      <View class="flex-row items-center gap-3">
+        <View class="flex-1 min-w-0 gap-0.5">
+          <Text class="font-medium" style={{ ...managementLabel, color: props.danger || props.selected ? ink() : duo()?.text ?? "#f6f3ff" }}>
+            {props.title}
+          </Text>
+          <If when={props.subtitle}>
+            <Text style={{ ...managementDescription, color: duo()?.muted ?? "#bab2d2" }}>{props.subtitle}</Text>
+          </If>
+        </View>
+        <If when={props.selected !== undefined} else={
+          <If when={props.expanded !== undefined} else={
+            <Text class="text-center" style={{ color: ink(), minWidth: 24, fontSize: 22 }}>{props.trailing ?? "›"}</Text>
+          }>
+            <DisclosureArrow expanded={Boolean(props.expanded)} />
+          </If>
+        }>
+          <View class="rounded-full border-2 items-center justify-center w-5 h-5" style={{borderColor:props.selected ? ink() : duo()?.muted}}>
+            <If when={props.selected}><View class="rounded-full w-2.5 h-2.5" style={{backgroundColor:ink()}} /></If>
+          </View>
+        </If>
+      </View>
+    </ConnectedCard>
+  );
+}
+
+/**
+ * Padrão C (Seletor exclusivo): bloco simétrico de largura total com 2 ou 3 opções lado a lado,
+ * texto centralizado em 1 linha sem truncar.
+ */
+export function ConnectedSegmentPills(props: {
+  options: ReadonlyArray<{
+    readonly id: string;
+    readonly label: string;
+    readonly accessibilityLabel?: string;
+    readonly disabled?: boolean;
+    readonly active: boolean;
+    readonly testID?: string;
+    readonly onPress: () => void;
+  }>;
+  accentOverride?: string;
+  accentTextOverride?: string;
+}) {
+  const duo = () => duoThemeContext();
+  return (
+    <View class="flex-row w-full" style={{ gap: 2 }}>
+      <Each of={props.options} key={(o) => o.id}>
+        {(opt, idx) => {
+          const r = () => connectedPillRadius(idx(), props.options.length, opt().active);
+          const activeBg = () => props.accentOverride ?? duo()?.accent ?? "#cabaff";
+          const activeInk = () => props.accentTextOverride ?? duo()?.accentText ?? "#1d1236";
+          return (
+            <Button
+              testID={opt().testID}
+              selected={opt().active}
+              accessibilityLabel={opt().accessibilityLabel ?? opt().label}
+              onPress={opt().onPress}
+              disabled={opt().disabled}
+              class="flex-1 min-h-12 items-center justify-center px-1 active:opacity-80 disabled:opacity-40 active:scale-95 transition-all duration-200 motion-reduce:transition-none"
+              style={{
+                backgroundColor: opt().active
+                  ? activeBg()
+                  : (duo()?.surfaceInset ?? "rgba(11, 9, 19, 0.78)"),
+                borderTopLeftRadius: r().topLeft,
+                borderTopRightRadius: r().topRight,
+                borderBottomLeftRadius: r().bottomLeft,
+                borderBottomRightRadius: r().bottomRight,
+              }}
+            >
+              <Text
+                class={
+                  props.options.length >= 4
+                    ? "text-xs font-semibold text-center"
+                    : "text-sm font-semibold text-center"
+                }
+                style={{
+                  color: opt().active ? activeInk() : (duo()?.text ?? "#f6f3ff"),
+                  numberOfLines: 2,
+                }}
+              >
+                {opt().label}
+              </Text>
+            </Button>
+          );
+        }}
+      </Each>
+    </View>
+  );
+}
+
 export function SettingsBlock(props: { children?: JSX.Element; look?: NixLook }) {
   const duo = () => duoThemeContext();
   return (
     <View
-      class={duo() ? "min-w-0 rounded-[22px] border px-4 py-1.5" : "min-w-0 rounded-2xl border border-manager-line bg-manager-glass px-3 py-1"}
+      class={duo() ? "min-w-0 rounded-[20px] px-4 py-1.5" : "min-w-0 rounded-2xl border border-manager-line bg-manager-glass px-3 py-1"}
       style={duo()
         ? { backgroundColor: duo()!.surface, borderColor: duo()!.border }
         : { backgroundColor: settingsPanelTint(props.look?.colors.surface) }}
@@ -45,14 +288,14 @@ export function SettingsRow(props: {
     >
       <View class={props.inline ? "flex-row items-center gap-3" : "gap-1.5"}>
         <View class={props.inline ? "flex-1 min-w-0 gap-0.5" : "min-w-0 gap-0.5"}>
-          <Text class={props.look?.bold ? "text-foreground font-bold" : "text-foreground font-semibold"} style={copy(14)}>{props.title}</Text>
+          <Text class={props.look?.bold ? "text-foreground font-bold" : "text-foreground font-semibold"} style={copy(duo() ? 16 : 14)}>{props.title}</Text>
           <If when={props.description}>
-            <Text class="text-muted-foreground" style={copy(12, true)}>{props.description}</Text>
+            <Text class="text-muted-foreground" style={copy(duo() ? 14 : 12, true)}>{props.description}</Text>
           </If>
         </View>
         <View class={props.inline ? "w-[45%] min-w-0" : "min-w-0"}>{props.children}</View>
       </View>
-      <If when={props.note}><Text class="text-muted-foreground" style={copy(12, true)}>{props.note}</Text></If>
+      <If when={props.note}><Text class="text-muted-foreground" style={copy(duo() ? 14 : 12, true)}>{props.note}</Text></If>
     </View>
   );
 }
@@ -184,77 +427,61 @@ export function SettingsCard(props: {
     }
     return { backgroundColor: p.surfaceInset, borderColor: p.border, color: p.muted };
   };
-  if (duo()) {
-    return (
-      <View class="min-w-0 gap-2.5 pt-2">
-        <View class="flex-row items-center gap-2 px-1">
-          <ActionIcon name={props.icon} size={15} color={duo()!.accent}/>
-          <Text role="header" class="flex-1 min-w-0 text-xs font-bold"
-            style={{color:duo()!.muted}}>{props.title.toLocaleUpperCase()}</Text>
-          <If when={props.badge}>
-            <View class="rounded-full px-2 py-1 border" style={{backgroundColor:badgeStyle()?.backgroundColor,borderColor:badgeStyle()?.borderColor}}>
-              <Text class="text-xs font-semibold" style={{color:badgeStyle()?.color}}>{props.badge}</Text>
-            </View>
-          </If>
-        </View>
-        <If when={props.description}>
-          <Text class="text-sm px-1" style={{color:duo()!.muted}}>{props.description}</Text>
-        </If>
-        {props.children}
-      </View>
-    );
-  }
   return (
-    <View
-      class={duo() ? "gap-3 rounded-[22px] border p-4" : "gap-2.5 rounded-2xl border border-manager-line bg-manager-glass p-3"}
-      style={duo()
-        ? { backgroundColor: duo()!.surface, borderColor: duo()!.border }
-        : { backgroundColor: settingsPanelTint(props.look?.colors.surface) }}
-    >
-      <View class="flex-row items-center gap-3">
-        <If when={duo()} else={<ActionIcon name={props.icon} tone="muted" size={18} />}>
-          {(p) => (
-            <View
-              class="w-11 h-11 rounded-[14px] border items-center justify-center shrink-0"
-              style={{
-                backgroundColor: p().tileBg,
-                borderColor: p().tileBorder,
-              }}
-            >
-              <ActionIcon name={props.icon} size={20} color={p().accent} />
-            </View>
-          )}
-        </If>
-        <View class="flex-1 min-w-0 gap-1">
-          <View class={duo() ? "min-w-0 gap-1" : "flex-row flex-wrap items-center gap-2"}>
-            <Text role="header" class={props.look?.bold || duo() ? "text-foreground font-bold" : "text-foreground font-semibold"}
-              style={{ ...managementLabel, ...(duo() ? { width:"100%" as const } : {}), color: duo() ? duo()!.text : props.look?.colors.foreground,
-                fontFamily: props.look?.font === "system" ? managementLabel.fontFamily : props.look?.font ?? managementLabel.fontFamily,
-                fontSize: (duo() ? 17 : managementLabel.fontSize) * (props.look?.scale ?? 100) / 100,
-                lineHeight: (duo() ? 22 : managementLabel.lineHeight) * (props.look?.scale ?? 100) / 100 }}>{props.title}</Text>
-            <If when={Boolean(props.badge)}>
-              <View
-                class="px-2.5 py-0.5 rounded-full border"
-                style={badgeStyle() ? {
-                  backgroundColor: badgeStyle()!.backgroundColor,
-                  borderColor: badgeStyle()!.borderColor,
-                } : undefined}
-              >
-                <Text
-                  class="text-[11px] font-semibold"
-                  style={badgeStyle() ? { color: badgeStyle()!.color } : undefined}
+    <If when={Boolean(duo())} else={
+      <View
+        class="gap-2.5 rounded-2xl border border-manager-line bg-manager-glass p-3"
+        style={{ backgroundColor: settingsPanelTint(props.look?.colors.surface) }}
+      >
+        <View class="flex-row items-center gap-3">
+          <ActionIcon name={props.icon} tone="muted" size={18} />
+          <View class="flex-1 min-w-0 gap-1">
+            <View class="flex-row flex-wrap items-center gap-2">
+              <Text role="header" class={props.look?.bold ? "text-foreground font-bold" : "text-foreground font-semibold"}
+                style={{ ...managementLabel, color: props.look?.colors.foreground,
+                  fontFamily: props.look?.font === "system" ? managementLabel.fontFamily : props.look?.font ?? managementLabel.fontFamily,
+                  fontSize: managementLabel.fontSize * (props.look?.scale ?? 100) / 100,
+                  lineHeight: managementLabel.lineHeight * (props.look?.scale ?? 100) / 100 }}>{props.title}</Text>
+              <If when={Boolean(props.badge)}>
+                <View
+                  class="px-2.5 py-0.5 rounded-full border"
+                  style={badgeStyle() ? {
+                    backgroundColor: badgeStyle()!.backgroundColor,
+                    borderColor: badgeStyle()!.borderColor,
+                  } : undefined}
                 >
-                  {props.badge}
-                </Text>
-              </View>
+                  <Text
+                    class="text-[11px] font-semibold"
+                    style={badgeStyle() ? { color: badgeStyle()!.color } : undefined}
+                  >
+                    {props.badge}
+                  </Text>
+                </View>
+              </If>
+            </View>
+            <If when={Boolean(props.description)}>
+              <Text class="text-muted-foreground" style={managementDescription}>{props.description}</Text>
             </If>
           </View>
-          <If when={Boolean(props.description)}>
-            <Text class="text-muted-foreground" style={{ ...managementDescription, color: duo() ? duo()!.muted : undefined }}>{props.description}</Text>
+        </View>
+        {props.children}
+      </View>
+    }>
+      <View class="min-w-0">
+        <SettingsSectionHeader title={props.title} icon={props.icon} trailing={
+          <If when={props.badge}>
+            <View class="rounded-full px-2 py-0.5" style={{ backgroundColor: badgeStyle()?.backgroundColor }}>
+              <Text class="text-xs font-semibold" style={{ color: badgeStyle()?.color }}>{props.badge}</Text>
+            </View>
+          </If>
+        } />
+        <View class="gap-3 min-w-0">
+          {props.children}
+          <If when={props.description}>
+            <Text class="px-4" style={{ ...managementDescription, color: duo()?.muted }}>{props.description}</Text>
           </If>
         </View>
       </View>
-      {props.children}
-    </View>
+    </If>
   );
 }

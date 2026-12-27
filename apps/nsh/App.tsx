@@ -64,6 +64,9 @@ import { appendStreamChunk, sanitizeStreamDelta } from "./nix-compact-chat";
 import { registerOrganicFaceDemoRunner, type NixFaceDemoCommand } from "./nix-face-demo-bridge";
 import {
   analyzeSocialContext,
+  applyPersonalityPreset,
+  DEFAULT_NIX_PERSONALITY_CONFIG,
+  mapLegacyMoodToProfile,
   resolvePersonalitySamplingParams,
   type SocialContextAnalysis,
 } from "./nix-personality-engine";
@@ -140,10 +143,66 @@ import { ActionButton, Panel, TextField } from "./ui/Controls";
 import { ManagementShell } from "./ui/ManagementShell";
 import { settingsAvailableWidth, settingsWorkspaceWidth } from "./ui/SettingsSpaceView";
 import { RetainedPage } from "./ui/RetainedPage";
+import { nixPersonalities } from "./nix-interactions";
+import { duoUpdates } from "./ui/NixUpdateSettings";
 import { MorphableStage, DuoPluginSurface } from "./ui/stage/MorphableStage";
 import { NixChatView, type NixChatTurn } from "./ui/NixChatView";
 import { NixSketchView, SketchPad } from "./ui/NixSketchView";
 import { NixWelcomeView } from "./ui/NixWelcomeView";
+import { NixDockModeView } from "./ui/NixDockModeView";
+import { sanitizeBackgroundStyle } from "./nix-theme-tokens";
+import {
+  hydrateNixThemePrefs,
+  nixAnimatedBgStyle,
+  nixPureBlackOled,
+  setNixAnimatedBgStyle,
+  setNixPureBlackOled,
+} from "./nix-theme-runtime";
+import { createAmberExpressionPlayer, type AmberExpressionId } from "./amber-face-engine";
+import { classifyMicroReaction } from "./nix-micro-ai";
+import { routeFastPathIntent, type FastPathMatchedResult } from "./nix-fast-path";
+import {
+  VoicePackLipSyncDriver,
+  type LipSyncFaceTarget,
+  type StitchedPlaybackPlan,
+  type VoicePackCharacter,
+} from "./nix-voicepack-manager";
+import {
+  buildSherpaKeywordsText,
+  isNightModeWindow,
+  selectNextAgendaEvent,
+  shouldRunContinuousWakeWord,
+} from "./nix-smart-display";
+import {
+  buildSatelliteChatPayload,
+  resolveSatelliteChatUrl,
+  type DiscoveredLanHost,
+  type SatelliteChatMessage,
+} from "./nix-satellite-provider";
+import {
+  activeTimerSnapshots,
+  deviceActionCommand,
+  discoveredSatelliteHosts,
+  dispatchDeviceAction,
+  dispatchLanSatelliteCommand,
+  dispatchVoicePackCommand,
+  dispatchWakeControllerCommand,
+  dockModeActive,
+  hydrateAlexaRuntime,
+  lanSatelliteCommand,
+  localWebhookRules,
+  nixTimerManager,
+  nixVoicePackManager,
+  refreshTimerSnapshots,
+  satelliteConfig,
+  satellitePingStatus,
+  setActiveCharacter,
+  smartDisplayConfig,
+  voicePackCommand,
+  voicePackLoadedSummary,
+  wakeControllerCommand,
+  wakeServiceStatus,
+} from "./nix-alexa-runtime";
 
 const MotionSensor = nativeComponent<Record<never, never>, { sample: MotionSample }>(
   "nix.MotionSensor", { props: [], events: ["sample"] },
@@ -159,10 +218,38 @@ const LiveHardwareTelemetry = nativeComponent<
   { intervalMs: number; refresh: number },
   { snapshot: NativeHardwareTelemetrySnapshot }
 >("nix.HardwareTelemetry", { props: ["intervalMs", "refresh"], events: ["snapshot"] });
-const DisplayMode = nativeComponent<{ immersive: boolean }, Record<never, never>>(
+const DisplayMode = nativeComponent<{ immersive: boolean; brightness?: number; pureBlack?: boolean }, Record<never, never>>(
   "nix.DisplayMode",
-  { props: ["immersive"], events: [] },
+  { props: ["immersive", "brightness", "pureBlack"], events: [] },
 );
+const DeviceActions = nativeComponent<
+  { command: string },
+  { result: { reqId?: string; ok?: boolean; message?: string; data?: string } }
+>("nix.DeviceActions", { props: ["command"], events: ["result"] });
+const VoicePackPlayer = nativeComponent<
+  { command: string },
+  {
+    manifest: { character?: string; manifestJson?: string };
+    progress: { playbackId?: string; active?: boolean; kind?: string; positionMs?: number; durationMs?: number; expression?: string };
+  }
+>("nix.VoicePackPlayer", { props: ["command"], events: ["manifest", "progress"] });
+const WakeWordController = nativeComponent<
+  { command: string },
+  {
+    status: { running?: boolean; listening?: boolean; micPermissionGranted?: boolean; reason?: string };
+    wake: { keyword?: string; character?: string; timestampMs?: number };
+    dock: { dockMode?: boolean };
+  }
+>("nix.WakeWordController", { props: ["command"], events: ["status", "wake", "dock"] });
+const LanSatellite = nativeComponent<
+  { command: string },
+  {
+    discovered: DiscoveredLanHost;
+    ping: { reqId?: string; ok?: boolean; latencyMs?: number; message?: string };
+    token: { reqId?: string; delta?: string };
+    result: { reqId?: string; ok?: boolean; text?: string; model?: string; error?: string };
+  }
+>("nix.LanSatellite", { props: ["command"], events: ["discovered", "ping", "token", "result"] });
 const SystemCompanion = nativeComponent<
   { config: string; command: string },
   {
@@ -181,8 +268,8 @@ const GoogleHomeBridge = nativeComponent<
   "nix.GoogleHome",
   { props: ["request"], events: ["result"] },
 );
-const Duo = nativeComponent<{ packet: string; photo: string; shown: boolean }, { command: { data: string } }>(
-  "nix.Duo", { props: ["packet","photo","shown"], events: ["command"] },
+const Duo = nativeComponent<{ packet: string; photo: string; shown: boolean; nixTone: string; amberTone: string }, { command: { data: string } }>(
+  "nix.Duo", { props: ["packet","photo","shown","nixTone","amberTone"], events: ["command"] },
 );
 const WelcomeSpeech = nativeComponent<{ caption: string }, { installation: { fresh: boolean } }>(
   "nix.WelcomeSpeech", { props: ["caption"], events: ["installation"] },
@@ -312,6 +399,58 @@ function App() {
   const noraRequest = signal("");
   const noraInferenceBusy = signal(false);
   const organicFaceEngine = new NixOrganicFaceEngine(store.nixLook().face);
+  const amberFacePlayer = createAmberExpressionPlayer();
+  const voicePackLipSyncDriver = new VoicePackLipSyncDriver();
+  let lastDuoLipSyncEmitMs = 0;
+  let lastDuoLipSyncActive = false;
+  const voicePackFaceTarget: LipSyncFaceTarget = {
+    setVoicePackLipSync(active, amp, expr, restore, fx) {
+      amberFacePlayer.setTalkingLipSync(active, amp, {
+        clipExpression: (expr ?? undefined) as AmberExpressionId | undefined,
+        restoreOnEnd: restore,
+        fx: fx ?? null,
+      });
+      organicFaceEngine.setExternalLipSync(active, amp, expr, fx ?? null);
+      if (platform.os === "android" && duoReady() && !dockModeActive()) {
+        const now = Date.now();
+        if (active !== lastDuoLipSyncActive || now - lastDuoLipSyncEmitMs >= 40) {
+          lastDuoLipSyncEmitMs = now;
+          lastDuoLipSyncActive = active;
+          replyDuo({
+            type: "voiceFx",
+            talking: active,
+            level: Number(amp.toFixed(3)),
+            expression: expr ?? undefined,
+            restore: restore !== false,
+            fx: fx ?? null,
+          });
+        }
+      }
+    },
+  };
+  let activeVoicePackPlaybackId: string | null = null;
+  let activeVoicePackDurationMs = 1500;
+  let activeVoicePackTimer: ReturnType<typeof setInterval> | null = null;
+  let wakeTurnActive = false;
+  let pendingCaptureAfterPlaybackId: string | null = null;
+  let pendingCaptureFallbackTimer: ReturnType<typeof setTimeout> | null = null;
+  let pendingResumeAfterPlaybackId: string | null = null;
+  let pendingResumeFallbackTimer: ReturnType<typeof setTimeout> | null = null;
+  const dockLastCaption = signal("");
+  const managementMounted = signal(false);
+  effect(() => {
+    if (store.activeSpace() !== "face") managementMounted.set(true);
+  });
+  const latestBatteryState = signal<{ percent: number | null; charging: boolean }>({
+    percent: null,
+    charging: false,
+  });
+  const pendingSatelliteRequests = new Map<
+    string,
+    { resolve: (answer: string) => void; reject: (err: Error) => void }
+  >();
+  void hydrateAlexaRuntime();
+  void hydrateNixThemePrefs();
   void hydrateNixAgentRuntime();
   void hydrateNixPersonalityRuntime();
   void hydrateNixFeedbackRuntime();
@@ -924,7 +1063,10 @@ function App() {
     const tier: NixResolvedTier = saved === "baixa" || saved === "alta" ? saved : "media";
     switchToTier(tier, false);
   });
-  const askNora = (id: number, text: string, options?: { readonly bypassDirectShortcut?: boolean }) => new Promise<string>((resolve, reject) => {
+  const voicePersonality = (who: VoicePackCharacter) => who === "amber"
+    ? applyPersonalityPreset(DEFAULT_NIX_PERSONALITY_CONFIG, mapLegacyMoodToProfile(store.amberPersonality()))
+    : nixPersonalityConfig();
+  const askNora = (id: number, text: string, options?: { readonly bypassDirectShortcut?: boolean; readonly character?: VoicePackCharacter }) => new Promise<string>((resolve, reject) => {
     const st = localAiStatus();
     const telem = sharedTelemetrySummary();
     const decision = routeIntelligenceRequest(
@@ -978,7 +1120,8 @@ function App() {
       .filter((turn) => turn.result?.ok)
       .map((turn) => ({ user: turn.prompt, assistant: turn.result!.text }));
     const effectiveTier: NixResolvedTier = pendingImg ? "alta" : decision.resolvedTier;
-    const personalityCfg = nixPersonalityConfig();
+    const character = options?.character ?? "nix";
+    const personalityCfg = voicePersonality(character);
     const socialCtx =
       activeTurnSocialContext ?? analyzeSocialContext(text, rawTurns.slice(-6), personalityCfg);
     const sampling = resolvePersonalitySamplingParams({
@@ -1004,8 +1147,9 @@ function App() {
     const provInfo = INTERNET_SEARCH_PROVIDERS.find((p) => p.id === netCfg.provider) ?? INTERNET_SEARCH_PROVIDERS[0];
     const exprCfg = nixExpressionSettings();
     const baseSystemPrompt = buildUniversalNixSystemPrompt({
-      nixName: store.nixLook().name,
-      personality: store.nixPersonality(),
+      nixName: character === "amber" ? "Amber" : store.nixLook().name,
+      personality: character === "amber" ? store.amberPersonality() : store.nixPersonality(),
+      characterTone: character === "amber" ? tone(character) : undefined,
       userName: store.nixProfile().name,
       currentPrompt: text,
       memoryNote: store.nixJournal.memory().note,
@@ -1169,7 +1313,7 @@ function App() {
   const duoGlow = signal(66);
   const duoTheme = signal<"rose" | "gold" | "ai" | "ai-blue">("rose");
   const duoActive = () => platform.os === "android" && store.activeSpace() === "face" &&
-    !store.interaction() && !nixPendingPermissionPrompt() && !responseOpen() && !store.activeStage();
+    !dockModeActive() && !store.interaction() && !nixPendingPermissionPrompt() && !responseOpen() && !store.activeStage();
   // O host agrupa mudanças de propriedades no mesmo quadro. Uma fila preserva os recibos
   // de gravação da agenda mesmo quando o modelo envia outro status nesse quadro.
   const outgoing: Record<string, unknown>[] = [];
@@ -1289,6 +1433,29 @@ function App() {
     replyDuo({type:"events", ...receipt, items:store.nixAgendaEvents().map(e => ({
       id:e.id, day:e.day, text:e.title, linked:Boolean(e.googleEventId),
     }))});
+  const tone = (who: VoicePackCharacter) =>
+    nixPersonalities[who === "amber" ? store.amberPersonality() : store.nixPersonality()].instruction;
+  const localPrompt = (who: VoicePackCharacter) => (who === "amber"
+    ? "Você é Amber. Ajude em português com planejamento diário, tarefas, movimento e hábitos. Não faça diagnósticos nem prescrições. Não invente registros."
+    : "Você é NIX. Converse em português e ajude com pesquisa geral. Você está offline. Não invente fontes ou consultas à web.") + " " + tone(who);
+  const sendUpdateStatus = () => replyDuo({
+    type: "updateStatus", version: duoUpdates.latest(), build: duoUpdates.apk()?.versionCode ?? 0,
+    checking: duoUpdates.checking(),
+  });
+  effect(() => {
+    if (duoReady()) sendUpdateStatus();
+  });
+  effect(() => {
+    if (platform.os !== "android" || !duoReady() || lifecycle() !== "active") return;
+    const check = () => { void duoUpdates.refresh(true); };
+    const start = setTimeout(check, 2200);
+    const timer = setInterval(check, 15 * 60_000);
+    return () => { clearTimeout(start); clearInterval(timer); };
+  });
+  const sendPersonalities = () => replyDuo({type:"personalities", ai:store.nixPersonality(), amber:store.amberPersonality()});
+  effect(() => {
+    if (duoReady()) sendPersonalities();
+  });
   let lastMotion = 0;
   effect(() => {
     if (duoReady()) replyDuo({type:"clock",enabled:store.nixJournal.clockEnabled()});
@@ -1344,6 +1511,278 @@ function App() {
     if (typeof action.tint === "string" && /^#[0-9a-f]{6}$/i.test(action.tint)) duoTint.set(action.tint);
     if (typeof action.glow === "number" && Number.isFinite(action.glow)) duoGlow.set(Math.max(0, Math.min(100, action.glow)));
     if (action.headerMode === "transparent" || action.headerMode === "gradient") duoHeaderMode.set(action.headerMode);
+    if (typeof action.oled === "boolean") setNixPureBlackOled(action.oled);
+    if (action.bgStyle !== undefined) setNixAnimatedBgStyle(sanitizeBackgroundStyle(action.bgStyle));
+  };
+  effect(() => {
+    if (platform.os !== "android" || !duoReady()) return;
+    replyDuo({
+      type: "themePrefs",
+      oled: nixPureBlackOled(),
+      bgStyle: nixAnimatedBgStyle(),
+    });
+  });
+
+  // --- Módulos 1–4 (Fast Path, VoicePack Lip-Sync, Smart Display / AmberDex & Satélite LAN) ---
+  const rearmWakeWordAfterTurn = (reason = "turn_done") => {
+    wakeTurnActive = false;
+    pendingCaptureAfterPlaybackId = null;
+    pendingResumeAfterPlaybackId = null;
+    if (pendingCaptureFallbackTimer !== null) {
+      clearTimeout(pendingCaptureFallbackTimer);
+      pendingCaptureFallbackTimer = null;
+    }
+    if (pendingResumeFallbackTimer !== null) {
+      clearTimeout(pendingResumeFallbackTimer);
+      pendingResumeFallbackTimer = null;
+    }
+    if (platform.os === "android" && smartDisplayConfig().alexaModeEnabled) {
+      dispatchWakeControllerCommand({ action: "resume", reason });
+    }
+  };
+
+  const startHandsFreeUtterance = () => {
+    if (pendingCaptureFallbackTimer !== null) {
+      clearTimeout(pendingCaptureFallbackTimer);
+      pendingCaptureFallbackTimer = null;
+    }
+    pendingCaptureAfterPlaybackId = null;
+    if (!nixPrivacyControls().micAllowed) {
+      setNixPrivacyControls({ micAllowed: true });
+    }
+    normalMicHolding.set(true);
+    dockLastCaption.set("Ouvindo você…");
+    if (platform.os === "android" && duoReady() && !dockModeActive()) {
+      replyDuo({ type: "wakeNotice", character: smartDisplayConfig().activeCharacter, statusText: "Ouvindo você…" });
+    }
+    dispatchLocalAudioCommand({ action: "captureSingleUtterance", micAllowed: true });
+  };
+
+  const stopVoicePackPlayback = () => {
+    if (activeVoicePackTimer !== null) {
+      clearInterval(activeVoicePackTimer);
+      activeVoicePackTimer = null;
+    }
+    activeVoicePackPlaybackId = null;
+    voicePackLipSyncDriver.end(voicePackFaceTarget);
+    if (platform.os === "android") {
+      dispatchVoicePackCommand({ action: "stop" });
+    }
+  };
+
+  const playVoicePackPlan = (plan: StitchedPlaybackPlan | null, restoreOnEnd = true): boolean => {
+    if (!plan || plan.files.length === 0) return false;
+    stopVoicePackPlayback();
+    activeVoicePackDurationMs = Math.max(400, plan.totalDurationMs || 1500);
+    voicePackLipSyncDriver.begin(plan, voicePackFaceTarget, restoreOnEnd);
+    const startedAt = Date.now();
+    if (platform.os === "android") {
+      activeVoicePackPlaybackId = dispatchVoicePackCommand({
+        action: "play",
+        files: plan.files,
+        crossfadeMs: plan.crossfadeMs,
+        expression: plan.expression,
+      });
+    }
+    activeVoicePackTimer = setInterval(() => {
+      const elapsed = Date.now() - startedAt;
+      if (!voicePackLipSyncDriver.updatePosition(elapsed, voicePackFaceTarget)) {
+        if (activeVoicePackTimer !== null) {
+          clearInterval(activeVoicePackTimer);
+          activeVoicePackTimer = null;
+        }
+      }
+    }, 38);
+    return true;
+  };
+
+  const playVoicePackCategory = (
+    category: string,
+    character: VoicePackCharacter = smartDisplayConfig().activeCharacter,
+    restoreOnEnd = true,
+  ): boolean => {
+    const clip = nixVoicePackManager.pickByCategory(category, character);
+    if (!clip) return false;
+    return playVoicePackPlan(nixVoicePackManager.buildSingleClipPlan(clip, character), restoreOnEnd);
+  };
+
+  const executeFastPathMatch = (
+    matched: FastPathMatchedResult,
+    character: VoicePackCharacter = smartDisplayConfig().activeCharacter,
+  ): string => {
+    const act = matched.action;
+    let reply = matched.replyText;
+    if (act.kind === "set_alarm" && platform.os === "android") {
+      dispatchDeviceAction({
+        action: "setAlarm",
+        hour: act.hour,
+        minute: act.minute,
+        message: act.message,
+      });
+    } else if (act.kind === "set_timer") {
+      nixTimerManager.createTimer(act.durationSeconds, act.label, (done) => {
+        refreshTimerSnapshots();
+        const who = smartDisplayConfig().activeCharacter;
+        dockLastCaption.set(`Timer encerrado: ${done.label}`);
+        showStageNotice(`Timer encerrado: ${done.label}`);
+        if (!playVoicePackCategory("timer_done", who, true)) {
+          playVoicePackCategory("alarm", who, true);
+        }
+        if (duoReady()) {
+          replyDuo({ type: "notice", message: `Timer encerrado: ${done.label}` });
+        }
+      });
+      refreshTimerSnapshots();
+    } else if (act.kind === "cancel_timers") {
+      const n = nixTimerManager.cancelAll();
+      refreshTimerSnapshots();
+      reply = n > 0 ? `${n} timer(s) cancelado(s).` : "Não há timers ativos para cancelar.";
+    } else if (act.kind === "media_control" && platform.os === "android") {
+      dispatchDeviceAction({
+        action: "mediaControl",
+        command: act.command,
+        percent: act.percent,
+      });
+    } else if (act.kind === "flashlight" && platform.os === "android") {
+      dispatchDeviceAction({ action: "flashlight", enabled: act.enabled });
+    } else if (act.kind === "open_app" && platform.os === "android") {
+      dispatchDeviceAction({ action: "openApp", query: act.appQuery });
+    } else if (act.kind === "open_agenda") {
+      if (platform.os === "android" && duoReady() && !dockModeActive()) {
+        replyDuo({ type: "route", page: "calendar" });
+      } else {
+        store.openNixAgenda();
+      }
+    } else if (act.kind === "local_webhook" && platform.os === "android") {
+      dispatchDeviceAction({
+        action: "localWebhook",
+        url: act.url,
+        method: act.method,
+        headers: act.headers,
+        bodyJson: act.bodyJson,
+      });
+    }
+
+    amberFacePlayer.setExpression(matched.expression, { preview: true });
+    dockLastCaption.set(reply);
+
+    const vp = matched.voicePlan;
+    let spokeViaPack = false;
+    if (vp.kind === "time") {
+      spokeViaPack = playVoicePackPlan(
+        nixVoicePackManager.buildTimeStitchPlan(vp.hours, vp.minutes, character),
+        true,
+      );
+    } else if (vp.kind === "timer_set") {
+      spokeViaPack = playVoicePackPlan(
+        nixVoicePackManager.buildDurationStitchPlan(vp.durationSeconds, "timer_set", character),
+        true,
+      );
+    } else if (vp.kind === "timer_remaining") {
+      spokeViaPack = playVoicePackPlan(
+        nixVoicePackManager.buildDurationStitchPlan(vp.remainingSeconds, "timer_remaining", character),
+        true,
+      );
+    } else if (vp.kind === "category") {
+      spokeViaPack = playVoicePackCategory(vp.category, character, true);
+    }
+    if (!spokeViaPack && shouldSpeakCurrentTurn()) {
+      speakNormalResponseText(reply);
+    }
+    return reply;
+  };
+
+  const shouldUseSatelliteNow = () => {
+    const cfg = satelliteConfig();
+    const url = resolveSatelliteChatUrl(cfg);
+    if (cfg.mode === "off" || !url) {
+      return { useSatellite: false, allowLocalFallback: true };
+    }
+    return {
+      useSatellite: true,
+      allowLocalFallback: cfg.mode === "prefer_lan",
+    };
+  };
+
+  const askSatelliteLan = (
+    prompt: string,
+    character: VoicePackCharacter,
+    history: ReadonlyArray<{ user: string; assistant: string }>,
+  ): Promise<string> =>
+    new Promise((resolve, reject) => {
+      const cfg = satelliteConfig();
+      const url = resolveSatelliteChatUrl(cfg);
+      if (!url) {
+        reject(new Error("Endpoint Satélite LAN inválido ou fora da rede privada."));
+        return;
+      }
+      const chatHistory: SatelliteChatMessage[] = [];
+      for (const h of history) {
+        chatHistory.push({ role: "user", content: h.user });
+        chatHistory.push({ role: "assistant", content: h.assistant });
+      }
+      const systemPrompt =
+        character === "amber"
+          ? "Você é Amber. Responda em português de forma natural, calorosa e objetiva."
+          : "Você é NIX. Responda em português de forma natural, criativa e direta.";
+      const reqId = `sat-${Date.now()}-${Math.floor(Math.random() * 10000)}`;
+      const payloadObj = buildSatelliteChatPayload(cfg, {
+        requestId: reqId,
+        character,
+        prompt,
+        systemPrompt: systemPrompt + " " + tone(character),
+        history: chatHistory,
+      });
+      dispatchLanSatelliteCommand({
+        action: "chat",
+        reqId,
+        url,
+        token: cfg.lanToken,
+        timeoutMs: cfg.connectTimeoutMs,
+        payloadJson: JSON.stringify(payloadObj),
+      });
+      pendingSatelliteRequests.set(reqId, { resolve, reject });
+      setTimeout(() => {
+        const pending = pendingSatelliteRequests.get(reqId);
+        if (pending) {
+          pendingSatelliteRequests.delete(reqId);
+          pending.reject(new Error("Tempo esgotado ao aguardar resposta do PC Satélite LAN."));
+        }
+      }, cfg.connectTimeoutMs + 45_000);
+    });
+
+  // Política inteligente de Wake Word vs Bateria / Carregador (Módulo 3)
+  let lastWakePolicyKey = "";
+  effect(() => {
+    if (platform.os !== "android") return;
+    const cfg = smartDisplayConfig();
+    const bat = latestBatteryState();
+    const policy = shouldRunContinuousWakeWord(cfg, {
+      charging: bat.charging,
+      plugged: bat.charging ? "ac" : "none",
+      level: bat.percent ?? 100,
+    });
+    const key = `${cfg.alexaModeEnabled}|${cfg.wakeWordOnlyWhileCharging}|${cfg.allowWakeWordOnBattery}|${policy.active}|${cfg.wakeWordPhrases.join(",")}`;
+    if (key === lastWakePolicyKey) return;
+    lastWakePolicyKey = key;
+    if (cfg.alexaModeEnabled) {
+      dispatchWakeControllerCommand({
+        action: "start",
+        onlyWhileCharging: cfg.wakeWordOnlyWhileCharging,
+        allowOnBattery: cfg.allowWakeWordOnBattery,
+        keywordsBuf: buildSherpaKeywordsText(cfg.wakeWordPhrases),
+      });
+    } else {
+      dispatchWakeControllerCommand({ action: "stop" });
+    }
+  });
+
+  const dockNightBrightness = () => {
+    if (!dockModeActive()) return -1;
+    const cfg = smartDisplayConfig();
+    const isNight =
+      cfg.nightModeEnabled && isNightModeWindow(new Date(), cfg.nightStartHour, cfg.nightEndHour);
+    return isNight ? cfg.nightBrightness : -1;
   };
   let writingAgenda = false;
   const writeAgenda = async (day:string, title:string, removeId?:number) => {
@@ -1418,6 +1857,8 @@ function App() {
       case "ready":
         outgoing.length=0;
         if (duoReady()) {
+          sendPersonalities();
+          sendUpdateStatus();
           sendAgenda();
           sendDuoModel();
           sendAccount();
@@ -1544,25 +1985,27 @@ function App() {
         }).catch(()=>gemStatus("Não foi possível abrir o navegador."));
         break;
       case "gemLive":
-        if (gemHasKey()) {
-          applyDuoThemeMeta(action);
-          store.selectVoiceProvider("google");
-          store.openSpace("voice");
-        }
+        applyDuoThemeMeta(action);
+        store.openSpace("settings");
+        store.openSettingsSection("nix_voice");
         break;
       case "model": sendDuoModel(); break;
       case "mic":
         if (pendingNora || noraInferenceBusy()) replyDuo({type:"notice",message:"Aguarde o modelo terminar de responder."});
-        else handleNormalMicPress();
+        else if (platform.os === "android" && !hasInstalledWhisperPack(nixAudioStatus().installedHearingModels)) {
+          startHandsFreeUtterance();
+        } else handleNormalMicPress();
         break;
       case "stopMic":
         if(normalMicHolding() || normalVoiceTurnBusy()) {
           normalMicHolding.set(false); normalVoiceTurnBusy.set(false);
           dispatchLocalAudioCommand({action:"stopListening"});
+          if (wakeTurnActive) rearmWakeWordAfterTurn("mic_stopped");
         }
         break;
       case "detail": {
         const to = action.page;
+        if (to === "updates") void duoUpdates.refresh();
         applyDuoThemeMeta(action);
         duoGroup.set(action.group || "");
         switch(to) {
@@ -1570,14 +2013,19 @@ function App() {
             if (action.subView === "services" || action.subView === "devices") store.setHomeSubView(action.subView);
             store.openSpace("home"); break;
           case "gemini": replyDuo({type:"route", page:"gemini"}); break;
-          case "models": case "voice": case "tasks": case "plugins":
+          case "voice":
+            store.openSpace("settings"); store.openSettingsSection("nix_voice"); break;
+          case "models": case "tasks": case "plugins":
             store.openSpace(to); break;
-          case "account": case "nix_agent": case "nix_voice": case "interactions":
+          case "account": case "nix_agent": case "nix_voice": case "nix_alexa": case "interactions":
           case "advanced": case "feedback": case "updates": case "about": case "appearance":
             store.openSpace("settings");store.openSettingsSection(to);break;
         }
         break;
       }
+      case "openDock":
+        dockModeActive.set(true);
+        break;
       case "import":
         if (!noraAvailable() || noraInferenceBusy()) {
           replyDuo({type: "error", message: "Motor local ocupado ou indisponível."});
@@ -1585,14 +2033,74 @@ function App() {
         break;
       case "local": {
         const respond = (text: string, error = false) => replyDuo({type: "answer", id: action.id, text, error});
+        const duoChar: VoicePackCharacter = action.agent === "ai" ? "nix" : "amber";
+        const fastRes = routeFastPathIntent(String(action.text || ""), {
+          now: new Date(),
+          agendaEvents: store.nixAgendaEvents(),
+          activeTimers: activeTimerSnapshots(),
+          webhooks: localWebhookRules(),
+        });
+        if (fastRes.matched) {
+          const fastReply = executeFastPathMatch(fastRes, duoChar);
+          respond(fastReply, false);
+          break;
+        }
+        // Micro-IA instantânea + áudio de transição ("pensando") antes de acordar LLM / Satélite
+        const micro = classifyMicroReaction({ text: String(action.text || ""), mode: duoChar === "nix" ? "ai" : "amber" });
+        if (micro) {
+          amberFacePlayer.setReaction(micro.id, { duration: micro.duration, intensity: micro.intensity });
+          const microClip = nixVoicePackManager.pickByMicroReaction(micro.id, duoChar);
+          if (microClip) {
+            playVoicePackPlan(nixVoicePackManager.buildSingleClipPlan(microClip, duoChar), true);
+          } else {
+            playVoicePackCategory("thinking", duoChar, false);
+          }
+        } else {
+          playVoicePackCategory("thinking", duoChar, false);
+        }
+        const history: Array<{ user: string; assistant: string }> = [];
+        for (let i=0; i+1<action.history.length; i+=2)
+          history.push({user: action.history[i].content, assistant: action.history[i+1].content});
+
+        const satDecision = shouldUseSatelliteNow();
+        if (satDecision.useSatellite) {
+          void askSatelliteLan(String(action.text || ""), duoChar, history)
+            .then((answer) => {
+              dockLastCaption.set(answer);
+              respond(answer, false);
+            })
+            .catch(() => {
+              if (!satDecision.allowLocalFallback || !noraAvailable() || pendingNora || store.busy()) {
+                playVoicePackCategory("offline", duoChar, true);
+                respond("Não consegui falar com o PC Satélite na rede local agora.", true);
+                return;
+              }
+              const id = ++nextCompareReqId;
+              duoPendingLocalId = Number(action.id);
+              duoPendingNoraReqId = id;
+              pendingNora = {
+                id,
+                resolve: res => {
+                  if (duoPendingNoraReqId === id) { duoPendingLocalId = null; duoPendingNoraReqId = null; }
+                  respond(res.answer || "Resposta vazia do modelo.", !res.answer);
+                },
+                reject: err => {
+                  if (duoPendingNoraReqId === id) { duoPendingLocalId = null; duoPendingNoraReqId = null; }
+                  respond(err.message || "Falha no modelo local.", true);
+                },
+              };
+              noraInferenceBusy.set(true);
+              noraRequest.set(JSON.stringify({id, text:action.text, history, maxTokens:512,
+                systemPrompt:localPrompt(duoChar)}));
+            });
+          break;
+        }
         if (!noraAvailable() || pendingNora || store.busy()) {
+          playVoicePackCategory("error", duoChar, true);
           respond("O motor local ainda não está disponível. Tente de novo ou importe um GGUF em Inteligência.", true);
           break;
         }
         const id = ++nextCompareReqId;
-        const history = [];
-        for (let i=0; i+1<action.history.length; i+=2)
-          history.push({user: action.history[i].content, assistant: action.history[i+1].content});
         duoPendingLocalId = Number(action.id);
         duoPendingNoraReqId = id;
         pendingNora = {
@@ -1608,9 +2116,7 @@ function App() {
         };
         noraInferenceBusy.set(true);
         const payload = JSON.stringify({id, text:action.text, history, maxTokens:512,
-          systemPrompt:action.agent==="amber"
-            ? "Você é Amber. Ajude em português com planejamento diário, tarefas, movimento e hábitos. Não faça diagnósticos nem prescrições. Não invente registros."
-            : "Você é NIX. Converse em português e ajude com pesquisa geral. Você está offline. Não invente fontes ou consultas à web."});
+          systemPrompt:localPrompt(duoChar)});
         const waitMs = Math.max(0, duoCancelCooldownUntil - Date.now());
         if (waitMs > 0) {
           setTimeout(() => { if (pendingNora?.id === id) noraRequest.set(payload); }, waitMs);
@@ -1623,6 +2129,7 @@ function App() {
   };
   BackHandler.on("press", () => {
     if (platform.os === "android") {
+      if (dockModeActive()) { dockModeActive.set(false); return true; }
       if (store.interaction() || nixPendingPermissionPrompt()) return true;
       if (responseOpen()) { responseOpen.set(false); return true; }
       if (store.activeSpace() !== "face") { backDuoDetail(); return true; }
@@ -1743,9 +2250,10 @@ function App() {
     const rawTurns = turns()
       .filter((turn) => turn.result?.ok)
       .map((turn) => ({ user: turn.prompt, assistant: turn.result!.text }));
+    const character = platform.os === "android" ? smartDisplayConfig().activeCharacter : "nix";
     const cloudContext = buildCloudLiveContextNote({
-      nixName: store.nixLook().name,
-      personality: store.nixPersonality(),
+      nixName: character === "amber" ? "Amber" : store.nixLook().name,
+      personality: character === "amber" ? tone(character) : store.nixPersonality(),
       userName: store.nixProfile().name,
       recentTurns: rawTurns,
       currentTopic: rawTurns.at(-1)?.user,
@@ -1759,10 +2267,83 @@ function App() {
 
   const send = async (options?: { speakResponse?: boolean }) => {
     const text = draft().trim();
-    if (!text || store.busy() || !store.ready() || !(noraAvailable() || activeModel())) {
+    if (!text) {
       normalVoiceTurnBusy.set(false);
       speakNormalTurn.set(false);
       return;
+    }
+    const activeChar = platform.os === "android" ? smartDisplayConfig().activeCharacter : "nix";
+    const fastRes = routeFastPathIntent(text, {
+      now: new Date(),
+      agendaEvents: store.nixAgendaEvents(),
+      activeTimers: activeTimerSnapshots(),
+      webhooks: localWebhookRules(),
+    });
+    if (fastRes.matched) {
+      const id = ++nextTurnId;
+      draft.set("");
+      const fastReply = executeFastPathMatch(fastRes, activeChar);
+      turns.update((previous) => [...previous, { id, prompt: text, result: { text: fastReply, ok: true } }]);
+      normalVoiceTurnBusy.set(false);
+      speakNormalTurn.set(false);
+      return;
+    }
+
+    const satDecision = shouldUseSatelliteNow();
+    if (!store.busy() && store.ready() && satDecision.useSatellite) {
+      const id = ++nextTurnId;
+      draft.set("");
+      turns.update((previous) => [...previous, { id, prompt: text }]);
+      playVoicePackCategory("thinking", activeChar, false);
+      organicFaceEngine.onRequestSent(id);
+      try {
+        const rawTurns = turns()
+          .filter((tItem) => tItem.result?.ok)
+          .slice(-6)
+          .map((tItem) => ({ user: tItem.prompt, assistant: tItem.result!.text }));
+        const satAnswer = await askSatelliteLan(text, activeChar, rawTurns);
+        turns.update((previous) =>
+          previous.map((turn) => (turn.id === id ? { ...turn, result: { text: satAnswer, ok: true } } : turn)),
+        );
+        dockLastCaption.set(satAnswer);
+        organicFaceEngine.onFirstPresentableChunk(id, satAnswer);
+        organicFaceEngine.onResponseComplete(id);
+        if (options?.speakResponse) speakNormalResponseText(satAnswer);
+        normalVoiceTurnBusy.set(false);
+        speakNormalTurn.set(false);
+        return;
+      } catch {
+        if (!satDecision.allowLocalFallback) {
+          playVoicePackCategory("offline", activeChar, true);
+          turns.update((previous) =>
+            previous.map((turn) =>
+              turn.id === id ? { ...turn, result: { text: "PC Satélite LAN indisponível.", ok: false } } : turn,
+            ),
+          );
+          organicFaceEngine.onRequestError(id);
+          normalVoiceTurnBusy.set(false);
+          speakNormalTurn.set(false);
+          return;
+        }
+      }
+    }
+
+    if (store.busy() || !store.ready() || !(noraAvailable() || activeModel())) {
+      normalVoiceTurnBusy.set(false);
+      speakNormalTurn.set(false);
+      return;
+    }
+    const micro = classifyMicroReaction({ text, mode: activeChar === "nix" ? "ai" : "amber" });
+    if (micro) {
+      amberFacePlayer.setReaction(micro.id, { duration: micro.duration, intensity: micro.intensity });
+      const microClip = nixVoicePackManager.pickByMicroReaction(micro.id, activeChar);
+      if (microClip) {
+        playVoicePackPlan(nixVoicePackManager.buildSingleClipPlan(microClip, activeChar), true);
+      } else {
+        playVoicePackCategory("thinking", activeChar, false);
+      }
+    } else {
+      playVoicePackCategory("thinking", activeChar, false);
     }
     const speakThisTurn = Boolean(options?.speakResponse);
     if (speakThisTurn) {
@@ -1778,7 +2359,7 @@ function App() {
     // NIX Organic Personality Engine 1.0: interpreta contexto social (<1 ms, zero inferência extra)
     // e dispara reação facial receptiva contextual quando houver evidência suficiente.
     activeTurnIsVoice = speakThisTurn;
-    const socialNow = analyzeSocialContext(text, recentAgentTurns.slice(-6), nixPersonalityConfig());
+    const socialNow = analyzeSocialContext(text, recentAgentTurns.slice(-6), voicePersonality(activeChar));
     activeTurnSocialContext = socialNow;
     const receptiveCmd = nixExpressionCoordinator.decideReceptiveExpression({
       social: socialNow,
@@ -1817,7 +2398,7 @@ function App() {
           },
           invokeLocalModel: async (groundedPrompt) => {
             const ok = await store.sendLocal(
-              () => askNora(id, groundedPrompt, { bypassDirectShortcut: true }),
+              () => askNora(id, groundedPrompt, { bypassDirectShortcut: true, character: activeChar }),
               cancelNora,
             );
             if (!ok) throw new Error(store.message() || "Falha na inferência local.");
@@ -1869,7 +2450,7 @@ function App() {
       organicFaceEngine.setOnlineActivity(false);
     }
     try {
-      const sent = noraAvailable() ? await store.sendLocal(() => askNora(id, text), cancelNora) : await store.send(text);
+      const sent = noraAvailable() ? await store.sendLocal(() => askNora(id, text, { character: activeChar }), cancelNora) : await store.send(text);
       const response = sanitizeStreamDelta(store.message());
       streamingReplyText.set("");
       turns.update((previous) => previous.map((turn) => turn.id === id
@@ -1919,7 +2500,14 @@ function App() {
 
   return (
     <View
-      style={{ backgroundColor: platform.os === "android" ? "#030309" : store.nixLook().colors.background }}
+      style={{
+        backgroundColor:
+          platform.os === "android"
+            ? nixPureBlackOled()
+              ? "#000000"
+              : "#07050a"
+            : store.nixLook().colors.background,
+      }}
       class={
         store.activeSpace() === "face"
           ? "flex-1 bg-stage-bg"
@@ -2085,6 +2673,10 @@ function App() {
           }}
           onWakeWord={(event) => {
             organicFaceEngine.recordUserInteraction("wake_word");
+            const kwLower = (event.keyword ?? "").toLowerCase();
+            const who: VoicePackCharacter = kwLower.includes("nix") ? "nix" : "amber";
+            setActiveCharacter(who);
+            playVoicePackCategory("wake", who, true);
             nixAudioNotice.set(`Palavra "${event.keyword}" detectada — pode falar.`);
           }}
           onTranscript={(event) => {
@@ -2093,26 +2685,62 @@ function App() {
             const tx = (event.text ?? "").trim();
             if (!tx) {
               normalVoiceTurnBusy.set(false);
+              if (wakeTurnActive) {
+                dockLastCaption.set("");
+                rearmWakeWordAfterTurn(event.engine || "empty_transcript");
+              }
               return;
             }
             const check = audioEchoGuard.evaluateTranscript(tx, event.timestampMs || Date.now());
             if (!check.accepted) {
               normalVoiceTurnBusy.set(false);
               nixAudioNotice.set(check.reason);
+              if (wakeTurnActive) rearmWakeWordAfterTurn("echo_rejected");
               return;
             }
             updateNixAudioStatus({ lastTranscript: tx });
             nixAudioNotice.set(`Você disse (${Math.round(event.latencyMs ?? 0)} ms): "${tx}"`);
-            if (platform.os === "android") {
+            // Módulo 1 — Fast Path intercepta comandos determinísticos em ms ANTES de acordar o LLM
+            const fastRes = routeFastPathIntent(tx, {
+              now: new Date(),
+              agendaEvents: store.nixAgendaEvents(),
+              activeTimers: activeTimerSnapshots(),
+              webhooks: localWebhookRules(),
+            });
+            if (fastRes.matched) {
+              normalVoiceTurnBusy.set(false);
+              const reply = executeFastPathMatch(fastRes, smartDisplayConfig().activeCharacter);
+              showStageNotice(reply);
+              if (platform.os === "android" && duoReady() && !dockModeActive()) {
+                replyDuo({ type: "notice", message: reply });
+              }
+              if (wakeTurnActive) {
+                if (activeVoicePackPlaybackId) {
+                  pendingResumeAfterPlaybackId = activeVoicePackPlaybackId;
+                  if (pendingResumeFallbackTimer !== null) clearTimeout(pendingResumeFallbackTimer);
+                  pendingResumeFallbackTimer = setTimeout(
+                    () => rearmWakeWordAfterTurn("fast_path_timeout"),
+                    Math.min(7000, activeVoicePackDurationMs + 500),
+                  );
+                } else {
+                  setTimeout(() => rearmWakeWordAfterTurn("fast_path_done"), 400);
+                }
+              }
+              return;
+            }
+            if (platform.os === "android" && !dockModeActive() && !wakeTurnActive) {
               normalVoiceTurnBusy.set(false);
               replyDuo({type:"transcript",text:tx});
               return;
             }
             if (!store.busy() && store.ready()) {
               draft.set(tx);
-              void send({ speakResponse: true });
+              void send({ speakResponse: true }).finally(() => {
+                if (wakeTurnActive) rearmWakeWordAfterTurn("llm_turn_done");
+              });
             } else {
               normalVoiceTurnBusy.set(false);
+              if (wakeTurnActive) rearmWakeWordAfterTurn("busy_skip");
             }
           }}
           onTts={(event) => {
@@ -2261,6 +2889,135 @@ function App() {
       <If when={platform.os === "android"}>
         <DisplayMode
           immersive={true}
+          brightness={dockNightBrightness()}
+          pureBlack={nixPureBlackOled() || dockNightBrightness() > 0}
+          style={{ position: "absolute", top: 0, left: 0, width: 1, height: 1, opacity: 0, pointerEvents: "none" }}
+        />
+        <DeviceActions
+          command={deviceActionCommand()}
+          onResult={(ev) => {
+            if (ev.ok === false) {
+              playVoicePackCategory("error", smartDisplayConfig().activeCharacter, true);
+              showStageNotice(ev.message || "Não foi possível executar a ação local.");
+            } else if (ev.message) {
+              showStageNotice(ev.message);
+            }
+          }}
+          style={{ position: "absolute", top: 0, left: 0, width: 1, height: 1, opacity: 0, pointerEvents: "none" }}
+        />
+        <VoicePackPlayer
+          command={voicePackCommand()}
+          onManifest={(ev) => {
+            if (ev.manifestJson) {
+              try {
+                const parsed = nixVoicePackManager.loadManifest(JSON.parse(ev.manifestJson));
+                if (parsed) {
+                  voicePackLoadedSummary.update((prev) => ({
+                    amberClips: parsed.character === "amber" ? parsed.clips.length : prev.amberClips,
+                    nixClips: parsed.character === "nix" ? parsed.clips.length : prev.nixClips,
+                  }));
+                }
+              } catch {
+                // Ignora manifesto inválido sem quebrar o app
+              }
+            }
+          }}
+          onProgress={(ev) => {
+            if (ev.playbackId && activeVoicePackPlaybackId && ev.playbackId !== activeVoicePackPlaybackId) {
+              return;
+            }
+            if (ev.active && typeof ev.positionMs === "number") {
+              voicePackLipSyncDriver.updatePosition(ev.positionMs, voicePackFaceTarget);
+            } else if (!ev.active || ev.kind === "done" || ev.kind === "stopped" || ev.kind === "error" || ev.kind === "interrupted") {
+              if (activeVoicePackTimer !== null) {
+                clearInterval(activeVoicePackTimer);
+                activeVoicePackTimer = null;
+              }
+              const finishedId = ev.playbackId || activeVoicePackPlaybackId;
+              activeVoicePackPlaybackId = null;
+              voicePackLipSyncDriver.end(voicePackFaceTarget);
+              if (finishedId && finishedId === pendingCaptureAfterPlaybackId) {
+                pendingCaptureAfterPlaybackId = null;
+                setTimeout(startHandsFreeUtterance, 120);
+              } else if (finishedId && finishedId === pendingResumeAfterPlaybackId) {
+                pendingResumeAfterPlaybackId = null;
+                setTimeout(() => rearmWakeWordAfterTurn("voicepack_done"), 180);
+              }
+            }
+          }}
+          style={{ position: "absolute", top: 0, left: 0, width: 1, height: 1, opacity: 0, pointerEvents: "none" }}
+        />
+        <WakeWordController
+          command={wakeControllerCommand()}
+          onStatus={(ev) => {
+            wakeServiceStatus.set({
+              running: Boolean(ev.running),
+              listening: Boolean(ev.listening),
+              micPermissionGranted: ev.micPermissionGranted !== false,
+              reason: ev.reason || wakeServiceStatus().reason,
+            });
+          }}
+          onWake={(ev) => {
+            organicFaceEngine.recordUserInteraction("wake_word");
+            wakeTurnActive = true;
+            const who: VoicePackCharacter = ev.character === "nix" ? "nix" : "amber";
+            setActiveCharacter(who);
+            const pretty = ev.keyword || (who === "nix" ? "Ei NIX" : "Oi Amber");
+            dockLastCaption.set(`"${pretty}" — pode falar…`);
+            showStageNotice(`${who === "nix" ? "NIX" : "Amber"} ouvindo…`);
+            if (platform.os === "android" && duoReady() && !dockModeActive()) {
+              replyDuo({ type: "wakeNotice", character: who, statusText: "Tô ouvindo!" });
+            }
+            const played = playVoicePackCategory("wake", who, true);
+            if (played && activeVoicePackPlaybackId) {
+              pendingCaptureAfterPlaybackId = activeVoicePackPlaybackId;
+              if (pendingCaptureFallbackTimer !== null) clearTimeout(pendingCaptureFallbackTimer);
+              pendingCaptureFallbackTimer = setTimeout(
+                startHandsFreeUtterance,
+                Math.min(3400, Math.max(900, activeVoicePackDurationMs + 260)),
+              );
+            } else {
+              setTimeout(startHandsFreeUtterance, 140);
+            }
+          }}
+          onDock={(ev) => {
+            organicFaceEngine.recordUserInteraction("wake_word");
+            if (ev.dockMode) {
+              dockModeActive.set(true);
+            }
+          }}
+          style={{ position: "absolute", top: 0, left: 0, width: 1, height: 1, opacity: 0, pointerEvents: "none" }}
+        />
+        <LanSatellite
+          command={lanSatelliteCommand()}
+          onDiscovered={(host) => {
+            if (host?.url) {
+              discoveredSatelliteHosts.update((prev) => [
+                ...prev.filter((h) => h.url !== host.url),
+                host,
+              ]);
+            }
+          }}
+          onPing={(ev) => {
+            satellitePingStatus.set(
+              ev.ok
+                ? `PC Satélite online (${ev.latencyMs ?? 0} ms)${ev.message ? ` · ${ev.message}` : ""}`
+                : `Sem resposta do PC Satélite: ${ev.message || "offline"}`,
+            );
+          }}
+          onToken={() => {}}
+          onResult={(ev) => {
+            const reqId = ev.reqId;
+            if (!reqId) return;
+            const pending = pendingSatelliteRequests.get(reqId);
+            if (!pending) return;
+            pendingSatelliteRequests.delete(reqId);
+            if (ev.ok && ev.text) {
+              pending.resolve(ev.text);
+            } else {
+              pending.reject(new Error(ev.error || "Falha no PC Satélite LAN."));
+            }
+          }}
           style={{ position: "absolute", top: 0, left: 0, width: 1, height: 1, opacity: 0, pointerEvents: "none" }}
         />
         <SketchPad style={{ position: "absolute", top: 0, left: 0, width: 1, height: 1, opacity: 0, pointerEvents: "none" }}
@@ -2287,6 +3044,10 @@ function App() {
         <BatteryMonitor style={{ position: "absolute", top: 0, left: 0, width: 1, height: 1, opacity: 0, pointerEvents: "none" }}
           onChange={(sample) => {
             store.receiveNixBattery(sample);
+            latestBatteryState.set({
+              percent: typeof sample.level === "number" ? sample.level : null,
+              charging: Boolean(sample.charging),
+            });
             updateAgentHardwareSnapshot({
               androidBatteryPercent: typeof sample.level === "number" ? sample.level : undefined,
               batteryCharging: Boolean(sample.charging),
@@ -2314,11 +3075,13 @@ function App() {
         <DuoPluginSurface activeStage={store.activeStage()} getPluginViewContext={id=>store.pluginViewContext(id)}
           onExitStage={id=>store.exitPluginStage(id)} onReportStageCrash={(id,slot,error)=>store.reportPluginStageCrash(id,slot,error)} />
       </If>
-      <If when={platform.os === "android" && store.activeSpace() !== "face"}>
-        <ManagementShell store={store} landscape={landscape()} cutoutInsets={missingCutout()}
-          onNewConversation={startConversation} duoBack={backDuoDetail} duoName={duoName()}
-          duoAccent={duoAccent()} duoTint={duoTint()} duoGroup={duoGroup()}
-          duoTheme={duoTheme()} duoGlow={duoGlow()} duoHeaderMode={duoHeaderMode()} />
+      <If when={platform.os === "android" && managementMounted()}>
+        <RetainedPage active={store.activeSpace() !== "face"}>
+          <ManagementShell store={store} landscape={landscape()} cutoutInsets={missingCutout()}
+            onNewConversation={startConversation} duoBack={backDuoDetail} duoName={duoName()}
+            duoAccent={duoAccent()} duoTint={duoTint()} duoGroup={duoGroup()}
+            duoTheme={duoTheme()} duoGlow={duoGlow()} duoHeaderMode={duoHeaderMode()} />
+        </RetainedPage>
       </If>
       <If when={platform.os !== "android"}>
       <If when={faceVisible() && store.nixCameraActive() && !responseOpen() && !store.interaction()}>
@@ -2407,9 +3170,54 @@ function App() {
       </If>
 
       <If when={platform.os === "android"}>
-        <Duo shown={duoActive()} packet={duoPacket()} photo={store.googleSession()?.photoUrl || ""} onCommand={event => onDuo(event.data)}
+        <Duo shown={duoActive()} nixTone={tone("nix")} amberTone={tone("amber")} packet={duoPacket()} photo={store.googleSession()?.photoUrl || ""} onCommand={event => onDuo(event.data)}
           style={{ position:"absolute", top:0, left:0, right:0, bottom:keyboardFrame().height,
-            display:duoActive() ? "flex" : "none" }} />
+            pointerEvents: duoActive() ? "auto" : "none" }} />
+      </If>
+      {/* Módulo 3 — AmberDex (Modo Mesa / Smart Display com proteção OLED) */}
+      <If when={dockModeActive()}>
+        <View
+          style={{
+            position: "absolute",
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            zIndex: 120,
+            backgroundColor: nixPureBlackOled() ? "#000000" : "#07050a",
+          }}
+        >
+          <NixDockModeView
+            active={dockModeActive()}
+            config={smartDisplayConfig()}
+            organicFaceEngine={organicFaceEngine}
+            amberFacePlayer={amberFacePlayer}
+            faceConfig={store.nixLook().face}
+            eyeColor={store.nixEyeColor()}
+            eyeTint={store.nixLook().colors.eyes}
+            timers={activeTimerSnapshots()}
+            nextEvent={selectNextAgendaEvent(store.nixAgendaEvents())}
+            wakeListening={wakeServiceStatus().listening}
+            wakeStatusText={wakeServiceStatus().reason}
+            batteryPercent={latestBatteryState().percent}
+            charging={latestBatteryState().charging}
+            lastCaption={dockLastCaption()}
+            onSwitchCharacter={(next) => setActiveCharacter(next)}
+            onCancelTimer={(id) => {
+              nixTimerManager.cancelTimer(id);
+              refreshTimerSnapshots();
+            }}
+            onPressMic={() => {
+              if (platform.os === "android" && !hasInstalledWhisperPack(nixAudioStatus().installedHearingModels)) {
+                wakeTurnActive = smartDisplayConfig().alexaModeEnabled;
+                startHandsFreeUtterance();
+              } else {
+                handleNormalMicPress();
+              }
+            }}
+            onExitDock={() => dockModeActive.set(false)}
+          />
+        </View>
       </If>
       {/* Global Interactive Security & Question Modal */}
       <If when={platform.os !== "android"}>

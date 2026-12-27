@@ -3,7 +3,7 @@ import { localized } from "../i18n";
 import release from "../generated/nix-release";
 import { ActionButton } from "./Controls";
 import { SettingsCard } from "./SettingsControls";
-import { onlineApk, type AndroidUpdate } from "./nix-update-channel";
+import { duoFeed, duoPackage, githubReleases, newestDuoApk, onlineApk, type AndroidUpdate } from "./nix-update-channel";
 
 type UpdateStatus = {
   phase: "downloading" | "reading" | "verifying" | "ready" | "confirm" | "installed" | "permission" | "opened" | "cancelled" | "error";
@@ -17,25 +17,44 @@ const ApkUpdate = nativeComponent<{ action: "pick" | "play" | `download:${string
 
 const playUrl = "https://play.google.com/store/apps/details?id=com.nixdesk.app";
 
-export function createUpdateCheck() {
+const isDuo = release.id === duoPackage;
+function newChannel() {
   const checking = signal(false);
   const latest = signal<string | null>(null);
   const apk = signal<AndroidUpdate | null>(null);
   const error = signal("");
   const checked = signal(false);
   const published = signal(false);
-  const canCheck = platform.os === "android" && Boolean(release.updateManifest);
-  return { checking, checked, published, latest, apk, error, canCheck, async refresh() {
-    if (!canCheck || checking() || !release.updateManifest) return;
+  const url = isDuo ? duoFeed : release.updateManifest;
+  const canCheck = platform.os === "android" && Boolean(url);
+  let lastAttempt = 0;
+  return { checking, checked, published, latest, apk, error, canCheck, async refresh(automatic = false) {
+    if (!canCheck || checking() || !url) return;
+    const now = Date.now();
+    const interval = error() ? 15 * 60_000 : 2 * 60 * 60_000;
+    if (now >= lastAttempt && now - lastAttempt < (automatic ? interval : 1500)) return;
+    lastAttempt = now;
     checking.set(true);
-    published.set(false);
     error.set("");
-    latest.set(null);
-    apk.set(null);
     try {
-      const response = await fetch(release.updateManifest, { signal: AbortSignal.timeout(10000) });
+      const response = await fetch(url, {
+        headers: { Accept: "application/json", "User-Agent": "NIX-Amber-Android/" + release.version },
+        signal: AbortSignal.timeout(15000),
+      });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const catalog = await response.json();
+      if (isDuo) {
+        const candidate = newestDuoApk(catalog);
+        const next = candidate && candidate.versionCode > release.versionCode ? candidate : null;
+        published.set(Boolean(candidate));
+        apk.set(next);
+        latest.set(next?.version ?? null);
+        checked.set(true);
+        return;
+      }
+      published.set(false);
+      latest.set(null);
+      apk.set(null);
       if (!catalog || typeof catalog !== "object" || Array.isArray(catalog)) {
         throw new Error(localized("更新频道无效。", "Invalid update channel.", "O canal de atualizações é inválido."));
       }
@@ -56,11 +75,18 @@ export function createUpdateCheck() {
       }
       checked.set(true);
     } catch (cause) {
-      error.set(cause instanceof Error ? cause.message : String(cause));
+      const reason = cause instanceof Error ? cause.message : String(cause);
+      error.set(isDuo ? "Não consegui consultar o GitHub. " + reason : reason);
     } finally {
       checking.set(false);
     }
   } };
+}
+
+// O cabeçalho e os ajustes observam a mesma consulta, inclusive após voltar ao app.
+export const duoUpdates = newChannel();
+export function createUpdateCheck() {
+  return isDuo ? duoUpdates : newChannel();
 }
 
 // The animated wave and round caps follow Morphe's Material 3 progress treatment.
@@ -153,23 +179,29 @@ export function NixUpdateSettings(props: { channel: ReturnType<typeof createUpda
   const preparing = () => status()?.phase === "downloading" || status()?.phase === "reading" || status()?.phase === "verifying";
 
   return (
-    <SettingsCard icon="refresh" title={localized("应用更新", "App updates", "Atualização do NIX")} description={`NIX ${release.version}`}>
+    <SettingsCard icon="refresh" title={localized("应用更新", "App updates", "Atualizações")} description={"NIX & Amber · " + release.version + " (" + release.versionCode + ")"}>
       <If when={channelMessage()}>
         <Text testID="nix-update-channel-status" class={props.channel.latest() ? "text-primary text-sm font-semibold" : "text-muted-foreground text-sm"}>{channelMessage()}</Text>
       </If>
-      <View class="flex-row flex-wrap gap-2">
+      <View class="gap-0.5">
         <If when={android}>
-          <ActionButton menuIcon="folder" testID="nix-update-pick" label={localized("安装 APK", "Install APK", "Instalar APK")}
+          <ActionButton position="top" menuIcon="folder" testID="nix-update-pick" label={localized("安装 APK", "Install APK", "Instalar APK")}
             kind="primary" disabled={Boolean(action())} onPress={() => request("pick")} />
         </If>
-        <ActionButton menuIcon="apps" testID="nix-update-play" label={localized("打开 Play 商店", "Open Play Store", "Abrir Play Store")}
+        <If when={isDuo} else={
+        <ActionButton position={props.channel.canCheck || props.channel.apk() ? (android ? "middle" : "top") : (android ? "bottom" : "single")} menuIcon="apps" testID="nix-update-play" label={localized("打开 Play 商店", "Open Play Store", "Abrir Play Store")}
           disabled={Boolean(action())} onPress={() => request("play")} />
+        }>
+          <ActionButton position="middle" menuIcon="globe" testID="nix-update-github" label="Versões no GitHub"
+            disabled={Boolean(action())} onPress={() => void openUrl(githubReleases).catch(() =>
+              status.set({phase:"error",error:"Não consegui abrir o GitHub."}))} />
+        </If>
         <If when={props.channel.canCheck}>
-          <ActionButton menuIcon="refresh" testID="nix-update-check" label={localized("检查更新", "Check for updates", "Buscar atualizações")}
+          <ActionButton position={props.channel.apk() ? "middle" : "bottom"} menuIcon="refresh" testID="nix-update-check" label={localized("检查更新", "Check for updates", "Buscar atualizações")}
             disabled={props.channel.checking() || Boolean(action())} onPress={() => void props.channel.refresh()} />
         </If>
         <If when={props.channel.apk()}>
-          {(update) => <ActionButton menuIcon="download" testID="nix-update-download" kind="primary"
+          {(update) => <ActionButton position="bottom" menuIcon="download" testID="nix-update-download" kind="primary"
             label={localized("下载更新", "Download update", "Baixar atualização")} disabled={Boolean(action())}
             onPress={() => request(`download:${JSON.stringify(update())}`)} />}
         </If>

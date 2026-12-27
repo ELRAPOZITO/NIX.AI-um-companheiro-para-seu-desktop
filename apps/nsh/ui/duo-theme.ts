@@ -1,10 +1,17 @@
 import { signal } from "nsh";
+import {
+  resolveNixSurfacePalette,
+  rgbaHex,
+  type NixSurfacePalette,
+} from "../nix-theme-tokens";
+import { nixPureBlackOled } from "../nix-theme-runtime";
 
 export type DuoThemeId = "rose" | "gold" | "ai" | "ai-blue";
 export type DuoHeaderMode = "gradient" | "transparent";
 
 export interface DuoPalette {
   theme: DuoThemeId;
+  pureBlackOled: boolean;
   accent: string;
   accentText: string;
   accentSoft: string;
@@ -18,30 +25,19 @@ export interface DuoPalette {
   surfaceStrong: string;
   surfaceInset: string;
   border: string;
+  divider: string;
   text: string;
   muted: string;
   tileBg: string;
   tileBorder: string;
+  bgPalette: readonly [string, string, string];
   okBg: string;
   okBorder: string;
   okText: string;
   warnBg: string;
   warnBorder: string;
   warnText: string;
-}
-
-function hexToRgb(hex: string): [number, number, number] {
-  const clean = /^#[0-9a-f]{6}$/i.test(hex) ? hex.slice(1) : "efd39a";
-  return [
-    Number.parseInt(clean.slice(0, 2), 16),
-    Number.parseInt(clean.slice(2, 4), 16),
-    Number.parseInt(clean.slice(4, 6), 16),
-  ];
-}
-
-function rgba(hex: string, alpha: number): string {
-  const [r, g, b] = hexToRgb(hex);
-  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+  surfaceTokens: NixSurfacePalette;
 }
 
 export function resolveDuoPalette(options: {
@@ -50,9 +46,12 @@ export function resolveDuoPalette(options: {
   tint?: string;
   glow?: number;
   headerMode?: DuoHeaderMode;
+  pureBlackOled?: boolean;
 }): DuoPalette {
   const theme: DuoThemeId = options.theme ?? "rose";
   const isAi = theme === "ai" || theme === "ai-blue";
+  const oled = options.pureBlackOled ?? nixPureBlackOled();
+
   const defaultAccent =
     theme === "gold"
       ? "#efd39a"
@@ -79,44 +78,55 @@ export function resolveDuoPalette(options: {
     theme === "gold"
       ? "#3a2410"
       : theme === "ai"
-        ? "#1f1536"
+        ? "#1d1236"
         : theme === "ai-blue"
           ? "#0d2236"
-          : "#351524";
+          : "#2f1120";
   const rawGlow = Number.isFinite(options.glow) ? (options.glow as number) : 45;
   const glow = Math.max(0, Math.min(1, rawGlow > 1 ? rawGlow / 100 : rawGlow));
   const headerMode: DuoHeaderMode = options.headerMode === "transparent" ? "transparent" : "gradient";
 
+  const surfaceTokens = resolveNixSurfacePalette({
+    character: isAi ? "nix" : "amber",
+    pureBlackOled: oled,
+    accentOverride: accent,
+    glowOverride: tint,
+  });
+
   return {
     theme,
+    pureBlackOled: oled,
     accent,
     accentText,
-    accentSoft: rgba(accent, 0.16),
-    accentLine: rgba(accent, 0.36),
+    accentSoft: surfaceTokens.primaryContainer,
+    accentLine: surfaceTokens.outline,
     tint,
     glow,
     headerMode,
-    pageBg: isAi ? "#080912" : "#070509",
-    headerBg: headerMode === "transparent" ? "rgba(0, 0, 0, 0)" : rgba(tint, 0.04),
-    surface: "rgba(255, 255, 255, 0.075)",
-    surfaceStrong: "rgba(255, 255, 255, 0.105)",
-    surfaceInset: "rgba(14, 12, 18, 0.48)",
-    border: rgba(accent, 0.24),
-    text: isAi ? "#f6f4ff" : "#f5ede6",
-    muted: isAi ? "#b8b3cf" : "#c5b3a2",
-    tileBg: rgba(accent, 0.10),
-    tileBorder: rgba(accent, 0.36),
-    okBg: "rgba(127, 224, 160, 0.14)",
-    okBorder: "rgba(127, 224, 160, 0.42)",
-    okText: "#7fe0a0",
-    warnBg: rgba(accent, 0.12),
-    warnBorder: rgba(accent, 0.48),
-    warnText: accent,
+    pageBg: surfaceTokens.background,
+    headerBg: "rgba(0, 0, 0, 0)",
+    surface: surfaceTokens.surfaceContainer,
+    surfaceStrong: surfaceTokens.surfaceContainerHigh,
+    surfaceInset: surfaceTokens.surfaceContainerLowest,
+    border: surfaceTokens.outlineVariant,
+    divider: surfaceTokens.divider,
+    text: surfaceTokens.onSurface,
+    muted: surfaceTokens.onSurfaceVariant,
+    tileBg: rgbaHex(accent, oled ? 0.14 : 0.13),
+    tileBorder: rgbaHex(accent, oled ? 0.24 : 0.26),
+    bgPalette: surfaceTokens.bgPalette,
+    okBg: surfaceTokens.okBg,
+    okBorder: surfaceTokens.okBorder,
+    okText: surfaceTokens.okText,
+    warnBg: surfaceTokens.warnBg,
+    warnBorder: surfaceTokens.warnBorder,
+    warnText: surfaceTokens.warnText,
+    surfaceTokens,
   };
 }
 
 /**
- * Contexto reativo de paleta usado exclusivamente no modo Android Duo (`duoBack` ativo).
- * No desktop/Windows permanece `null`, preservando o visual existente sem alterações.
+ * Contexto reativo de paleta usado nas telas Android Duo (`duoBack` ativo).
+ * No desktop/Windows permanece `null`, preservando o visual desktop existente.
  */
 export const duoThemeContext = signal<DuoPalette | null>(null);

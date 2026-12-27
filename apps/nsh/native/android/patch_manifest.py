@@ -11,6 +11,7 @@ NAME_ID = 0x01010003
 BACKUP_ID = 0x01010280
 SCREEN_ORIENTATION_ID = 0x0101001E
 TTS_ACTION = "android.intent.action.TTS_SERVICE"
+GMS_PACKAGE = "com.google.android.gms"
 
 
 def u16(data, offset):
@@ -108,6 +109,11 @@ def patch(data, application, allow_backup=False, orientation="landscape", permis
         "android.permission.BLUETOOTH_SCAN",
         "android.permission.BLUETOOTH_CONNECT",
         "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_MICROPHONE",
+        "com.android.alarm.permission.SET_ALARM",
+        "android.permission.WAKE_LOCK",
+        "android.permission.RECEIVE_BOOT_COMPLETED",
     )
     if any(value not in supported_permissions for value in permissions):
         raise ValueError("Unsupported app plugin permission")
@@ -118,16 +124,45 @@ def patch(data, application, allow_backup=False, orientation="landscape", permis
     notification_listener = "com.superlooi.nsh.NixNotificationListener"
     bind_listener_permission = "android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
     listener_action = "android.service.notification.NotificationListenerService"
+    wake_service = "com.superlooi.nsh.NixWakeWordService"
+    dream_service = "com.superlooi.nsh.NixDockDreamService"
+    bind_dream_permission = "android.permission.BIND_DREAM_SERVICE"
+    dream_action = "android.service.dreams.DreamService"
+    voice_interaction_service = "com.superlooi.nsh.NixVoiceInteractionService"
+    voice_session_service = "com.superlooi.nsh.NixVoiceInteractionSessionService"
+    bind_voice_permission = "android.permission.BIND_VOICE_INTERACTION"
+    voice_interaction_action = "android.service.voice.VoiceInteractionService"
+    assist_action = "android.intent.action.ASSIST"
+    default_category = "android.intent.category.DEFAULT"
+
     add_speech_query = orientation == "fullUser" and TTS_ACTION not in strings
+    add_gms_query = orientation == "fullUser" and GMS_PACKAGE not in strings
     add_reminder_receiver = orientation == "fullUser" and reminder_receiver not in strings
     add_notification_listener = orientation == "fullUser" and notification_listener not in strings
+    add_wake_service = orientation == "fullUser" and wake_service not in strings
+    add_dream_service = orientation == "fullUser" and dream_service not in strings
+    add_voice_interaction = orientation == "fullUser" and voice_interaction_service not in strings
+    add_voice_session = orientation == "fullUser" and voice_session_service not in strings
+    add_assist_filter = orientation == "fullUser" and assist_action not in strings
     extra_strings = []
     if add_speech_query:
         extra_strings.extend(["queries", "intent", "action", TTS_ACTION])
+    if add_gms_query:
+        extra_strings.extend(["queries", "package", GMS_PACKAGE])
     if add_reminder_receiver:
         extra_strings.extend(["receiver", "exported", reminder_receiver])
     if add_notification_listener:
         extra_strings.extend(["service", "exported", "permission", "intent-filter", "action", notification_listener, bind_listener_permission, listener_action])
+    if add_wake_service:
+        extra_strings.extend(["service", "exported", "foregroundServiceType", wake_service])
+    if add_dream_service:
+        extra_strings.extend(["service", "exported", "permission", "intent-filter", "action", "category", dream_service, bind_dream_permission, dream_action, default_category])
+    if add_voice_interaction:
+        extra_strings.extend(["service", "exported", "permission", "intent-filter", "action", voice_interaction_service, bind_voice_permission, voice_interaction_action])
+    if add_voice_session:
+        extra_strings.extend(["service", "exported", "permission", voice_session_service, bind_voice_permission])
+    if add_assist_filter:
+        extra_strings.extend(["intent-filter", "action", "category", assist_action, default_category])
     chunks[pool_index] = extend_pool(chunks[pool_index], strings, [ANDROID, "name", "allowBackup", "usesCleartextTraffic", "extractNativeLibs", "screenOrientation", application] + (["uses-permission", *permissions] if permissions else []) + extra_strings)
     resource_index = next(i for i, chunk in enumerate(chunks) if u16(chunk, 0) == 0x180)
     resources = list(struct.unpack("<" + "I" * ((len(chunks[resource_index]) - 8) // 4), chunks[resource_index][8:]))
@@ -149,12 +184,16 @@ def patch(data, application, allow_backup=False, orientation="landscape", permis
         "screenOrientation": resolve_attr_index("screenOrientation", SCREEN_ORIENTATION_ID),
     }
     extra_attr_resources = []
-    if add_reminder_receiver or add_notification_listener:
+    if add_reminder_receiver or add_notification_listener or add_wake_service or add_dream_service or add_voice_interaction or add_voice_session:
         indices["exported"] = resolve_attr_index("exported", 0x01010010)
         extra_attr_resources.append(("exported", 0x01010010))
-    if add_notification_listener:
+    if add_notification_listener or add_dream_service or add_voice_interaction or add_voice_session:
         indices["permission"] = resolve_attr_index("permission", 0x01010006)
         extra_attr_resources.append(("permission", 0x01010006))
+    if add_wake_service:
+        # android.R.attr.foregroundServiceType = 0x01010599 (16844185, validado no SDK 35 android.jar)
+        indices["foregroundServiceType"] = resolve_attr_index("foregroundServiceType", 0x01010599)
+        extra_attr_resources.append(("foregroundServiceType", 0x01010599))
     max_attr_index = max([indices["name"], indices["allowBackup"], indices["usesCleartextTraffic"], indices["extractNativeLibs"], indices["screenOrientation"]] + [indices[n] for n, _ in extra_attr_resources])
     if max_attr_index + 1 > len(resources):
         resources.extend([0] * (max_attr_index + 1 - len(resources)))
@@ -235,20 +274,27 @@ def patch(data, application, allow_backup=False, orientation="landscape", permis
     if additions:
         application_index = next(i for i, chunk in enumerate(chunks) if u16(chunk, 0) == 0x102 and strings[u32(chunk, 20)] == "application")
         chunks[application_index:application_index] = additions
+    query_children = []
     if add_speech_query:
         action = strings.index(TTS_ACTION)
         attribute = struct.pack("<IIIHBBI", indices[ANDROID], indices["name"], action, 8, 0, 3, action)
         action_start, action_end = element_tags(strings.index("action"), attribute)
         intent_start, intent_end = element_tags(strings.index("intent"))
-        query_intent = [intent_start, action_start, action_end, intent_end]
+        query_children.extend([intent_start, action_start, action_end, intent_end])
+    if add_gms_query:
+        # O login consulta o Play Services antes de abrir o seletor do Android.
+        package = strings.index(GMS_PACKAGE)
+        attribute = struct.pack("<IIIHBBI", indices[ANDROID], indices["name"], package, 8, 0, 3, package)
+        query_children.extend(element_tags(strings.index("package"), attribute))
+    if query_children:
         query_index = next((i for i, chunk in enumerate(chunks)
                             if u16(chunk, 0) == 0x103 and strings[u32(chunk, 20)] == "queries"), None)
         if query_index is None:
             query_start, query_end = element_tags(strings.index("queries"))
             query_index = next(i for i, chunk in enumerate(chunks)
                                if u16(chunk, 0) == 0x102 and strings[u32(chunk, 20)] == "application")
-            query_intent = [query_start, *query_intent, query_end]
-        chunks[query_index:query_index] = query_intent
+            query_children = [query_start, *query_children, query_end]
+        chunks[query_index:query_index] = query_children
     sort_attrs = lambda list_attrs: b"".join(sorted(list_attrs, key=lambda a: resources[u32(a, 4)] if u32(a, 4) < len(resources) and resources[u32(a, 4)] else NO_INDEX))
     app_components = []
     if add_reminder_receiver:
@@ -273,6 +319,63 @@ def patch(data, application, allow_backup=False, orientation="landscape", permis
         act_attr = struct.pack("<IIIHBBI", indices[ANDROID], indices["name"], act_name, 8, 0, 3, act_name)
         act_start, act_end = element_tags(strings.index("action"), act_attr)
         app_components.extend([svc_start, filter_start, act_start, act_end, filter_end, svc_end])
+    if add_wake_service:
+        # FOREGROUND_SERVICE_TYPE_MICROPHONE = 0x80 (128)
+        ws_name = strings.index(wake_service)
+        ws_attrs = sort_attrs([
+            struct.pack("<IIIHBBI", indices[ANDROID], indices["name"], ws_name, 8, 0, 3, ws_name),
+            struct.pack("<IIIHBBI", indices[ANDROID], indices["exported"], NO_INDEX, 8, 0, 0x12, 0),
+            struct.pack("<IIIHBBI", indices[ANDROID], indices["foregroundServiceType"], NO_INDEX, 8, 0, 0x11, 0x80),
+        ])
+        ws_start, ws_end = element_tags(strings.index("service"), ws_attrs)
+        app_components.extend([ws_start, ws_end])
+    if add_dream_service:
+        ds_name = strings.index(dream_service)
+        ds_perm = strings.index(bind_dream_permission)
+        ds_attrs = sort_attrs([
+            struct.pack("<IIIHBBI", indices[ANDROID], indices["name"], ds_name, 8, 0, 3, ds_name),
+            struct.pack("<IIIHBBI", indices[ANDROID], indices["permission"], ds_perm, 8, 0, 3, ds_perm),
+            struct.pack("<IIIHBBI", indices[ANDROID], indices["exported"], NO_INDEX, 8, 0, 0x12, 0xFFFFFFFF),
+        ])
+        ds_start, ds_end = element_tags(strings.index("service"), ds_attrs)
+        f_start, f_end = element_tags(strings.index("intent-filter"))
+        a_val = strings.index(dream_action)
+        a_start, a_end = element_tags(strings.index("action"), struct.pack("<IIIHBBI", indices[ANDROID], indices["name"], a_val, 8, 0, 3, a_val))
+        c_val = strings.index(default_category)
+        c_start, c_end = element_tags(strings.index("category"), struct.pack("<IIIHBBI", indices[ANDROID], indices["name"], c_val, 8, 0, 3, c_val))
+        app_components.extend([ds_start, f_start, a_start, a_end, c_start, c_end, f_end, ds_end])
+    if add_voice_interaction:
+        vis_name = strings.index(voice_interaction_service)
+        vis_perm = strings.index(bind_voice_permission)
+        vis_attrs = sort_attrs([
+            struct.pack("<IIIHBBI", indices[ANDROID], indices["name"], vis_name, 8, 0, 3, vis_name),
+            struct.pack("<IIIHBBI", indices[ANDROID], indices["permission"], vis_perm, 8, 0, 3, vis_perm),
+            struct.pack("<IIIHBBI", indices[ANDROID], indices["exported"], NO_INDEX, 8, 0, 0x12, 0xFFFFFFFF),
+        ])
+        vis_start, vis_end = element_tags(strings.index("service"), vis_attrs)
+        vf_start, vf_end = element_tags(strings.index("intent-filter"))
+        va_val = strings.index(voice_interaction_action)
+        va_start, va_end = element_tags(strings.index("action"), struct.pack("<IIIHBBI", indices[ANDROID], indices["name"], va_val, 8, 0, 3, va_val))
+        app_components.extend([vis_start, vf_start, va_start, va_end, vf_end, vis_end])
+    if add_voice_session:
+        vss_name = strings.index(voice_session_service)
+        vss_perm = strings.index(bind_voice_permission)
+        vss_attrs = sort_attrs([
+            struct.pack("<IIIHBBI", indices[ANDROID], indices["name"], vss_name, 8, 0, 3, vss_name),
+            struct.pack("<IIIHBBI", indices[ANDROID], indices["permission"], vss_perm, 8, 0, 3, vss_perm),
+            struct.pack("<IIIHBBI", indices[ANDROID], indices["exported"], NO_INDEX, 8, 0, 0x12, 0),
+        ])
+        vss_start, vss_end = element_tags(strings.index("service"), vss_attrs)
+        app_components.extend([vss_start, vss_end])
+    if add_assist_filter:
+        act_end_idx = next((i for i, chunk in enumerate(chunks) if u16(chunk, 0) == 0x103 and strings[u32(chunk, 20)] == "activity"), None)
+        if act_end_idx is not None:
+            af_start, af_end = element_tags(strings.index("intent-filter"))
+            aa_val = strings.index(assist_action)
+            aa_start, aa_end = element_tags(strings.index("action"), struct.pack("<IIIHBBI", indices[ANDROID], indices["name"], aa_val, 8, 0, 3, aa_val))
+            ac_val = strings.index(default_category)
+            ac_start, ac_end = element_tags(strings.index("category"), struct.pack("<IIIHBBI", indices[ANDROID], indices["name"], ac_val, 8, 0, 3, ac_val))
+            chunks[act_end_idx:act_end_idx] = [af_start, aa_start, aa_end, ac_start, ac_end, af_end]
     if app_components:
         app_end_index = next(i for i, chunk in enumerate(chunks) if u16(chunk, 0) == 0x103 and strings[u32(chunk, 20)] == "application")
         chunks[app_end_index:app_end_index] = app_components

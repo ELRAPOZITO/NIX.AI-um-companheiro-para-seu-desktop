@@ -84,7 +84,9 @@ public final class SuperLooiApplication extends Application {
             }
             public void onActivityDestroyed(Activity value) { stopObservingDisplayCutout(); MiotLoginDialog.background(value); if (activity.get() == value) activity.clear(); }
             public void onActivityCreated(Activity value, Bundle state) {
+                NixDisplayMode.applyDarkWindowBackground(value);
                 new Handler(Looper.getMainLooper()).post(() -> {
+                    NixDisplayMode.applyDarkWindowBackground(value);
                     CameraMedia.registerComponents(value);
                     DeviceCameraBridge.registerComponents(value);
                     MotionSensor.registerComponent(value);
@@ -96,6 +98,10 @@ public final class SuperLooiApplication extends Application {
                     NixDuo.registerComponent(value);
                     NixAudioPipeline.registerComponent(value);
                     NixDisplayMode.registerComponent(value);
+                    NixDeviceActions.registerComponent(value);
+                    NixVoicePackPlayer.registerComponent(value);
+                    NixWakeWordService.registerComponent(value);
+                    NixLanSatellite.registerComponent(value);
                     NixNora.registerComponent(value);
                     NixModelDownloader.registerComponent(value);
                     NixSketchPad.registerComponent(value);

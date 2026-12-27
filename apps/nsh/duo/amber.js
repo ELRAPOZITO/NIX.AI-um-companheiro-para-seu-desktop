@@ -31,7 +31,7 @@
     engine: "Inteligência",
     faces: "Expressões",
     house: "Minha casa",
-    more: "Conta e ajustes",
+    more: "Assistente e recursos",
     help: "Ajuda",
   };
   const poseMeta = {
@@ -43,6 +43,9 @@
     curiosa: { label: "Curiosa", desc: "Querendo saber mais", status: "Me conta mais?" },
   };
   const names = { ai: "NIX", amber: "Amber" };
+  const moods = { ai: "calmo", amber: "brincalhao" };
+  const replyPose = { calmo: "feliz", brincalhao: "piscada", quieto: "neutra",
+    rabugento: "curiosa", melancolico: "timida", ansioso: "curiosa" };
   const profiles = {
     ai: { tint: "#a78bfa", glow: 66, size: 100, blue: false },
     amber: { tint: "#f384ac", glow: 66, size: 100 },
@@ -56,11 +59,28 @@
   let headerMode = "gradient";
   let autoExpressions = true;
   let nightMode = false;
+  let pureBlackOled = false;
+  let bgStyle = "circles";
   let engine = "Local";
   let panel = "home";
   let drawerOpen = false;
   let pose = "neutra";
+  let voicePoseBackup = null;
+  let voiceFxTimer = null;
   let houseTab = "res";
+
+  const voiceExprToDuoPose = {
+    original: "neutra",
+    neutral: "neutra",
+    happy: "feliz",
+    wink: "piscada",
+    shy: "timida",
+    laughing: "risada",
+    thinking: "pensando",
+    surprised: "surpresa",
+    sleepy: "sonolenta",
+    talking: "neutra",
+  };
 
   const conversations = { ai: [], amber: [] };
   const drafts = { ai: "", amber: "" };
@@ -250,7 +270,136 @@
     faceEngine.curY += (targetY - faceEngine.curY) * blend;
 
     setFaceVars();
+    drawAnimBg(ts, dt);
     faceEngine.rafId = requestAnimationFrame(stepFace);
+  }
+
+  /* =========================================================
+     FUNDO ANIMADO SUTIL GPU/CANVAS (Círculos / Anéis / Partículas)
+     ========================================================= */
+  const bgCanvas = q("#na-anim-bg");
+  const bgCtx = bgCanvas ? bgCanvas.getContext("2d") : null;
+  const bgState = {
+    lastDrawTs: 0,
+    phase: 0,
+    curRgb: [[247, 195, 214], [243, 132, 172], [229, 168, 216]],
+  };
+  const hexToRgb = hex => {
+    const c = /^#[0-9a-f]{6}$/i.test(hex || "") ? hex.slice(1) : "f7c3d6";
+    return [parseInt(c.slice(0, 2), 16), parseInt(c.slice(2, 4), 16), parseInt(c.slice(4, 6), 16)];
+  };
+  function activeBgColors() {
+    if (agent === "ai") {
+      return profiles.ai.blue
+        ? ["#9fd7ff", "#549ffc", "#7cb8ff"]
+        : ["#cabaff", "#9e86ff", "#88b8ff"];
+    }
+    return theme === "gold"
+      ? ["#efd39a", "#e69a34", "#f5c27b"]
+      : ["#f7c3d6", "#f384ac", "#e5a8d8"];
+  }
+  function drawAnimBg(ts, dt) {
+    if (!bgCanvas || !bgCtx) return;
+    // Nas telas de configurações e subtelas, desativa o fundo animado para superfície limpa
+    if (bgStyle === "none" || (panel !== "home" && panel !== "faces")) {
+      if (bgCanvas.width > 0) bgCtx.clearRect(0, 0, bgCanvas.width, bgCanvas.height);
+      return;
+    }
+    if (ts - bgState.lastDrawTs < 32) return; // ~30 fps leve para bateria
+    bgState.lastDrawTs = ts;
+    const rect = bgCanvas.getBoundingClientRect();
+    const w = Math.max(1, Math.round(rect.width));
+    const h = Math.max(1, Math.round(rect.height));
+    if (bgCanvas.width !== w || bgCanvas.height !== h) {
+      bgCanvas.width = w;
+      bgCanvas.height = h;
+    }
+    bgState.phase += Math.min(64, dt || 32) / 1000;
+    const targets = activeBgColors().map(hexToRgb);
+    const blend = Math.min(1, ((dt || 32) / 340) * 2.2);
+    for (let i = 0; i < 3; i++) {
+      for (let c = 0; c < 3; c++) {
+        bgState.curRgb[i][c] += (targets[i][c] - bgState.curRgb[i][c]) * blend;
+      }
+    }
+    const rgba = (idx, a) => {
+      const rgb = bgState.curRgb[idx % 3];
+      const scale = pureBlackOled ? 0.62 : 1.0;
+      return `rgba(${Math.round(rgb[0])},${Math.round(rgb[1])},${Math.round(rgb[2])},${(a * scale).toFixed(3)})`;
+    };
+    const t = bgState.phase;
+    bgCtx.clearRect(0, 0, w, h);
+
+    if (bgStyle === "circles") {
+      const specs = [
+        [0.14, 0.15, 0.25, 0.055, 0.12, 0.09, 0.048, 0],
+        [0.86, 0.22, 0.22, -0.045, 0.10, 0.12, 0.042, 1],
+        [0.78, 0.78, 0.28, 0.042, 0.09, 0.11, 0.044, 2],
+        [0.18, 0.76, 0.21, -0.05, 0.11, 0.08, 0.038, 1],
+        [0.50, 0.48, 0.20, 0.035, 0.08, 0.10, 0.028, 0],
+      ];
+      for (const [ax, ay, rRatio, spd, axX, axY, alpha, ci] of specs) {
+        const cx = w * (ax + Math.sin(t * spd * 3.1 + ci * 1.4) * axX);
+        const cy = h * (ay + Math.cos(t * spd * 2.5 + ci * 1.9) * axY);
+        const r = Math.min(w, h) * rRatio;
+        bgCtx.beginPath();
+        bgCtx.arc(cx, cy, r, 0, Math.PI * 2);
+        bgCtx.fillStyle = rgba(ci, alpha);
+        bgCtx.fill();
+      }
+    } else if (bgStyle === "rings") {
+      const rings = [
+        [0.14, 0.16, 0.24, 0.14, 0.10, 0],
+        [0.88, 0.26, 0.21, -0.11, 0.085, 1],
+        [0.80, 0.80, 0.27, 0.12, 0.095, 2],
+        [0.18, 0.78, 0.22, -0.13, 0.08, 0],
+      ];
+      for (const [ax, ay, rRatio, spd, alpha, ci] of rings) {
+        const cx = w * (ax + Math.sin(t * 0.24 + ci) * 0.05);
+        const cy = h * (ay + Math.cos(t * 0.20 + ci) * 0.05);
+        const r = Math.min(w, h) * rRatio;
+        bgCtx.beginPath();
+        bgCtx.arc(cx, cy, r, 0, Math.PI * 2);
+        bgCtx.strokeStyle = rgba(ci, alpha);
+        bgCtx.lineWidth = 1.6;
+        bgCtx.stroke();
+        bgCtx.beginPath();
+        bgCtx.arc(cx, cy, r * 0.62, t * spd, t * spd + Math.PI * 1.15);
+        bgCtx.strokeStyle = rgba(ci + 1, alpha * 0.72);
+        bgCtx.lineWidth = 1.2;
+        bgCtx.stroke();
+      }
+    } else if (bgStyle === "particles") {
+      const pts = [];
+      for (let i = 0; i < 16; i++) {
+        const s = i * 1.6180339;
+        const bx = ((s * 73) % 100) / 100;
+        const by = ((s * 41) % 100) / 100;
+        const x = w * (0.06 + ((bx + t * (0.011 + (i % 3) * 0.004) + Math.sin(t * 0.4 + s) * 0.025) % 0.88));
+        const y = h * (0.06 + ((by + Math.cos(t * 0.34 + s) * 0.04 + 1) % 0.88));
+        pts.push({ x, y, r: 2.2 + (i % 3) * 1.2, ci: i % 3 });
+      }
+      const maxD = Math.min(w, h) * 0.28;
+      bgCtx.lineWidth = 1;
+      for (let i = 0; i < pts.length; i++) {
+        for (let j = i + 1; j < pts.length; j++) {
+          const d = Math.hypot(pts[i].x - pts[j].x, pts[i].y - pts[j].y);
+          if (d < maxD) {
+            bgCtx.beginPath();
+            bgCtx.moveTo(pts[i].x, pts[i].y);
+            bgCtx.lineTo(pts[j].x, pts[j].y);
+            bgCtx.strokeStyle = rgba(pts[i].ci, (1 - d / maxD) * 0.09);
+            bgCtx.stroke();
+          }
+        }
+      }
+      for (const p of pts) {
+        bgCtx.beginPath();
+        bgCtx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        bgCtx.fillStyle = rgba(p.ci, 0.22);
+        bgCtx.fill();
+      }
+    }
   }
 
   function startFaceLoop() {
@@ -306,9 +455,6 @@
     } else if (panel === "faces") {
       mode = "stage";
       anchor = q("#faces-stage-anchor");
-    } else if (panel === "settings") {
-      mode = "stage";
-      anchor = q("#settings-stage-anchor");
     } else if (panel !== "home") {
       mode = "bg";
     }
@@ -361,6 +507,8 @@
       glow: p.glow,
       headerMode,
       alt: ai ? !!profiles.ai.blue : theme === "gold",
+      oled: pureBlackOled,
+      bgStyle,
     };
   }
 
@@ -395,6 +543,8 @@
         headerMode,
         autoExpressions,
         nightMode,
+        pureBlackOled,
+        bgStyle,
         engine,
         orientation,
         day,
@@ -425,6 +575,8 @@
       if (data.headerMode === "transparent" || data.headerMode === "gradient") headerMode = data.headerMode;
       if (typeof data.autoExpressions === "boolean") autoExpressions = data.autoExpressions;
       if (typeof data.nightMode === "boolean") nightMode = data.nightMode;
+      if (typeof data.pureBlackOled === "boolean") pureBlackOled = data.pureBlackOled;
+      if (["circles", "rings", "particles", "none"].includes(data.bgStyle)) bgStyle = data.bgStyle;
       if (data.engine === "Ultra") engine = "Ultra";
       if (data.orientation === "horizontal") orientation = "horizontal";
       if (data.day?.goal > 0) day.goal = data.day.goal;
@@ -440,6 +592,17 @@
     }
   }
 
+  function reactToSuccess(who) {
+    if (!autoExpressions || who !== agent || (pose !== "neutra" && !autoExprTimer)) return;
+    clearTimeout(autoExprTimer);
+    const reaction = replyPose[moods[who]];
+    pose = reaction;
+    autoExprTimer = setTimeout(() => {
+      autoExprTimer = null;
+      if (pose === reaction && agent === who) { pose = "neutra"; paint(); }
+    }, 2600);
+  }
+
   function syncAppearanceToHost() {
     if (native) send("appearance", currentThemeMeta());
   }
@@ -447,14 +610,39 @@
   /* =========================================================
      GAVETA LATERAL (menu unificado)
      ========================================================= */
+  const updateButton = q("#drawer-update");
+  const releaseDialog = q("#release-dialog");
+  const seenKey = "nix.duo.update.seen";
+  let seenBuild = 0;
+  try { seenBuild = Number(localStorage.getItem(seenKey)) || 0; } catch {}
+  let nextBuild = 0;
+  let nextVersion = "";
+  function offerUpdate() {
+    if (!nextBuild || seenBuild >= nextBuild || choosing || panel !== "home" ||
+        recording || processing || busy || phone.dataset.paused === "true" ||
+        releaseDialog.open || !releaseDialog.showModal || document.hidden) return;
+    q("#release-version").textContent = "v" + nextVersion;
+    releaseDialog.showModal();
+    seenBuild = nextBuild;
+    try { localStorage.setItem(seenKey, String(seenBuild)); } catch {}
+  }
+  function updateStatus(packet) {
+    nextBuild = packet.version && Number.isSafeInteger(packet.build) && packet.build > appInfo.versionCode ? packet.build : 0;
+    nextVersion = nextBuild ? packet.version : "";
+    updateButton.toggleAttribute("data-new", !!nextBuild);
+    updateButton.toggleAttribute("data-checking", !!packet.checking);
+    updateButton.setAttribute("aria-label", nextBuild ? "Atualização disponível, versão " + nextVersion : "Verificar atualizações");
+    if (!nextBuild && releaseDialog.open) releaseDialog.close();
+    offerUpdate();
+  }
+  document.addEventListener("visibilitychange", offerUpdate);
+
   function openDrawer() {
     if (choosing) return;
     if (panel !== "home") show("home");
     if (!drawerOpen) {
       drawerOpen = true;
-      drawer.classList.remove("is-entering");
-      void drawer.offsetWidth;
-      drawer.classList.add("is-entering");
+      q(".na-drawer-scroll").scrollTop = 0;
     }
     phone.dataset.drawer = "open";
     drawer.setAttribute("aria-hidden", "false");
@@ -462,14 +650,14 @@
     renderDrawerMeta();
     clockTick();
     positionFaceSlot();
-    q("#duo-drawer button")?.focus({ preventScroll: true });
+    q('#duo-drawer [data-go="home"]')?.focus({ preventScroll: true });
+    offerUpdate();
   }
 
   function closeDrawer() {
     if (!drawerOpen) return;
     drawerOpen = false;
     phone.dataset.drawer = "closed";
-    drawer.classList.remove("is-entering");
     drawer.setAttribute("aria-hidden", "true");
     scrim.setAttribute("aria-hidden", "true");
     clockTick();
@@ -507,14 +695,10 @@
       : "Conectar serviços";
 
     q("#drawer-face-sub").textContent = "Atual: " + (poseMeta[pose]?.label || "Neutra");
+    const model = modelName?.replace(/\.gguf$/i, "") || "GGUF local";
     q("#drawer-engine-sub").textContent = engine === "Ultra"
-      ? (nvidiaKeyConfigured ? "Nemotron 3 Ultra" : "Falta chave NVIDIA")
-      : (modelName ? modelName.replace(/\.gguf$/i, "") : "GGUF local");
-
-    q("#drawer-mod-title").textContent = engine === "Ultra" ? "Nemotron 3 Ultra" : "Modelo local";
-    q("#drawer-mod-sub").textContent = engine === "Ultra"
-      ? (nvidiaKeyConfigured ? "Nuvem NVIDIA configurada" : "Cadastre sua chave em Inteligência")
-      : (backend ? `Em uso · ${backend}` : (modelName || "Importe um arquivo .gguf"));
+      ? (nvidiaKeyConfigured ? "Nemotron 3 Ultra · NVIDIA" : "Falta chave NVIDIA")
+      : (backend ? model + " · " + backend : model);
 
     // Só exibe barra de uso se houver medição real disponível (contextUsed / contextLimit)
     const meter = q("#drawer-meter");
@@ -528,7 +712,7 @@
 
     q("#night-chip").setAttribute("aria-pressed", String(nightMode));
     const verLabel = appInfo.versionName ? `v${appInfo.versionName}` : "NIX & Amber";
-    q("#drawer-version").textContent = verLabel;
+    q("#drawer-version").textContent = appInfo.versionName ? "NIX & Amber · " + verLabel : verLabel;
     q("#settings-version").textContent = appInfo.versionName
       ? `NIX & Amber · v${appInfo.versionName} (${appInfo.versionCode})`
       : "NIX & Amber";
@@ -591,8 +775,8 @@
         }
         save();
         renderDay();
-        if (check.checked && autoExpressions) {
-          pose = "feliz";
+        if (check.checked) {
+          reactToSuccess(agent);
           paint();
         }
       };
@@ -1147,6 +1331,7 @@
     const sub = q("#profile-sub");
     const icon = q("#profile-icon");
     const init = q("#profile-initials");
+    avatar.hidden = !(accountState.signedIn && accountState.hasPhoto && avatar.complete && avatar.naturalWidth > 0);
     if (accountState.signedIn) {
       const displayName = accountState.name || accountState.email || "Conta Google";
       title.textContent = displayName;
@@ -1162,9 +1347,10 @@
       title.textContent = "Conta Google";
       sub.textContent = accountState.expired
         ? "Sessão expirada · modo local ativo"
-        : "Modo local · toque para entrar";
-      icon.hidden = !avatar.hidden;
+        : "Entrar com o Google";
+      icon.hidden = false;
       init.hidden = true;
+      init.textContent = "";
     }
   }
 
@@ -1180,6 +1366,11 @@
     phone.toggleAttribute("data-blue", ai && !!p.blue);
     phone.dataset.header = headerMode;
     phone.dataset.night = String(nightMode);
+    phone.dataset.oled = String(pureBlackOled);
+    document.documentElement.style.background = pureBlackOled ? "#000000" : "#07050a";
+    document.body.style.background = pureBlackOled ? "#000000" : "#07050a";
+    q("#oled-toggle")?.setAttribute("aria-pressed", String(pureBlackOled));
+    all("[data-bg-style]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.bgStyle === bgStyle)));
     phone.setAttribute("aria-label", choosing ? "Escolha de assistente" : name);
     phone.style.setProperty("--light-color", p.tint);
     phone.style.setProperty("--na-glow", (p.glow / 100).toFixed(2));
@@ -1232,7 +1423,7 @@
     q("nav").setAttribute("aria-label", "Atalhos de " + name);
     q("#chat-form input").placeholder = "Mensagem para " + (ai ? "o NIX" : "a Amber");
     q(".duo-quick").hidden = panel !== "chat";
-    q("#page-title").hidden = panel === "chat";
+    q("#page-title").hidden = panel === "chat" || !searchField.hidden;
     q("#chat-header-who").hidden = panel !== "chat";
     q("[data-do=today]").hidden = ai;
     q("[data-do=search]").hidden = !ai;
@@ -1265,6 +1456,7 @@
     renderProfileBadge();
     renderEngine();
     renderDrawerMeta();
+    offerUpdate();
     renderMic();
     clockTick();
     positionFaceSlot();
@@ -1332,7 +1524,8 @@
     gemSecret.placeholder = gem.configured ? "Cole uma nova chave para trocar" : "Cole sua chave do AI Studio";
     saveButton.disabled = !gem.ready || gem.pending || (!draft && (!gem.configured || gem.active));
     saveButton.textContent = gem.pending ? "Aguarde…" : gem.configured && !draft && !gem.active ? "Ativar Gemini" : "Salvar chave";
-    q('[data-do="gemLive"]').hidden = !gem.configured || gem.pending;
+    const gemLiveBtn = q('[data-do="gemLive"]');
+    if (gemLiveBtn) gemLiveBtn.hidden = !gem.configured || gem.pending;
     q('[data-do="gemDelete"]').hidden = !gem.configured || gem.pending || !q("#gem-confirm").hidden;
   }
   function gemAction(kind) {
@@ -1369,7 +1562,7 @@
     if(document.hidden && panel==="gemini"){resetGemInput();paintGemini();}
   });
 
-  // Transições independentes do SVG e do fundo animado. O painel anterior sai do foco na hora.
+  // Transições fluidas Material Motion sem queda de opacidade que cause flash.
   let pageMotion;
   function enterPanel(backward) {
     pageMotion?.cancel();
@@ -1377,12 +1570,118 @@
     const target = page.hidden ? q(".na-app") : page;
     if (target.hidden || !target.animate) return;
     pageMotion = target.animate([
-      {opacity:.12, transform:backward ? "translate3d(-13px,0,0)" : "translate3d(14px,5px,0)"},
-      {opacity:1, transform:"translate3d(0,0,0)"}
-    ], {duration:backward ? 250 : 320,easing:"cubic-bezier(.2,.8,.2,1)"});
+      {opacity:.62, transform:backward ? "translate3d(-20px,0,0)" : "translate3d(24px,0,0)"},
+      {opacity:1, transform:"translate3d(0,0,0) scale(1)"}
+    ], {duration:290,easing:"cubic-bezier(0.2, 0.0, 0.0, 1.0)"});
   }
 
+  // A intenção fica no botão. Um novo toque retoma a altura visível, mesmo durante o fechamento.
+  let advancedMotion;
+  function setAdvanced(open, animate = true) {
+    const body = q("#settings-adv-body");
+    const btn = q("#settings-adv-toggle");
+    const height = body.getBoundingClientRect().height;
+    const opacity = body.hidden ? 0 : Number(getComputedStyle(body).opacity);
+    advancedMotion?.cancel();
+    advancedMotion = null;
+    btn.setAttribute("aria-expanded", String(open));
+    body.hidden = false;
+    body.inert = !open;
+    if (!animate || reduced.matches || !body.animate) {
+      body.hidden = !open;
+      return;
+    }
+    const motion = body.animate([
+      { height: height + "px", opacity, overflow: "hidden" },
+      { height: (open ? body.scrollHeight : 0) + "px", opacity: open ? 1 : 0, overflow: "hidden" }
+    ], {duration:open ? 290 : 210, easing:"cubic-bezier(.2,0,0,1)"});
+    advancedMotion = motion;
+    motion.onfinish = () => {
+      if (advancedMotion !== motion) return;
+      body.hidden = !open;
+      advancedMotion = null;
+    };
+  }
+
+  // Índice local das rotas reais. Nunca indexar campos, mensagens ou credenciais.
+  const searchButton = q("#settings-search");
+  const searchField = q("#settings-query");
+  const results = q("#settings-results");
+  const canSearch = name => ["settings", "more", "links", "support"].includes(name);
+  const fold = text => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  function setSearch(open) {
+    searchField.hidden = !open;
+    searchField.value = "";
+    searchButton.setAttribute("aria-expanded", String(open));
+    searchButton.setAttribute("aria-label", open ? "Fechar pesquisa" : "Pesquisar ajustes");
+    searchButton.querySelector("use").setAttribute("href", open ? "#i-x" : "#i-search");
+    q("#page-title").hidden = open || panel === "chat";
+    results.hidden = true;
+    page.classList.remove("show-results");
+    if (open) searchField.focus();
+    else searchField.blur();
+  }
+  function lookupSettings() {
+    const words = fold(searchField.value.trim()).split(/\s+/).filter(Boolean);
+    results.hidden = !words.length;
+    page.classList.toggle("show-results", words.length > 0);
+    if (!words.length) return;
+    const group = results.querySelector(".na-seg-group");
+    group.replaceChildren();
+    const seen = new Set();
+    const routes = all("[data-panel] .na-nav-row, [data-panel=settings] :is(.na-opt-row,.na-slider-card,.na-switch-row)");
+    for (const row of routes) {
+      const from = row.closest("[data-panel]").dataset.panel;
+      if (!canSearch(from) && from !== "voice" && from !== "engine") continue;
+      const { detail, go, group:sub, do:action } = row.dataset;
+      if (!detail && !go && from !== "settings") continue;
+      const label = row.querySelector("b, .na-opt-lb, .na-slider-head span")?.textContent.trim();
+      const id = [detail || go || action || label, sub].join("/");
+      if (!label || seen.has(id) || go === panel) continue;
+      const where = row.closest(".na-section")?.querySelector(".na-sec-title")?.textContent || titles[from];
+      const labels = [row, ...row.querySelectorAll("[aria-label]")].map(el => el.getAttribute("aria-label"));
+      const terms = fold([where, row.textContent, ...labels, row.querySelector("#profile") ? "backup login conta google" : ""].join(" "));
+      if (!words.every(w => terms.split(/[^a-z0-9]+/).some(token => token.startsWith(w)))) continue;
+      seen.add(id);
+      const result = document.createElement("button");
+      result.type = "button";
+      result.className = "na-nav-row";
+      const icon = row.querySelector(".na-tile") || q("#settings-adv-toggle .na-tile");
+      const copy = document.createElement("span");
+      copy.className = "na-nav-row-body";
+      const name = document.createElement("b");
+      name.textContent = label;
+      const hint = document.createElement("span");
+      hint.className = "na-pill-tag";
+      hint.textContent = where;
+      copy.append(name, hint);
+      result.append(icon.cloneNode(true), copy, q(".na-profile-row .na-chev").cloneNode(true));
+      result.onclick = () => {
+        setSearch(false);
+        if (detail || go) { if (go !== panel) row.click(); return; }
+        if (panel !== "settings") {
+          const previous = trail.lastIndexOf("settings");
+          if (previous >= 0) trail.splice(previous);
+          else trail.push(panel);
+          show("settings");
+        }
+        if (row.closest("#settings-adv-body") || action === "toggleSettingsAdv")
+          setAdvanced(true, false);
+        row.scrollIntoView({block:"center", behavior:reduced.matches ? "instant" : "smooth"});
+        if (!reduced.matches) row.animate([{opacity:.52},{opacity:1}], {duration:400});
+      };
+      if (words.every(w => fold(label).includes(w))) group.prepend(result);
+      else group.append(result);
+    }
+    results.querySelector('[role="status"]').textContent = seen.size ? "Resultados" : "Nenhum ajuste encontrado";
+    results.scrollTop = 0;
+  }
+  searchButton.onclick = () => setSearch(searchField.hidden);
+  searchField.addEventListener("input", lookupSettings);
+
   function show(next, backward=false) {
+    if (!searchField.hidden) setSearch(false);
+    searchButton.hidden = !canSearch(next);
     const changed = next !== panel;
     if (next === "menu") {
       openDrawer();
@@ -1425,6 +1724,8 @@
   }
 
   function back() {
+    if (releaseDialog.open) { releaseDialog.close(); return true; }
+    if (!searchField.hidden) { setSearch(false); return true; }
     if (drawerOpen) { closeDrawer(); return true; }
     if (choosing) {
       if (!confirmed) return false;
@@ -1442,8 +1743,8 @@
      RECEPÇÃO DA PONTE NATIVA (window.duoReceive)
      ========================================================= */
   const avatar = q("#profile img");
-  avatar.onerror = () => { avatar.hidden = true; renderProfileBadge(); };
-  avatar.onload = () => { avatar.hidden = false; renderProfileBadge(); };
+  avatar.onerror = renderProfileBadge;
+  avatar.onload = renderProfileBadge;
 
   window.duoReceive = packet => {
     try { receive(packet); }
@@ -1451,6 +1752,50 @@
   };
 
   function receive(packet) {
+    if (packet.type === "updateStatus") { updateStatus(packet); return; }
+    if (packet.type === "personalities") {
+      for (const id of ["ai", "amber"]) {
+        if (Object.hasOwn(replyPose, packet[id])) moods[id] = packet[id];
+      }
+      return;
+    }
+    if (packet.type === "hostHidden") {
+      const hidden = Boolean(packet.hidden);
+      phone.dataset.paused = String(hidden);
+      if (hidden) pauseFaceLoop();
+      else { startFaceLoop(); offerUpdate(); }
+      return;
+    }
+    if (packet.type === "themePrefs") {
+      let changed = false;
+      if (typeof packet.oled === "boolean" && packet.oled !== pureBlackOled) {
+        pureBlackOled = packet.oled;
+        changed = true;
+      }
+      if (["circles", "rings", "particles", "none"].includes(packet.bgStyle) && packet.bgStyle !== bgStyle) {
+        bgStyle = packet.bgStyle;
+        changed = true;
+      }
+      if (changed) {
+        save();
+        paint();
+        if (bgStyle === "none") drawAnimBg(performance.now(), 32);
+      }
+      return;
+    }
+    if (packet.type === "wakeNotice") {
+      const targetAgent = packet.character === "nix" ? "ai" : "amber";
+      if (!choosing && targetAgent !== agent) {
+        agent = confirmed = targetAgent;
+        pose = "neutra";
+        save();
+        paint();
+      }
+      if (packet.statusText) {
+        q(".na-status").textContent = packet.statusText;
+      }
+      return;
+    }
     if (packet.type === "detailClosed") { enterPanel(true); if(panel==="gemini")send("gemStatus"); return; }
     if (packet.type === "gemState") {
       gem = {ready:true,active:!!packet.active,configured:!!packet.configured,pending:!!packet.pending,model:packet.model || ""};
@@ -1469,6 +1814,34 @@
       if (!choosing) {
         trail.length = 0;
         show(packet.page || "chat");
+      }
+      return;
+    }
+    if (packet.type === "voiceFx") {
+      const talking = Boolean(packet.talking);
+      const level = Math.max(0, Math.min(1, Number(packet.level) || 0));
+      face.style.setProperty("--lip-open", talking ? level.toFixed(3) : "0");
+      face.dataset.talking = talking ? "true" : "false";
+      if (packet.fx === "sweat_drop" || packet.fx === "sparkles") {
+        face.dataset.fx = packet.fx;
+        clearTimeout(voiceFxTimer);
+        voiceFxTimer = setTimeout(() => { face.dataset.fx = ""; }, 2600);
+      } else if (!talking && packet.fx === null) {
+        clearTimeout(voiceFxTimer);
+        voiceFxTimer = setTimeout(() => { face.dataset.fx = ""; }, 420);
+      }
+      if (talking && packet.expression) {
+        const mapped = voiceExprToDuoPose[packet.expression];
+        if (mapped) {
+          if (voicePoseBackup === null) voicePoseBackup = pose;
+          face.dataset.expr = mapped;
+        }
+      } else if (!talking && voicePoseBackup !== null) {
+        face.dataset.expr = packet.restore === false ? face.dataset.expr : voicePoseBackup;
+        voicePoseBackup = null;
+      }
+      if (typeof packet.statusText === "string" && packet.statusText) {
+        q(".na-status").textContent = packet.statusText;
       }
       return;
     }
@@ -1504,6 +1877,10 @@
         calendarPermission: packet.calendarPermission || "undetermined",
         calendarLinked: Boolean(packet.calendarLinked),
       };
+      if (!accountState.signedIn || !accountState.hasPhoto) {
+        avatar.hidden = true;
+        avatar.removeAttribute("src");
+      }
       renderProfileBadge();
       renderDrawerMeta();
       if (panel === "house") renderHouse();
@@ -1625,14 +2002,7 @@
       });
       if (!packet.error) {
         question.model = answer.model = used;
-        if (autoExpressions && who === agent && pose === "neutra") {
-          pose = "feliz";
-          clearTimeout(autoExprTimer);
-          autoExprTimer = setTimeout(() => {
-            autoExprTimer = null;
-            if (pose === "feliz" && autoExpressions) { pose = "neutra"; paint(); }
-          }, 2600);
-        }
+        reactToSuccess(who);
       }
       paint();
       return;
@@ -1660,8 +2030,12 @@
 
   root.addEventListener("click", e => {
     const b = e.target.closest("button");
-    if (!b) return;
+    if (!b) { e.target.closest(".na-switch-row")?.querySelector(".na-tg")?.click(); return; }
     const d = b.dataset;
+    if (releaseDialog.contains(b)) {
+      releaseDialog.close();
+      if (d.do === "releaseLater") return;
+    }
 
     if (d.go === "switch-agent") { switchAgent(); return; }
     if (d.do?.startsWith("gem")) { gemAction(d.do); return; }
@@ -1815,6 +2189,25 @@
       save();
       return;
     }
+    if (d.do === "toggleOled") {
+      pureBlackOled = !pureBlackOled;
+      paint();
+      save();
+      syncAppearanceToHost();
+      return;
+    }
+    if (d.do === "toggleSettingsAdv") {
+      setAdvanced(q("#settings-adv-toggle").getAttribute("aria-expanded") !== "true");
+      return;
+    }
+    if (d.bgStyle && ["circles", "rings", "particles", "none"].includes(d.bgStyle)) {
+      bgStyle = d.bgStyle;
+      paint();
+      save();
+      syncAppearanceToHost();
+      drawAnimBg(performance.now(), 32);
+      return;
+    }
     if (d.do === "nightMode") {
       nightMode = !nightMode;
       paint();
@@ -1891,7 +2284,7 @@
   q("#move-form").onsubmit = e => {
     e.preventDefault();
     fields.forEach(k => { day[k] = Number(q("#" + k).value); });
-    if (autoExpressions) pose = "feliz";
+    reactToSuccess(agent);
     save();
     if (trail[trail.length - 1] === "agenda") trail.pop();
     show("agenda");

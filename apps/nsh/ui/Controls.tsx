@@ -1,4 +1,4 @@
-import { t, translateMessage, formatDate } from "../i18n";
+import { localized, t, translateMessage, formatDate } from "../i18n";
 import {
   Canvas,
   cleanup,
@@ -13,13 +13,17 @@ import {
   Scroll,
   keyboardFrame,
   reduceMotion,
+  safeAreaInsets,
   windowSize,
   type GestureResponderEvent,
   type JSX,
   type TouchPoint,
 } from "nsh";
-import { Button, Input, Dialog, Link, Select, Switch, Slider, Tooltip, type SelectItem } from "nsh/base";
+import { Button, Input, Dialog, Link, Select, Sheet, Switch, Slider, Tooltip, type SelectItem } from "nsh/base";
 import { ActionIcon, type ActionIconName } from "./HomeIcons";
+import { DisclosureArrow, NavigationRowCard } from "./SettingsControls";
+import { managementLabel, managementDescription } from "./ManagementSurfaces";
+import type { ConnectedSegmentPosition } from "../nix-theme-tokens";
 import { duoThemeContext } from "./duo-theme";
 
 /** Shared toolbar geometry and loading motion; callers own the action and state. */
@@ -154,6 +158,7 @@ export function ExternalLink(props: {
 
 /** App-owned controls: shared touch targets, focus, disabled and press states. */
 export function ActionButton(props: {
+  position?: ConnectedSegmentPosition;
   menuIcon?: ActionIconName;
   menuHint?: string;
   radio?: boolean;
@@ -171,7 +176,7 @@ export function ActionButton(props: {
     const width = props.fullWidth ? "w-full " : "";
     if (duo()) {
       const layout = props.compact ? "min-h-12 px-4" : "min-h-12 px-5";
-      return `${width}${layout} rounded-[14px] border items-center justify-center active:opacity-80 focus:border-ring disabled:opacity-35`;
+      return `${width}${layout} rounded-full items-center justify-center active:scale-95 active:opacity-80 focus-visible:border-ring transition-transform duration-150 motion-reduce:transition-none disabled:opacity-35`;
     }
     const layout = props.compact ? "min-h-11 px-3.5" : "min-h-12 px-4";
     const shared = `${width}${layout} rounded-full border items-center justify-center focus:border-ring disabled:opacity-35`;
@@ -193,10 +198,11 @@ export function ActionButton(props: {
     if (props.kind === "danger") {
       return { backgroundColor: "rgba(255, 130, 145, 0.12)", borderColor: "rgba(255, 130, 145, 0.44)" };
     }
-    return { backgroundColor: p.surface, borderColor: p.border };
+    return { backgroundColor: p.surfaceStrong, borderColor: p.border };
   };
 
   const textClass = () => {
+    if (duo()) return "text-sm font-medium text-center";
     const size = props.compact ? "text-sm" : "text-base";
     if (props.kind === "primary") {
       return `text-primary-foreground ${size} font-bold`;
@@ -212,37 +218,16 @@ export function ActionButton(props: {
     if (!p) return undefined;
     if (props.kind === "primary") return { color: p.accentText };
     if (props.kind === "danger") return { color: "#ffa7ac" };
-    return { color: p.text };
+    return { color: p.accent };
   };
 
   // Linhas de ação do Duo. A mesma função e o mesmo estado do controle original.
   if (props.menuIcon && duo()) {
-    const p = () => duo()!;
-    const selected = () => props.radio && props.kind === "primary";
-    const ink = () => props.kind === "danger" ? "#ffadbc" : p().accent;
     return (
-      <Button testID={props.testID} accessibilityLabel={props.accessibilityLabel ?? props.label}
-        disabled={props.disabled} onPress={()=>props.onPress()}
-        class="w-full min-w-0 flex-row items-center gap-3 px-3 py-2.5 rounded-[18px] border active:opacity-75 disabled:opacity-50"
-        style={{minHeight:64,backgroundColor:selected()?p().accentSoft:p().surface,borderColor:selected()?p().accent:p().border}}>
-        <View class="w-10 h-10 rounded-[14px] border items-center justify-center shrink-0"
-          style={{backgroundColor:p().tileBg,borderColor:p().tileBorder}}>
-          <ActionIcon name={props.menuIcon} size={20} color={ink()} />
-        </View>
-        <View class="flex-1 min-w-0 gap-1 items-start">
-          <Text class="text-sm font-semibold" style={{color:selected() || props.kind==="danger"?ink():p().text}}>{props.label}</Text>
-          <If when={props.menuHint}>
-            <View class="max-w-full rounded-full px-2 py-0.5" style={{backgroundColor:p().surfaceInset}}>
-              <Text class="text-xs" style={{color:p().muted}}>{props.menuHint}</Text>
-            </View>
-          </If>
-        </View>
-        <If when={props.radio} else={<Text class="text-xl" style={{color:ink()}}>›</Text>}>
-          <View class="rounded-full border-2 items-center justify-center w-5 h-5" style={{borderColor:selected()?ink():p().tileBorder}}>
-            <If when={selected()}><View class="rounded-full w-2.5 h-2.5" style={{backgroundColor:ink()}}/></If>
-          </View>
-        </If>
-      </Button>
+      <NavigationRowCard icon={props.menuIcon} position={props.position} title={props.label}
+        subtitle={props.menuHint} accessibilityLabel={props.accessibilityLabel}
+        testID={props.testID} disabled={props.disabled} danger={props.kind === "danger"}
+        selected={props.radio ? props.kind === "primary" : undefined} onPress={() => props.onPress()} />
     );
   }
   return (
@@ -274,7 +259,7 @@ export function TextField(props: {
 }) {
   return (
     <View class={props.compact ? "gap-1.5" : "gap-2"}>
-      <Text class={props.compact ? "text-muted-foreground text-xs font-medium" : "text-muted-foreground text-sm"}>
+      <Text class={props.compact && !duoThemeContext() ? "text-muted-foreground text-xs font-medium" : "text-muted-foreground text-sm"}>
         {props.label}
       </Text>
       <Input
@@ -289,7 +274,7 @@ export function TextField(props: {
         onSubmit={() => props.onSubmit?.()}
         style={duoThemeContext() ? {backgroundColor:duoThemeContext()!.surfaceInset,borderColor:duoThemeContext()!.border,borderRadius:16} : undefined}
         class={
-          props.compact
+          props.compact && !duoThemeContext()
             ? "h-11 rounded-xl border border-input bg-muted px-3.5 text-foreground text-sm font-sans placeholder:text-muted-foreground focus:border-ring"
             : "h-12 rounded-2xl border border-input bg-muted px-4 text-foreground text-base font-sans placeholder:text-muted-foreground focus:border-ring"
         }
@@ -298,7 +283,63 @@ export function TextField(props: {
   );
 }
 
-export function SelectField<T extends string = string>(props: {
+/** Miniaturas seguem as cores do assistente e distinguem os seis humores. */
+function MoodMark(props: { mood: string; character?: "amber" | "nix" }) {
+  return (
+    <View class="w-10 h-10 rounded-full items-center justify-center shrink-0" style={{ backgroundColor: duoThemeContext()?.tileBg }}>
+      <Canvas style={{ width: 32, height: 32, pointerEvents: "none" }} draw={(cx, size) => {
+        const p = duoThemeContext();
+        const mood = props.mood;
+        const amber = props.character === "amber";
+        const activeAmber = p?.theme === "rose" || p?.theme === "gold";
+        const color = p && amber === activeAmber ? p.accent : amber ? "#ffb3d1" : "#cabaff";
+        cx.clearRect(0, 0, size.width, size.height);
+        cx.save();
+        cx.scale(size.width / 32, size.height / 32);
+        cx.fillStyle = color;
+        for (const side of [-1, 1]) {
+          cx.save();
+          cx.translate(16 + side * 6.2, 14);
+          cx.scale(side, 1);
+          if (mood === "rabugento") cx.rotate(-0.28);
+          if (mood === "melancolico") cx.rotate(0.24);
+          const h = mood === "quieto" || (mood === "brincalhao" && side > 0) ? 1.2 :
+            mood === "ansioso" ? 6.6 : mood === "calmo" ? 4.5 : 5.6;
+          const w = mood === "ansioso" ? 2.9 : 3.8;
+          const r = Math.min(h, 2.3);
+          cx.beginPath();
+          cx.moveTo(-w + r, -h);
+          if (amber && h > 2) {
+            cx.lineTo(w + 2.5, -h);
+            cx.lineTo(w, -h + 2.5);
+          } else {
+            cx.lineTo(w - r, -h);
+            cx.quadraticCurveTo(w, -h, w, -h + r);
+          }
+          cx.lineTo(w, h - r);
+          cx.quadraticCurveTo(w, h, w - r, h);
+          cx.lineTo(-w + r, h);
+          cx.quadraticCurveTo(-w, h, -w, h - r);
+          cx.lineTo(-w, -h + r);
+          cx.quadraticCurveTo(-w, -h, -w + r, -h);
+          cx.fill();
+          cx.restore();
+        }
+        const smile = mood === "brincalhao" ? 4 : mood === "calmo" ? 2 : mood === "quieto" ? 0 : -2;
+        cx.strokeStyle = color;
+        cx.lineCap = "round";
+        cx.lineWidth = 1.9;
+        cx.beginPath();
+        cx.moveTo(13.5, 23);
+        cx.quadraticCurveTo(16, 23 + smile, 18.5, 23);
+        cx.stroke();
+        cx.restore();
+      }} />
+    </View>
+  );
+}
+
+interface FieldOptions<T extends string> {
   label?: string;
   accessibilityLabel?: string;
   items: Array<Omit<SelectItem, "value"> & { value: T }>;
@@ -307,7 +348,118 @@ export function SelectField<T extends string = string>(props: {
   disabled?: boolean;
   testID?: string;
   compact?: boolean;
-}) {
+  moods?: "amber" | "nix";
+}
+
+/** Painel móvel com rolagem própria, gesto de fechar e retorno pelo Android. */
+function DuoPicker<T extends string>(props: FieldOptions<T>) {
+  const open = signal(false);
+  const insets = safeAreaInsets();
+  const palette = duoThemeContext;
+  const title = () => props.accessibilityLabel || props.label || localized("选择", "Choose an option", "Escolha uma opção");
+  const current = () => props.items.find(item => item.value === props.value)?.title || "—";
+  const listHeight = () => {
+    const groups = props.items.filter((item,i) => item.group && item.group !== props.items[i-1]?.group).length;
+    const desired = props.items.length * (props.moods ? 66 : 58) + 36 * groups;
+    const room = windowSize().height - insets().top - insets().bottom - keyboardFrame().height - 140;
+    return Math.max(64, Math.min(desired, room));
+  };
+  return (
+    <View class="gap-2">
+      <If when={props.label}>
+        <Text class="text-sm font-medium" style={{ color: palette()?.muted }}>{props.label}</Text>
+      </If>
+      <Button testID={props.testID} accessibilityLabel={title() + ", " + current()}
+        disabled={props.disabled || !props.items.length}
+        onPress={() => open.set(true)}
+        class="w-full flex-row items-center gap-3 px-4 py-3 rounded-[20px] min-h-16 active:scale-[0.98] transition-transform duration-150 motion-reduce:transition-none disabled:opacity-40"
+        style={{ backgroundColor: open() ? palette()?.accentSoft : palette()?.surface }}
+        activeStyle={{ backgroundColor: palette()?.surfaceStrong }}
+        focusVisibleStyle={{ borderWidth: 2, borderColor: palette()?.accent }}>
+        <If when={props.moods}><MoodMark character={props.moods} mood={props.value} /></If>
+        <Text class="flex-1 min-w-0 text-base font-medium" style={{ color: palette()?.text }}>{current()}</Text>
+        <View class="h-9 w-9 rounded-full items-center justify-center" style={{ backgroundColor: palette()?.surfaceStrong }}>
+          <DisclosureArrow expanded={open()} />
+        </View>
+      </Button>
+      <Sheet open={open()} side="bottom" closeOnSwipe={true}
+        onOpenChange={event => open.set(event.open)}
+        backdropStyle={{ backgroundColor: "rgba(3,2,8,0.58)" }}
+        popupClass="rounded-t-[28px] pt-3"
+        popupStyle={{ backgroundColor: palette()?.surfaceTokens.surface, paddingBottom: Math.max(16, insets().bottom+8),
+          paddingLeft: insets().left+16, paddingRight: insets().right+16 }}>
+        <View class="w-full self-center" style={{ maxWidth: 560 }}>
+          <View class="self-center h-1 w-10 rounded-full" style={{ backgroundColor: palette()?.accentLine }} />
+          <View class="flex-row items-center gap-3 py-3">
+            <Text class="flex-1 min-w-0 text-xl font-semibold" role="header"
+              style={{ color: palette()?.text, numberOfLines: 2 }}>{title()}</Text>
+            <Button class="w-10 h-10 items-center justify-center rounded-full active:opacity-75"
+              style={{ backgroundColor: palette()?.surfaceStrong }}
+              accessibilityLabel={t("close")} hitSlop={4} onPress={() => open.set(false)}>
+              <ActionIcon name="close" color={palette()?.text} size={21} />
+            </Button>
+          </View>
+          <Scroll bounces={false} style={{ height: listHeight() }} keyboardShouldPersistTaps="handled" contentClass="gap-0.5">
+            <Each of={props.items} key={item => item.value}>
+              {(item,index) => {
+                const selected = () => item().value === props.value;
+                const starts = () => index() === 0 || props.items[index()-1]?.group !== item().group;
+                const ends = () => index()+1 === props.items.length || props.items[index()+1]?.group !== item().group;
+                return (
+                  <View>
+                    <If when={starts() && item().group}>
+                      <Text class="text-sm font-medium px-3 py-2" style={{ color: palette()?.muted }}>{item().group}</Text>
+                    </If>
+                    <Button accessibilityLabel={item().title} selected={selected()} disabled={item().disabled || props.disabled}
+                      class="flex-row items-center gap-3 px-4 py-2 active:scale-[0.98] transition-transform duration-150 motion-reduce:transition-none disabled:opacity-40"
+                      style={{
+                        minHeight: props.moods ? 64 : 56,
+                        backgroundColor: selected() ? palette()?.accentSoft : palette()?.surface,
+                        borderTopLeftRadius: starts() ? 20 : 4, borderTopRightRadius: starts() ? 20 : 4,
+                        borderBottomLeftRadius: ends() ? 20 : 4, borderBottomRightRadius: ends() ? 20 : 4,
+                      }}
+                      activeStyle={{ backgroundColor: palette()?.surfaceStrong }}
+                      focusVisibleStyle={{ borderWidth: 2, borderColor: palette()?.accent }}
+                      onPress={() => {
+                        if (!open() || props.disabled || item().disabled) return;
+                        open.set(false);
+                        if (!selected()) props.onChange(item().value);
+                      }}>
+                      <If when={props.moods}><MoodMark character={props.moods} mood={item().value} /></If>
+                      <Text class="flex-1 min-w-0 text-base font-medium"
+                        style={{ color: selected() ? palette()?.accent : palette()?.text }}>{item().title}</Text>
+                      <If when={selected()}>
+                        <View class="w-6 h-6 items-center justify-center rounded-full" style={{ backgroundColor: palette()?.accent }}>
+                          <ActionIcon name="check" color={palette()?.accentText} size={18} />
+                        </View>
+                      </If>
+                    </Button>
+                  </View>
+                );
+              }}
+            </Each>
+          </Scroll>
+        </View>
+      </Sheet>
+    </View>
+  );
+}
+
+export function SelectField<T extends string = string>(props: FieldOptions<T>) {
+  return (
+    <If when={Boolean(duoThemeContext())} else={
+      <StandardSelect items={props.items} value={props.value} onChange={props.onChange}
+        disabled={props.disabled} compact={props.compact} testID={props.testID}
+        accessibilityLabel={props.accessibilityLabel} label={props.label} />
+    }>
+      <DuoPicker items={props.items} value={props.value} onChange={props.onChange}
+        disabled={props.disabled} moods={props.moods} testID={props.testID}
+        accessibilityLabel={props.accessibilityLabel} label={props.label} />
+    </If>
+  );
+}
+
+function StandardSelect<T extends string>(props: FieldOptions<T>) {
   const open = signal(false);
   const selectedTitle = () =>
     props.items.find((item) => item.value === props.value)?.title ?? "";
@@ -342,7 +494,6 @@ export function SelectField<T extends string = string>(props: {
         backdropClass="bg-backdrop"
         popupClass="rounded-2xl border border-border bg-popover shadow-lg"
         popupStyle={{
-          ...(duoThemeContext() ? {backgroundColor:duoThemeContext()!.pageBg,borderColor:duoThemeContext()!.border} : {}),
           paddingTop: 8,
           paddingBottom: "calc(env(safe-area-inset-bottom) + 12px)",
           paddingLeft: "calc(env(safe-area-inset-left) + 12px)",
@@ -375,7 +526,6 @@ export function SelectField<T extends string = string>(props: {
             testID={props.testID}
             hitSlop={props.compact ? 4 : undefined}
             class={triggerClass()}
-            style={duoThemeContext() ? {backgroundColor:duoThemeContext()!.surfaceStrong,borderColor:duoThemeContext()!.border,borderRadius:16} : undefined}
           >
             <Text
               class={
@@ -692,7 +842,7 @@ export function Panel(props: {
   return (
     <Dialog
       open={props.open}
-      animation="none"
+      animation={reduceMotion() ? "none" : "fade"}
       presentation="fullScreen"
       onOpenChange={(e) => {
         if (!e.open) props.onClose();
@@ -713,12 +863,12 @@ export function Panel(props: {
           ),
         ),
         marginBottom: keyboardFrame().height,
-        padding: keyboardFrame().height ? 12 : 24,
+        padding: keyboardFrame().height ? 12 : duoThemeContext() ? 16 : 24,
       }}
     >
       <View class="flex-1 gap-3" style={{ minHeight: 0 }}>
         <View class="flex-row items-center justify-between gap-3">
-          <Text class="text-foreground text-xl font-semibold" role="header">
+          <Text class="flex-1 min-w-0 text-foreground text-xl font-semibold" role="header">
             {props.title}
           </Text>
           <If when={props.dismissible !== false}>
@@ -741,41 +891,53 @@ export function SwitchRow(props: {
   checked: boolean;
   disabled?: boolean;
   testID?: string;
-  variant?: "boxed" | "flat" | "glass";
+  variant?: "boxed" | "flat" | "glass" | "bare";
   onChange: (checked: boolean) => void;
 }) {
   const isFlat = () => props.variant === "flat";
+  const isBare = () => props.variant === "bare";
   const isGlass = () => props.variant === "glass";
   const duo = () => duoThemeContext();
   return (
     <View
       class={
-        isFlat()
-          ? "min-h-12 py-2 border-b border-border flex-row items-center justify-between gap-3"
-          : isGlass()
-            ? "min-h-20 rounded-t-2xl rounded-b-sm bg-manager-glass border border-manager-line px-4 py-2.5 flex-row items-center gap-4"
-            : "min-h-12 rounded-2xl bg-manager-glass px-4 py-2.5 flex-row items-center justify-between gap-3"
+        duo() && !isBare() && !isFlat()
+          ? "min-h-16 rounded-[20px] p-4 flex-row items-center justify-between gap-3"
+          : isBare()
+          ? "min-h-8 flex-row items-center justify-between gap-3"
+          : isFlat()
+            ? "min-h-12 py-2 border-b border-border flex-row items-center justify-between gap-3"
+            : isGlass()
+              ? "min-h-20 rounded-t-2xl rounded-b-sm bg-manager-glass border border-manager-line px-4 py-2.5 flex-row items-center gap-4"
+              : "min-h-12 rounded-2xl bg-manager-glass px-4 py-2.5 flex-row items-center justify-between gap-3"
       }
       style={duo()
-        ? isFlat()
-          ? { borderColor: duo()!.border }
-          : { backgroundColor: duo()!.surface, borderColor: duo()!.border }
+        ? isBare()
+          ? undefined
+          : isFlat()
+            ? { borderColor: duo()!.border }
+            : { backgroundColor: duo()!.surface, borderColor: duo()!.border }
         : undefined}
     >
-      <If when={props.icon}>{(icon) => <ActionIcon name={icon()} size={22} color={duo()?.accent} />}</If>
-      <View class="flex-1 min-w-0 gap-0.5">
+      <If when={props.icon}>{(icon) => <ActionIcon name={icon()} size={24} color={duo()?.accent} />}</If>
+      <Button
+        class="flex-1 min-w-0 gap-0.5 py-1 active:opacity-80 active:scale-[0.98] transition-transform duration-150 motion-reduce:transition-none disabled:opacity-50"
+        accessibilityLabel={props.label}
+        disabled={props.disabled}
+        onPress={() => props.onChange(!props.checked)}
+      >
         <Text
           class={isGlass() ? "text-foreground text-base font-bold" : "text-foreground text-sm font-medium"}
-          style={{ numberOfLines: duo() ? 3 : isGlass() ? 2 : 1, color: duo()?.text }}
+          style={duo() ? { ...managementLabel, color: duo()?.text } : { numberOfLines: isGlass() ? 2 : 1 }}
         >
           {props.label}
         </Text>
         <If when={props.description}>
-          <Text class="text-muted-foreground text-xs" style={duo() ? { color: duo()?.muted } : undefined}>
+          <Text class="text-muted-foreground text-xs" style={duo() ? { ...managementDescription, color: duo()?.muted } : undefined}>
             {props.description}
           </Text>
         </If>
-      </View>
+      </Button>
       <Switch
         testID={props.testID}
         accessibilityLabel={props.label}
@@ -784,10 +946,17 @@ export function SwitchRow(props: {
         hitSlop={{ top: 10, bottom: 10, left: 6, right: 6 }}
         onChange={(ev) => props.onChange(ev.checked)}
         class="flex-row items-center justify-center disabled:opacity-40"
-        trackClass={duo() ? "w-14 h-8 rounded-full bg-manager-glass border border-manager-line p-1 justify-center checked:bg-manager-selected" : isGlass()
+        trackStyle={duo() ? {
+          backgroundColor: props.checked ? duo()!.accent : duo()!.surfaceInset,
+          borderColor: props.checked ? duo()!.accent : duo()!.muted,
+        } : undefined}
+        thumbStyle={duo() ? {
+          backgroundColor: props.checked ? duo()!.accentText : duo()!.muted,
+        } : undefined}
+        trackClass={duo() ? "w-[52px] h-8 rounded-full border-2 p-0.5 justify-center transition-colors duration-200 motion-reduce:transition-none" : isGlass()
           ? "w-12 h-7 rounded-full bg-manager-glass border border-manager-line p-1 justify-center transition-colors duration-200 ease-out motion-reduce:transition-none checked:bg-manager-selected checked:border-manager-selected-line"
           : "w-11 h-6 rounded-full bg-border border border-border p-0.5 justify-center transition-colors duration-200 ease-out motion-reduce:transition-none checked:bg-primary checked:border-primary"}
-        thumbClass={duo() ? "w-[22px] h-[22px] rounded-full bg-foreground checked:translate-x-6 transition-transform duration-200 motion-reduce:transition-none" : isGlass()
+        thumbClass={duo() ? "w-4 h-4 translate-x-1 rounded-full checked:w-6 checked:h-6 checked:translate-x-5 transition-transform duration-200 motion-reduce:transition-none" : isGlass()
           ? "w-5 h-5 rounded-full bg-foreground checked:translate-x-5 transition-transform duration-200 ease-out motion-reduce:transition-none"
           : "w-5 h-5 rounded-full bg-card checked:bg-primary-foreground checked:translate-x-5 transition-transform duration-200 ease-out motion-reduce:transition-none"}
       />

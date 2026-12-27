@@ -18,7 +18,8 @@ import {
 } from "../nix-permission-manager";
 import type { DeviceDataCategory, PermissionCategory } from "../nix-tool-registry";
 import { ActionButton, SwitchRow } from "./Controls";
-import { SettingsCard } from "./SettingsControls";
+import { SettingsCard, ConnectedCard } from "./SettingsControls";
+import { segmentPositionForIndex } from "../nix-theme-tokens";
 
 const LEVELS: readonly PermissionAccessLevel[] = ["deny", "ask", "allow_all"];
 
@@ -26,7 +27,7 @@ const CATEGORY_DESCRIPTIONS: Readonly<Record<PermissionCategory, string>> = {
   internet:
     "Controla pesquisas e leitura de páginas públicas pelo NIX Internet Engine. Nunca autoriza envio automático de arquivos privados, credenciais ou memórias pessoais.",
   device:
-    "Controla leitura de dados locais do Galaxy S23 Ultra (bateria, temperatura, CPU, GPU, RAM, armazenamento, NPU e modelos) via APIs oficiais do Android sem root.",
+    "Permite consultar bateria, temperatura, memória, armazenamento e processadores deste aparelho.",
   files:
     "Controla leitura de arquivos, PDFs, documentos e mídias explicitamente autorizados via Storage Access Framework (SAF).",
   external_sharing:
@@ -71,23 +72,23 @@ export function NixPermissionsSettings(props: {
 
       <SettingsCard
         icon="sliders"
-        title="Permissões de acesso do NIX"
+        title="Permissões de acesso"
         description="Defina o nível de autonomia para cada categoria. O padrão seguro é 'Perguntar sempre'. O modelo de IA não pode alterar essas permissões."
       >
-        <View class="gap-3">
-          <Each of={categories} key={(c) => c}>{(cat) => {
+        <View class="gap-0.5">
+          <Each of={categories} key={(c) => c}>{(cat, index) => {
             const current = () => props.policy[cat()];
             return (
-              <View class="rounded-xl border border-border p-3 gap-2">
+              <ConnectedCard position={segmentPositionForIndex(index(), categories.length)}>
                 <View class="gap-0.5">
-                  <Text class="text-sm font-semibold text-foreground">
+                  <Text class="text-base font-medium text-foreground">
                     {permissionCategoryLabel(cat())}
                   </Text>
-                  <Text class="text-xs text-muted-foreground">
+                  <Text class="text-sm text-muted-foreground">
                     {CATEGORY_DESCRIPTIONS[cat()]}
                   </Text>
                 </View>
-                <View class="flex-row flex-wrap gap-1.5">
+                <View class="gap-1 mt-3">
                   <Each of={LEVELS} key={(lvl) => lvl}>{(lvl) => (
                     <ActionButton
                       compact={true}
@@ -97,7 +98,7 @@ export function NixPermissionsSettings(props: {
                     />
                   )}</Each>
                 </View>
-              </View>
+              </ConnectedCard>
             );
           }}</Each>
 
@@ -122,17 +123,19 @@ export function NixPermissionsSettings(props: {
 
       <SettingsCard
         icon="sliders"
-        title="Categorias de dados do dispositivo"
+        title="Dados do aparelho"
         description="Escolha individualmente quais dados do aparelho o NIX Device Agent pode consultar quando autorizado."
       >
-        <View class="gap-2">
-          <Each of={ALL_DEVICE_DATA_CATEGORIES} key={(item) => item.id}>{(item) => (
-            <SwitchRow
+        <View class="gap-0.5">
+          <Each of={ALL_DEVICE_DATA_CATEGORIES} key={(item) => item.id}>{(item, index) => (
+            <ConnectedCard position={segmentPositionForIndex(index(), ALL_DEVICE_DATA_CATEGORIES.length)}>
+            <SwitchRow variant="bare"
               label={item().label}
               description={item().description}
               checked={Boolean(props.policy.deviceCategories[item().id])}
               onChange={(checked) => props.onToggleDeviceSubcategory(item().id, checked)}
             />
+            </ConnectedCard>
           )}</Each>
         </View>
       </SettingsCard>

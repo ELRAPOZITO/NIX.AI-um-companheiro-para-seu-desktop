@@ -13,7 +13,7 @@ import android.util.Log;
 
 /** Recebe alarmes de lembretes do NIX e publica notificação nativa no Android. */
 public final class NixReminderReceiver extends BroadcastReceiver {
-    static final String CHANNEL_ID = "nix_reminders";
+    static final String CHANNEL_ID = "nix_reminders_silent";
     static final String EXTRA_ID = "nix_reminder_id";
     static final String EXTRA_TITLE = "nix_reminder_title";
     static final String EXTRA_APP_LABEL = "nix_reminder_app_label";
@@ -31,6 +31,11 @@ public final class NixReminderReceiver extends BroadcastReceiver {
         }
         NotificationManager manager = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
         if (manager == null) return;
+        // Respeita quem já tinha bloqueado o canal antigo antes da atualização.
+        if (Build.VERSION.SDK_INT >= 26) {
+            NotificationChannel old = manager.getNotificationChannel("nix_reminders");
+            if (old != null && old.getImportance() == NotificationManager.IMPORTANCE_NONE) return;
+        }
         ensureChannel(manager);
 
         String heading = intent.getStringExtra(EXTRA_APP_LABEL);
@@ -64,7 +69,7 @@ public final class NixReminderReceiver extends BroadcastReceiver {
         }
         if (Build.VERSION.SDK_INT < 26) {
             builder.setPriority(Notification.PRIORITY_HIGH);
-            builder.setDefaults(Notification.DEFAULT_ALL);
+            builder.setDefaults(Notification.DEFAULT_VIBRATE | Notification.DEFAULT_LIGHTS);
         }
         try {
             manager.notify(id, builder.build());
@@ -81,6 +86,7 @@ public final class NixReminderReceiver extends BroadcastReceiver {
                 "Lembretes do NIX",
                 NotificationManager.IMPORTANCE_HIGH);
         channel.setDescription("Notificações de lembretes agendados no NIX.AI");
+        channel.setSound(null, null);
         manager.createNotificationChannel(channel);
     }
 }

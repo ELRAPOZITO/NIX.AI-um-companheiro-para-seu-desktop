@@ -39,6 +39,8 @@ public final class NixApkUpdate extends Fragment {
     private static final String APK_TYPE = "application/vnd.android.package-archive";
     private static final String DOWNLOAD_ACTION = "download:";
     private static final String RELEASE_PATH = "/ELRAPOZITO/NIX-Android-Releases/releases/download/";
+    private static final java.util.regex.Pattern DUO_APK = java.util.regex.Pattern.compile(
+        "/ELRAPOZITO/NIX[.]AI-um-companheiro-para-seu-desktop/releases/download/v([0-9]+[.][0-9]+[.][0-9]+)/NIX-Amber-\\1-arm64[.]apk");
     private static final long MAX_APK_BYTES = 2L * 1024 * 1024 * 1024 - 1;
     private static final long DOWNLOAD_TIMEOUT_MS = 30 * 60 * 1000L;
     private final Object context;
@@ -165,7 +167,8 @@ public final class NixApkUpdate extends Fragment {
             uri.getPort() != -1 || uri.getFragment() != null) return false;
         switch (uri.getHost()) {
             case "github.com":
-                return uri.getRawPath().startsWith(RELEASE_PATH) && uri.getRawPath().endsWith(".apk") &&
+                return ((uri.getRawPath().startsWith(RELEASE_PATH) && uri.getRawPath().endsWith(".apk")) ||
+                    DUO_APK.matcher(uri.getRawPath()).matches()) &&
                     uri.getRawQuery() == null;
             case "release-assets.githubusercontent.com":
             case "objects.githubusercontent.com":

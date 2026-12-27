@@ -87,7 +87,7 @@ function CameraMonitor(props: {
 }) {
   const playback = () => props.store.homeCamera();
   return (
-    <View class="rounded-3xl border border-border/70 bg-card p-3 gap-2">
+    <View class="rounded-[20px] bg-card p-4 gap-2" style={duoThemeContext() ? {backgroundColor: duoThemeContext()!.surface} : undefined}>
       <View
         class="w-full rounded-xl overflow-hidden bg-secondary items-center justify-center"
         style={{ aspectRatio: "16 / 9", minHeight: 156, maxHeight: 196 }}
@@ -1575,7 +1575,7 @@ export function HomeSpaceView(props: {
 
           {/* Quick Feature Toggles */}
           <If when={(vs()?.featureToggles.length ?? 0) > 0}>
-            <View class="rounded-3xl border border-border/70 bg-card p-3.5 gap-2.5">
+            <View class="rounded-[20px] bg-card p-4 gap-2.5" style={duoThemeContext() ? {backgroundColor: duoThemeContext()!.surface} : undefined}>
               <Text class="text-foreground text-sm font-semibold">
                 {t("primaryControls")}
               </Text>
@@ -1620,7 +1620,7 @@ export function HomeSpaceView(props: {
         {/* Right Column: PTZ Circular D-Pad + Mode Selectors + SD Storage */}
         <View class={isWide() ? "w-80 gap-3" : "w-full gap-3"}>
           <If when={Boolean(vs()?.supportsPtz)}>
-            <View class="rounded-3xl border border-border/70 bg-card p-3.5 gap-2.5">
+            <View class="rounded-[20px] bg-card p-4 gap-2.5" style={duoThemeContext() ? {backgroundColor: duoThemeContext()!.surface} : undefined}>
               <View class="flex-row items-center justify-between gap-2">
                 <Text class="text-foreground text-sm font-semibold">
                   {homeText("云台方向控制")}
@@ -1728,7 +1728,7 @@ export function HomeSpaceView(props: {
           </If>
 
           <If when={(vs()?.modeSelectors?.length ?? 0) > 0}>
-            <View class="rounded-3xl border border-border/70 bg-card p-4 gap-3">
+            <View class="rounded-[20px] bg-card p-4 gap-3" style={duoThemeContext() ? {backgroundColor: duoThemeContext()!.surface} : undefined}>
               <Text class="text-foreground text-sm font-semibold">
                 {t("cameraStorageAndSettings")}
               </Text>
@@ -1772,7 +1772,7 @@ export function HomeSpaceView(props: {
           </If>
 
           <If when={vs()?.storageStatusText !== undefined}>
-            <View class="rounded-3xl border border-border/70 bg-card p-4 gap-2">
+            <View class="rounded-[20px] bg-card p-4 gap-2" style={duoThemeContext() ? {backgroundColor: duoThemeContext()!.surface} : undefined}>
               <View class="flex-row items-center justify-between">
                 <Text class="text-foreground text-sm font-semibold">
                   {homeText("存储卡状态")}
@@ -1811,7 +1811,7 @@ export function HomeSpaceView(props: {
     return (
       <View class="gap-4">
         {/* Top Hero: Status + Stage Pipeline + 4 Cleaning Telemetry Metrics */}
-        <View class="rounded-3xl border border-border bg-card p-5 gap-4">
+        <View class="rounded-[20px] bg-card p-4 gap-4" style={duoThemeContext() ? {backgroundColor: duoThemeContext()!.surface} : undefined}>
           <View class="flex-row items-center justify-between gap-3 flex-wrap">
             <View class="flex-row items-center gap-3">
               <ApplianceIcon kind="vacuum" active={appliance().isActive} size="lg" />
@@ -2118,7 +2118,7 @@ export function HomeSpaceView(props: {
       >
         <View class="gap-4">
           <If when={extraToggles().length > 0}>
-            <View class="rounded-3xl border border-border/70 bg-card p-4 gap-2.5">
+            <View class="rounded-[20px] bg-card p-4 gap-2.5" style={duoThemeContext() ? {backgroundColor: duoThemeContext()!.surface} : undefined}>
               <Text class="text-foreground text-sm font-semibold">
                 {t("primaryControls")}
               </Text>
@@ -2159,7 +2159,7 @@ export function HomeSpaceView(props: {
 
           <Each of={extraChoices()} key={(c) => c.id}>
             {(choiceCtrl) => (
-              <View class="rounded-3xl border border-border/70 bg-card p-4 gap-2.5">
+              <View class="rounded-[20px] bg-card p-4 gap-2.5" style={duoThemeContext() ? {backgroundColor: duoThemeContext()!.surface} : undefined}>
                 <View class="flex-row items-center justify-between">
                   <Text class="text-foreground text-sm font-semibold">
                     {choiceCtrl().label}
@@ -2221,7 +2221,7 @@ export function HomeSpaceView(props: {
 
           <Each of={extraRanges()} key={(r) => r.id}>
             {(rangeCtrl) => (
-              <View class="rounded-3xl border border-border/70 bg-card p-4 gap-3">
+              <View class="rounded-[20px] bg-card p-4 gap-3" style={duoThemeContext() ? {backgroundColor: duoThemeContext()!.surface} : undefined}>
                 <View class="flex-row items-center justify-between">
                   <Text class="text-foreground text-sm font-semibold">
                     {rangeCtrl().label}
@@ -2394,7 +2394,7 @@ export function HomeSpaceView(props: {
           class={isWide() ? "flex-1 gap-4" : "w-full gap-4"}
           style={{ minWidth: 0 }}
         >
-          <View class="rounded-3xl border border-border bg-card p-4 gap-3">
+          <View class="rounded-[20px] bg-card p-4 gap-3" style={duoThemeContext() ? {backgroundColor: duoThemeContext()!.surface} : undefined}>
             <View class="flex-row items-center justify-between gap-2.5">
               <View
                 class="flex-1 flex-row items-center gap-3"
@@ -2547,7 +2547,7 @@ export function HomeSpaceView(props: {
 
           <Each of={otherRanges()} key={(r) => r.id}>
             {(rangeCtrl) => (
-              <View class="rounded-3xl border border-border/70 bg-card p-4 gap-3">
+              <View class="rounded-[20px] bg-card p-4 gap-3" style={duoThemeContext() ? {backgroundColor: duoThemeContext()!.surface} : undefined}>
                 <View class="flex-row items-center justify-between">
                   <Text class="text-foreground text-sm font-semibold">
                     {rangeCtrl().label}
@@ -2585,7 +2585,7 @@ export function HomeSpaceView(props: {
               resetActions().length > 0
             }
           >
-            <View class="rounded-3xl border border-border/70 bg-card p-4 gap-3.5">
+            <View class="rounded-[20px] bg-card p-4 gap-3.5" style={duoThemeContext() ? {backgroundColor: duoThemeContext()!.surface} : undefined}>
               <Text class="text-foreground text-sm font-semibold">
                 {homeText("饮食统计与耗材状态")}
               </Text>
@@ -2671,7 +2671,7 @@ export function HomeSpaceView(props: {
               auxToggles().extra.length > 0
             }
           >
-            <View class="rounded-3xl border border-border/70 bg-card p-4 gap-3.5">
+            <View class="rounded-[20px] bg-card p-4 gap-3.5" style={duoThemeContext() ? {backgroundColor: duoThemeContext()!.surface} : undefined}>
               <Text class="text-foreground text-sm font-semibold">
                 {homeText("看护与面板设置")}
               </Text>
@@ -2840,7 +2840,7 @@ export function HomeSpaceView(props: {
           class={isWide() && hasRightPanel() ? "flex-1 gap-4" : "w-full gap-4"}
           style={{ minWidth: 0 }}
         >
-          <View class="rounded-3xl border border-border bg-card p-4 gap-3">
+          <View class="rounded-[20px] bg-card p-4 gap-3" style={duoThemeContext() ? {backgroundColor: duoThemeContext()!.surface} : undefined}>
             <View class="flex-row items-center justify-between gap-4 flex-wrap">
               <View class="flex-row items-center gap-3">
                 <ApplianceIcon
@@ -2963,7 +2963,7 @@ export function HomeSpaceView(props: {
           </View>
 
           <If when={auxToggles().length > 0}>
-            <View class="rounded-3xl border border-border/70 bg-card p-4 gap-2.5">
+            <View class="rounded-[20px] bg-card p-4 gap-2.5" style={duoThemeContext() ? {backgroundColor: duoThemeContext()!.surface} : undefined}>
               <Text class="text-foreground text-sm font-semibold">
                 {t("auxiliaryFeatures")}
               </Text>
@@ -3003,7 +3003,7 @@ export function HomeSpaceView(props: {
           </If>
 
           <If when={telemetry().length > 0}>
-            <View class="rounded-3xl border border-border/70 bg-card p-4 gap-2.5">
+            <View class="rounded-[20px] bg-card p-4 gap-2.5" style={duoThemeContext() ? {backgroundColor: duoThemeContext()!.surface} : undefined}>
               <Text class="text-foreground text-sm font-semibold">{t("telemetryMetrics")}</Text>
               <View class="flex-row items-center gap-2.5 flex-wrap">
                 <Each of={telemetry()} key={(m) => m.key}>
@@ -3026,7 +3026,7 @@ export function HomeSpaceView(props: {
             style={{ minWidth: 0 }}
           >
             <If when={Boolean(modeBar())}>
-              <View class="rounded-3xl border border-border/70 bg-card p-4 gap-3">
+              <View class="rounded-[20px] bg-card p-4 gap-3" style={duoThemeContext() ? {backgroundColor: duoThemeContext()!.surface} : undefined}>
                 <View class="flex-row items-center justify-between">
                   <Text class="text-foreground text-sm font-semibold">
                     {t("cookingPrograms")}
@@ -3093,7 +3093,7 @@ export function HomeSpaceView(props: {
           >
             {/* Multi-Gang Switch Channels */}
             <If when={Boolean(cap().multiGang)}>
-              <View class="rounded-3xl border border-border/70 bg-card p-4 gap-3">
+              <View class="rounded-[20px] bg-card p-4 gap-3" style={duoThemeContext() ? {backgroundColor: duoThemeContext()!.surface} : undefined}>
                 <Text class="text-foreground text-sm font-semibold">{t("primaryControls")}</Text>
                 <View class="flex-row items-center gap-2.5 flex-wrap">
                   <Each of={cap().multiGang?.channels ?? []} key={(ch) => ch.id}>
@@ -3132,7 +3132,7 @@ export function HomeSpaceView(props: {
 
             {/* Light Dimmer & Color Temperature */}
             <If when={Boolean(cap().dimmer)}>
-              <View class="rounded-3xl border border-border/70 bg-card p-4 gap-4">
+              <View class="rounded-[20px] bg-card p-4 gap-4" style={duoThemeContext() ? {backgroundColor: duoThemeContext()!.surface} : undefined}>
                 <View class="gap-2">
                   <View class="flex-row items-center justify-between">
                     <View class="flex-row items-center gap-2">
@@ -3219,7 +3219,7 @@ export function HomeSpaceView(props: {
 
             {/* Climate / Kettle Thermostat */}
             <If when={Boolean(cap().thermostat)}>
-              <View class="rounded-3xl border border-border/70 bg-card p-4 gap-3.5">
+              <View class="rounded-[20px] bg-card p-4 gap-3.5" style={duoThemeContext() ? {backgroundColor: duoThemeContext()!.surface} : undefined}>
                 <View class="flex-row items-center justify-between gap-2">
                   <View class="gap-0.5">
                     <Text class="text-foreground text-sm font-semibold">
@@ -3362,7 +3362,7 @@ export function HomeSpaceView(props: {
                 Boolean(cap().power)
               }
             >
-              <View class="rounded-3xl border border-border bg-card p-5 gap-4">
+              <View class="rounded-[20px] bg-card p-4 gap-4" style={duoThemeContext() ? {backgroundColor: duoThemeContext()!.surface} : undefined}>
                 <View class="flex-row items-center gap-3.5">
                   <ApplianceIcon
                     kind={appliance().icon}
@@ -3413,7 +3413,7 @@ export function HomeSpaceView(props: {
 
             {/* Action Triggers (standalone when no thermostat card already embeds them) */}
             <If when={!cap().thermostat && (cap().actions?.length ?? 0) > 0}>
-              <View class="rounded-3xl border border-border/70 bg-card p-4 gap-2.5">
+              <View class="rounded-[20px] bg-card p-4 gap-2.5" style={duoThemeContext() ? {backgroundColor: duoThemeContext()!.surface} : undefined}>
                 <Text class="text-foreground text-sm font-semibold">{t("primaryControls")}</Text>
                 <View class="flex-row items-center gap-2 flex-wrap">
                   <Each of={cap().actions ?? []} key={(act) => act.id}>
@@ -3450,7 +3450,7 @@ export function HomeSpaceView(props: {
 
             {/* Read-only Security Notice for Smart Locks */}
             <If when={Boolean(cap().securityEvents)}>
-              <View class="rounded-3xl border border-border/70 bg-card p-4 gap-2">
+              <View class="rounded-[20px] bg-card p-4 gap-2" style={duoThemeContext() ? {backgroundColor: duoThemeContext()!.surface} : undefined}>
                 <View class="flex-row items-center gap-2">
                   <ActionIcon name="shield" tone="verified" size={16} />
                   <Text class="text-foreground text-sm font-semibold">
@@ -3481,7 +3481,7 @@ export function HomeSpaceView(props: {
         >
           {/* Mode Selection */}
           <If when={Boolean(cap().modeBar)}>
-            <View class="rounded-3xl border border-border/70 bg-card p-4 gap-2.5">
+            <View class="rounded-[20px] bg-card p-4 gap-2.5" style={duoThemeContext() ? {backgroundColor: duoThemeContext()!.surface} : undefined}>
               <View class="flex-row items-center justify-between">
                 <Text class="text-foreground text-sm font-semibold">{t("modeSelection")}</Text>
                 <Text class="text-muted-foreground text-xs font-medium">
@@ -3501,7 +3501,7 @@ export function HomeSpaceView(props: {
 
           {/* Auxiliary Toggles */}
           <If when={(cap().auxiliaryToggles?.length ?? 0) > 0}>
-            <View class="rounded-3xl border border-border/70 bg-card p-4 gap-2.5">
+            <View class="rounded-[20px] bg-card p-4 gap-2.5" style={duoThemeContext() ? {backgroundColor: duoThemeContext()!.surface} : undefined}>
               <Text class="text-foreground text-sm font-semibold">{t("auxiliaryFeatures")}</Text>
               <View class="flex-row items-center gap-2 flex-wrap">
                 <Each of={cap().auxiliaryToggles ?? []} key={(tog) => tog.id}>
@@ -3540,7 +3540,7 @@ export function HomeSpaceView(props: {
 
           {/* Telemetry Metrics */}
           <If when={cap().telemetry.length > 0}>
-            <View class="rounded-3xl border border-border/70 bg-card p-4 gap-2.5">
+            <View class="rounded-[20px] bg-card p-4 gap-2.5" style={duoThemeContext() ? {backgroundColor: duoThemeContext()!.surface} : undefined}>
               <Text class="text-foreground text-sm font-semibold">{t("telemetryMetrics")}</Text>
               <View class="flex-row items-center gap-2.5 flex-wrap">
                 <Each of={cap().telemetry} key={(m) => m.key}>
@@ -3557,7 +3557,7 @@ export function HomeSpaceView(props: {
 
           {/* Balanced Right-Column Summary Card for Minimalist Single-Function Devices */}
           <If when={!hasRightControls() && hasLeftControls()}>
-            <View class="rounded-3xl border border-border/70 bg-card p-4 gap-2.5">
+            <View class="rounded-[20px] bg-card p-4 gap-2.5" style={duoThemeContext() ? {backgroundColor: duoThemeContext()!.surface} : undefined}>
               <Text class="text-foreground text-sm font-semibold">{homeText("设备状态摘要")}</Text>
               <View class="flex-row items-center gap-2.5 flex-wrap">
                 <View class="min-w-28 flex-1 rounded-xl bg-muted border border-border px-3 py-2.5 gap-0.5">
@@ -4893,7 +4893,7 @@ export function HomeSpaceView(props: {
                   {t("directLocalOrRemoteWebsocketApiConnection")}
                 </Text>
               </View>
-              <View class="rounded-3xl border border-border/70 bg-card p-3.5 gap-3">
+              <View class="rounded-[20px] bg-card p-4 gap-3" style={duoThemeContext() ? {backgroundColor: duoThemeContext()!.surface} : undefined}>
                 <TextField
                   compact={true}
                   testID="home-url"
@@ -4954,7 +4954,7 @@ export function HomeSpaceView(props: {
                   {homeText("内置虚拟家居环境")}
                 </Text>
               </View>
-              <View class="rounded-3xl border border-border/70 bg-card p-3.5 gap-3">
+              <View class="rounded-[20px] bg-card p-4 gap-3" style={duoThemeContext() ? {backgroundColor: duoThemeContext()!.surface} : undefined}>
                 <View class="flex-row items-center gap-3">
                   <View class="w-10 h-10 rounded-xl bg-muted border border-border items-center justify-center shrink-0">
                     <ActionIcon name="display" size={20} tone="foreground" />

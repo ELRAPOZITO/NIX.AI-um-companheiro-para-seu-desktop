@@ -1,8 +1,9 @@
 /* Fundo translúcido dinâmico, vidro fosco, modo dispositivo tela cheia e animações oficiais */
 
+html,
 body {
   margin: 0;
-  background: #0c0a0b;
+  background: #07050a;
   font: 14px/1.4 "Segoe UI", system-ui, sans-serif;
   color: #f5eff5;
 }
@@ -53,12 +54,32 @@ body {
   overflow: hidden;
   pointer-events: none;
   background: radial-gradient(circle at 50% 45%, #120d14 0%, #050408 75%, #000000 100%);
+  transition: background var(--t-theme) var(--ease-m3);
 }
 #nix-welcome .na-phone[data-theme="gold"] .na-light {
   background: radial-gradient(circle at 55% 48%, #1d1410 0%, #0b0807 72%, #040303 100%);
 }
 #nix-welcome .na-phone[data-theme="ai"] .na-light {
   background: radial-gradient(circle at 50% 45%, #110e20 0%, #06050c 72%, #020205 100%);
+}
+#nix-welcome .na-phone[data-oled="true"] .na-light {
+  background: #000000;
+}
+#nix-welcome .na-anim-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+  opacity: var(--night-dim);
+  transition: opacity var(--t-theme) var(--ease-m3);
+}
+#nix-welcome .na-phone[data-oled="true"] .na-halo {
+  opacity: calc(var(--na-glow) * var(--night-dim) * 0.28);
+}
+#nix-welcome .na-phone[data-oled="true"] .na-reflexo {
+  opacity: calc(var(--na-glow) * var(--night-dim) * 0.14);
 }
 #nix-welcome .na-halo,
 #nix-welcome .na-reflexo {
@@ -100,7 +121,7 @@ body {
   background: radial-gradient(ellipse 84% 70% at center, transparent 36%, rgba(0, 0, 0, 0.44) 74%, rgba(0, 0, 0, 0.88) 100%);
 }
 
-/* Superfícies de vidro translúcido */
+/* Superfícies tonais de listas e botões. */
 #nix-welcome .na-glass,
 #nix-welcome .na-screen .na-circle,
 #nix-welcome .na-screen .na-engine,
@@ -108,7 +129,6 @@ body {
 #nix-welcome .na-drawer-hero,
 #nix-welcome .na-chip,
 #nix-welcome .na-dcard,
-#nix-welcome .na-drawer-engine,
 #nix-welcome .na-nav-row,
 #nix-welcome .na-switch-row,
 #nix-welcome .na-opt-row,
@@ -128,8 +148,8 @@ body {
 #nix-welcome .na-pagebar .duo-quick button,
 #nix-welcome .na-dialog {
   background: var(--glass-card);
-  border: var(--border-w) solid var(--line);
-  box-shadow: inset 0 1px rgba(255, 255, 255, 0.08), 0 6px 20px rgba(0, 0, 0, 0.24);
+  border: 0;
+  box-shadow: none;
 }
 #nix-welcome .na-screen nav,
 #nix-welcome .na-dialog {
@@ -137,23 +157,43 @@ body {
   -webkit-backdrop-filter: blur(var(--blur-glass));
 }
 
-/* Película translúcida sobre o fundo nas páginas internas (deixando o rosto sutilmente visível atrás) */
-#nix-welcome .na-page,
-#nix-welcome .na-welcome {
-  background: linear-gradient(165deg, rgba(8, 7, 14, 0.56), rgba(8, 7, 14, 0.34) 48%, rgba(6, 5, 10, 0.62));
+/* Superfície limpa e estável nas subtelas de configurações (zero ruído visual atrás dos cards) */
+#nix-welcome .na-page {
+  background: var(--settings-bg, #0c0a14);
+  transition: background var(--t-theme) var(--ease-m3);
 }
-#nix-welcome .na-page[data-active-panel="faces"],
-#nix-welcome .na-page[data-active-panel="settings"] {
+#nix-welcome .na-welcome {
+  background: linear-gradient(165deg, rgba(8, 7, 14, 0.68), rgba(6, 5, 10, 0.78));
+  transition: background var(--t-theme) var(--ease-m3);
+}
+#nix-welcome .na-page[data-active-panel="faces"] {
   background: linear-gradient(165deg, rgba(8, 7, 14, 0.42), rgba(8, 7, 14, 0.28) 46%, rgba(6, 5, 10, 0.58));
+}
+#nix-welcome .na-phone[data-oled="true"] .na-page:not([data-active-panel="faces"]) {
+  background: #000000;
+}
+#nix-welcome .na-phone[data-oled="true"] .na-page[data-active-panel="faces"],
+#nix-welcome .na-phone[data-oled="true"] .na-welcome {
+  background: rgba(0, 0, 0, 0.74);
+}
+
+/* Transição fluida de cores ao alternar entre NIX e Amber */
+#nix-welcome :is(.na-nav-row, .na-tile, .na-chip, .na-dcard, .na-switch-row, .na-opt-row, .na-slider-card, .na-pill-tag, .na-seg button, .na-pagebar .na-circle, .na-screen nav [data-go="voice"]) {
+  transition:
+    background var(--t-theme) var(--ease-m3),
+    border-color var(--t-theme) var(--ease-m3),
+    color var(--t-theme) var(--ease-m3),
+    box-shadow var(--t-theme) var(--ease-m3),
+    border-radius 200ms var(--ease-m3),
+    transform 150ms var(--ease-m3),
+    opacity 180ms ease;
 }
 
 /* Topo Degradê vs Transparente — afeta SOMENTE o cabeçalho */
-#nix-welcome .na-phone[data-header="gradient"] .na-app > header,
-#nix-welcome .na-phone[data-header="gradient"] .na-pagebar {
+#nix-welcome .na-phone[data-header="gradient"] .na-app > header {
   background: var(--header-grad);
 }
-#nix-welcome .na-phone[data-header="transparent"] .na-app > header,
-#nix-welcome .na-phone[data-header="transparent"] .na-pagebar {
+#nix-welcome .na-phone[data-header="transparent"] .na-app > header {
   background: transparent;
 }
 
@@ -162,23 +202,6 @@ body {
 #nix-welcome [data-covered] .na-body {
   visibility: hidden;
   pointer-events: none;
-}
-
-/* Cascata oficial de entrada dos cartões da gaveta (500ms, 14px, delays 50/150/250/350/450ms) */
-#nix-welcome .na-drawer.is-entering .na-cascade {
-  opacity: 0;
-  animation: na-cascade-in var(--t-cascade) var(--ease-drawer) forwards;
-}
-#nix-welcome .na-drawer.is-entering .na-cascade[data-delay="50"] { animation-delay: 50ms; }
-#nix-welcome .na-drawer.is-entering .na-cascade[data-delay="150"] { animation-delay: 150ms; }
-#nix-welcome .na-drawer.is-entering .na-cascade[data-delay="250"] { animation-delay: 250ms; }
-#nix-welcome .na-drawer.is-entering .na-cascade[data-delay="350"] { animation-delay: 350ms; }
-#nix-welcome .na-drawer.is-entering .na-cascade[data-delay="450"] { animation-delay: 450ms; }
-#nix-welcome .na-drawer.is-entering .na-cascade[data-delay="500"] { animation-delay: 500ms; }
-
-/* Entrada leve de painéis (8-10px em 300-350ms; sem deslocamento vertical nos palcos com rosto ancorado) */
-#nix-welcome .na-page:not([hidden]) .na-content > [data-panel]:not([hidden]):not([data-panel="faces"]):not([data-panel="settings"]) {
-  animation: na-enter var(--t-enter) ease-out;
 }
 
 /* Keyframes oficiais */
@@ -193,10 +216,6 @@ body {
   32% { transform: translate(-28%, -22%) scale(0.96); opacity: calc(var(--na-glow) * var(--night-dim) * 0.28); }
   62% { transform: translate(-6%, 24%) scale(1.04); opacity: calc(var(--na-glow) * var(--night-dim) * 0.71); }
   82% { transform: translate(30%, 18%) scale(0.82); opacity: calc(var(--na-glow) * var(--night-dim) * 0.57); }
-}
-@keyframes na-cascade-in {
-  from { opacity: 0; transform: translateY(var(--cascade-y)); }
-  to { opacity: 1; transform: translateY(0); }
 }
 @keyframes na-enter {
   from { opacity: 0; transform: translateY(var(--enter-y)); }
@@ -256,10 +275,10 @@ body {
 #nix-welcome.device .na-app,
 #nix-welcome.device .na-page,
 #nix-welcome.device .na-welcome {
-  padding-left: max(14px, calc(var(--safe-l) + 6px));
-  padding-right: max(14px, calc(var(--safe-r) + 6px));
-  padding-top: max(10px, calc(var(--safe-t) + 6px));
-  padding-bottom: max(14px, calc(var(--safe-b) + 8px));
+  padding-left: calc(var(--safe-l) + 16px);
+  padding-right: calc(var(--safe-r) + 16px);
+  padding-top: max(8px, calc(var(--safe-t) + 4px));
+  padding-bottom: max(12px, calc(var(--safe-b) + 8px));
 }
 #nix-welcome.device .na-drawer {
   padding-left: max(16px, calc(var(--safe-l) + 10px));

@@ -7,6 +7,7 @@ import { HomePowerState } from "./runtime/home-power-state";
 import { bindLocale, resolveLocale, t, translateMessage, type LanguagePreference } from "./i18n";
 import { voiceProviderLabel } from "./ui/doubao-voices";
 import { clearDynamicFaceRecipe, registerDynamicFaceRecipe } from "./ui/face-recipes";
+import { smartDisplayConfig } from "./nix-alexa-runtime";
 import { encodeJpeg, getNixSceneSpec, isMemeScene, isMotionScene, nixIdleScenes, nixPersonalities, pickNixIdleScene, type NixPersonality, type NixScene, type NixScenePlayback } from "./nix-interactions";
 import {
   createNixContinuousVisionGate,
@@ -173,7 +174,7 @@ export type AppSpace =
 export type HomeSubView = "devices" | "services" | "video_login";
 
 export type AppearancePreference = "system" | "light" | "dark";
-export type SettingsSection = "appearance" | "nix_voice" | "nix_agent" | "interactions" | "account" | "feedback" | "advanced" | "updates" | "about";
+export type SettingsSection = "appearance" | "nix_voice" | "nix_alexa" | "nix_agent" | "interactions" | "account" | "feedback" | "advanced" | "updates" | "about";
 export type ManagementRoot = "connections" | "companion" | "settings";
 
 export function managementRootFor(space: AppSpace): ManagementRoot {
@@ -189,6 +190,7 @@ const APPEARANCE_PREFERENCE_KEY = "appearance-preference";
 const NIX_EYE_COLOR_KEY = "nix-eye-color";
 const TASK_APPROVAL_MODE_KEY = "task-approval-mode";
 const NIX_PERSONALITY_KEY = "nix-personality";
+const AMBER_PERSONALITY_KEY = "amber-personality";
 const NIX_MOTION_KEY = "nix-motion-enabled";
 const NIX_CONTINUOUS_VISION_KEY = "nix-continuous-vision";
 const NIX_VOICE_TEXT_REPLIES_KEY = "nix-voice-text-replies";
@@ -884,6 +886,8 @@ export function createAppStore(workspaceWidth: () => number = () => windowSize()
   });
   const face = signal(driver.getState());
   const nixPersonality = signal<NixPersonality>("calmo");
+  const amberPersonality = signal<NixPersonality>("brincalhao");
+  let amberPersonalityEdited = false;
   const nixScene = signal<NixScenePlayback | null>(null);
   const nixJournal = createNixJournal();
   const nixAgenda = createNixAgenda(Storage);
@@ -908,7 +912,7 @@ export function createAppStore(workspaceWidth: () => number = () => windowSize()
     cue: NixLocalSoundCue | undefined,
     source: "touch" | "motion" | "battery" | "camera" | "idle",
   ) => {
-    if (!cue || !voice || !alive) return;
+    if (platform.os === "android" || !cue || !voice || !alive) return;
     if (!localSoundGate.shouldPlay(Date.now(), { personality: nixPersonality(), source })) return;
     voice.playLocalCue(synthesizeNixCuePcm(cue), NIX_CUE_SAMPLE_RATE, nixCueDurationMs(cue));
   };
@@ -1053,7 +1057,7 @@ export function createAppStore(workspaceWidth: () => number = () => windowSize()
       await nixJournal.savePhoto(image);
       if (!alive) return false;
       playNixScene("photo");
-      voice?.playDockCue(true, true);
+      if (platform.os !== "android") voice?.playDockCue(true, true);
       notify(t("nixPhotoSaved"));
       return true;
     } catch (error) {
@@ -1238,7 +1242,7 @@ export function createAppStore(workspaceWidth: () => number = () => windowSize()
                 const spokenText = effectiveLocale() === "en-US" ? "Hi!" : effectiveLocale() === "zh-CN" ? "嗨！" : "Oi!";
                 voice?.enqueueNotice({ id: `camera-wave-${lastActivityAt}`, spokenText, verbatim: true });
               } else {
-                voice?.playDockCue(true, true);
+                if (platform.os !== "android") voice?.playDockCue(true, true);
               }
             })
             .catch((error) => {
@@ -2610,6 +2614,10 @@ export function createAppStore(workspaceWidth: () => number = () => windowSize()
           return credential?.type === "api_key" && typeof credential.key === "string" ? credential.key : "";
         } catch { return ""; }
       };
+      if (platform.os === "android") void Storage.getItem(AMBER_PERSONALITY_KEY).then((saved) => {
+        if (alive && !amberPersonalityEdited && saved && Object.hasOwn(nixPersonalities, saved))
+          amberPersonality.set(saved as NixPersonality);
+      }).catch(fail);
       void Storage.getItem(NIX_PERSONALITY_KEY).then((saved) => {
         if (alive && saved && Object.hasOwn(nixPersonalities, saved)) nixPersonality.set(saved as NixPersonality);
       }).catch(fail);
@@ -2796,7 +2804,10 @@ export function createAppStore(workspaceWidth: () => number = () => windowSize()
         onConversationActivity: () => opened.touchVoiceConversation(),
         initialPluginContext: () => {
           const { note, useInGemini } = nixJournal.memory();
-          const context = [`Você é Nix. ${nixPersonalities[nixPersonality()].instruction}`];
+          const amber = platform.os === "android" && smartDisplayConfig().activeCharacter === "amber";
+          const context = [amber
+            ? "Você é Amber. " + nixPersonalities[amberPersonality()].instruction
+            : "Você é Nix. " + nixPersonalities[nixPersonality()].instruction];
           const profileContext = nixProfileContext(nixProfile());
           if (voiceProviderId() === "google" && nixProfileUseInGemini() && profileContext) context.push(profileContext);
           if (voiceProviderId() === "google") {
@@ -3367,6 +3378,7 @@ export function createAppStore(workspaceWidth: () => number = () => windowSize()
       if (current && isMotionScene(current.kind)) clearNixScene();
     },
     nixPersonality,
+    amberPersonality,
     nixCameraActive,
     nixCameraBusy,
     nixCameraError,
@@ -3448,6 +3460,11 @@ export function createAppStore(workspaceWidth: () => number = () => windowSize()
     lookWithNixCamera,
     startNixCamera,
     stopNixCamera,
+    setAmberPersonality(value: NixPersonality) {
+      amberPersonalityEdited = true;
+      amberPersonality.set(value);
+      return savePreference(AMBER_PERSONALITY_KEY, value);
+    },
     setNixPersonality(value: NixPersonality) {
       nixPersonality.set(value);
       return savePreference(NIX_PERSONALITY_KEY, value);

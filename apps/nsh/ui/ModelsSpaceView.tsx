@@ -197,7 +197,7 @@ export function ModelsSpaceView(props: {
   };
 
   const renderLeftCard = () => (
-    <View class="rounded-2xl border border-manager-line bg-manager-glass p-4 gap-3.5">
+    <View class="rounded-[20px] bg-card p-4 gap-3.5" style={duoThemeContext() ? {backgroundColor: duoThemeContext()!.surface} : undefined}>
       <View class="flex-row items-center justify-between gap-2 pb-0.5">
         <View class="gap-0.5 flex-1 min-w-0">
           <Text class="text-foreground text-sm font-semibold">
@@ -604,7 +604,7 @@ export function ModelsSpaceView(props: {
   );
 
   const renderRightCard = () => (
-    <View class="rounded-2xl border border-manager-line bg-manager-glass p-4 gap-3">
+    <View class="rounded-[20px] bg-card p-4 gap-3" style={duoThemeContext() ? {backgroundColor: duoThemeContext()!.surface} : undefined}>
       <View class="gap-1.5 border-b border-border pb-2.5">
         <View class="flex-row items-center justify-between gap-2">
           <Text class="text-foreground text-sm font-semibold">{t("availableModels")}</Text>

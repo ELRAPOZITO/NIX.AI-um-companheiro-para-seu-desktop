@@ -29,7 +29,7 @@ import {
   updateNixPersonalityConfig,
 } from "../nix-personality-runtime";
 import { ActionButton, HorizontalValueSlider, SelectField, SwitchRow } from "./Controls";
-import { SettingsCard } from "./SettingsControls";
+import { SettingsCard, ConnectedCard } from "./SettingsControls";
 
 const PROFILE_IDS: readonly NixPersonalityProfileId[] = [
   "original",
@@ -64,12 +64,13 @@ export function NixPersonalitySettings() {
     value: () => number,
     onChange: (next: number) => void,
   ) => (
-    <View class="gap-1 py-1.5 border-b border-border/50">
+    <ConnectedCard>
+    <View class="gap-1">
       <View class="flex-row items-center justify-between gap-2">
-        <Text class="text-xs font-semibold text-foreground">{title}</Text>
+        <Text class="text-base font-medium text-foreground">{title}</Text>
         <Text class="text-xs font-semibold text-muted-foreground">{`${value()}%`}</Text>
       </View>
-      <Text class="text-xs text-muted-foreground">{subtitle}</Text>
+      <Text class="text-sm text-muted-foreground">{subtitle}</Text>
       <HorizontalValueSlider
         testID={testID}
         accessibilityLabel={title}
@@ -80,18 +81,19 @@ export function NixPersonalitySettings() {
         onChange={(v) => onChange(Math.round(v))}
       />
     </View>
+    </ConnectedCard>
   );
 
   return (
     <View class="gap-3">
       <SettingsCard
         icon="sparkle"
-        title="Personalidade Orgânica do NIX"
+        title="Jeito de conversar"
         description="Define como o NIX conversa, acompanha brincadeiras e adapta o tom ao momento — mantendo sempre honestidade, privacidade e respeito às permissões."
       >
         <View class="gap-3">
           <View class="gap-1.5">
-            <Text class="text-xs font-semibold text-muted-foreground">PERFIL DE PERSONALIDADE</Text>
+            <Text class="text-xs font-semibold text-muted-foreground">Perfil de personalidade</Text>
             <View class="flex-row flex-wrap gap-1.5">
               <Each of={PROFILE_IDS}>{(id) => {
                 const preset = NIX_PERSONALITY_PRESETS[id()];
@@ -109,12 +111,12 @@ export function NixPersonalitySettings() {
                 );
               }}</Each>
             </View>
-            <Text class="text-xs text-muted-foreground">
+            <Text class="text-sm text-muted-foreground">
               {NIX_PERSONALITY_PRESETS[cfg().profileId].summary}
             </Text>
           </View>
 
-          <View class="gap-0.5">
+          <View class="gap-2">
             {sliderRow(
               "nix-pers-humor",
               "Senso de humor",
@@ -167,7 +169,7 @@ export function NixPersonalitySettings() {
           </View>
 
           <View class="gap-1.5">
-            <Text class="text-xs font-semibold text-foreground">Tamanho habitual das respostas</Text>
+            <Text class="text-base font-medium text-foreground">Tamanho habitual das respostas</Text>
             <SelectField
               compact={true}
               testID="nix-pers-length"
@@ -187,10 +189,10 @@ export function NixPersonalitySettings() {
           </View>
 
           <View class="gap-1.5 pt-1">
-            <Text class="text-xs font-semibold text-foreground">
+            <Text class="text-base font-medium text-foreground">
               Personalidade personalizada (opcional)
             </Text>
-            <Text class="text-xs text-muted-foreground">
+            <Text class="text-sm text-muted-foreground">
               Descreva como prefere conversar com seu NIX. Nunca sobrescreve segurança, privacidade ou permissões.
             </Text>
             <Input
@@ -239,7 +241,7 @@ export function NixPersonalitySettings() {
               />
             </View>
             <If when={Boolean(customNotice())}>
-              <Text class="text-xs text-muted-foreground">{customNotice()}</Text>
+              <Text class="text-sm text-muted-foreground">{customNotice()}</Text>
             </If>
           </View>
         </View>
@@ -247,7 +249,7 @@ export function NixPersonalitySettings() {
 
       <SettingsCard
         icon="sparkle"
-        title="Memória Conversacional (100% Local)"
+        title="Memória no aparelho"
         description="Guarda preferências, projetos e referências compartilhadas apenas no aparelho com recuperação seletiva — nunca envia conversas automaticamente para a nuvem."
       >
         <View class="gap-2.5">
@@ -272,7 +274,7 @@ export function NixPersonalitySettings() {
           />
 
           <View class="gap-1.5 pt-1">
-            <Text class="text-xs font-semibold text-foreground">Adicionar referência ou preferência</Text>
+            <Text class="text-base font-medium text-foreground">Adicionar referência ou preferência</Text>
             <SelectField
               compact={true}
               testID="nix-conv-mem-category"
@@ -290,7 +292,7 @@ export function NixPersonalitySettings() {
               maxLength={220}
               placeholder="Ex.: Projeto atual NIX.AI / Gosta de piadas leves sobre bugs e compilação"
               onChange={(ev) => newMemText.set(ev.value)}
-              class="h-10 rounded-xl border border-input bg-muted px-3 text-sm text-foreground"
+              class="h-12 rounded-2xl border border-input bg-muted px-4 text-base text-foreground"
             />
             <View class="flex-row flex-wrap gap-2">
               <ActionButton
@@ -322,21 +324,21 @@ export function NixPersonalitySettings() {
               </If>
             </View>
             <If when={Boolean(memNotice())}>
-              <Text class="text-xs text-muted-foreground">{memNotice()}</Text>
+              <Text class="text-sm text-muted-foreground">{memNotice()}</Text>
             </If>
           </View>
 
           <If
             when={memSnap().items.length > 0}
             else={
-              <Text class="text-xs text-muted-foreground">
+              <Text class="text-sm text-muted-foreground">
                 Nenhuma memória conversacional cadastrada ainda.
               </Text>
             }
           >
             <View class="gap-1.5 pt-1">
               <Text class="text-xs font-semibold text-muted-foreground">
-                {`MEMÓRIAS SALVAS (${memSnap().items.length})`}
+                {`Memórias salvas (${memSnap().items.length})`}
               </Text>
               <Each of={memSnap().items}>{(item) => (
                 <View class="flex-row items-center justify-between gap-2 rounded-xl border border-border px-3 py-2">

@@ -62,6 +62,7 @@ def merge(original, dex, out, application, backup, orientation, permissions=()):
             raise ValueError("Invalid Nora library marker")
         nora_libs = []
         cache = os.environ.get("LOOI_SHERPA_CACHE_DIR")
+        kws_sources = {}
         if cache:
             for abi in ("arm64-v8a", "armeabi-v7a", "x86_64"):
                 if f"lib/{abi}/libnsh.so" not in names:
@@ -71,6 +72,17 @@ def merge(original, dex, out, application, backup, orientation, permissions=()):
                     source = Path(cache) / "android/jniLibs" / abi / library
                     with source.open("rb") as file:
                         native_libs[name] = hashlib.file_digest(file, "sha256").hexdigest()
+            kws_model_dir = Path(cache) / "model/sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20"
+            if kws_model_dir.is_dir():
+                for filename in (
+                    "encoder-epoch-13-avg-2-chunk-16-left-64.int8.onnx",
+                    "decoder-epoch-13-avg-2-chunk-16-left-64.onnx",
+                    "joiner-epoch-13-avg-2-chunk-16-left-64.int8.onnx",
+                    "tokens.txt",
+                ):
+                    candidate = kws_model_dir / filename
+                    if candidate.is_file():
+                        kws_sources[f"assets/kws/{filename}"] = candidate
         linux = os.environ.get("LOOI_LINUX_CACHE_DIR")
         linux_sources = {}
         if linux and "lib/arm64-v8a/libnsh.so" in names:
@@ -103,10 +115,24 @@ def merge(original, dex, out, application, backup, orientation, permissions=()):
             for rel in ("index.html", "amber.js", "tokens.css", "luz.css", "aparencia.css", "assets/Fredoka-Bold.ttf",
                         "assets/Fredoka-Regular.ttf", "assets/Fredoka-OFL.txt", "assets/Lucide-LICENSE.txt"):
                 linux_sources["assets/duo/" + rel] = duo / rel
+        voicepacks_dir = Path(__file__).resolve().parents[2] / "assets" / "voicepacks"
+        voicepack_sources = {}
+        if voicepacks_dir.is_dir():
+            for asset in sorted(voicepacks_dir.rglob("*")):
+                if asset.is_file():
+                    rel = asset.relative_to(voicepacks_dir).as_posix()
+                    voicepack_sources[f"assets/voicepacks/{rel}"] = asset
         for item in src.infolist():
             if item.filename in previous_nora or (previous_nora and item.filename == NORA_LICENSE):
                 continue
-            if item.filename.startswith("META-INF/") or item.filename in ("AndroidManifest.xml", marker, owned) or item.filename in native_libs or item.filename in linux_sources:
+            if (
+                item.filename.startswith("META-INF/")
+                or item.filename.startswith("assets/voicepacks/")
+                or item.filename.startswith("assets/kws/")
+                or item.filename in ("AndroidManifest.xml", marker, owned)
+                or item.filename in native_libs
+                or item.filename in linux_sources
+            ):
                 continue
             with src.open(item) as reader, dst.open(item, "w") as writer:
                 shutil.copyfileobj(reader, writer, 1024 * 1024)
@@ -116,8 +142,13 @@ def merge(original, dex, out, application, backup, orientation, permissions=()):
             if name in linux_sources: continue
             library = Path(cache) / "android/jniLibs" / name.removeprefix("lib/")
             dst.write(library, name, compress_type=zipfile.ZIP_STORED)
+        for name, source in kws_sources.items():
+            dst.write(source, name, compress_type=zipfile.ZIP_STORED)
         for name, source in linux_sources.items():
             dst.write(source, name, compress_type=zipfile.ZIP_STORED)
+        for name, source in voicepack_sources.items():
+            ctype = zipfile.ZIP_STORED if name.endswith((".ogg", ".opus")) else zipfile.ZIP_DEFLATED
+            dst.write(source, name, compress_type=ctype)
         with open(dex, "rb") as file:
             digest = hashlib.file_digest(file, "sha256").hexdigest()
         metadata = {"version": 1, "dex": dex_name, "sha256": digest, "native_libs": native_libs}

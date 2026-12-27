@@ -3,6 +3,7 @@ import {
   computed,
   effect,
   keyboardFrame,
+  reduceMotion,
   safeAreaInsets,
   Scroll,
   signal,
@@ -275,7 +276,7 @@ export function NixColorPickerDialog(props: {
   return (
     <Dialog
       open={props.open}
-      animation="none"
+      animation={reduceMotion() ? "none" : "fade"}
       presentation="fullScreen"
       onOpenChange={(event) => {
         if (!event.open) props.onCancel();

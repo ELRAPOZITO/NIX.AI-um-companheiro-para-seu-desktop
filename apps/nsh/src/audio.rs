@@ -417,6 +417,10 @@ impl VoiceAudio {
 
     /// A short nonverbal reaction through the existing 24 kHz output stream.
     pub fn play_ready_cue(&mut self) -> Result<(), String> {
+        // O Android mantém as reações visuais sem o som de interface.
+        if cfg!(target_os = "android") {
+            return Ok(());
+        }
         let mut pcm = Vec::with_capacity(2880 * 2);
         for n in 0..2880 {
             let progress = n as f64 / 2880.0;
@@ -446,6 +450,10 @@ impl VoiceAudio {
 
     /// Tactile magnetic snap / undock cue through the 24 kHz output stream with KWS echo suppression.
     pub fn play_dock_cue(&mut self, docked: bool) -> Result<(), String> {
+        // O Android mantém as reações visuais sem o som de interface.
+        if cfg!(target_os = "android") {
+            return Ok(());
+        }
         let total_samples: usize = if docked { 3600 } else { 2640 };
         let mut pcm = Vec::with_capacity(total_samples * 2);
         if docked {
@@ -490,6 +498,10 @@ impl VoiceAudio {
     /// Play a bounded locally synthesized 24 kHz mono PCM16LE cue with KWS echo suppression
     /// and separate cue playback accounting so it does not skew voice playback drain.
     pub fn play_cue_pcm(&mut self, pcm: Vec<u8>, sample_rate: u32) -> Result<(), String> {
+        // O Android mantém as reações visuais sem o som de interface.
+        if cfg!(target_os = "android") {
+            return Ok(());
+        }
         self.refresh_native();
         if self.native.is_none() {
             return Err("Voice audio is not running".into());

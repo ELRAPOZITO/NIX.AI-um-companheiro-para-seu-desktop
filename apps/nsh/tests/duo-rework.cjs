@@ -141,6 +141,11 @@ async function shot(page, name) {
       assert.equal(drawerCheck.faceMode, "drawer");
       assert(drawerCheck.breathTotal > s1.breathTotal, "Fase de respiração não pode resetar na gaveta");
 
+      const lastRows = await page.locator(".na-drawer-scroll .na-drawer-grid button").evaluateAll(
+        rows => rows.slice(-3).map(row => row.dataset.go || row.dataset.detail)
+      );
+      assert.deepEqual(lastRows, ["settings", "help", "about"], "O fim do menu deve rolar junto");
+
       // Fecha gaveta pelo scrim
       await page.locator("#duo-scrim").click({ position: { x: 375, y: 400 } });
       await page.waitForTimeout(350);
@@ -209,28 +214,23 @@ async function shot(page, name) {
       await page.evaluate(() => duoReceive({ type: "back" }));
       await page.waitForTimeout(200);
 
-      // Configurações: pré-visualização ao vivo do mesmo rosto + tema + topo + brilho + tamanho + cor
+      // Configurações: preservação do rosto em segundo plano + tema + topo + brilho + tamanho + cor
       await page.locator('header [data-go="settings"]').click();
       await page.waitForTimeout(350);
       await shot(page, "04-settings-rose");
 
-      const settingsAnchorOk = await page.evaluate(() => {
-        const fRect = document.querySelector(".na-face").getBoundingClientRect();
-        const aRect = document.querySelector("#settings-stage-anchor").getBoundingClientRect();
-        return {
-          sameSvg: document.querySelector(".na-face svg") === window.__origSvg,
-          intersects:
-            fRect.right > aRect.left &&
-            fRect.left < aRect.right &&
-            fRect.bottom > aRect.top &&
-            fRect.top < aRect.bottom,
-        };
-      });
-      assert.equal(settingsAnchorOk.sameSvg, true, "Configurações deve reutilizar o mesmo SVG");
-      assert.equal(settingsAnchorOk.intersects, true, "Rosto deve estar na pré-visualização fixa");
+      const settingsState = await page.evaluate(() => ({
+        sameSvg: document.querySelector(".na-face svg") === window.__origSvg,
+        mode: document.querySelector(".na-phone").dataset.faceMode,
+        opacity: getComputedStyle(document.querySelector(".na-face-layer")).opacity,
+      }));
+      assert.equal(settingsState.sameSvg, true, "Configurações deve reutilizar o mesmo SVG");
+      assert.equal(settingsState.mode, "bg");
+      assert.equal(settingsState.opacity, "0", "O rosto não deve sobrepor as preferências");
 
       // Altera Tema -> Dourado, Topo -> Transparente, Brilho -> 44, Tamanho -> 78, Cor -> #f0a850
       await page.locator('[data-palette="gold"]').click();
+      await page.locator("#settings-adv-toggle").click();
       await page.locator('[data-header-mode="transparent"]').click();
       await page.locator("#na-glow").fill("44");
       await page.locator("#na-glow").dispatchEvent("input");

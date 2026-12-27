@@ -16,7 +16,7 @@ import {
 } from "../nix-hardware-compatibility";
 import { localAiStatus, sharedTelemetrySummary } from "../nix-local-ai-state";
 import { ActionButton } from "./Controls";
-import { SettingsCard } from "./SettingsControls";
+import { SettingsCard, ConnectedCard } from "./SettingsControls";
 
 const AboutHardwareProbe = nativeComponent<
   { intervalMs: number; refresh: number },
@@ -69,9 +69,9 @@ export function NixAboutSettings(props: {
   };
 
   const infoRow = (label: string, value: string) => (
-    <View class="flex-row items-center justify-between gap-3 py-1 border-b border-manager-line">
-      <Text class="text-xs text-muted-foreground">{label}</Text>
-      <Text class="text-xs font-medium text-foreground shrink text-right">{value}</Text>
+    <View class="gap-0.5 py-2">
+      <Text class="text-sm text-muted-foreground">{label}</Text>
+      <Text class="text-base font-medium text-foreground">{value}</Text>
     </View>
   );
 
@@ -98,7 +98,7 @@ export function NixAboutSettings(props: {
         title={report().editionName}
         description="O motor local seleciona a NPU Hexagon v73 em aparelhos compatíveis e usa CPU ARM64 nos demais."
       >
-        <View class="gap-1">
+        <ConnectedCard>
           {infoRow("Edição instalada", report().editionName)}
           {infoRow("Pacote Android", report().packageId)}
           {infoRow("Versão", `${release.version} (build ${release.versionCode})`)}
@@ -120,13 +120,13 @@ export function NixAboutSettings(props: {
           {infoRow("Backend ativo", report().activeExecutionBackend)}
           {infoRow("Modelo de IA ativo", localAiStatus().activeModel ?? "Nenhum modelo carregado")}
           {infoRow("Compatibilidade", report().compatibilityLabel)}
-        </View>
+        </ConnectedCard>
 
         <If when={report().shouldShowIncompatibleNotice}>
           <View class="mt-2 rounded-xl border border-warning p-2.5 gap-1.5 bg-muted">
             <Text class="text-xs font-semibold text-foreground">{report().incompatibleHeadline}</Text>
             <If when={Boolean(report().incompatibleReason)}>
-              <Text class="text-xs text-muted-foreground">{report().incompatibleReason}</Text>
+              <Text class="text-sm text-muted-foreground">{report().incompatibleReason}</Text>
             </If>
             <View class="flex-row flex-wrap gap-2 pt-1">
               <ActionButton
@@ -140,9 +140,9 @@ export function NixAboutSettings(props: {
           </View>
         </If>
 
-        <View class="flex-row flex-wrap gap-2 pt-2">
+        <View class="gap-0.5 pt-2">
           <ActionButton
-            menuIcon="refresh" testID="nix-about-recheck-compat"
+            menuIcon="refresh" position={props.onOpenDiagnostics ? "top" : "single"} testID="nix-about-recheck-compat"
             compact={true}
             kind="primary"
             label="Verificar compatibilidade"
@@ -150,7 +150,7 @@ export function NixAboutSettings(props: {
           />
           <If when={Boolean(props.onOpenDiagnostics)}>
             <ActionButton
-              menuIcon="sliders" testID="nix-about-open-diagnostics"
+              menuIcon="sliders" position="bottom" testID="nix-about-open-diagnostics"
               compact={true}
               label="Diagnóstico técnico"
               onPress={() => props.onOpenDiagnostics?.()}
@@ -166,32 +166,32 @@ export function NixAboutSettings(props: {
           </If>
         </View>
         <If when={Boolean(lastCheckLabel())}>
-          <Text class="text-[11px] text-muted-foreground pt-1">{lastCheckLabel()}</Text>
+          <Text class="text-sm text-muted-foreground pt-1">{lastCheckLabel()}</Text>
         </If>
       </SettingsCard>
 
       <SettingsCard
         icon="folder"
-        title="Código aberto, Licenças e Créditos"
+        title="Código, licenças e créditos"
         description="Consulte os componentes, as licenças e os créditos desta versão para Android."
       >
         <View class="gap-1.5">
-          <Text class="text-xs text-muted-foreground">
+          <Text class="text-sm text-muted-foreground">
             NIX &amp; Amber (assistentes para Android) · Repositório oficial no GitHub.
           </Text>
-          <Text class="text-xs text-muted-foreground">
+          <Text class="text-sm text-muted-foreground">
             Licenças de terceiros: llama.cpp (MIT), sherpa-onnx (Apache-2.0), ONNX Runtime (MIT), Whisper (MIT), Silero VAD (MIT), Piper (MIT/CC-BY), Kokoro (Apache-2.0), Qwen3 (Apache-2.0), Gemma 4 (Gemma Terms of Use). Nenhum SDK proprietário restrito é redistribuído.
           </Text>
-          <View class="flex-row flex-wrap gap-2 pt-1">
+          <View class="gap-0.5 pt-1">
             <ActionButton
-              testID="nix-about-open-github"
+              menuIcon="globe" position="top" testID="nix-about-open-github"
               compact={true}
               kind="primary"
               label="Abrir repositório no GitHub ↗"
               onPress={() => void openUrl(NIX_GITHUB_REPO_URL).catch(() => {})}
             />
             <ActionButton
-              testID="nix-about-open-releases"
+              menuIcon="download" position="bottom" testID="nix-about-open-releases"
               compact={true}
               label="Página de Releases ↗"
               onPress={() => void openUrl(NIX_GITHUB_RELEASES_URL).catch(() => {})}

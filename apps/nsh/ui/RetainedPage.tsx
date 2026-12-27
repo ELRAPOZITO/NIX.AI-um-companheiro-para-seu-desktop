@@ -14,8 +14,8 @@ export function RetainedPage(props: { active: boolean; children?: JSX.Element })
     visited.set(true);
     if (reduceMotion()) { motion.reset(); return; }
     void motion.play({
-      keyframes: { opacity: [0, 1], translateY: [4, 0] },
-      duration: 220,
+      keyframes: { opacity: [0.7, 1], translateY: [12, 0] },
+      duration: 260,
       easing: "easeOut",
     });
   });

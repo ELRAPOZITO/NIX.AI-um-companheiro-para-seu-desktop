@@ -3,6 +3,7 @@ import { localized } from "../i18n";
 import { findNixCatalogEntry, nixCatalog } from "../nix-catalog-animations";
 import { getNixSceneSpec, sampleNixScene } from "../nix-interactions";
 import { ActionButton, Panel, TextField } from "./Controls";
+import { ConnectedSegmentPills } from "./SettingsControls";
 import { RobotFace } from "./RobotFace";
 import type { NixEyeColor } from "../nix-eye-style";
 
@@ -64,14 +65,14 @@ export function NixAnimationLibrary(props: { eyeColor: NixEyeColor; onClose: () 
           <Text testID="nix-animation-position" class="text-foreground text-sm font-semibold">
             {`${selection() + 1} / ${nixCatalog.length} · ${entry().ref}`}
           </Text>
-          <View class="flex-row gap-2">
-            <ActionButton testID="nix-animation-previous" compact={true} label={localized("上一段", "Previous", "Anterior")}
-              disabled={selection() === 0} onPress={() => play(selection() - 1)} />
-            <ActionButton testID="nix-animation-replay" compact={true} label={localized("重播", "Replay", "Repetir")}
-              onPress={() => play(selection())} />
-            <ActionButton testID="nix-animation-next" compact={true} label={localized("下一段", "Next", "Próxima")}
-              disabled={selection() === nixCatalog.length - 1} onPress={() => play(selection() + 1)} />
-          </View>
+          <ConnectedSegmentPills options={[
+            { id: "prev", testID: "nix-animation-previous", active: false, label: localized("上一段", "Previous", "Anterior"),
+              disabled: selection() === 0, onPress: () => play(selection() - 1) },
+            { id: "replay", testID: "nix-animation-replay", active: true, label: localized("重播", "Replay", "Repetir"),
+              onPress: () => play(selection()) },
+            { id: "next", testID: "nix-animation-next", active: false, label: localized("下一段", "Next", "Próxima"),
+              disabled: selection() === nixCatalog.length - 1, onPress: () => play(selection() + 1) },
+          ]} />
           <View class="flex-row items-end gap-2">
             <View class="flex-1">
               <TextField testID="nix-animation-query" compact={true} value={query()} maxLength={14}

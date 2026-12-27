@@ -1,3 +1,4 @@
+import { duoThemeContext } from "./duo-theme";
 import { computed, Scroll, signal, Text, View, windowSize } from "nsh";
 import { Button, Tab, Tabs, TextView } from "nsh/base";
 import type { NativeTask, NativeTaskSummary } from "../generated/looi-runtime.js";
@@ -65,13 +66,14 @@ function TaskRow(props: {
       accessibilityLabel={`${props.item.prompt} · ${taskStatus(props.item.state).label} · ${fullDate()}`}
       selected={props.selected}
       onPress={props.onPress}
-      class="min-h-14 rounded-2xl border border-transparent px-3 py-2.5 justify-center gap-1.5 selected:bg-accent selected:border-input hover:bg-muted active:bg-accent focus-visible:border-ring transition-colors duration-120 motion-reduce:duration-0"
+      style={duoThemeContext() ? {backgroundColor: props.selected ? duoThemeContext()!.accentSoft : duoThemeContext()!.surface} : undefined}
+      class="min-h-14 rounded-[20px] border border-transparent p-4 justify-center gap-1.5 selected:bg-accent selected:border-input hover:bg-muted active:bg-accent focus-visible:border-ring transition-colors duration-120 motion-reduce:duration-0"
     >
       <View
         class={`absolute left-0 top-3 bottom-3 w-0.5 rounded-full ${props.selected ? "bg-primary" : "bg-transparent"}`}
         style={{ pointerEvents: "none" }}
       />
-      <Text class="text-foreground text-sm font-semibold" style={{ numberOfLines: 2 }}>
+      <Text class="text-foreground text-base font-medium" style={{ numberOfLines: 2 }}>
         {props.item.prompt}
       </Text>
       <View class="min-w-0 flex-row items-center justify-between gap-1.5">

@@ -7,7 +7,6 @@ import { ActionButton, IconButton, LightToast } from "./Controls";
 import { duoThemeContext, resolveDuoPalette, type DuoHeaderMode, type DuoThemeId } from "./duo-theme";
 import { ModelsSpaceView } from "./ModelsSpaceView";
 import { GeminiSpaceView } from "./GeminiSpaceView";
-import { VoiceServiceBar, VoiceSpaceView } from "./VoiceSpaceView";
 import { HomeSpaceView } from "./HomeSpaceView";
 import { TasksSpaceView } from "./TasksSpaceView";
 import { PluginsContextBar, PluginsSpaceView } from "./PluginsSpaceView";
@@ -27,8 +26,6 @@ const sections: Record<"connections" | "companion", ReadonlyArray<{
     { space: "models", icon: "display", title: () => t("models"), description: () => "Gemini, ChatGPT, Claude" },
     { space: "gemini", icon: "sparkle", title: () => "Gemini",
       description: () => localized("Google AI Studio API 密钥", "Google AI Studio API key", "Chave da API do Google AI Studio") },
-    { space: "voice", icon: "microphone", title: () => t("voice"),
-      description: () => localized("实时语音、音色与唤醒", "Live conversation, voices and wake word", "Conversa ao vivo, vozes e ativação") },
     { space: "home", icon: "house", title: () => t("home"),
       description: () => localized("智能家居设备和服务", "Smart home devices and services", "Dispositivos e serviços da casa") },
   ],
@@ -116,9 +113,9 @@ export function ManagementShell(props: {
     if (current === "connections" || current === "companion") return settingsSectionTitle(current);
     return [...sections.connections, ...sections.companion].find(item => item.space === current)?.title() ?? "";
   };
-  const workspaceHasTools = () => ["models", "voice", "home", "tasks", "plugins"].includes(space());
+  const workspaceHasTools = () => ["models", "home", "tasks", "plugins"].includes(space());
   const availableWidth = () => settingsAvailableWidth(insets(), props.cutoutInsets);
-  const workspaceWidth = () => props.duoBack ? Math.min(860,availableWidth()) - 18 : settingsWorkspaceWidth(availableWidth(), props.landscape);
+  const workspaceWidth = () => props.duoBack ? Math.min(managementIndexWidth, Math.max(0, availableWidth() - 32)) : settingsWorkspaceWidth(availableWidth(), props.landscape);
 
   const renderIndex = (group: "connections" | "companion") => (
     <Scroll testID={`${group}-index`} class="flex-1" contentClass="pb-4" style={{ width: "100%", maxWidth: managementIndexWidth, alignSelf: "flex-start" }}>
@@ -196,9 +193,6 @@ export function ManagementShell(props: {
 
       <If when={props.store.activeSpace() === "plugins"}>
         <PluginsContextBar store={props.store} availableWidth={workspaceWidth()} />
-      </If>
-      <If when={props.store.activeSpace() === "voice"}>
-        <VoiceServiceBar store={props.store} />
       </If>
 
       <If when={props.store.activeSpace() === "home"}>
@@ -337,9 +331,6 @@ export function ManagementShell(props: {
           availableWidth={workspaceWidth()}
         />
       </RetainedPage>
-      <RetainedPage active={props.store.activeSpace() === "voice"}>
-        <VoiceSpaceView store={props.store} availableWidth={workspaceWidth()} />
-      </RetainedPage>
       <RetainedPage active={props.store.activeSpace() === "gemini"}>
         <GeminiSpaceView store={props.store} />
       </RetainedPage>
@@ -373,7 +364,7 @@ export function ManagementShell(props: {
         <View class="flex-1 min-h-0 gap-2.5">
           <If when={workspaceHasTools()}>
             <View
-              class="shrink-0 min-w-0 rounded-2xl border border-manager-line bg-manager-glass px-2 py-1"
+              class={duoPalette() ? "shrink-0 min-w-0 rounded-[20px] px-1 py-1" : "shrink-0 min-w-0 rounded-2xl border border-manager-line bg-manager-glass px-2 py-1"}
               style={duoPalette() ? {
                 backgroundColor: duoPalette()!.surface,
                 borderColor: duoPalette()!.border,

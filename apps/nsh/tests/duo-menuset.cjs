@@ -42,11 +42,11 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict");
    await tap('[data-do=gemDelete]'); await tap('[data-do=gemCancel]');
    assert.equal(await p.evaluate(()=>actions.some(a=>a.action==='gemRemove')),false);
  }
- for(let child of sub){await visit(child,'[data-panel='+name+']',child==='more'?['links','support']:child==='links'?['gemini']:[])}
+ for(let child of sub){await visit(child,'[data-panel='+name+']',child==='more'?['links']:child==='links'?['gemini']:[])}
  await tap('.na-pagebar [data-go=home]');
  }
  for(let n of ['chat','agenda','house','faces','voice'])await visit(n,'nav',n==='agenda'?['wellness','calendar']:[]);
- await visit('engine','.na-app header');await visit('settings','.na-app header',['more']);
+ await visit('engine','.na-app header');await visit('settings','.na-app header',['more','support']);
  await tap('.na-app header [data-go=menu]');await visit('help','.na-drawer');
  console.log(w,h,persona,panels.size,links.size);assert.equal(panels.size,14);await p.close()
  }

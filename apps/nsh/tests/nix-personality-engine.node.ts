@@ -33,6 +33,21 @@ function run(name: string, fn: () => void): void {
 
 console.log("NIX Organic Personality Engine 1.0 — Test Suite:");
 
+run("O tom da Amber substitui a identidade do perfil de voz do NIX", () => {
+  const common = {
+    tier: "media" as const, currentPrompt: "Olá",
+    organicPersonality: DEFAULT_NIX_PERSONALITY_CONFIG,
+    socialContext: analyzeSocialContext("Olá"),
+  };
+  const prompt = buildUniversalNixSystemPrompt({
+    ...common, nixName: "Amber", characterTone: "Use poucas palavras.",
+  });
+  assert.match(prompt, /Você é Amber/);
+  assert.match(prompt, /Use poucas palavras/);
+  assert.doesNotMatch(prompt, /NIX Original/);
+  assert.match(buildUniversalNixSystemPrompt(common), /NIX Original/);
+});
+
 run("1. Default NIX Original profile matches Section 42 baseline", () => {
   assert.equal(DEFAULT_NIX_PERSONALITY_CONFIG.profileId, "original");
   assert.equal(DEFAULT_NIX_PERSONALITY_CONFIG.humor, 80);

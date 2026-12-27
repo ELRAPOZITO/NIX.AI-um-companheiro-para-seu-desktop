@@ -82,30 +82,30 @@ export function NixAgentSettingsView(props: {
 
   return (
     <View class="gap-3">
-      <View class="flex-row flex-wrap gap-1.5">
+      <View class="gap-0.5">
         <ActionButton
-          menuIcon="shield" radio={true} testID="nix-agent-tab-permissions"
+          position="top" menuIcon="shield" radio={true} testID="nix-agent-tab-permissions"
           compact={true}
           kind={activeTab() === "permissions" ? "primary" : "quiet"}
           label="Permissões de acesso"
           onPress={() => activeTab.set("permissions")}
         />
         <ActionButton
-          menuIcon="person" radio={true} testID="nix-agent-tab-personality"
+          position="middle" menuIcon="person" radio={true} testID="nix-agent-tab-personality"
           compact={true}
           kind={activeTab() === "personality" ? "primary" : "quiet"}
           label="Personalidade"
           onPress={() => activeTab.set("personality")}
         />
         <ActionButton
-          menuIcon="search" radio={true} testID="nix-agent-tab-search"
+          position="middle" menuIcon="search" radio={true} testID="nix-agent-tab-search"
           compact={true}
           kind={activeTab() === "search" ? "primary" : "quiet"}
           label="Pesquisa na internet"
           onPress={() => activeTab.set("search")}
         />
         <ActionButton
-          menuIcon="clock" radio={true} testID="nix-agent-tab-activity"
+          position="bottom" menuIcon="clock" radio={true} testID="nix-agent-tab-activity"
           compact={true}
           kind={activeTab() === "activity" ? "primary" : "quiet"}
           label={`Atividades (${nixActivityEntries().length})`}
@@ -113,8 +113,8 @@ export function NixAgentSettingsView(props: {
         />
       </View>
 
-      <Text class="text-xs text-muted-foreground">
-        {`Modo operacional atual: ${formatProcessingModeLabel(nixOperationalMode())}`}
+      <Text class="text-sm text-muted-foreground">
+        {`Modo atual · ${formatProcessingModeLabel(nixOperationalMode())}`}
       </Text>
 
       <If when={activeTab() === "permissions"}>
@@ -137,7 +137,7 @@ export function NixAgentSettingsView(props: {
       <If when={activeTab() === "search"}>
         <SettingsCard
           icon="cloud"
-          title="NIX Internet Engine — Provedor de Pesquisa"
+          title="Pesquisa na internet"
           description="Independente do modelo de IA: permite pesquisar na internet mantendo o raciocínio nos modelos locais (Qwen3 / Gemma 4) sem cobranças automáticas."
         >
           <View class="gap-3">
@@ -155,24 +155,24 @@ export function NixAgentSettingsView(props: {
               )}</Each>
             </View>
 
-            <View class="rounded-xl border border-border p-3 gap-1">
+            <View class="rounded-[20px] bg-muted p-4 gap-1">
               <Text class="text-xs font-semibold text-foreground">{currentProviderInfo().name}</Text>
-              <Text class="text-xs text-muted-foreground">{`Custo: ${currentProviderInfo().costSummary}`}</Text>
-              <Text class="text-xs text-muted-foreground">{`Limites: ${currentProviderInfo().limitsSummary}`}</Text>
-              <Text class="text-xs text-muted-foreground">{`Endpoint: ${currentProviderInfo().endpoint}`}</Text>
-              <Text class="text-xs text-muted-foreground">{`Licença/Termos: ${currentProviderInfo().licenseOrTerms}`}</Text>
-              <Text class="text-xs text-muted-foreground">
+              <Text class="text-sm text-muted-foreground">{`Custo: ${currentProviderInfo().costSummary}`}</Text>
+              <Text class="text-sm text-muted-foreground">{`Limites: ${currentProviderInfo().limitsSummary}`}</Text>
+              <Text class="text-sm text-muted-foreground">{`Endpoint: ${currentProviderInfo().endpoint}`}</Text>
+              <Text class="text-sm text-muted-foreground">{`Licença/Termos: ${currentProviderInfo().licenseOrTerms}`}</Text>
+              <Text class="text-sm text-muted-foreground">
                 Ferramentas especializadas gratuitas sem chave: Previsão do Tempo (Open-Meteo, CC BY 4.0) e Notícias PT-BR (RSS público).
               </Text>
             </View>
 
             <View class="gap-1.5">
-              <Text class="text-xs font-medium text-foreground">Cidade padrão para previsão do tempo (sem GPS)</Text>
+              <Text class="text-sm font-medium text-foreground">Cidade padrão para previsão do tempo (sem GPS)</Text>
               <Input
                 value={nixInternetConfig().defaultWeatherCity ?? ""}
                 placeholder="Ex.: São Paulo, Rio de Janeiro, Curitiba…"
                 onChange={(ev) => updateInternetSearchConfig({ defaultWeatherCity: ev.value })}
-                class="h-10 rounded-xl border border-input bg-muted px-3 text-sm text-foreground"
+                class="h-12 rounded-2xl border border-input bg-muted px-4 text-base text-foreground"
               />
             </View>
 
@@ -185,27 +185,27 @@ export function NixAgentSettingsView(props: {
                 onPress={() => void runConnTest()}
               />
               <If when={Boolean(connNotice())}>
-                <Text class="text-xs text-muted-foreground">{connNotice()}</Text>
+                <Text class="text-sm text-muted-foreground">{connNotice()}</Text>
               </If>
             </View>
 
             <If when={Boolean(currentProviderInfo().requiresCustomUrl)}>
               <View class="gap-1.5">
-                <Text class="text-xs font-medium text-foreground">URL HTTPS da instância SearXNG</Text>
+                <Text class="text-sm font-medium text-foreground">URL HTTPS da instância SearXNG</Text>
                 <Input
                   value={nixInternetConfig().searxngBaseUrl ?? ""}
                   placeholder="https://busca.seudominio.com"
                   autoCapitalize="none"
                   autoCorrect={false}
                   onChange={(ev) => updateInternetSearchConfig({ searxngBaseUrl: ev.value })}
-                  class="h-10 rounded-xl border border-input bg-muted px-3 text-sm text-foreground"
+                  class="h-12 rounded-2xl border border-input bg-muted px-4 text-base text-foreground"
                 />
               </View>
             </If>
 
             <If when={currentProviderInfo().requiresApiKey}>
               <View class="gap-1.5">
-                <Text class="text-xs font-medium text-foreground">
+                <Text class="text-sm font-medium text-foreground">
                   {`Chave de API (${currentProviderInfo().id}) — opcional`}
                 </Text>
                 <Input
@@ -215,7 +215,7 @@ export function NixAgentSettingsView(props: {
                   autoCorrect={false}
                   masked={true}
                   onChange={(ev) => apiKeyDraft.set(ev.value)}
-                  class="h-10 rounded-xl border border-input bg-muted px-3 text-sm text-foreground"
+                  class="h-12 rounded-2xl border border-input bg-muted px-4 text-base text-foreground"
                 />
                 <View class="flex-row gap-2">
                   <ActionButton
@@ -236,7 +236,7 @@ export function NixAgentSettingsView(props: {
                   />
                 </View>
                 <If when={Boolean(keyNotice())}>
-                  <Text class="text-xs text-muted-foreground">{keyNotice()}</Text>
+                  <Text class="text-sm text-muted-foreground">{keyNotice()}</Text>
                 </If>
               </View>
             </If>
@@ -270,14 +270,14 @@ export function NixAgentSettingsView(props: {
             <If
               when={nixActivityEntries().length > 0}
               else={
-                <Text class="text-xs text-muted-foreground">
+                <Text class="text-sm text-muted-foreground">
                   Nenhuma ferramenta externa ou consulta ao dispositivo foi executada ainda.
                 </Text>
               }
             >
               <View class="gap-2">
                 <Each of={nixActivityEntries()} key={(e) => e.id}>{(entry) => (
-                  <View class="rounded-xl border border-border p-2.5 gap-0.5">
+                  <View class="rounded-[20px] bg-muted p-4 gap-1">
                     <View class="flex-row items-center justify-between gap-2">
                       <Text class="text-xs font-semibold text-foreground">
                         {`${formatShortTime(entry().timestampMs)} · ${entry().toolName}`}
@@ -286,7 +286,7 @@ export function NixAgentSettingsView(props: {
                         {entry().status.toUpperCase()}
                       </Text>
                     </View>
-                    <Text class="text-xs text-muted-foreground">
+                    <Text class="text-sm text-muted-foreground">
                       {`Motivo: ${entry().reason}`}
                     </Text>
                     <Text class="text-[11px] text-muted-foreground">

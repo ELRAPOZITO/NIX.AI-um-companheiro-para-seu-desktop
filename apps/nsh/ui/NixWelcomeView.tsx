@@ -9,7 +9,7 @@ import { cloudNixProfileWithSession, refreshGoogleSession, sanitizeGoogleDetail,
 import { classifyGoogleAuthError } from "../nix-google-auth";
 import type { createAppStore } from "../store";
 import { LoadingIndicator, SelectField, SwitchRow } from "./Controls";
-import { GoogleCredential } from "./NixGoogleAccountSettings";
+import { GoogleCredential, GoogleSignInButton } from "./NixGoogleAccountSettings";
 import { ActionIcon, type ActionIconName } from "./HomeIcons";
 import { NixOrganicFace } from "./NixOrganicFace";
 import { drawNixStageBackdrop, NixBrandBadge, nixStageInk, nixStagePill } from "./NixStageChrome";
@@ -324,10 +324,7 @@ export function NixWelcomeView(props: {
                     <If when={!link()} else={
                       <View class="flex-row flex-wrap gap-2">
                         <If when={firebase !== null}>
-                          <WelcomeAction testID="nix-welcome-google" palette={welcomePalette()} primary={true} icon="person"
-                            disabled={busy() || choosing()}
-                            label={localized("使用 Google 登录", "Sign in with Google", "Entrar com o Google")}
-                            onPress={() => openGoogle()} />
+                          <GoogleSignInButton testID="nix-welcome-google" disabled={busy() || choosing()} onPress={openGoogle} />
                         </If>
                         <WelcomeAction testID="nix-welcome-local" palette={welcomePalette()} disabled={busy() || choosing()}
                           label={localized("仅在此设备上继续", "Continue on this device", "Continuar neste aparelho")}

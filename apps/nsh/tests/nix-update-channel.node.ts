@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { onlineApk } from "../ui/nix-update-channel.ts";
+import { onlineApk, newestDuoApk, githubReleases } from "../ui/nix-update-channel.ts";
 
 const github = "https://github.com/ELRAPOZITO/NIX-Android-Releases/releases/download/";
 const apk = {
@@ -29,4 +29,19 @@ test("exige URL, tag, tamanho e hash válidos para habilitar o download", () => 
   ]) {
     assert.equal(onlineApk(entry, "com.nixdesk.app.teste"), null);
   }
+});
+
+test("Duo compara builds estáveis do GitHub e só oferece o APK Android íntegro", () => {
+  const name = "NIX-Amber-1.21.6-arm64.apk";
+  const asset = {name, state:"uploaded", browser_download_url:githubReleases + "/download/v1.21.6/" + name,
+    size:704974138, digest:"sha256:" + "c".repeat(64)};
+  const release = {tag_name:"v1.21.6", draft:false, prerelease:false, body:"Notas\r\nAndroid · build 73\r\n", assets:[asset]};
+  assert.equal(newestDuoApk([release, {...release,body:"Android · build 70"}])?.versionCode,73);
+  assert.equal(newestDuoApk([{...release,draft:true},{...release,prerelease:true},{...release,tag_name:"windows"},
+    {...release,body:""}, {...release,tag_name:"v1.21.5"}]),null);
+  for (const patch of [{state:"new"}, {digest:null}, {name:"NIX-Teste.apk"}, {size:0},
+    {browser_download_url:asset.browser_download_url.replace("github.com","example.org")}]) {
+    assert.equal(newestDuoApk([{...release,assets:[{...asset,...patch}]}]),null);
+  }
+  assert.throws(()=>newestDuoApk({message:"erro"}));
 });
